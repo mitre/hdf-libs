@@ -20,7 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/configservice/types"
 
 	awsconfigconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/aws-config-to-hdf/go"
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 const (
@@ -83,7 +83,7 @@ type AWSConfigParams struct {
 	// default profile → IAM instance role).
 	Profile string
 	// TLS configures custom CA certificates or insecure mode.
-	TLS shared.TLSOptions
+	TLS httpguard.TLSOptions
 }
 
 // AWSConfigFetcher fetches AWS Config compliance data from the AWS API and
@@ -108,7 +108,7 @@ func NewAWSConfigFetcher(ctx context.Context, params AWSConfigParams) (*AWSConfi
 
 	// Inject custom HTTP client for TLS configuration (--ca-cert, --insecure).
 	if params.TLS.CACertPath != "" || params.TLS.Insecure {
-		httpClient, tlsErr := shared.NewHTTPClient(params.TLS)
+		httpClient, tlsErr := httpguard.NewHTTPClient(params.TLS)
 		if tlsErr != nil {
 			return nil, fmt.Errorf("failed to configure TLS: %w", tlsErr)
 		}

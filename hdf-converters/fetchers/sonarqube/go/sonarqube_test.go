@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	sonarqubeconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/sonarqube-to-hdf/go"
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,7 +61,7 @@ func TestNewSonarqubeFetcher_URLValidation(t *testing.T) {
 	}
 	for _, u := range valid {
 		t.Run("valid/"+u, func(t *testing.T) {
-			_, err := NewSonarqubeFetcher(SonarqubeParams{URL: u, ProjectKey: "key"}, shared.TLSOptions{})
+			_, err := NewSonarqubeFetcher(SonarqubeParams{URL: u, ProjectKey: "key"}, httpguard.TLSOptions{})
 			assert.NoError(t, err, "URL %q should be valid", u)
 		})
 	}
@@ -75,7 +75,7 @@ func TestNewSonarqubeFetcher_URLValidation(t *testing.T) {
 	}
 	for _, u := range invalid {
 		t.Run("invalid/"+u, func(t *testing.T) {
-			_, err := NewSonarqubeFetcher(SonarqubeParams{URL: u, ProjectKey: "key"}, shared.TLSOptions{})
+			_, err := NewSonarqubeFetcher(SonarqubeParams{URL: u, ProjectKey: "key"}, httpguard.TLSOptions{})
 			require.Error(t, err)
 		})
 	}

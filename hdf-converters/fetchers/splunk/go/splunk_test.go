@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 // ---- helpers ----
@@ -73,7 +73,7 @@ func TestNewSplunkFetcher_URLValidation(t *testing.T) { //nolint:dupl // URL val
 	}
 	for _, u := range valid {
 		t.Run("valid/"+u, func(t *testing.T) {
-			_, err := NewSplunkFetcher(SplunkParams{URL: u, Index: "idx", GUID: "guid"}, shared.TLSOptions{})
+			_, err := NewSplunkFetcher(SplunkParams{URL: u, Index: "idx", GUID: "guid"}, httpguard.TLSOptions{})
 			assert.NoError(t, err, "URL %q should be valid", u)
 		})
 	}
@@ -87,7 +87,7 @@ func TestNewSplunkFetcher_URLValidation(t *testing.T) { //nolint:dupl // URL val
 	}
 	for _, u := range invalid {
 		t.Run("invalid/"+u, func(t *testing.T) {
-			_, err := NewSplunkFetcher(SplunkParams{URL: u, Index: "idx", GUID: "guid"}, shared.TLSOptions{})
+			_, err := NewSplunkFetcher(SplunkParams{URL: u, Index: "idx", GUID: "guid"}, httpguard.TLSOptions{})
 			require.Error(t, err)
 		})
 	}
@@ -108,11 +108,11 @@ func TestNewSplunkFetcher_IdentifierValidation(t *testing.T) {
 	}
 	for _, id := range validIDs {
 		t.Run("valid-index/"+id, func(t *testing.T) {
-			_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: id, GUID: "guid123"}, shared.TLSOptions{})
+			_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: id, GUID: "guid123"}, httpguard.TLSOptions{})
 			assert.NoError(t, err)
 		})
 		t.Run("valid-guid/"+id, func(t *testing.T) {
-			_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: "idx", GUID: id}, shared.TLSOptions{})
+			_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: "idx", GUID: id}, httpguard.TLSOptions{})
 			assert.NoError(t, err)
 		})
 	}
@@ -129,12 +129,12 @@ func TestNewSplunkFetcher_IdentifierValidation(t *testing.T) {
 	}
 	for _, id := range invalidIDs {
 		t.Run("invalid-index/"+id, func(t *testing.T) {
-			_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: id, GUID: "guid"}, shared.TLSOptions{})
+			_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: id, GUID: "guid"}, httpguard.TLSOptions{})
 			require.Error(t, err, "index %q should be rejected", id)
 		})
 		if id != "" { // GUID="" is tested by the index case
 			t.Run("invalid-guid/"+id, func(t *testing.T) {
-				_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: "idx", GUID: id}, shared.TLSOptions{})
+				_, err := NewSplunkFetcher(SplunkParams{URL: baseURL, Index: "idx", GUID: id}, httpguard.TLSOptions{})
 				require.Error(t, err, "GUID %q should be rejected", id)
 			})
 		}

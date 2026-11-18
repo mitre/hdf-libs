@@ -21,7 +21,7 @@ import (
 
 	converter "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-vulnerabilities-to-hdf/go"
 	gitlab "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/gitlab/go"
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 const (
@@ -100,11 +100,11 @@ type GitLabVulnerabilitiesFetcher struct {
 // NewGitLabVulnerabilitiesFetcher creates a fetcher after validating the
 // server URL and the
 // project/group selection. The token is resolved at fetch time.
-func NewGitLabVulnerabilitiesFetcher(params GitLabVulnerabilitiesParams, tlsOpts shared.TLSOptions) (*GitLabVulnerabilitiesFetcher, error) {
+func NewGitLabVulnerabilitiesFetcher(params GitLabVulnerabilitiesParams, tlsOpts httpguard.TLSOptions) (*GitLabVulnerabilitiesFetcher, error) {
 	if err := validateParams(params); err != nil {
 		return nil, err
 	}
-	client, err := shared.NewHTTPClient(tlsOpts)
+	client, err := httpguard.NewHTTPClient(tlsOpts)
 	if err != nil {
 		return nil, fmt.Errorf("%s: failed to configure TLS: %w", errPrefix, err)
 	}
@@ -130,7 +130,7 @@ func validateParams(p GitLabVulnerabilitiesParams) error {
 	if p.URL == "" {
 		return fmt.Errorf("%s: URL is required", errPrefix)
 	}
-	if _, err := shared.ValidateAndBuildAPIURL(p.URL, graphqlPath, toolName); err != nil {
+	if _, err := httpguard.ValidateAndBuildAPIURL(p.URL, graphqlPath, toolName); err != nil {
 		return fmt.Errorf("%s: %w", errPrefix, err)
 	}
 	switch {
@@ -216,7 +216,7 @@ func (f *GitLabVulnerabilitiesFetcher) post(ctx context.Context, token, query st
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	apiURL, err := shared.ValidateAndBuildAPIURL(f.params.URL, graphqlPath, toolName)
+	apiURL, err := httpguard.ValidateAndBuildAPIURL(f.params.URL, graphqlPath, toolName)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", errPrefix, err)
 	}
@@ -243,9 +243,9 @@ func (f *GitLabVulnerabilitiesFetcher) post(ctx context.Context, token, query st
 
 	var raw []byte
 	if f.maxResponseSize() < 0 {
-		raw, err = shared.ReadLimitedBody(resp.Body, 1<<62)
+		raw, err = httpguard.ReadLimitedBody(resp.Body, 1<<62)
 	} else {
-		raw, err = shared.ReadLimitedBody(resp.Body, f.maxResponseSize())
+		raw, err = httpguard.ReadLimitedBody(resp.Body, f.maxResponseSize())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", errPrefix, err)
@@ -869,7 +869,7 @@ func (p *ProjectDiagnosis) String() string {
 }
 
 func (f *GitLabVulnerabilitiesFetcher) token() (string, error) {
-	apiURL, err := shared.ValidateAndBuildAPIURL(f.params.URL, graphqlPath, toolName)
+	apiURL, err := httpguard.ValidateAndBuildAPIURL(f.params.URL, graphqlPath, toolName)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", errPrefix, err)
 	}

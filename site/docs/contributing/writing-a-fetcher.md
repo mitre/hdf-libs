@@ -20,7 +20,7 @@ Every Go fetcher offers two ways to build a client, and the difference is who ow
 // Default discovery. Reads TLS options and builds a stdlib http.Client with
 // system-CA defaults. This is what hdf-cli uses: the CLI passes flags and
 // environment through and never handles raw credentials in process.
-fetcher, err := splunk.NewSplunkFetcher(params, shared.TLSOptions{})
+fetcher, err := splunk.NewSplunkFetcher(params, httpguard.TLSOptions{})
 
 // Client injection. The caller hands in a pre-configured client and the
 // library never touches transport or TLS.
@@ -37,7 +37,7 @@ Injection does **not** hand over credentials, and that catches people out. An HT
 
 That split is deliberate: Go is what `hdf-cli` drives, and resolving the token in the library keeps it out of the CLI's process and out of `ps`. The auth-agnostic TypeScript rule below is the other half of the same decision.
 
-The shared helpers behind the default form live in `fetchers/shared/go`: `TLSOptions`, `NewHTTPClient`, `ValidateAndBuildAPIURL` and `ReadLimitedBody`.
+The shared helpers behind the default form live in `shared/go/httpguard`: `TLSOptions`, `NewHTTPClient`, `ValidateAndBuildAPIURL` and `ReadLimitedBody`. They are direction-neutral — an outbound pusher would need the same three guards — which is why they sit under `shared/go/` beside `exportmap` and `xsdvalidate` rather than under `fetchers/`. `TLSOptions` also carries `ClientCertPath` and `ClientKeyPath` for an API that authenticates the client by certificate.
 
 ## The TypeScript convention: auth-agnostic
 

@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	converter "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-vulnerabilities-to-hdf/go"
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 const testToken = "test-token" //nolint:gosec // test-only credential
@@ -103,7 +103,7 @@ func TestFetch_PaginatesAndAssemblesEnvelope(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("GITLAB_TOKEN", testToken)
 
-	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Project: "security-demo/juice-shop", PageSize: 50, Clock: fixedClock}, shared.TLSOptions{})
+	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Project: "security-demo/juice-shop", PageSize: 50, Clock: fixedClock}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 
 	data, err := f.Fetch(context.Background())

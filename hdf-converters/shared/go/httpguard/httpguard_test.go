@@ -1,4 +1,4 @@
-package shared
+package httpguard
 
 import (
 	"crypto/ecdsa"
@@ -242,6 +242,129 @@ func generateServerCert(t *testing.T, caKey *ecdsa.PrivateKey, caCert *x509.Cert
 		PrivateKey:  serverKey,
 		Leaf:        cert,
 	}
+}
+
+// writeClientCertPair generates a client certificate signed by the given CA and
+// writes the cert and key to files, returning their paths — mirroring how
+// generateServerCert builds the server side.
+func writeClientCertPair(t *testing.T, caKey *ecdsa.PrivateKey, caCert *x509.Certificate) (certPath, keyPath string) {
+	t.Helper()
+	clientKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(3),
+		Subject:      pkix.Name{Organization: []string{"Test Client"}},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+
+	certDER, err := x509.CreateCertificate(rand.Reader, template, caCert, &clientKey.PublicKey, caKey)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	certPath = filepath.Join(dir, "client.pem")
+	keyPath = filepath.Join(dir, "client.key")
+
+	require.NoError(t, os.WriteFile(certPath,
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER}), 0o600))
+	keyDER, err := x509.MarshalECPrivateKey(clientKey)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(keyPath,
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600))
+
+	return certPath, keyPath
+}
+
+// mTLS is what eMASS requires, and TLSOptions could not express it.
+func TestNewHTTPClient_ClientCertificate(t *testing.T) {
+	caKey, caCert := generateTestCAPair(t)
+	serverCert := generateServerCert(t, caKey, caCert)
+	clientCertPath, clientKeyPath := writeClientCertPair(t, caKey, caCert)
+
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caCert)
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = &tls.Config{
+		Certificates: []tls.Certificate{serverCert},
+		MinVersion:   tls.VersionTLS12,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		ClientCAs:    caPool,
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	caCertPath := filepath.Join(t.TempDir(), "ca.pem")
+	require.NoError(t, os.WriteFile(caCertPath,
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caCert.Raw}), 0o600))
+
+	t.Run("without a client certificate the handshake is refused", func(t *testing.T) {
+		client, err := NewHTTPClient(TLSOptions{CACertPath: caCertPath})
+		require.NoError(t, err)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, http.NoBody)
+		require.NoError(t, err)
+		_, err = client.Do(req) //nolint:bodyclose,gosec // error path; httptest URL is not user-tainted
+		require.Error(t, err, "a server requiring client auth must reject a client that presents none")
+	})
+
+	t.Run("with a client certificate the handshake succeeds", func(t *testing.T) {
+		client, err := NewHTTPClient(TLSOptions{
+			CACertPath:     caCertPath,
+			ClientCertPath: clientCertPath,
+			ClientKeyPath:  clientKeyPath,
+		})
+		require.NoError(t, err)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, http.NoBody)
+		require.NoError(t, err)
+		resp, err := client.Do(req) //nolint:gosec // httptest URL is not user-tainted
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+	})
+}
+
+// A half-configured or unreadable pair must fail at construction, naming which
+// part is wrong, rather than at the first request.
+func TestNewHTTPClient_ClientCertificateErrors(t *testing.T) {
+	caKey, caCert := generateTestCAPair(t)
+	certPath, keyPath := writeClientCertPair(t, caKey, caCert)
+
+	t.Run("cert without key", func(t *testing.T) {
+		_, err := NewHTTPClient(TLSOptions{ClientCertPath: certPath})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "ClientKeyPath")
+	})
+
+	t.Run("key without cert", func(t *testing.T) {
+		_, err := NewHTTPClient(TLSOptions{ClientKeyPath: keyPath})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "ClientCertPath")
+	})
+
+	t.Run("missing file", func(t *testing.T) {
+		absent := filepath.Join(t.TempDir(), "absent.pem")
+		_, err := NewHTTPClient(TLSOptions{ClientCertPath: absent, ClientKeyPath: keyPath})
+		require.Error(t, err)
+		// The offending path must appear, not just the static prefix — otherwise
+		// the assertion survives the message dropping the thing it names.
+		require.Contains(t, err.Error(), absent)
+	})
+
+	t.Run("mismatched pair", func(t *testing.T) {
+		_, otherCert := generateTestCAPair(t)
+		otherPath := filepath.Join(t.TempDir(), "other.pem")
+		require.NoError(t, os.WriteFile(otherPath,
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: otherCert.Raw}), 0o600))
+		_, err := NewHTTPClient(TLSOptions{ClientCertPath: otherPath, ClientKeyPath: keyPath})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), otherPath, "the error must name which certificate failed")
+		require.Contains(t, err.Error(), keyPath, "and which key it was paired against")
+	})
 }
 
 func TestReadLimitedBody(t *testing.T) {

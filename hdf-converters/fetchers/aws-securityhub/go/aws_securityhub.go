@@ -21,7 +21,7 @@ import (
 	securitytypes "github.com/aws/aws-sdk-go-v2/service/securityhub/types"
 
 	asffconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/asff-to-hdf/go"
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 )
 
@@ -62,7 +62,7 @@ type AWSSecurityHubParams struct {
 	// When empty, the standard AWS credential chain is used.
 	Profile string
 	// TLS configures custom CA certificates or insecure mode.
-	TLS shared.TLSOptions
+	TLS httpguard.TLSOptions
 	// Filters pass through to GetFindings. Optional; nil means unfiltered.
 	Filters *securitytypes.AwsSecurityFindingFilters
 }
@@ -88,7 +88,7 @@ func NewAWSSecurityHubFetcher(ctx context.Context, params AWSSecurityHubParams) 
 	}
 
 	if params.TLS.CACertPath != "" || params.TLS.Insecure {
-		httpClient, err := shared.NewHTTPClient(params.TLS)
+		httpClient, err := httpguard.NewHTTPClient(params.TLS)
 		if err != nil {
 			return nil, fmt.Errorf("failed to configure TLS: %w", err)
 		}
