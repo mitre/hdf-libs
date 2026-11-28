@@ -5,6 +5,10 @@
     "helpers:pinGitHubActionDigestsToSemver",
     "schedule:weekly"
   ],
+  "ignorePresets": [
+    "security:minimumReleaseAgeNpm",
+    ":pinDevDependencies"
+  ],
   "timezone": "UTC",
   "labels": ["dependencies"],
   "prConcurrentLimit": 10,
@@ -43,7 +47,13 @@
     {
       "description": "Manage security audit overrides manually alongside advisory floors and check-override-freshness.",
       "matchManagers": ["npm"],
-      "matchDepTypes": ["overrides"],
+      "matchDepTypes": ["pnpm-workspace.overrides"],
+      "enabled": false
+    },
+    {
+      "description": "pnpm comes from packageManager and is checksum-pinned in mise.lock; update pnpm and engines alongside mise lock by hand.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["packageManager", "engines"],
       "enabled": false
     },
     {
