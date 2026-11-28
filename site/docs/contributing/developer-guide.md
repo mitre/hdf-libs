@@ -676,7 +676,7 @@ the fix shipped in `1.10.0`, so the target is `^1.10.0`).
 go. A pin nobody can tell is still load-bearing survives every audit by default,
 and the block only grows.
 
-**Re-validate the overrides on each dependabot cycle** (when a batch of dep PRs
+**Re-validate the overrides on each dependency-update cycle** (when a batch of dep PRs
 lands), not reactively when a commit trips over them:
 
 1. `pnpm audit --prod --audit-level=moderate` and `pnpm audit --dev --audit-level=high`.

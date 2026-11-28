@@ -261,7 +261,7 @@ jobs:
       # covers hdf-schema/dist/go, a tracked go.work module whose generated
       # go.mod carries no requirements; if it ever gains any, narrow the
       # exclusion or the SBOM will silently omit them.
-      # Anchore's SHA-pinned action manages the pinned Syft version via Dependabot.
+      # Anchore's SHA-pinned action manages the pinned Syft version via Renovate.
       - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
       - name: Dependency SBOM (SPDX JSON; inventory, no verdict)
         run: |
