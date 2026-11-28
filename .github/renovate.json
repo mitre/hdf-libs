@@ -41,6 +41,12 @@
       "enabled": false
     },
     {
+      "description": "Manage security audit overrides manually alongside advisory floors and check-override-freshness.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["overrides"],
+      "enabled": false
+    },
+    {
       "description": "Group npm development dependencies into one weekly PR.",
       "matchManagers": ["npm"],
       "matchDepTypes": ["devDependencies"],
