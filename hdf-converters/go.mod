@@ -6,7 +6,7 @@ require (
 	github.com/adrg/xdg v0.5.3
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.15
-	github.com/aws/aws-sdk-go-v2/service/configservice v1.74.10
+	github.com/aws/aws-sdk-go-v2/service/configservice v1.76.0
 	github.com/aws/aws-sdk-go-v2/service/securityhub v1.88.0
 	github.com/aws/smithy-go v1.28.9
 	github.com/mitre/hdf-libs/hdf-engine/go/v3 v3.8.0
