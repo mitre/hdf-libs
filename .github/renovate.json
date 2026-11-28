@@ -1,0 +1,74 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    "helpers:pinGitHubActionDigestsToSemver",
+    "schedule:weekly"
+  ],
+  "timezone": "UTC",
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 10,
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "postUpdateOptions": ["gomodTidyAll"],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/testdata/**",
+    "hdf-schema/dist/go/**"
+  ],
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["dependencies", "security"],
+    "minimumReleaseAge": null,
+    "schedule": ["at any time"]
+  },
+  "mise": {
+    "enabled": false
+  },
+  "pip_requirements": {
+    "enabled": false
+  },
+  "pip-compile": {
+    "enabled": true,
+    "managerFilePatterns": ["/^\\.github/requirements/semgrep\\.txt$/"]
+  },
+  "packageRules": [
+    {
+      "description": "Hold TypeScript major updates until typescript-eslint adds support (typescript-eslint#10940).",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "Group npm development dependencies into one weekly PR.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies"],
+      "groupName": "npm dev-dependencies"
+    },
+    {
+      "description": "Group npm production dependencies into one weekly PR.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies"],
+      "groupName": "npm production-dependencies"
+    },
+    {
+      "description": "Intra-repo Go modules resolve locally via replace/go.work and are bumped atomically during releases.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/mitre/hdf-libs/**"],
+      "enabled": false
+    },
+    {
+      "description": "Manage Go toolchain version bumps manually alongside go.work and CI runners.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang"],
+      "enabled": false
+    },
+    {
+      "description": "Group each Go module update across all go.work workspace modules while gomodTidyAll refreshes transitive go.sum entries.",
+      "matchManagers": ["gomod"],
+      "groupName": "go: {{depName}}",
+      "groupSlug": "go-{{depName}}"
+    }
+  ]
+}
