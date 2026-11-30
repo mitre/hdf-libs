@@ -1343,3 +1343,65 @@ describe('non-finite numbers the scan reports', () => {
     expect(req!.epss!.percentile).toBeCloseTo(c.expectPercentile!, 9);
   });
 });
+
+// The shared table the Go suite reads too. TypeScript already omitted an entry
+// with no publish date, so these pin the behavior Go has now been brought to;
+// they could not be red here.
+const EPSS_DATE_CASES = (
+  JSON.parse(
+    readFileSync(
+      join(__dirname, '..', '..', '..', 'shared', 'nessus-epss-date-cases.json'),
+      'utf-8',
+    ),
+  ) as {
+    cases: {
+      name: string;
+      hostStart: string | null;
+      expectEntry: boolean;
+      expectDate?: string;
+    }[];
+  }
+).cases;
+
+function syntheticNessusWithHostStart(hostStart: string | null): string {
+  const tag =
+    hostStart === null
+      ? ''
+      : `        <tag name="HOST_START">${hostStart}</tag>\n`;
+  return `<?xml version="1.0"?>
+<NessusClientData_v2>
+  <Policy>
+    <policyName>Synthetic</policyName>
+    <Preferences><ServerPreferences/></Preferences>
+  </Policy>
+  <Report name="Synthetic">
+    <ReportHost name="10.0.0.1">
+      <HostProperties>
+${tag}      </HostProperties>
+      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999993" pluginName="Synthetic EPSS Date" pluginFamily="General">
+        <cvss_score_source>CVE-2024-99993</cvss_score_source>
+        <cvss_base_score>5.0</cvss_base_score>
+        <epss_score>0.004</epss_score>
+        <epss_percentile>0.42</epss_percentile>
+        <description>Synthetic finding carrying EPSS members.</description>
+      </ReportItem>
+    </ReportHost>
+  </Report>
+</NessusClientData_v2>`;
+}
+
+describe('an EPSS entry needs a publish date', () => {
+  it.each(EPSS_DATE_CASES)('$name', async (c) => {
+    const result = await convertNessusToHdf(
+      syntheticNessusWithHostStart(c.hostStart),
+    );
+    const req = findReqAcrossBaselines(result, '999993');
+    expect(req).toBeDefined();
+    if (!c.expectEntry) {
+      expect(req!.epss).toBeUndefined();
+      return;
+    }
+    expect(req!.epss).toBeDefined();
+    expect(req!.epss!.date).toBe(c.expectDate);
+  });
+});

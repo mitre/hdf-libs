@@ -746,13 +746,26 @@ func TestBuildEpss(t *testing.T) {
 	assert.InDelta(t, 0.9, e.Percentile, 0.001)
 }
 
-func TestEpssDate_FallsBackToToday(t *testing.T) {
-	host := &ReportHost{}
-	got := epssDate(host)
-	// Should be a YYYY-MM-DD shape (10 chars).
-	assert.Len(t, got, 10)
-	assert.Equal(t, "-", got[4:5])
-	assert.Equal(t, "-", got[7:8])
+// This replaces a test that pinned the clock fallback this converter no longer
+// has: Nessus carries no publish date, so a scan without a start time supplies
+// none, and the caller omits the entry.
+func TestEpssDate_ReportsWhetherTheScanSuppliedOne(t *testing.T) {
+	got, dated := epssDate(&ReportHost{HostProperties: HostProperties{Tags: []HostPropertyTag{
+		{Name: "HOST_START", Value: "Mon Jan 29 10:00:00 2024"},
+	}}})
+	assert.True(t, dated)
+	assert.Equal(t, "2024-01-29", got)
+
+	for _, host := range []*ReportHost{
+		nil,
+		{},
+		{HostProperties: HostProperties{Tags: []HostPropertyTag{{Name: "HOST_START", Value: ""}}}},
+		{HostProperties: HostProperties{Tags: []HostPropertyTag{{Name: "HOST_START", Value: "not a date"}}}},
+	} {
+		got, dated = epssDate(host)
+		assert.False(t, dated)
+		assert.Empty(t, got)
+	}
 }
 
 // TestConvertNessusToHDF_Synopsis verifies the Nessus <synopsis> short summary
@@ -1273,4 +1286,88 @@ func TestConvertNessusToHDF_NonFiniteEpssOmitsTheEntry(t *testing.T) {
 			assert.InDelta(t, *c.ExpectPercentile, req.Epss.Percentile, 1e-9)
 		})
 	}
+}
+
+// epssDateCase is a row of the shared table both language suites read.
+type epssDateCase struct {
+	Name        string  `json:"name"`
+	HostStart   *string `json:"hostStart"`
+	ExpectEntry bool    `json:"expectEntry"`
+	ExpectDate  string  `json:"expectDate"`
+}
+
+func loadEpssDateCases(t *testing.T) []epssDateCase {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(shared.GetSharedDir(), "nessus-epss-date-cases.json"))
+	require.NoError(t, err)
+	var table struct {
+		Cases []epssDateCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases)
+	return table.Cases
+}
+
+// syntheticNessusWithHostStart renders one EPSS-bearing report item under a host
+// whose HOST_START is the given raw text; a nil pointer omits the tag.
+func syntheticNessusWithHostStart(hostStart *string) string {
+	tag := ""
+	if hostStart != nil {
+		tag = fmt.Sprintf("        <tag name=\"HOST_START\">%s</tag>\n", *hostStart)
+	}
+	return fmt.Sprintf(`<?xml version="1.0"?>
+<NessusClientData_v2>
+  <Policy>
+    <policyName>Synthetic</policyName>
+    <Preferences><ServerPreferences/></Preferences>
+  </Policy>
+  <Report name="Synthetic">
+    <ReportHost name="10.0.0.1">
+      <HostProperties>
+%s      </HostProperties>
+      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999993" pluginName="Synthetic EPSS Date" pluginFamily="General">
+        <cvss_score_source>CVE-2024-99993</cvss_score_source>
+        <cvss_base_score>5.0</cvss_base_score>
+        <epss_score>0.004</epss_score>
+        <epss_percentile>0.42</epss_percentile>
+        <description>Synthetic finding carrying EPSS members.</description>
+      </ReportItem>
+    </ReportHost>
+  </Report>
+</NessusClientData_v2>`, tag)
+}
+
+// Epss requires a publish date, and Nessus supplies none of its own, so a scan
+// that reports no start time costs the entry: a date read from the clock would
+// convert the same input differently tomorrow.
+func TestConvertNessusToHDF_EpssEntryNeedsAPublishDate(t *testing.T) {
+	for _, c := range loadEpssDateCases(t) {
+		t.Run(c.Name, func(t *testing.T) {
+			result, err := ConvertNessusToHDF([]byte(syntheticNessusWithHostStart(c.HostStart)), converterVersion)
+			require.NoError(t, err)
+
+			req := findReqAcrossBaselines(result, "999993")
+			require.NotNil(t, req)
+			if !c.ExpectEntry {
+				assert.Nil(t, req.Epss, "no scan start means no publish date, so no entry")
+				return
+			}
+			require.NotNil(t, req.Epss)
+			assert.Equal(t, c.ExpectDate, req.Epss.Date)
+		})
+	}
+}
+
+// The same input must convert to the same bytes whenever it runs, which a date
+// read from the clock cannot promise.
+func TestConvertNessusToHDF_EpssDateDoesNotComeFromTheClock(t *testing.T) {
+	today := time.Now().UTC().Format("2006-01-02")
+	result, err := ConvertNessusToHDF([]byte(syntheticNessusWithHostStart(nil)), converterVersion)
+	require.NoError(t, err)
+	req := findReqAcrossBaselines(result, "999993")
+	require.NotNil(t, req)
+	if req.Epss != nil {
+		assert.NotEqual(t, today, req.Epss.Date, "the date was read from the clock")
+	}
+	assert.Nil(t, req.Epss)
 }

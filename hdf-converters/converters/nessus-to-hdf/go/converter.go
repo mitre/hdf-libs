@@ -745,7 +745,12 @@ func buildEpss(item *ReportItem, host *ReportHost) *hdf.Epss {
 	if !scoreReported && !pctReported {
 		return nil
 	}
-	date := epssDate(host)
+	// Epss requires a date beside the numbers, so a scan with no start time
+	// costs the entry rather than taking one from the clock.
+	date, dated := epssDate(host)
+	if !dated {
+		return nil
+	}
 	return &hdf.Epss{
 		Date:       date,
 		Score:      score,
@@ -766,17 +771,19 @@ func epssMember(raw string) (value float64, reported, usable bool) {
 	return f, true, true
 }
 
-// epssDate returns the host's scan start formatted as YYYY-MM-DD, or
-// today's date if the host has no parseable HOST_START.
-func epssDate(host *ReportHost) string {
+// epssDate returns the host's scan start formatted as YYYY-MM-DD. Nessus
+// carries no publish date of its own, so a scan that reports no start time
+// supplies none: reading the clock instead would convert the same input
+// differently tomorrow.
+func epssDate(host *ReportHost) (string, bool) {
 	if host != nil {
 		if hs := getHostPropertyValue(host, "HOST_START"); hs != "" {
 			if t := hdfutil.ParseTimestamp(hs); !t.IsZero() {
-				return t.UTC().Format("2006-01-02")
+				return t.UTC().Format("2006-01-02"), true
 			}
 		}
 	}
-	return time.Now().UTC().Format("2006-01-02")
+	return "", false
 }
 
 func isIPAddress(s string) bool {
