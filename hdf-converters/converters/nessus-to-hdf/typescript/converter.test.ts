@@ -6,6 +6,7 @@ import { TargetType } from '@mitre/hdf-schema';
 import { assertRequirementCount, countXmlElements } from '../../../shared/typescript/anchor.js';
 import { expectValidResults } from '../../../test/helpers/expectValidHdf.js';
 import { serializeHdf } from '../../../shared/typescript/converterutil.js';
+import { nessusScan, item, el } from '../../../test/helpers/nessusInput.js';
 
 const FIXTURES_DIR = join(__dirname, '..', 'fixtures');
 
@@ -1181,36 +1182,6 @@ const COMPUTED_SEVERITY_CASES = (
   ) as { cases: ComputedSeverityCase[] }
 ).cases;
 
-// One ReportItem carrying the case's base vector and score with its computed
-// score as the temporal score, under the element names its version selects.
-function syntheticNessusTemporalScan(c: ComputedSeverityCase): string {
-  const [vectorEl, scoreEl, temporalEl] =
-    c.version === '2.0'
-      ? ['cvss_vector', 'cvss_base_score', 'cvss_temporal_score']
-      : ['cvss3_vector', 'cvss3_base_score', 'cvss3_temporal_score'];
-  return `<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-        <tag name="HOST_START">Mon Jan 29 10:00:00 2024</tag>
-      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999997" pluginName="Synthetic Computed Severity Finding" pluginFamily="Misc.">
-        <cvss_score_source>CVE-2024-99997</cvss_score_source>
-        <${vectorEl}>${c.vector}</${vectorEl}>
-        <${scoreEl}>${c.baseScore}</${scoreEl}>
-        <${temporalEl}>${c.computedScore}</${temporalEl}>
-        <description>Synthetic finding for the computed-severity scale.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`;
-}
-
 describe('Nessus computed severity follows the entry version', () => {
   it('reads a populated shared table', () => {
     expect(COMPUTED_SEVERITY_CASES.length).toBeGreaterThan(0);
@@ -1219,7 +1190,7 @@ describe('Nessus computed severity follows the entry version', () => {
   it.each(COMPUTED_SEVERITY_CASES)(
     'CVSS $version computed $computedScore is $computedSeverity ($note)',
     async (c) => {
-      const result = await convertNessusToHdf(syntheticNessusTemporalScan(c));
+      const result = await convertNessusToHdf(temporalScan(c));
       const req = findReqAcrossBaselines(result, '999997');
       expect(req!.cvss).toHaveLength(1);
       const entry = req!.cvss![0]!;
@@ -1256,61 +1227,79 @@ const nonFiniteCases = JSON.parse(
   }[];
 };
 
-function syntheticNessusWithRawTemporal(field: string, raw: string): string {
-  const vector =
-    field === 'cvss3_temporal_score'
-      ? '        <cvss3_vector>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</cvss3_vector>\n'
-      : '        <cvss_vector>AV:N/AC:L/Au:N/C:P/I:P/A:P</cvss_vector>\n';
-  return `<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-        <tag name="HOST_START">Mon Jan 29 10:00:00 2024</tag>
-      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999995" pluginName="Synthetic Temporal" pluginFamily="General">
-        <cvss_score_source>CVE-2024-99995</cvss_score_source>
-${vector}        <${field}>${raw}</${field}>
-        <description>Synthetic finding carrying a temporal score.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`;
+// The version-specific element names, and the vector that pairs with a
+// temporal field, are the per-case logic the builder does not carry.
+function temporalScan(c: ComputedSeverityCase): string {
+  const [vectorEl, scoreEl, temporalEl] =
+    c.version === '2.0'
+      ? ['cvss_vector', 'cvss_base_score', 'cvss_temporal_score']
+      : ['cvss3_vector', 'cvss3_base_score', 'cvss3_temporal_score'];
+  return nessusScan({
+    items: [
+      item(
+        '999997',
+        el('cvss_score_source', 'CVE-2024-99997'),
+        el(vectorEl!, c.vector),
+        el(scoreEl!, String(c.baseScore)),
+        el(temporalEl!, String(c.computedScore)),
+        el('description', 'Synthetic finding for the computed-severity scale.'),
+      ),
+    ],
+  });
 }
 
-function syntheticNessusWithRawEpss(score: string, percentile: string): string {
-  let el = '';
-  if (score !== '') el += `        <epss_score>${score}</epss_score>\n`;
-  if (percentile !== '') el += `        <epss_percentile>${percentile}</epss_percentile>\n`;
-  return `<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-        <tag name="HOST_START">Mon Jan 29 10:00:00 2024</tag>
-      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999994" pluginName="Synthetic EPSS" pluginFamily="General">
-        <cvss_score_source>CVE-2024-99994</cvss_score_source>
-        <cvss_base_score>5.0</cvss_base_score>
-${el}        <description>Synthetic finding carrying EPSS members.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`;
+function rawTemporalScan(field: string, raw: string): string {
+  const isV3 = field === 'cvss3_temporal_score';
+  return nessusScan({
+    items: [
+      item(
+        '999995',
+        el('cvss_score_source', 'CVE-2024-99995'),
+        el(
+          isV3 ? 'cvss3_vector' : 'cvss_vector',
+          isV3
+            ? 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H'
+            : 'AV:N/AC:L/Au:N/C:P/I:P/A:P',
+        ),
+        el(field, raw),
+        el('description', 'Synthetic finding carrying a temporal score.'),
+      ),
+    ],
+  });
+}
+
+// An empty string omits the element, as a scan that never reported it would.
+function epssScan(score: string, percentile: string): string {
+  const els = [
+    el('cvss_score_source', 'CVE-2024-99994'),
+    el('cvss_base_score', '5.0'),
+  ];
+  if (score !== '') els.push(el('epss_score', score));
+  if (percentile !== '') els.push(el('epss_percentile', percentile));
+  els.push(el('description', 'Synthetic finding carrying EPSS members.'));
+  return nessusScan({ items: [item('999994', ...els)] });
+}
+
+function epssDateScan(hostStart: string | null): string {
+  return nessusScan({
+    hostStart,
+    items: [
+      item(
+        '999993',
+        el('cvss_score_source', 'CVE-2024-99993'),
+        el('cvss_base_score', '5.0'),
+        el('epss_score', '0.004'),
+        el('epss_percentile', '0.42'),
+        el('description', 'Synthetic finding carrying EPSS members.'),
+      ),
+    ],
+  });
 }
 
 describe('non-finite numbers the scan reports', () => {
   it.each(nonFiniteCases.temporalScore)('temporal score: $name', async (c) => {
     const result = await convertNessusToHdf(
-      syntheticNessusWithRawTemporal(c.field, c.raw),
+      rawTemporalScan(c.field, c.raw),
     );
     expect(() => JSON.stringify(result)).not.toThrow();
     const req = findReqAcrossBaselines(result, '999995');
@@ -1330,7 +1319,7 @@ describe('non-finite numbers the scan reports', () => {
 
   it.each(nonFiniteCases.epss)('epss: $name', async (c) => {
     const result = await convertNessusToHdf(
-      syntheticNessusWithRawEpss(c.score, c.percentile),
+      epssScan(c.score, c.percentile),
     );
     const req = findReqAcrossBaselines(result, '999994');
     expect(req).toBeDefined();
@@ -1363,37 +1352,10 @@ const EPSS_DATE_CASES = (
   }
 ).cases;
 
-function syntheticNessusWithHostStart(hostStart: string | null): string {
-  const tag =
-    hostStart === null
-      ? ''
-      : `        <tag name="HOST_START">${hostStart}</tag>\n`;
-  return `<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-${tag}      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999993" pluginName="Synthetic EPSS Date" pluginFamily="General">
-        <cvss_score_source>CVE-2024-99993</cvss_score_source>
-        <cvss_base_score>5.0</cvss_base_score>
-        <epss_score>0.004</epss_score>
-        <epss_percentile>0.42</epss_percentile>
-        <description>Synthetic finding carrying EPSS members.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`;
-}
-
 describe('an EPSS entry needs a publish date', () => {
   it.each(EPSS_DATE_CASES)('$name', async (c) => {
     const result = await convertNessusToHdf(
-      syntheticNessusWithHostStart(c.hostStart),
+      epssDateScan(c.hostStart),
     );
     const req = findReqAcrossBaselines(result, '999993');
     expect(req).toBeDefined();
