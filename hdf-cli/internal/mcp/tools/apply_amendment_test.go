@@ -18,6 +18,7 @@ import (
 // A results doc with one failing requirement, and an amendment that waives it to
 // passed — applying flips compliance 0% → 100% and changes exactly 1 requirement.
 const applyResultsDoc = `{
+  "timestamp": "2026-06-01T00:00:00Z",
   "baselines": [{
     "name": "test-baseline",
     "requirements": [{
@@ -290,6 +291,61 @@ func TestApplyAmendment_WritesDisabled(t *testing.T) {
 
 // TestApplyAmendment_Deterministic — same inputs twice yields byte-identical
 // merged output.
+// The expiry gate and the merge must judge against one instant on this path
+// too. The fixture's own timestamp (2026-06-01) sits inside the waiver window
+// below while the wall clock is past it, so a gate that reads the clock refuses
+// an override the merge would honour — which is what it did until the handler
+// resolved the instant once and passed it to both.
+func TestApplyAmendment_GateJudgesAgainstTheSameInstantAsTheMerge(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HDF_MCP_ROOT", root)
+	t.Setenv("HDF_MCP_ENABLE_WRITES", "1")
+	if err := os.WriteFile(filepath.Join(root, "results.json"), []byte(applyResultsDoc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const inForceAtTheDocumentInstant = `{
+		"name": "mid-window",
+		"overrides": [{
+			"type": "waiver",
+			"requirementId": "AC-1",
+			"status": "passed",
+			"reason": "Risk accepted pending remediation",
+			"appliedBy": {"type": "email", "identifier": "admin@example.com"},
+			"appliedAt": "2026-01-01T00:00:00Z",
+			"expiresAt": "2026-07-01T00:00:00Z"
+		}]
+	}`
+	if err := os.WriteFile(filepath.Join(root, "amend.json"), []byte(inForceAtTheDocumentInstant), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	res, _ := callApply(t, applyInput("results.json", "amend.json", "merged.json", false))
+	if res != nil {
+		t.Fatalf("the gate refused an override in force at the document's instant: %s", payloadText(t, res))
+	}
+
+	raw, err := os.ReadFile(filepath.Join(root, "merged.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]interface{}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	baseline := doc["baselines"].([]interface{})[0].(map[string]interface{})
+	req := baseline["requirements"].([]interface{})[0].(map[string]interface{})
+	if req["effectiveStatus"] != "passed" {
+		t.Fatalf("the merge judged against a different instant than the gate: effectiveStatus = %v", req["effectiveStatus"])
+	}
+	if req["disposition"] != "waiver" {
+		t.Fatalf("the governing waiver must be the disposition, got %v", req["disposition"])
+	}
+}
+
+// The results fixture carries a timestamp, so expiry is judged against the
+// document rather than the instant of the call, and the output depends only on
+// the inputs. Without one the verdict would turn on when the call happened,
+// which is what this test would otherwise fail to notice.
 func TestApplyAmendment_Deterministic(t *testing.T) {
 	root, results, amend := applyEnv(t)
 	t.Setenv("HDF_MCP_ENABLE_WRITES", "1")

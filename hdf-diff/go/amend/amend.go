@@ -35,6 +35,14 @@ type MergeResult struct {
 // the document type and schema are gated by the caller at its boundary (the CLI
 // and MCP entry points) before this is invoked.
 func MergeAmendments(results, amendments []byte) (MergeResult, error) {
+	return MergeAmendmentsAt(results, amendments, time.Now())
+}
+
+// MergeAmendmentsAt is MergeAmendments with the instant expiry is judged
+// against supplied by the caller, so a run is reproducible. It is used when the
+// results document carries no timestamp of its own; a document that carries one
+// is always judged against that, and asOf is then unused.
+func MergeAmendmentsAt(results, amendments []byte, asOf time.Time) (MergeResult, error) {
 	var doc map[string]interface{}
 	if err := json.Unmarshal(results, &doc); err != nil {
 		return MergeResult{}, fmt.Errorf("failed to parse results JSON: %w", err)
@@ -61,6 +69,10 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 		return MergeResult{}, fmt.Errorf("amendments overrides field is not an array")
 	}
 
+	if err := refuseInvalidOverrideStatus(overrides); err != nil {
+		return MergeResult{}, err
+	}
+
 	total := len(overrides)
 	if total == 0 {
 		out, err := json.MarshalIndent(doc, "", "  ")
@@ -69,6 +81,11 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 
 	// Hash the results exactly as they were read, before any modification.
 	checksum := computeSHA256(results)
+
+	// Resolve the instant expiry is judged against once, so the cached
+	// effective fields and the effectiveChecksum stamped below cannot disagree,
+	// and nothing downstream reads the clock.
+	reference := referenceInstant(doc, asOf)
 
 	// Apply each override to matching requirements.
 	applied := 0
@@ -83,7 +100,7 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 			continue
 		}
 		baselineRef, _ := ov["baselineRef"].(string)
-		if applyOverrideToDoc(doc, ov, reqID, baselineRef) {
+		if applyOverrideToDoc(doc, ov, reqID, baselineRef, reference) {
 			applied++
 		} else {
 			unmatched = append(unmatched, reqID)
@@ -100,10 +117,9 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 	}
 
 	// Re-stamp per-requirement effective checksums: overrides change the
-	// effective posture the checksum hashes. Expiry is anchored to the
-	// document timestamp for determinism.
-	docTimestamp, _ := doc["timestamp"].(string)
-	if err := diff.StampEffectiveChecksums(doc, docTimestamp); err != nil {
+	// effective posture the checksum hashes. Both this and the cached fields
+	// use the one reference instant, so they cannot disagree about expiry.
+	if err := diff.StampEffectiveChecksums(doc, reference); err != nil {
 		return MergeResult{}, fmt.Errorf("failed to stamp effective checksums: %w", err)
 	}
 
@@ -118,14 +134,51 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 	return MergeResult{Output: out, Applied: applied, Total: total, Unmatched: unmatched}, err
 }
 
+// referenceInstant is the instant overrides are judged expired against: the
+// document's own timestamp when it carries a usable one, otherwise the caller's
+// asOf. Nothing is written back — timestamp means when the assessment was
+// executed, which an amendment does not know, so a document that carries none
+// keeps none and the caller owns the instant instead.
+func referenceInstant(doc map[string]interface{}, asOf time.Time) string {
+	if ts, ok := doc["timestamp"].(string); ok && !hdfutil.ParseTimestamp(ts).IsZero() {
+		return ts
+	}
+	return hdfutil.NormalizeTimestamp(asOf).Format(time.RFC3339Nano)
+}
+
+// ReferenceInstant resolves the instant override expiry is judged against for
+// these results, by the same rule the merge uses internally. A caller that
+// gates before merging resolves it once and passes the same value to both, so
+// the gate cannot refuse an override the merge would honour, or admit one the
+// merge then discards.
+func ReferenceInstant(results []byte, asOf time.Time) time.Time {
+	var doc map[string]interface{}
+	if err := json.Unmarshal(results, &doc); err != nil {
+		return asOf
+	}
+	return hdfutil.ParseTimestamp(referenceInstant(doc, asOf))
+}
+
+// HasReferenceInstant reports whether a results document carries a timestamp
+// usable as the instant override expiry is judged against. A caller that cannot
+// supply one itself uses this to refuse rather than let the wall clock decide a
+// verdict nothing records.
+func HasReferenceInstant(results []byte) bool {
+	var doc map[string]interface{}
+	if err := json.Unmarshal(results, &doc); err != nil {
+		return false
+	}
+	ts, ok := doc["timestamp"].(string)
+	return ok && !hdfutil.ParseTimestamp(ts).IsZero()
+}
+
 // applyOverrideToDoc finds the matching requirement across all baselines and
 // applies the override.
 // applyOverrideToDoc reports whether it found a requirement to apply to. The
 // caller needs that answer: an amendments document may legitimately cover a
 // fleet and be applied per host, so "matched nothing here" is normal, but it
 // must leave the document alone rather than half-stamping it.
-func applyOverrideToDoc(doc, override map[string]interface{}, reqID, baselineRef string) bool {
-	referenceTimestamp, _ := doc["timestamp"].(string)
+func applyOverrideToDoc(doc, override map[string]interface{}, reqID, baselineRef, referenceTimestamp string) bool {
 	baselinesRaw, ok := doc["baselines"]
 	if !ok {
 		return false
@@ -184,12 +237,40 @@ func applyOverrideToReq(req, override map[string]interface{}, referenceTimestamp
 	resolveEffectiveFields(req, referenceTimestamp)
 }
 
+// validOverrideStatuses is the Result_Status vocabulary an override may name.
 var validOverrideStatuses = map[hdf.ResultStatus]bool{
 	hdf.Passed: true, hdf.Failed: true, hdf.NotApplicable: true, hdf.NotReviewed: true, hdf.Error: true,
 }
 
-// resolveEffectiveFields sets effectiveStatus, effectiveImpact and disposition from
-// the governing override rather than the one applied last. A requirement that
+// refuseInvalidOverrideStatus rejects an override naming a status outside the
+// Result_Status vocabulary. Neither thing that could be written is valid:
+// keeping the value emits a document off its own enum, and dropping it leaves a
+// status-only override carrying neither a status nor an impact, which
+// Status_Override's anyOf forbids. Both entry points schema-gate the amendments
+// document before reaching this, so in practice it guards direct library use.
+func refuseInvalidOverrideStatus(overrides []interface{}) error {
+	for i, ovRaw := range overrides {
+		ov, isObject := ovRaw.(map[string]interface{})
+		if !isObject {
+			continue
+		}
+		raw, present := ov["status"]
+		if !present {
+			continue
+		}
+		status, isString := raw.(string)
+		if !isString || !validOverrideStatuses[hdf.ResultStatus(status)] {
+			return fmt.Errorf("overrides.%d: status must be one of passed, failed, notApplicable, notReviewed or error", i)
+		}
+	}
+	return nil
+}
+
+// resolveEffectiveFields brings the cached effective fields in line with the
+// ladder, which resolves them from the governing (most recently applied,
+// non-expired) override rather than the one applied last. Every field is
+// written from the same helpers the effectiveChecksum is stamped from, so the
+// cache and the checksum cannot describe different outcomes. A requirement that
 // cannot be typed is left as it was.
 func resolveEffectiveFields(req map[string]interface{}, referenceTimestamp string) {
 	raw, err := json.Marshal(req)
@@ -201,30 +282,8 @@ func resolveEffectiveFields(req map[string]interface{}, referenceTimestamp strin
 		return
 	}
 
-	windows := make([]hdfutil.StatusOverrideInput, len(typed.StatusOverrides))
-	carriesStatus, carriesImpact := false, false
-	for i := range typed.StatusOverrides {
-		ov := &typed.StatusOverrides[i]
-		if ov.Status != nil && !validOverrideStatuses[*ov.Status] {
-			ov.Status = nil
-		}
-		carriesStatus = carriesStatus || ov.Status != nil
-		carriesImpact = carriesImpact || ov.Impact != nil
-		windows[i] = hdfutil.StatusOverrideInput{AppliedAt: ov.AppliedAt, ExpiresAt: ov.ExpiresAt}
-	}
-
-	if carriesStatus {
-		req["effectiveStatus"] = diff.ComputeEffectiveStatus(typed, referenceTimestamp)
-	}
-	if carriesImpact {
-		hasImpact := func(i int) bool { return typed.StatusOverrides[i].Impact != nil }
-		ref := hdfutil.ParseTimestamp(referenceTimestamp)
-		if i := hdfutil.GoverningOverrideIndex(windows, hasImpact, ref); i >= 0 {
-			req["effectiveImpact"] = typed.StatusOverrides[i].Impact.Value
-		} else {
-			delete(req, "effectiveImpact")
-		}
-	}
+	req["effectiveStatus"] = diff.ComputeEffectiveStatus(typed, referenceTimestamp)
+	req["effectiveImpact"] = diff.ComputeEffectiveImpact(typed, referenceTimestamp)
 	if disposition := diff.ComputeDisposition(typed, referenceTimestamp); disposition != nil {
 		req["disposition"] = string(*disposition)
 	} else {
@@ -413,6 +472,13 @@ type VerifyResult struct {
 // against the hdf-amendments schema, classifies every override as valid,
 // expired or structurally invalid, and verifies the previousChecksum chain.
 func VerifyAmendments(amendments []byte) (*VerifyResult, error) {
+	return VerifyAmendmentsAt(amendments, time.Now())
+}
+
+// VerifyAmendmentsAt is VerifyAmendments with the instant expiry is judged
+// against supplied by the caller, so apply can judge the gate and the merge
+// against one instant instead of two.
+func VerifyAmendmentsAt(amendments []byte, asOf time.Time) (*VerifyResult, error) {
 	var doc map[string]interface{}
 	if err := json.Unmarshal(amendments, &doc); err != nil {
 		return nil, fmt.Errorf("failed to parse amendments JSON: %w", err)
@@ -442,7 +508,7 @@ func VerifyAmendments(amendments []byte) (*VerifyResult, error) {
 	}
 
 	result.TotalOverrides = len(ovList)
-	now := time.Now()
+	now := asOf
 
 	for i, ovRaw := range ovList {
 		ov, isObject := ovRaw.(map[string]interface{})
@@ -530,6 +596,12 @@ func refuseDraft(doc map[string]interface{}) error {
 // written, and a structurally invalid one because it is not an amendments
 // document. The remedy in every case is to fix the document, not to bypass this.
 func RefuseUnverified(amendments []byte) error {
+	return RefuseUnverifiedAt(amendments, time.Now())
+}
+
+// RefuseUnverifiedAt is RefuseUnverified with the instant expiry is judged
+// against supplied by the caller.
+func RefuseUnverifiedAt(amendments []byte, asOf time.Time) error {
 	var doc map[string]interface{}
 	if err := json.Unmarshal(amendments, &doc); err != nil {
 		return fmt.Errorf("failed to parse amendments JSON: %w", err)
@@ -540,7 +612,7 @@ func RefuseUnverified(amendments []byte) error {
 		return err
 	}
 
-	result, err := VerifyAmendments(amendments)
+	result, err := VerifyAmendmentsAt(amendments, asOf)
 	if err != nil {
 		return err
 	}

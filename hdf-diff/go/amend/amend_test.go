@@ -1,9 +1,12 @@
 package amend
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -501,9 +504,10 @@ func TestMergeAmendments_ImpactOverride(t *testing.T) {
 		reqs := baseline["requirements"].([]interface{})
 		req := reqs[0].(map[string]interface{})
 
-		// effectiveStatus should NOT be set (impact-only override)
-		_, hasEffectiveStatus := req["effectiveStatus"]
-		assert.False(t, hasEffectiveStatus, "impact-only override should not set effectiveStatus")
+		// An impact-only override leaves the status to the results roll-up, which
+		// the merge still writes: the ladder always has an answer for this field.
+		assert.Equal(t, "failed", req["effectiveStatus"],
+			"no override carries a status, so the roll-up governs")
 
 		// effectiveImpact should be set
 		assert.Equal(t, 0.3, req["effectiveImpact"])
@@ -607,8 +611,8 @@ func TestMergeAmendments_InvalidStatusValues(t *testing.T) {
 		statusJSON string
 		desc       string
 	}{
-		{"invalid string", `"EVIL_INJECTION"`, "invalid status string should not set effectiveStatus"},
-		{"non-string type", `42`, "non-string status should not set effectiveStatus"},
+		{"invalid string", `"EVIL_INJECTION"`, "an out-of-enum status must be refused, not written or dropped"},
+		{"non-string type", `42`, "a non-string status must be refused, not written or dropped"},
 	}
 
 	for _, tc := range tests {
@@ -625,19 +629,14 @@ func TestMergeAmendments_InvalidStatusValues(t *testing.T) {
 					"expiresAt": "2099-12-31T00:00:00Z"
 				}]
 			}`, tc.statusJSON)
+			// Neither writing the value (off the Result_Status enum) nor dropping
+			// it (Status_Override's anyOf requires a status or an impact, so a
+			// status-only override left with neither is invalid) can produce a
+			// schema-valid document, so the merge refuses instead.
 			merged, err := mergeBytes([]byte(minimalResults), []byte(amendments))
-			require.NoError(t, err)
-
-			var doc map[string]interface{}
-			require.NoError(t, json.Unmarshal(merged, &doc))
-
-			baselines := doc["baselines"].([]interface{})
-			baseline := baselines[0].(map[string]interface{})
-			reqs := baseline["requirements"].([]interface{})
-			req := reqs[0].(map[string]interface{})
-
-			_, hasEffective := req["effectiveStatus"]
-			assert.False(t, hasEffective, tc.desc)
+			require.Error(t, err, tc.desc)
+			assert.Contains(t, err.Error(), "status")
+			assert.Nil(t, merged, "a refused merge must emit no document")
 		})
 	}
 }
@@ -1489,9 +1488,24 @@ func TestMergeAmendments_NamesUnmatchedOverrides(t *testing.T) {
 // and returns the merged requirement.
 func requirementAfterMerge(t *testing.T, overrides string) map[string]interface{} {
 	t.Helper()
+	return requirementAfterMergeSeeded(t, nil, overrides)
+}
+
+// requirementAfterMergeSeeded is requirementAfterMerge with cached fields planted
+// on AC-1 first, so a test can prove the merge replaces a stale cache rather
+// than merely never writing one.
+func requirementAfterMergeSeeded(t *testing.T, seed map[string]interface{}, overrides string) map[string]interface{} {
+	t.Helper()
 	var doc map[string]interface{}
 	require.NoError(t, json.Unmarshal([]byte(minimalResults), &doc))
 	doc["timestamp"] = "2026-06-01T00:00:00Z"
+	if len(seed) > 0 {
+		target := doc["baselines"].([]interface{})[0].(map[string]interface{})
+		req := target["requirements"].([]interface{})[0].(map[string]interface{})
+		for k, v := range seed {
+			req[k] = v
+		}
+	}
 	results, err := json.Marshal(doc)
 	require.NoError(t, err)
 
@@ -1533,11 +1547,19 @@ func TestMergeAmendments_GoverningOverrideSetsTheEffectiveFields(t *testing.T) {
 
 		assert.InDelta(t, 0.9, req["effectiveImpact"], 1e-9)
 		assert.Equal(t, "riskAdjustment", req["disposition"])
-		assert.NotContains(t, req, "effectiveStatus", "an impact-only override does not write a status")
+		assert.Equal(t, "failed", req["effectiveStatus"],
+			"no override carries a status, so the roll-up governs")
 	})
 
 	t.Run("an override that expired before the document timestamp governs nothing", func(t *testing.T) {
-		req := requirementAfterMerge(t, `[
+		// The requirement arrives carrying a cache from an earlier producer, so
+		// the assertions below fail if the merge merely declines to write these
+		// fields instead of clearing what no longer governs.
+		req := requirementAfterMergeSeeded(t, map[string]interface{}{
+			"effectiveImpact": 0.1,
+			"disposition":     "waiver",
+			"effectiveStatus": "passed",
+		}, `[
 			{"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted", `+applier+`,
 			 "impact": {"value": 0.1, "justification": "Compensating control"},
 			 "appliedAt": "2026-01-01T00:00:00Z", "expiresAt": "2026-03-01T00:00:00Z"}
@@ -1545,7 +1567,110 @@ func TestMergeAmendments_GoverningOverrideSetsTheEffectiveFields(t *testing.T) {
 
 		require.Len(t, req["statusOverrides"], 1, "the lapsed override stays on the record")
 		assert.Equal(t, "failed", req["effectiveStatus"])
-		assert.NotContains(t, req, "effectiveImpact")
+		assert.InDelta(t, 0.5, req["effectiveImpact"], 1e-9,
+			"the lapsed re-score is discarded for the requirement's own impact")
 		assert.NotContains(t, req, "disposition")
+	})
+}
+
+// The cached effective fields are an output cache the merge must bring in line
+// with the ladder, so a value a previous producer left behind is replaced, not
+// preserved. Without this the cache and the effectiveChecksum stamped in the
+// same merge can describe different impacts.
+func TestMergeAmendments_StaleEffectiveFieldsAreReplaced(t *testing.T) {
+	const applier = `"appliedBy": {"type": "email", "identifier": "admin@example.com"}`
+
+	t.Run("a stale effectiveImpact is replaced when no override carries an impact", func(t *testing.T) {
+		req := requirementAfterMergeSeeded(t, map[string]interface{}{"effectiveImpact": 0.1}, `[
+			{"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted", `+applier+`,
+			 "appliedAt": "2026-05-01T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"}
+		]`)
+
+		assert.InDelta(t, 0.5, req["effectiveImpact"], 1e-9,
+			"the requirement's own impact governs when no override re-scores it")
+
+		// The cache and the checksum are two producers of the same answer, and
+		// the defect this guards against was them disagreeing inside one
+		// document: the cache kept 0.1 while the checksum hashed 0.5. Pinning
+		// both here fails if either drifts.
+		assert.Equal(t, "passed", req["effectiveStatus"])
+		assert.Equal(t, "waiver", req["disposition"])
+		want := sha256.Sum256([]byte(`{"status":"passed","impact":0.5,"disposition":"waiver"}`))
+		checksum, ok := req["effectiveChecksum"].(map[string]interface{})
+		require.True(t, ok, "the merge must stamp an effectiveChecksum")
+		assert.Equal(t, hex.EncodeToString(want[:]), checksum["value"],
+			"the checksum must hash the same effective fields the cache carries")
+	})
+}
+
+// Expiry needs an instant to judge against. The document's own timestamp is it
+// when there is one; otherwise the caller supplies it, and the merge writes
+// nothing back — timestamp records when the assessment ran, which an amendment
+// does not know.
+func TestMergeAmendments_JudgesExpiryAgainstAnExplicitInstant(t *testing.T) {
+	const lapsedWaiver = `{"name": "lapsed", "overrides": [{
+		"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted",
+		"appliedBy": {"type": "email", "identifier": "admin@example.com"},
+		"appliedAt": "2026-01-01T00:00:00Z", "expiresAt": "2026-03-01T00:00:00Z"}]}`
+
+	mergeAt := func(t *testing.T, results []byte, asOf time.Time) (map[string]interface{}, []byte) {
+		t.Helper()
+		res, err := MergeAmendmentsAt(results, []byte(lapsedWaiver), asOf)
+		require.NoError(t, err)
+		var doc map[string]interface{}
+		require.NoError(t, json.Unmarshal(res.Output, &doc))
+		return doc["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})[0].(map[string]interface{}), res.Output
+	}
+
+	t.Run("the instant decides whether the waiver has lapsed", func(t *testing.T) {
+		inForce, _ := mergeAt(t, []byte(minimalResults), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
+		lapsed, _ := mergeAt(t, []byte(minimalResults), time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		assert.Equal(t, "passed", inForce["effectiveStatus"], "before expiry the waiver governs")
+		assert.Equal(t, "failed", lapsed["effectiveStatus"], "after expiry the roll-up governs")
+
+		// The checksum is stamped from the same resolved instant as the cache,
+		// so it moves with it. Asserting it here is what stops the two
+		// consumers drifting onto different instants: a stamp that read the
+		// clock instead would hash the lapsed posture in both cases.
+		checksumOf := func(req map[string]interface{}) interface{} {
+			return req["effectiveChecksum"].(map[string]interface{})["value"]
+		}
+		want := sha256.Sum256([]byte(`{"status":"passed","impact":0.5,"disposition":"waiver"}`))
+		assert.Equal(t, hex.EncodeToString(want[:]), checksumOf(inForce),
+			"the checksum must hash the posture the supplied instant produces")
+		assert.NotEqual(t, checksumOf(inForce), checksumOf(lapsed),
+			"a different instant is a different posture, so a different checksum")
+	})
+
+	t.Run("the same inputs and instant produce byte-identical output", func(t *testing.T) {
+		asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+		_, first := mergeAt(t, []byte(minimalResults), asOf)
+		_, second := mergeAt(t, []byte(minimalResults), asOf)
+		assert.Equal(t, string(first), string(second))
+	})
+
+	t.Run("a document without a timestamp is not given one", func(t *testing.T) {
+		res, err := MergeAmendmentsAt([]byte(minimalResults), []byte(lapsedWaiver), time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		require.NoError(t, err)
+		var doc map[string]interface{}
+		require.NoError(t, json.Unmarshal(res.Output, &doc))
+		assert.NotContains(t, doc, "timestamp",
+			"timestamp records when the assessment ran, so the merge must not invent one")
+		assert.False(t, HasReferenceInstant(res.Output), "and it still reports as carrying no instant")
+	})
+
+	t.Run("a document's own timestamp wins over the caller's instant", func(t *testing.T) {
+		var seeded map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(minimalResults), &seeded))
+		seeded["timestamp"] = "2026-02-01T00:00:00Z"
+		results, err := json.Marshal(seeded)
+		require.NoError(t, err)
+		require.True(t, HasReferenceInstant(results))
+
+		req, out := mergeAt(t, results, time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
+		var doc map[string]interface{}
+		require.NoError(t, json.Unmarshal(out, &doc))
+		assert.Equal(t, "2026-02-01T00:00:00Z", doc["timestamp"], "the document's own timestamp is left alone")
+		assert.Equal(t, "passed", req["effectiveStatus"], "judged against the document, not the caller's instant")
 	})
 }
