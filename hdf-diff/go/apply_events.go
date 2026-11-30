@@ -306,7 +306,9 @@ func placeEntries(sites []requirementSite, payload []map[string]interface{}) {
 		for _, j := range site.indexes {
 			drop[j] = true
 		}
-		kept := make([]interface{}, 0, len(reqs)+len(shares[i]))
+		// Sized on the entries already there: a share replaces the ones it drops, so
+		// the count barely moves and only a growing id reallocates.
+		kept := make([]interface{}, 0, len(reqs))
 		written := false
 		for j, r := range reqs {
 			if !drop[j] {
