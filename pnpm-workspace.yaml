@@ -32,6 +32,10 @@ minimumReleaseAgeExclude:
   # the cooldown and the pre-commit audit blocks every commit until it is taken;
   # goes when 1.16.2 ages past the window.
   - follow-redirects@1.16.2
+  # GHSA-ghv9-86vm-4v8m's patched cross-spawn line (7.1.0 onward) is all younger
+  # than the cooldown, and the pre-commit audit blocks every commit until it is
+  # taken; goes when 7.1.2 ages past the window.
+  - cross-spawn@7.1.2
 # Forced patched versions for transitive advisories (see the security gate).
 # Every target is a RANGE, never an exact version: an exact pin names the floor
 # itself, so when the advisory's patched floor rises the pin becomes the new
@@ -51,6 +55,10 @@ overrides:
   # esbuild 0.21.5 via vite 5.4.x under vitepress 1.x; goes with the vitepress
   # 2.x bump that also clears the vite suppressions below.
   "esbuild@<0.25.0": "^0.25.0"
+  # GHSA-ghv9-86vm-4v8m — cross-spawn 7.0.6 command injection when spawning a
+  # batch file on Windows, reached through 20 paths, every one of them eslint
+  # under a dev dependency; goes when eslint declares ^7.1.0 itself.
+  "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
   # GHSA-g3hv-75wg-m249 — minimatch 7.0.0 through 11.0.0, via
   # @stryker-mutator/core (~10.2.4) and @typescript-eslint/typescript-estree
   # (^10.2.2), both dev. Supersedes the <10.2.3 hold, which pinned into this
