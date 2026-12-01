@@ -44,6 +44,16 @@ func TestDiffHdf_IsReflexiveOnEverySharedResultsFixture(t *testing.T) {
 			comp, err := DiffHdf(context.Background(), doc, []hdf.HDFResults{doc}, defaultOpts())
 			require.NoError(t, err)
 
+			// A positive count as well: every zero-counter assertion below also holds for a
+			// comparison that emitted no diffs at all.
+			total := 0
+			for _, baseline := range doc.Baselines {
+				total += len(baseline.Requirements)
+			}
+			require.Positive(t, total)
+			assert.Equal(t, total, comp.Summary.Unchanged, tc.why)
+			assert.Len(t, comp.RequirementDiffs, total, tc.why)
+
 			assert.Zero(t, comp.Summary.New, tc.why)
 			assert.Zero(t, comp.Summary.Absent, tc.why)
 			assert.Zero(t, comp.Summary.Fixed, tc.why)

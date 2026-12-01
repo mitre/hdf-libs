@@ -18,6 +18,7 @@ interface SharedMatchCase {
   old: Record<string, unknown>[];
   new: Record<string, unknown>[];
   matched: [string, string][];
+  matchedPackages?: [string, string][];
   unmatchedOld: string[];
   unmatchedNew: string[];
   why: string;
@@ -28,6 +29,9 @@ const table = JSON.parse(
 ) as { cases: SharedMatchCase[] };
 
 const titleOf = (req: Record<string, unknown>): string => (req['title'] as string | undefined) ?? '';
+
+const firstPackageOf = (req: Record<string, unknown>): string =>
+  ((req['affectedPackages'] as { name?: string }[] | undefined) ?? [])[0]?.name ?? '';
 
 describe('shared duplicate-id matching cases', () => {
   it('carries cases for every strategy both engines implement', () => {
@@ -55,6 +59,12 @@ describe('shared duplicate-id matching cases', () => {
       for (const [i, want] of tc.matched.entries()) {
         expect(titleOf(result.matched[i]!.oldReq), `pair ${i} old side: ${tc.why}`).toBe(want[0]);
         expect(titleOf(result.matched[i]!.newReq), `pair ${i} new side: ${tc.why}`).toBe(want[1]);
+      }
+      // Asserted on the package wherever the two titles are deliberately equal: such a case
+      // exists to pin affectedPackages as the discriminator, which titles cannot show.
+      for (const [i, want] of (tc.matchedPackages ?? []).entries()) {
+        expect(firstPackageOf(result.matched[i]!.oldReq), `pair ${i} old package: ${tc.why}`).toBe(want[0]);
+        expect(firstPackageOf(result.matched[i]!.newReq), `pair ${i} new package: ${tc.why}`).toBe(want[1]);
       }
       expect(result.unmatchedOld.map(titleOf), tc.why).toEqual(tc.unmatchedOld);
       expect(result.unmatchedNew.map(titleOf), tc.why).toEqual(tc.unmatchedNew);
