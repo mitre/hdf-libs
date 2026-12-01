@@ -16,7 +16,21 @@ import (
 // every undecidable record would make the command useless on a populated system.
 func Reconcile(desired Desired, remote []Entity, policy Policy) (Plan, error) {
 	byKey := make(map[entityID]Entity, len(remote))
+	var unmatchable []Unmatchable
 	for _, r := range remote {
+		// A target record with no natural key cannot be correlated to anything
+		// the package carries — an eMASS POA&M created by hand has no
+		// externalUid, for instance. Indexing it under the empty key would let
+		// it collide with another; dropping it silently would let the push
+		// create a duplicate of a record the operator already has.
+		if r.Key == "" {
+			unmatchable = append(unmatchable, Unmatchable{
+				Kind:     r.Kind,
+				RemoteID: r.ID,
+				Reason:   "the target record carries no natural key, so nothing in this package can be matched to it",
+			})
+			continue
+		}
 		byKey[entityID{r.Kind, r.Key}] = r
 	}
 
@@ -33,7 +47,7 @@ func Reconcile(desired Desired, remote []Entity, policy Policy) (Plan, error) {
 		seen[id] = true
 	}
 
-	plan := Plan{Steps: make([]Step, 0, len(desired.Entities))}
+	plan := Plan{Steps: make([]Step, 0, len(desired.Entities)), Unmatchable: unmatchable}
 	for _, want := range desired.Entities {
 		current, found := byKey[entityID{want.Kind, want.Key}]
 		if !found {

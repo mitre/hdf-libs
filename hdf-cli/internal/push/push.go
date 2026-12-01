@@ -83,6 +83,19 @@ func (s Step) Writes() bool { return s.Action == ActionCreate || s.Action == Act
 // Plan is the whole decision, inspectable before anything is sent.
 type Plan struct {
 	Steps []Step
+	// Unmatchable are records the target holds that carry no natural key, so
+	// nothing in the package can correspond to them. They are reported, never
+	// written: a push that created alongside one would be silently duplicating
+	// a record an operator already has.
+	Unmatchable []Unmatchable
+}
+
+// Unmatchable is one record on the target that no package entity can be matched
+// against, named so an operator sees it before confirming a push.
+type Unmatchable struct {
+	Kind     EntityKind
+	RemoteID string
+	Reason   string
 }
 
 // Writes returns only the steps that would send something.

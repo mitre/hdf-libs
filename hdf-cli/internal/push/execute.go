@@ -91,26 +91,29 @@ func writeBatched(ctx context.Context, target BatchWriter, plan Plan, receipt *R
 	for _, kind := range writeKinds(plan) {
 		steps := stepsOfKind(plan, kind)
 
+		// Outcomes are read whether or not an error came back: a writer that
+		// issues one request per entity reports what landed before it stopped,
+		// and discarding that would record a write that happened as a failure.
 		outcomes, err := target.WriteBatch(ctx, kind, steps)
-		if err != nil {
-			// The request itself failed, so no entity in it was written.
-			for _, step := range steps {
-				receipt.Record(step.Entity.Kind, step.Entity.Key, OutcomeFailed, "", nil, err)
-			}
-			return fmt.Errorf("writing a batch of %s: %w", kind, err)
-		}
-
 		byKey := make(map[string]BatchOutcome, len(outcomes))
 		for _, outcome := range outcomes {
 			byKey[outcome.Key] = outcome
 		}
+
 		for _, step := range steps {
 			outcome, reported := byKey[step.Entity.Key]
 			switch {
+			case !reported && err != nil:
+				// The request covering it failed and it reported nothing of its
+				// own, so the error is what is known about it.
+				failures++
+				receipt.Record(step.Entity.Kind, step.Entity.Key, OutcomeFailed, "", nil, err)
 			case !reported:
 				failures++
 				receipt.Record(step.Entity.Kind, step.Entity.Key, OutcomeFailed, "", nil,
 					fmt.Errorf("the target reported no outcome for this entity"))
+			case outcome.NotAttempted:
+				receipt.Record(step.Entity.Kind, step.Entity.Key, OutcomePlanned, "", nil, nil)
 			case outcome.Err != nil:
 				failures++
 				receipt.Record(step.Entity.Kind, step.Entity.Key, OutcomeFailed, "", nil, outcome.Err)
@@ -118,6 +121,10 @@ func writeBatched(ctx context.Context, target BatchWriter, plan Plan, receipt *R
 				receipt.Record(step.Entity.Kind, step.Entity.Key, outcomeFor(step.Action),
 					outcome.Result.RemoteID, outcome.Result.RemoteState, nil)
 			}
+		}
+
+		if err != nil {
+			return fmt.Errorf("writing a batch of %s: %w", kind, err)
 		}
 	}
 	if failures > 0 {
@@ -212,4 +219,9 @@ type BatchOutcome struct {
 	Key    string
 	Result WriteResult
 	Err    error
+	// NotAttempted marks an entity the target never tried, which a writer that
+	// issues one request per entity reports after it stops at a failure. It is
+	// neither a write nor a failure, so it must not be recorded as either: the
+	// receipt is the recovery record, and a re-push reads it.
+	NotAttempted bool
 }
