@@ -2043,3 +2043,47 @@ describe('XML input gate', () => {
     await expect(convertXccdfToHdf(input)).rejects.toThrow(refusal);
   });
 });
+
+// Character references in element text decode as Go's encoding/xml decodes them.
+// Synthetic XML input, not a committed fixture.
+describe('character references in element text', () => {
+  it('decode in reference text, version, status and CCI idents (benchmark path)', async () => {
+    const input = '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.1" xmlns:dc="http://purl.org/dc/elements/1.1/" id="x_benchmark">' +
+      '<status date="2021-02-02">&#97;ccepted</status><title>t</title><description>d</description><version>1.0&amp;2</version>' +
+      '<Group id="g"><title>g</title><Rule id="SV-1r1_rule" severity="low"><version>X-1&amp;2</version><title>r1</title><description>d</description>' +
+      '<reference href="https://example.invalid/iso">ISO/IEC 27001 &amp; 27002</reference>' +
+      '<reference><dc:publisher>DISA &amp; NIST</dc:publisher><dc:identifier>V-&#49;</dc:identifier><dc:type>DPMS&#32;Target</dc:type></reference>' +
+      '<ident system="http://cyber.mil/cci">CCI-&#48;00366</ident>' +
+      '</Rule></Group></Benchmark>';
+    const baseline = JSON.parse(await convertXccdfBenchmarkToHdf(input)) as HDFBaseline;
+
+    expect(baseline.version).toBe('1.0&2');
+    expect(baseline.extensions?.passthrough?.['benchmarkStatus']).toBe('accepted');
+    expect(baseline.requirements).toHaveLength(1);
+    const req = baseline.requirements[0]!;
+    expect(req.refs).toEqual([
+      { ref: 'ISO/IEC 27001 & 27002', url: 'https://example.invalid/iso' },
+      { ref: [{ identifier: 'V-1', publisher: 'DISA & NIST', type: 'DPMS Target' }] },
+    ]);
+    expect(req.tags?.['stig_id']).toBe('X-1&2');
+    expect(req.tags?.['cci']).toEqual(['CCI-000366']);
+    expect(req.tags?.['nist']).toEqual(['CM-6 b']);
+  });
+
+  it('decode in CCE and legacy idents (results path)', async () => {
+    const input = '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_moc.elpmaxe.www_benchmark_test">' +
+      '<status>incomplete</status><version>1.0</version>' +
+      '<Rule id="xccdf_moc.elpmaxe.www_rule_1" severity="low"><title>r1</title>' +
+      '<ident system="https://ncp.nist.gov/cce">CCE-&#x38;0000-0</ident>' +
+      '<ident system="http://cyber.mil/legacy">V-&#55;1849</ident>' +
+      '</Rule>' +
+      '<TestResult id="xccdf_moc.elpmaxe.www_testresult_1" start-time="2012-12-10T13:47:29" end-time="2012-12-10T13:47:29">' +
+      '<rule-result idref="xccdf_moc.elpmaxe.www_rule_1" time="2012-12-10T13:47:29"><result>pass</result></rule-result>' +
+      '</TestResult></Benchmark>';
+    const hdf = JSON.parse(await convertXccdfResultsToHdf(input)) as HDFResults;
+
+    const req = findReq(hdf, 'xccdf_moc.elpmaxe.www_rule_1');
+    expect(req!.tags?.['cce']).toBe('CCE-80000-0');
+    expect(req!.tags?.['legacy_id']).toEqual(['V-71849']);
+  });
+});

@@ -2137,3 +2137,64 @@ func TestRuleResultDispositions_ComplianceDenominator(t *testing.T) {
 	assert.Equal(t, 3, counts[hdf.NotApplicable],
 		"notselected, notapplicable and informational all leave the denominator")
 }
+
+// Character references in element text decode as encoding/xml decodes them:
+// reference text, rule and benchmark version, status, and ident values.
+// Synthetic XML input, not a committed fixture.
+func TestConvertXccdfBenchmarkToHDF_DecodesCharacterReferencesInElementText(t *testing.T) {
+	input := []byte(`<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.1" xmlns:dc="http://purl.org/dc/elements/1.1/" id="x_benchmark">` +
+		`<status date="2021-02-02">&#97;ccepted</status><title>t</title><description>d</description><version>1.0&amp;2</version>` +
+		`<Group id="g"><title>g</title><Rule id="SV-1r1_rule" severity="low"><version>X-1&amp;2</version><title>r1</title><description>d</description>` +
+		`<reference href="https://example.invalid/iso">ISO/IEC 27001 &amp; 27002</reference>` +
+		`<reference><dc:publisher>DISA &amp; NIST</dc:publisher><dc:identifier>V-&#49;</dc:identifier><dc:type>DPMS&#32;Target</dc:type></reference>` +
+		`<ident system="http://cyber.mil/cci">CCI-&#48;00366</ident>` +
+		`</Rule></Group></Benchmark>`)
+	baseline, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
+	require.NoError(t, err)
+
+	raw, err := json.Marshal(baseline)
+	require.NoError(t, err)
+	var doc struct {
+		Version    string `json:"version"`
+		Extensions struct {
+			Passthrough map[string]any `json:"passthrough"`
+		} `json:"extensions"`
+		Requirements []struct {
+			Refs []map[string]any `json:"refs"`
+			Tags map[string]any   `json:"tags"`
+		} `json:"requirements"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &doc))
+
+	assert.Equal(t, "1.0&2", doc.Version)
+	assert.Equal(t, "accepted", doc.Extensions.Passthrough["benchmarkStatus"])
+	require.Len(t, doc.Requirements, 1)
+	req := doc.Requirements[0]
+	assert.Equal(t, []map[string]any{
+		{"ref": "ISO/IEC 27001 & 27002", "url": "https://example.invalid/iso"},
+		{"ref": []any{map[string]any{"identifier": "V-1", "publisher": "DISA & NIST", "type": "DPMS Target"}}},
+	}, req.Refs)
+	assert.Equal(t, "X-1&2", req.Tags["stig_id"])
+	assert.Equal(t, []any{"CCI-000366"}, req.Tags["cci"])
+	assert.Equal(t, []any{"CM-6 b"}, req.Tags["nist"])
+}
+
+// The results path reads CCE and legacy idents from element text the same way.
+// Synthetic XML input, not a committed fixture.
+func TestConvertXccdfResultsToHDF_DecodesCharacterReferencesInIdents(t *testing.T) {
+	input := []byte(`<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_moc.elpmaxe.www_benchmark_test">` +
+		`<status>incomplete</status><version>1.0</version>` +
+		`<Rule id="xccdf_moc.elpmaxe.www_rule_1" severity="low"><title>r1</title>` +
+		`<ident system="https://ncp.nist.gov/cce">CCE-&#x38;0000-0</ident>` +
+		`<ident system="http://cyber.mil/legacy">V-&#55;1849</ident>` +
+		`</Rule>` +
+		`<TestResult id="xccdf_moc.elpmaxe.www_testresult_1" start-time="2012-12-10T13:47:29" end-time="2012-12-10T13:47:29">` +
+		`<rule-result idref="xccdf_moc.elpmaxe.www_rule_1" time="2012-12-10T13:47:29"><result>pass</result></rule-result>` +
+		`</TestResult></Benchmark>`)
+	result, err := ConvertXccdfResultsToHDF(input, converterVersion)
+	require.NoError(t, err)
+
+	req := shared.MustFindRequirement(t, result.Baselines[0].Requirements, "xccdf_moc.elpmaxe.www_rule_1")
+	assert.Equal(t, "CCE-80000-0", req.Tags["cce"])
+	assert.Equal(t, []string{"V-71849"}, req.Tags["legacy_id"])
+}
