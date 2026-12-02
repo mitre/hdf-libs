@@ -168,9 +168,14 @@ generator renders them identically in both languages; `cis_controls` is the one 
 | CIS rule id, `Profile` membership, `@role`, the `cc`/`controls` idents and safeguards | `cis_id`, `cis_level`, `cis_profiles`, `assessment_status`, `cis_controls` | the CIS family row of decision 6; these replace the URN list and the `["L1","L2"]` form of the 2026-10-28 revision, which no existing profile uses |
 
 Tags because that is where every per-rule identifier and marker already lives, where the InSpec generator reads,
-and where `hdf query --tag` can filter. An empty source produces no tag, ever: not an empty string, not an empty
-list (the benchmark path emitted `stig_id: ""` and `nist: []` on every CIS and SSG rule before decision 6). `nist` is
-never absent either: a rule of any family with no NIST mapping gets `nist: ["CM-6"]` (Configuration Settings), the default this repository already gives a configuration check with no specific mapping (`aws-config-to-hdf`, `asff-to-hdf`). The names are the snake_case of the
+and where `hdf query --tag` can filter. An empty source produces no tag: not an empty string, not an empty list (the
+benchmark path emitted `stig_id: ""` and `nist: []` on every CIS and SSG rule before decision 6). One tag has a
+default instead: `nist` is never absent, and a rule of any family with no NIST mapping gets `nist: ["CM-6"]`
+(Configuration Settings). That is a decision of this ADR, following the two converters that already
+floor an unmapped configuration check to CM-6 (`aws-config-to-hdf`, `asff-to-hdf`, through the shared
+`DefaultConfigManagementNIST`); it is not a repository-wide norm: other converters fall back by tool category (SA-11
+and RA-5, SI-2 and RA-5, CM-8) or leave the tag out (across the 43 converters with goldens, `nist` is absent on 37
+requirements and empty on none outside this converter; register finding F12). The names are the snake_case of the
 DISA element names (`mitigation_control`, singular, as `MitigationControl` is). The CKL path carries the same facts
 under `tags.cklMetadata` with the CKL field names (`False_Positives`, `Mitigation_Control`, `Potential_Impact`,
 `Security_Override_Guidance`, …) and `legacy_ids` (plural); those are the checklist's own field names, kept for the
@@ -351,7 +356,7 @@ descriptions when the text exists. The family part is:
 | Descriptions | `default` from `VulnDiscussion`, `check`, `fix`; the ten sub-elements as tags | `default`, `rationale`, `fix`; `check` when inline content exists (the six CIS fixtures carry no separate audit, default-value or impact elements) | `default`, `rationale`, `warning`; `fix` is the shell `fix` script, because SSG publishes no `fixtext` (0 of 1,540 RHEL 9 rules), and the scripts for the other systems (Ansible and six smaller ones, about 5 MB in the RHEL 9 build) are not carried yet: where they live is deferred until the hardening generator needs them |
 | Severity model | `high`/`medium`/`low` → impact 0.7/0.5/0.3, CAT I/II/III | none in the file: `severity` medium and impact 0.5, the convention MITRE's CIS baselines use | `high`/`medium`/`low` as DISA; `unknown` (3% to 7% of rules in v0.1.82) becomes medium and 0.5, which is DISA's own rating for the four `unknown` rules in RHEL 9's STIG profile |
 | `inspec.yml` | `name` kebab of the benchmark id, `version` `<version>.<release>.0` | `name` the benchmark slug with `-cis` (`google-chrome-cis`), `version` as published (`2.1.0`) | `name` the id after `_benchmark_`, `version` as published |
-| Ansible (ADR-0018) | `cat1`–`cat3`, toggles `<role>_sv_NNNNNN` | `level1`–`level3`, toggles `<role>_rule_1_1_11`; upgrade matching needs the title tier because CIS renumbers sections between versions | the rule short name as key: toggles `<role>_<short name>` (lowercased, any other character as `_`), group switches `<role>_high`, `<role>_medium`, `<role>_low` |
+| Ansible (hardening ADR-0018, unmerged) | `cat1`–`cat3`, toggles `<role>_sv_NNNNNN` | `level1`–`level3`, toggles `<role>_rule_1_1_11`; upgrade matching needs the title tier because CIS renumbers sections between versions | the rule short name as key: toggles `<role>_<short name>` (lowercased, any other character as `_`), unique across the benchmark; group switches `<role>_high`, `<role>_medium`, `<role>_low`, and `<role>_info` for an `informational` rule (SSG tags it `info_severity`); an `unknown` rule is medium and falls under `<role>_medium` |
 
 **One builder, one table.** The family table is data: `hdf-converters/shared/xccdf-families.json`, loaded by both
 parsers and the InSpec generator, with a schema and a test that every row is exercised by a fixture. One
@@ -370,11 +375,15 @@ deduplicated and sorted (the placeholder safeguard `0.0` is skipped): `cci` from
 from the crosswalk's own validated `nist_control`, both exposed by `hdf-mappings` as CIS-to-CCI and CIS-to-NIST lookups. The existing
 CCI-to-NIST table is a test cross-check on the crosswalk, not the source. A safeguard the crosswalk does not cover
 (one v7 sentinel) contributes nothing; a CIS rule left with no mapping has no `cci` tag and the default `nist` of
-`CM-6`. Each safeguard is looked up in the mapping file for the exact Controls version the rule cites. The DISA family keeps every tag it
+`CM-6`. Each safeguard is looked up in the mapping file for the exact Controls version the rule cites; the crosswalk
+publishes one file per version (`cis-cci-mapping-v7.json`, `-v8.json`, `-v8.1.json`), so `7.0` resolves to the v7
+file, `8.0` to the v8 file, `8.1` to the v8.1 file, and `6.1` (Chrome v1.2.0) to none. The DISA family keeps every tag it
 has today. One DISA value changes: a rule with no CCI that carries DoD Instruction 8500.2 IA controls (the manuals
 of 2009 to 2015 and a few still published) gets `nist` from DoD CIO's 2014 crosswalk of those controls to SP 800-53
 Revision 4, vendored into `hdf-mappings`, and no `cci`, because DoD assigned none (register gap 18). A DISA rule
-with neither gets the default `nist` of `CM-6`, as any rule with no mapping does. The CIS and SSG
+with neither gets the default `nist` of `CM-6`, as any rule with no mapping does. On a rule that is not a
+configuration check (a procedural or documentation rule in the older manuals), `CM-6` is a placeholder that keeps the
+tag present, not a mapping any source states. The CIS and SSG
 rows are chosen to match the profiles already in use (MITRE's CIS baselines, SAF CLI's `--idType cis`), so the
 upgrade matcher meets prior work that looks like its own output.
 
@@ -399,8 +408,8 @@ upgrade matcher meets prior work that looks like its own output.
   `documentShape`, `xccdfVersion`, `benchmarkFamily`, the CIS family tags of decision 6, the ten sub-element names.
   They are chosen here; renaming later is a breaking change for consumers.
 - Every CIS and SSG golden changes shape once decision 6 lands (the STIG tags leave, the family tags arrive); the
-  DISA goldens change only in `nist` on a rule with no CCI. The generated CIS profile changes completely, which is
-  the point.
+  DISA goldens change only in the three passthrough keys (`documentShape`, `xccdfVersion`, `benchmarkFamily`) and in
+  `nist` on a rule with no CCI. The generated CIS profile changes completely, which is the point.
 - Two vocabularies for the DISA sub-elements exist until the CKL exporter reads both.
 
 **Risks:**
@@ -431,11 +440,13 @@ upgrade matcher meets prior work that looks like its own output.
 - Settled 2026-11-23, replacing the author's proposals of 2026-11-21: the `cis_controls` key is the exact CIS Controls
   version the file states (`"6.1"`, `"7.0"`, `"8.0"`, `"8.1"`), and a safeguard's CCI and NIST control come from the
   mapping file for that exact version, because the mapping data is published per version. A rule of any family with no
-  NIST mapping gets `nist: ["CM-6"]`, the repository's existing default for a configuration check with no specific
-  mapping; that covers the 28 DISA fixture rules with neither a CCI nor an IA control and a CIS rule that cites only
+  NIST mapping gets `nist: ["CM-6"]`, following the default that `aws-config-to-hdf` and `asff-to-hdf` give a
+  configuration check with no specific mapping (decision 6); that covers the 28 DISA fixture rules with neither a CCI nor an IA control and a CIS rule that cites only
   an uncovered Controls version. In generated Ansible an SSG rule is keyed on its short name: toggle
   `<role>_<short name>`, lowercased with any other character as `_` (58 of 1,540 RHEL 9 names need it), with group
-  switches by severity, as SSG's own Ansible tags tasks `high_severity`, `medium_severity` and `low_severity`.
+  switches by severity, as SSG's own Ansible tags tasks `high_severity`, `medium_severity` and `low_severity`
+  (`<role>_info` for an `informational` rule, which SSG tags `info_severity`; an `unknown` rule is medium). Toggles
+  are unique across the benchmark (register artifact 2).
 - Deferred 2026-11-21: where SSG's `fix` scripts for systems other than the shell live. A requirement has no
   `extensions` member, the scripts total about 5 MB in one build, and nothing reads them yet.
 - Settled 2026-11-20, for now: a CIS rule's `cci` tag holds the primary CCI only; the supporting CCIs stay in the
@@ -622,7 +633,8 @@ children, done) and `lrgu7.20` (vendor schemas for the DISA and CIS vocabularies
   repository, commit, sha256 as retrieved), `hdf-mappings/src/cis/`, `hdf-mappings/go/cis/`, their tests, the
   converter's CIS family row, goldens, the allowlist rows for `cci` and `nist` on CIS fixtures
 - ACs: `CISToCCI(version, safeguard)` (primary, supporting available) and `CISToNIST(version, safeguard)` (the
-  crosswalk's `nist_control`) in both languages, byte-identical results from one shared vector table; a test
+  crosswalk's `nist_control`) in both languages, byte-identical results from one shared vector table, whose cases
+  include each stated version resolving to its file (`7.0` to v7, `8.0` to v8, `8.1` to v8.1, `6.1` to none); a test
   cross-checks every entry's primary CCI against the existing CCI-to-NIST table and records the disagreements; a CIS
   fixture rule with safeguards 5.4 (v8.0) and 4.1 (v7.0) carries `cci` and `nist` in its golden; an unmapped safeguard
   contributes nothing, and a rule left with no mapping has no `cci` and the default `nist` of `CM-6`; the `hdf-mappings` README table gains the two rows.
