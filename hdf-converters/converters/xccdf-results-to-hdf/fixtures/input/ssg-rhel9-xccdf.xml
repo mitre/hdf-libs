@@ -1,27 +1,28 @@
-<xccdf-1.2:Benchmark xmlns:cpe-lang="http://cpe.mitre.org/language/2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:html="http://www.w3.org/1999/xhtml" xmlns:xccdf-1.2="http://checklists.nist.gov/xccdf/1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="xccdf_org.ssgproject.content_benchmark_RHEL-9" xsi:schemaLocation="http://checklists.nist.gov/xccdf/1.2 xccdf-1.2.xsd" style="SCAP_1.2" resolved="true" xml:lang="en-US">
+<?xml version="1.0" encoding="UTF-8"?>
+<xccdf-1.2:Benchmark xmlns:xccdf-1.2="http://checklists.nist.gov/xccdf/1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="xccdf_org.ssgproject.content_benchmark_RHEL-9" xsi:schemaLocation="http://checklists.nist.gov/xccdf/1.2 xccdf-1.2.xsd" style="SCAP_1.2" resolved="true" xml:lang="en-US">
       <xccdf-1.2:status date="2026-09-01">draft</xccdf-1.2:status>
       <xccdf-1.2:title>Guide to the Secure Configuration of Red Hat Enterprise Linux 9</xccdf-1.2:title>
       <xccdf-1.2:description>This guide presents a catalog of security-relevant
 configuration settings for Red Hat Enterprise Linux 9. It is a rendering of
 content structured in the eXtensible Configuration Checklist Description Format (XCCDF)
 in order to support security automation.  The SCAP content is
-is available in the <html:code>scap-security-guide</html:code> package which is developed at
+is available in the <html:code xmlns:html="http://www.w3.org/1999/xhtml">scap-security-guide</html:code> package which is developed at
 
-    <html:a href="https://www.open-scap.org/security-policies/scap-security-guide">https://www.open-scap.org/security-policies/scap-security-guide</html:a>.
-<html:br/>
-    <html:br/>
+    <html:a xmlns:html="http://www.w3.org/1999/xhtml" href="https://www.open-scap.org/security-policies/scap-security-guide">https://www.open-scap.org/security-policies/scap-security-guide</html:a>.
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+    <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 Providing system administrators with such guidance informs them how to securely
 configure systems under their control in a variety of network roles. Policy
 makers and baseline creators can use this catalog of settings, with its
 associated references to higher-level security control catalogs, in order to
-assist them in security baseline creation. This guide is a <html:em>catalog, not a
+assist them in security baseline creation. This guide is a <html:em xmlns:html="http://www.w3.org/1999/xhtml">catalog, not a
 checklist</html:em>, and satisfaction of every item is not likely to be possible or
 sensible in many operational scenarios. However, the XCCDF format enables
 granular selection and adjustment of settings, and their association with OVAL
 and OCIL content provides an automated checking capability. Transformations of
 this document, and its associated automated checking content, are capable of
 providing baselines that meet a diverse set of policy objectives. Some example
-XCCDF <html:em>Profiles</html:em>, which are selections of items that form checklists and
+XCCDF <html:em xmlns:html="http://www.w3.org/1999/xhtml">Profiles</html:em>, which are selections of items that form checklists and
 can be used as baselines, are available with this guide. They can be
 processed, in an automated fashion, with tools that support the Security
 Content Automation Protocol (SCAP). The DISA STIG, which provides required
@@ -34,8 +35,8 @@ creators of this guidance assume no responsibility whatsoever for its use by
 other parties, and makes no guarantees, expressed or implied, about its
 quality, reliability, or any other characteristic.
 </xccdf-1.2:notice>
-      <xccdf-1.2:front-matter>The SCAP Security Guide Project<html:br/>
-    <html:a href="https://www.open-scap.org/security-policies/scap-security-guide">https://www.open-scap.org/security-policies/scap-security-guide</html:a>
+      <xccdf-1.2:front-matter>The SCAP Security Guide Project<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+    <html:a xmlns:html="http://www.w3.org/1999/xhtml" href="https://www.open-scap.org/security-policies/scap-security-guide">https://www.open-scap.org/security-policies/scap-security-guide</html:a>
    </xccdf-1.2:front-matter>
       <xccdf-1.2:rear-matter>Red Hat and Red Hat Enterprise Linux are either registered
 trademarks or trademarks of Red Hat, Inc. in the United States and other
@@ -68,7 +69,7 @@ respective companies.</xccdf-1.2:rear-matter>
       <xccdf-1.2:reference href="https://www.cyber.mil/stigs/downloads/?_dl_facet_stigs=operating-systems%2Cunix-linux">stigid</xccdf-1.2:reference>
       <xccdf-1.2:reference href="https://www.cyber.mil/stigs/srg-stig-tools/">stigref</xccdf-1.2:reference>
       <xccdf-1.2:reference href="https://www.cyber.mil/stigs/srg-stig-tools#vulnerability_id">stigref_vulnerability_id</xccdf-1.2:reference>
-      <cpe-lang:platform-specification>
+      <cpe-lang:platform-specification xmlns:cpe-lang="http://cpe.mitre.org/language/2.0">
         <cpe-lang:platform id="aarch64_arch">
           <cpe-lang:logical-test operator="AND" negate="false">
             <cpe-lang:check-fact-ref system="http://oval.mitre.org/XMLSchema/oval-definitions-5" href="ssg-rhel9-cpe-oval.xml" id-ref="oval:ssg-proc_sys_kernel_osrelease_arch_aarch64:def:1"/>
@@ -676,9 +677,9 @@ respective companies.</xccdf-1.2:rear-matter>
       <xccdf-1.2:platform idref="cpe:/o:redhat:enterprise_linux:9"/>
       <xccdf-1.2:version update="https://github.com/ComplianceAsCode/content/releases/latest">0.1.82</xccdf-1.2:version>
       <xccdf-1.2:metadata>
-        <dc:publisher>SCAP Security Guide Project</dc:publisher>
-        <dc:creator>SCAP Security Guide Project</dc:creator>
-        <dc:source>https://github.com/ComplianceAsCode/content/releases/latest</dc:source>
+        <dc:publisher xmlns:dc="http://purl.org/dc/elements/1.1/">SCAP Security Guide Project</dc:publisher>
+        <dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">SCAP Security Guide Project</dc:creator>
+        <dc:source xmlns:dc="http://purl.org/dc/elements/1.1/">https://github.com/ComplianceAsCode/content/releases/latest</dc:source>
       </xccdf-1.2:metadata>
       <xccdf-1.2:Profile id="xccdf_org.ssgproject.content_profile_anssi_bp28_enhanced">
         <xccdf-1.2:title override="true">ANSSI-BP-028 (enhanced)</xccdf-1.2:title>
@@ -1126,8 +1127,8 @@ updates.</xccdf-1.2:description>
 are top-level system directories which should be placed on their
 own physical partition or logical volume. The installer's default
 partitioning scheme creates separate logical volumes for
-<html:code>/</html:code>, <html:code>/boot</html:code>, and <html:code>swap</html:code>.
-<html:ul><html:li>If starting with any of the default layouts, check the box to
+<html:code xmlns:html="http://www.w3.org/1999/xhtml">/</html:code>, <html:code xmlns:html="http://www.w3.org/1999/xhtml">/boot</html:code>, and <html:code xmlns:html="http://www.w3.org/1999/xhtml">swap</html:code>.
+<html:ul xmlns:html="http://www.w3.org/1999/xhtml"><html:li>If starting with any of the default layouts, check the box to
 \"Review and modify partitioning.\" This allows for the easy creation
 of additional logical volumes inside the volume group already
 created, though it may require making <html:code>/</html:code>'s logical volume smaller to
@@ -1145,13 +1146,13 @@ listed above. The Logical Volume Manager (LVM) makes this possible.</xccdf-1.2:d
             <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_partition_for_srv" severity="unknown">
               <xccdf-1.2:title>Ensure /srv Located On Separate Partition</xccdf-1.2:title>
               <xccdf-1.2:description>If a file server (FTP, TFTP...) is hosted locally, create a separate partition
-for <html:code>/srv</html:code> at installation time (or migrate it later using LVM). If
-<html:code>/srv</html:code> will be mounted from another system such as an NFS server, then
+for <html:code xmlns:html="http://www.w3.org/1999/xhtml">/srv</html:code> at installation time (or migrate it later using LVM). If
+<html:code xmlns:html="http://www.w3.org/1999/xhtml">/srv</html:code> will be mounted from another system such as an NFS server, then
 creating a separate partition is not necessary at installation time, and the
 mountpoint can instead be configured later.</xccdf-1.2:description>
               <xccdf-1.2:reference href="https://cyber.gouv.fr/sites/default/files/document/linux_configuration-en-v2.pdf">R28</xccdf-1.2:reference>
               <xccdf-1.2:rationale>Srv deserves files for local network file server such as FTP. Ensuring
-that <html:code>/srv</html:code> is mounted on its own partition enables the setting of
+that <html:code xmlns:html="http://www.w3.org/1999/xhtml">/srv</html:code> is mounted on its own partition enables the setting of
 more restrictive mount options, and also helps ensure that
 users cannot trivially fill partitions used for log or audit data storage.</xccdf-1.2:rationale>
               <xccdf-1.2:ident system="https://ncp.nist.gov/cce">CCE-90846-7</xccdf-1.2:ident>
@@ -1175,7 +1176,7 @@ size = 1073741824
             </xccdf-1.2:Rule>
             <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_partition_for_tmp" severity="low">
               <xccdf-1.2:title>Ensure /tmp Located On Separate Partition</xccdf-1.2:title>
-              <xccdf-1.2:description>The <html:code>/tmp</html:code> directory is a world-writable directory used
+              <xccdf-1.2:description>The <html:code xmlns:html="http://www.w3.org/1999/xhtml">/tmp</html:code> directory is a world-writable directory used
 for temporary file storage. Ensure it has its own partition or
 logical volume at installation time, or migrate it using LVM.</xccdf-1.2:description>
               <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">12</xccdf-1.2:reference>
@@ -1205,8 +1206,8 @@ logical volume at installation time, or migrate it using LVM.</xccdf-1.2:descrip
               <xccdf-1.2:reference href="https://www.cyber.mil/stigs/downloads/?_dl_facet_stigs=operating-systems%2Cunix-linux">RHEL-09-231015</xccdf-1.2:reference>
               <xccdf-1.2:reference href="https://www.cyber.mil/stigs/srg-stig-tools/">SV-257844r1044918_rule</xccdf-1.2:reference>
               <xccdf-1.2:reference href="https://www.cyber.mil/stigs/srg-stig-tools#vulnerability_id">V-257844</xccdf-1.2:reference>
-              <xccdf-1.2:rationale>The <html:code>/tmp</html:code> partition is used as temporary storage by many programs.
-Placing <html:code>/tmp</html:code> in its own partition enables the setting of more
+              <xccdf-1.2:rationale>The <html:code xmlns:html="http://www.w3.org/1999/xhtml">/tmp</html:code> partition is used as temporary storage by many programs.
+Placing <html:code xmlns:html="http://www.w3.org/1999/xhtml">/tmp</html:code> in its own partition enables the setting of more
 restrictive mount options, which can help protect programs which use it.</xccdf-1.2:rationale>
               <xccdf-1.2:ident system="https://ncp.nist.gov/cce">CCE-90845-9</xccdf-1.2:ident>
               <xccdf-1.2:fix system="urn:xccdf:fix:script:kickstart" id="partition_for_tmp">
@@ -1255,20 +1256,20 @@ administrators.</xccdf-1.2:description>
               <xccdf-1.2:title>Ensure that Users Have Sensible Umask Values</xccdf-1.2:title>
               <xccdf-1.2:description>The umask setting controls the default permissions
 for the creation of new files.
-With a default <html:code>umask</html:code> setting of 077, files and directories
+With a default <html:code xmlns:html="http://www.w3.org/1999/xhtml">umask</html:code> setting of 077, files and directories
 created by users will not be readable by any other user on the
 system. Users who wish to make specific files group- or
 world-readable can accomplish this by using the chmod command.
 Additionally, users can make all their files readable to their
-group by default by setting a <html:code>umask</html:code> of 027 in their shell
+group by default by setting a <html:code xmlns:html="http://www.w3.org/1999/xhtml">umask</html:code> of 027 in their shell
 configuration files. If default per-user groups exist (that is, if
 every user has a default group whose name is the same as that
 user's username and whose only member is the user), then it may
-even be safe for users to select a <html:code>umask</html:code> of 007, making it very
+even be safe for users to select a <html:code xmlns:html="http://www.w3.org/1999/xhtml">umask</html:code> of 007, making it very
 easy to intentionally share files with groups of which the user is
 a member.
-<html:br/>
-        <html:br/>
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+        <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
        </xccdf-1.2:description>
               <xccdf-1.2:Value id="xccdf_org.ssgproject.content_value_var_accounts_user_umask" type="string">
                 <xccdf-1.2:title>Sensible umask</xccdf-1.2:title>
@@ -1282,9 +1283,9 @@ a member.
               <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_accounts_umask_etc_bashrc" severity="medium">
                 <xccdf-1.2:title>Ensure the Default Bash Umask is Set Correctly</xccdf-1.2:title>
                 <xccdf-1.2:description>To ensure the default umask for users of the Bash shell is set properly,
-add or correct the <html:code>umask</html:code> setting in <html:code>/etc/bashrc</html:code> to read
+add or correct the <html:code xmlns:html="http://www.w3.org/1999/xhtml">umask</html:code> setting in <html:code xmlns:html="http://www.w3.org/1999/xhtml">/etc/bashrc</html:code> to read
 as follows:
-<html:pre>umask <xccdf-1.2:sub idref="xccdf_org.ssgproject.content_value_var_accounts_user_umask" use="legacy"/>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">umask <xccdf-1.2:sub idref="xccdf_org.ssgproject.content_value_var_accounts_user_umask" use="legacy"/>
          </html:pre>
         </xccdf-1.2:description>
                 <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">18</xccdf-1.2:reference>
@@ -1441,8 +1442,8 @@ fi
 sort, and this brings with it the substantial risk of network
 attack. This section discusses the security impact of decisions
 about networking which must be made when configuring a system.
-<html:br/>
-      <html:br/>
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+      <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 This section also discusses firewalls, network access
 controls, and other network security frameworks, which allow
 system-level rules to be written that can limit an attackers' ability
@@ -1453,19 +1454,19 @@ system's network services are available to particular hosts or
 networks.</xccdf-1.2:description>
           <xccdf-1.2:Group id="xccdf_org.ssgproject.content_group_network-firewalld">
             <xccdf-1.2:title>firewalld</xccdf-1.2:title>
-            <xccdf-1.2:description>The dynamic firewall daemon <html:code>firewalld</html:code> provides a
+            <xccdf-1.2:description>The dynamic firewall daemon <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> provides a
 dynamically managed firewall with support for network “zones” to assign
 a level of trust to a network and its associated connections and interfaces.
 It has support for IPv4 and IPv6 firewall settings. It supports Ethernet
 bridges and has a separation of runtime and permanent configuration options.
 It also has an interface for services or applications to add firewall rules
 directly.
-<html:br/>
-A graphical configuration tool, <html:code>firewall-config</html:code>, is used to configure
-<html:code>firewalld</html:code>, which in turn uses <html:code>iptables</html:code> tool to communicate
-with <html:code>Netfilter</html:code> in the kernel which implements packet filtering.
-<html:br/>
-The firewall service provided by <html:code>firewalld</html:code> is dynamic rather than
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+A graphical configuration tool, <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewall-config</html:code>, is used to configure
+<html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code>, which in turn uses <html:code xmlns:html="http://www.w3.org/1999/xhtml">iptables</html:code> tool to communicate
+with <html:code xmlns:html="http://www.w3.org/1999/xhtml">Netfilter</html:code> in the kernel which implements packet filtering.
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+The firewall service provided by <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> is dynamic rather than
 static because changes to the configuration can be made at anytime and are
 immediately implemented. There is no need to save or apply the changes. No
 unintended disruption of existing network connections occurs as no part of
@@ -1601,10 +1602,10 @@ undesired network traffic to be accepted on the interface.</xccdf-1.2:rationale>
 For every zone, a default behavior can be set that handles incoming traffic that
 is not further specified. Such behavior is defined by setting the target of the zone.
 The possible options are:
-- <html:code>ACCEPT</html:code> - accepts all incoming packets except those disabled by a specific rule.
-- <html:code>REJECT</html:code> - disables all incoming packets except those that have been allowed in
+- <html:code xmlns:html="http://www.w3.org/1999/xhtml">ACCEPT</html:code> - accepts all incoming packets except those disabled by a specific rule.
+- <html:code xmlns:html="http://www.w3.org/1999/xhtml">REJECT</html:code> - disables all incoming packets except those that have been allowed in
    specific rules and the source machine is informed about the rejection.
-- <html:code>DROP</html:code> - disables all incoming packets except those that have been allowed in
+- <html:code xmlns:html="http://www.w3.org/1999/xhtml">DROP</html:code> - disables all incoming packets except those that have been allowed in
    specific rules and no information sent to the source machine.</xccdf-1.2:description>
               <xccdf-1.2:reference href="https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf">SYS.1.1.A19</xccdf-1.2:reference>
               <xccdf-1.2:rationale>To reduce the attack surface of a system, all services and ports should be blocked unless
@@ -1619,15 +1620,15 @@ required.</xccdf-1.2:rationale>
               <xccdf-1.2:title>Inspect and Activate Default firewalld Rules</xccdf-1.2:title>
               <xccdf-1.2:description>Firewalls can be used to separate networks into different zones
 based on the level of trust the user has decided to place on the devices and
-traffic within that network. <html:code>NetworkManager</html:code> informs firewalld to which
+traffic within that network. <html:code xmlns:html="http://www.w3.org/1999/xhtml">NetworkManager</html:code> informs firewalld to which
 zone an interface belongs. An interface's assigned zone can be changed by
-<html:code>NetworkManager</html:code> or via the <html:code>firewall-config</html:code> tool.
-<html:br/>
-The zone settings in <html:code>/etc/firewalld/</html:code> are a range of preset settings
+<html:code xmlns:html="http://www.w3.org/1999/xhtml">NetworkManager</html:code> or via the <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewall-config</html:code> tool.
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+The zone settings in <html:code xmlns:html="http://www.w3.org/1999/xhtml">/etc/firewalld/</html:code> are a range of preset settings
 which can be quickly applied to a network interface. These are the zones
 provided by firewalld sorted according to the default trust level of the
 zones from untrusted to trusted:
-<html:ul><html:li><html:code>drop</html:code><html:br/><html:p>Any incoming network packets are dropped, there is no
+<html:ul xmlns:html="http://www.w3.org/1999/xhtml"><html:li><html:code>drop</html:code><html:br/><html:p>Any incoming network packets are dropped, there is no
 reply. Only outgoing network connections are possible.</html:p></html:li><html:li><html:code>block</html:code><html:br/><html:p>Any incoming network connections are rejected with an
 <html:code>icmp-host-prohibited</html:code> message for IPv4 and <html:code>icmp6-adm-prohibited</html:code>
 for IPv6. Only network connections initiated from within the system are
@@ -1644,17 +1645,17 @@ on networks to not harm your computer. Only selected incoming connections are
 accepted.</html:p></html:li><html:li><html:code>internal</html:code><html:br/><html:p>For use on internal networks. You mostly trust the
 other computers on the networks to not harm your computer. Only selected
 incoming connections are accepted.</html:p></html:li><html:li><html:code>trusted</html:code><html:br/><html:p>All network connections are accepted.</html:p></html:li></html:ul>
-        <html:br/>
+        <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 It is possible to designate one of these zones to be the default zone. When
-interface connections are added to <html:code>NetworkManager</html:code>, they are assigned
+interface connections are added to <html:code xmlns:html="http://www.w3.org/1999/xhtml">NetworkManager</html:code>, they are assigned
 to the default zone. On installation, the default zone in firewalld is set to
 be the public zone.
-<html:br/>
-To find out all the settings of a zone, for example the <html:code>public zone,</html:code>
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+To find out all the settings of a zone, for example the <html:code xmlns:html="http://www.w3.org/1999/xhtml">public zone,</html:code>
 enter the following command as root:
-<html:pre># firewall-cmd --zone=public --list-all</html:pre>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml"># firewall-cmd --zone=public --list-all</html:pre>
 Example output of this command might look like the following:
-<html:pre>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">
 # firewall-cmd --zone=public --list-all
 public
   interfaces:
@@ -1664,10 +1665,10 @@ public
   icmp-blocks: source-quench
 </html:pre>
 To view the network zones currently active, enter the following command as root:
-<html:pre># firewall-cmd --get-service</html:pre>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml"># firewall-cmd --get-service</html:pre>
 The following listing displays the result of this command
 on common Red Hat Enterprise Linux 9 system:
-<html:pre>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">
 # firewall-cmd --get-service
 amanda-client bacula bacula-client dhcp dhcpv6 dhcpv6-client dns ftp
 high-availability http https imaps ipp ipp-client ipsec kerberos kpasswd
@@ -1678,12 +1679,12 @@ vnc-server wbem-https
 </html:pre>
 Finally to view the network zones that will be active after the next firewalld
 service reload, enter the following command as root:
-<html:pre># firewall-cmd --get-service --permanent</html:pre>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml"># firewall-cmd --get-service --permanent</html:pre>
        </xccdf-1.2:description>
               <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_package_firewalld_installed" severity="medium">
                 <xccdf-1.2:title>Install firewalld Package</xccdf-1.2:title>
-                <xccdf-1.2:description>The <html:code>firewalld</html:code> package can be installed with the following command:
-<html:pre>
+                <xccdf-1.2:description>The <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> package can be installed with the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">
 $ sudo dnf install firewalld</html:pre>
         </xccdf-1.2:description>
                 <xccdf-1.2:reference href="http://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-53r4.pdf">CM-6(a)</xccdf-1.2:reference>
@@ -1788,8 +1789,8 @@ dnf install firewalld
               <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_service_firewalld_enabled" severity="medium">
                 <xccdf-1.2:title>Verify firewalld Enabled</xccdf-1.2:title>
                 <xccdf-1.2:description>
-The <html:code>firewalld</html:code> service can be enabled with the following command:
-<html:pre>$ sudo systemctl enable firewalld.service</html:pre>
+The <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> service can be enabled with the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">$ sudo systemctl enable firewalld.service</html:pre>
         </xccdf-1.2:description>
                 <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">11</xccdf-1.2:reference>
                 <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">3</xccdf-1.2:reference>
@@ -1946,31 +1947,31 @@ enabled = ["firewalld"]
               <xccdf-1.2:title>Strengthen the Default Ruleset</xccdf-1.2:title>
               <xccdf-1.2:description>The default rules can be strengthened. The system
 scripts that activate the firewall rules expect them to be defined
-in configuration files under the <html:code>/etc/firewalld/services</html:code>
-and <html:code>/etc/firewalld/zones</html:code> directories.
-<html:br/>
-        <html:br/>
+in configuration files under the <html:code xmlns:html="http://www.w3.org/1999/xhtml">/etc/firewalld/services</html:code>
+and <html:code xmlns:html="http://www.w3.org/1999/xhtml">/etc/firewalld/zones</html:code> directories.
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+        <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 The following recommendations describe how to strengthen the
 default ruleset configuration file. An alternative to editing this
 configuration file is to create a shell script that makes calls to
-the <html:code>firewall-cmd</html:code> program to load in rules under the <html:code>/etc/firewalld/services</html:code>
-and <html:code>/etc/firewalld/zones</html:code> directories.
-<html:br/>
-        <html:br/>
+the <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewall-cmd</html:code> program to load in rules under the <html:code xmlns:html="http://www.w3.org/1999/xhtml">/etc/firewalld/services</html:code>
+and <html:code xmlns:html="http://www.w3.org/1999/xhtml">/etc/firewalld/zones</html:code> directories.
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+        <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 Instructions apply to both unless otherwise noted. Language and address
 conventions for regular firewalld rules are used throughout this section.</xccdf-1.2:description>
-              <xccdf-1.2:warning category="general">The program <html:code>firewall-config</html:code>
+              <xccdf-1.2:warning category="general">The program <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewall-config</html:code>
 allows additional services to penetrate the default firewall rules
-and automatically adjusts the <html:code>firewalld</html:code> ruleset(s).</xccdf-1.2:warning>
+and automatically adjusts the <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> ruleset(s).</xccdf-1.2:warning>
               <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_configure_firewalld_ports" severity="medium">
                 <xccdf-1.2:title>Configure the Firewalld Ports</xccdf-1.2:title>
-                <xccdf-1.2:description>Configure the <html:code>firewalld</html:code> ports to allow approved services to have access to the system.
-To configure <html:code>firewalld</html:code> to open ports, run the following command:
-<html:pre>firewall-cmd --permanent --add-port=<html:i>port_number/tcp</html:i>
+                <xccdf-1.2:description>Configure the <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> ports to allow approved services to have access to the system.
+To configure <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> to open ports, run the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">firewall-cmd --permanent --add-port=<html:i>port_number/tcp</html:i>
          </html:pre>
-To configure <html:code>firewalld</html:code> to allow access for pre-defined services, run the following
+To configure <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> to allow access for pre-defined services, run the following
 command:
-<html:pre>firewall-cmd --permanent --add-service=<html:i>service_name</html:i>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">firewall-cmd --permanent --add-service=<html:i>service_name</html:i>
          </html:pre>
         </xccdf-1.2:description>
                 <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">11</xccdf-1.2:reference>
@@ -2075,16 +2076,16 @@ command:
 or unauthorized tunneling (i.e., embedding of data types within data types), organizations must
 disable or restrict unused or unnecessary physical and logical ports/protocols on information
 systems.
-<html:br/>
-         <html:br/>
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+         <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 Operating systems are capable of providing a wide variety of functions and services.
 Some of the functions and services provided by default may not be necessary to support
 essential organizational operations.
 Additionally, it is sometimes convenient to provide multiple services from a single component
 (e.g., VPN and IPS); however, doing so increases risk over limiting the services provided by
 one component.
-<html:br/>
-         <html:br/>
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+         <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 To support the requirements and principles of least functionality, the operating system must
 support the organizational requirements, providing only essential capabilities and limiting the
 use of ports, protocols, and/or services to only those required, authorized, and approved to
@@ -2113,22 +2114,22 @@ It also permits outbound connections that may facilitate exfiltration of data.</
               </xccdf-1.2:Rule>
               <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_firewalld_loopback_traffic_restricted" severity="medium">
                 <xccdf-1.2:title>Configure Firewalld to Restrict Loopback Traffic</xccdf-1.2:title>
-                <xccdf-1.2:description>Configure <html:code>firewalld</html:code> to restrict loopback traffic to the <html:code>lo</html:code> interface.
+                <xccdf-1.2:description>Configure <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> to restrict loopback traffic to the <html:code xmlns:html="http://www.w3.org/1999/xhtml">lo</html:code> interface.
 
-The loopback traffic must be trusted by assigning the <html:code>lo</html:code> interface to the
-<html:code>firewalld</html:code>
-         <html:code>trusted</html:code> zone. However, the loopback traffic must be restricted
+The loopback traffic must be trusted by assigning the <html:code xmlns:html="http://www.w3.org/1999/xhtml">lo</html:code> interface to the
+<html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code>
+         <html:code xmlns:html="http://www.w3.org/1999/xhtml">trusted</html:code> zone. However, the loopback traffic must be restricted
 to the loopback interface as an anti-spoofing measure.
 
-To configure <html:code>firewalld</html:code> to restrict loopback traffic to the <html:code>lo</html:code> interface,
+To configure <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> to restrict loopback traffic to the <html:code xmlns:html="http://www.w3.org/1999/xhtml">lo</html:code> interface,
 run the following commands:
-<html:pre>
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">
 sudo firewall-cmd --permanent --zone=trusted --add-rich-rule='rule family=ipv4 source address="127.0.0.1" destination not address="127.0.0.1" drop'
 sudo firewall-cmd --permanent --zone=trusted --add-rich-rule='rule family=ipv6 source address="::1" destination not address="::1" drop'
 </html:pre>
 
-To ensure <html:code>firewalld</html:code> settings are applied in runtime, run the following command:
-<html:pre>firewall-cmd --reload</html:pre>
+To ensure <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> settings are applied in runtime, run the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">firewall-cmd --reload</html:pre>
         </xccdf-1.2:description>
                 <xccdf-1.2:reference href="https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0.pdf">1.4.1</xccdf-1.2:reference>
                 <xccdf-1.2:reference href="https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0.pdf">1.4</xccdf-1.2:reference>
@@ -2296,14 +2297,14 @@ fi
               </xccdf-1.2:Rule>
               <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_firewalld_loopback_traffic_trusted" severity="medium">
                 <xccdf-1.2:title>Configure Firewalld to Trust Loopback Traffic</xccdf-1.2:title>
-                <xccdf-1.2:description>Assign loopback interface to the <html:code>firewalld</html:code>
-         <html:code>trusted</html:code> zone in order to
+                <xccdf-1.2:description>Assign loopback interface to the <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code>
+         <html:code xmlns:html="http://www.w3.org/1999/xhtml">trusted</html:code> zone in order to
 explicitly allow the loopback traffic in the system.
 
-To configure <html:code>firewalld</html:code> to trust loopback traffic, run the following command:
-<html:pre>sudo firewall-cmd --permanent --zone=trusted --add-interface=lo</html:pre>
-To ensure <html:code>firewalld</html:code> settings are applied in runtime, run the following command:
-<html:pre>firewall-cmd --reload</html:pre>
+To configure <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> to trust loopback traffic, run the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">sudo firewall-cmd --permanent --zone=trusted --add-interface=lo</html:pre>
+To ensure <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> settings are applied in runtime, run the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">firewall-cmd --reload</html:pre>
         </xccdf-1.2:description>
                 <xccdf-1.2:reference href="https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0.pdf">1.4.1</xccdf-1.2:reference>
                 <xccdf-1.2:reference href="https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0.pdf">1.4</xccdf-1.2:reference>
@@ -2454,11 +2455,11 @@ fi
               </xccdf-1.2:Rule>
               <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_set_firewalld_default_zone" severity="medium">
                 <xccdf-1.2:title>Set Default firewalld Zone for Incoming Packets</xccdf-1.2:title>
-                <xccdf-1.2:description>To set the default zone to <html:code>drop</html:code> for
+                <xccdf-1.2:description>To set the default zone to <html:code xmlns:html="http://www.w3.org/1999/xhtml">drop</html:code> for
 the built-in default zone which processes incoming IPv4 and IPv6 packets,
 modify the following line in
-<html:code>/etc/firewalld/firewalld.conf</html:code> to be:
-<html:pre>DefaultZone=drop</html:pre>
+<html:code xmlns:html="http://www.w3.org/1999/xhtml">/etc/firewalld/firewalld.conf</html:code> to be:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">DefaultZone=drop</html:pre>
         </xccdf-1.2:description>
                 <xccdf-1.2:warning category="general">To prevent denying any access to the system, automatic remediation
 of this control is not available. Remediation must be automated as
@@ -2542,9 +2543,9 @@ above.</xccdf-1.2:warning>
                 <xccdf-1.2:reference href="https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0.pdf">1.3.1</xccdf-1.2:reference>
                 <xccdf-1.2:reference href="https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0.pdf">1.3</xccdf-1.2:reference>
                 <xccdf-1.2:reference href="https://www.ccn-cert.cni.es/pdf/guias/series-ccn-stic/guias-de-acceso-publico-ccn-stic/6768-ccn-stic-610a22-perfilado-de-seguridad-red-hat-enterprise-linux-9-0/file.html">A.8.SEC-RHEL3</xccdf-1.2:reference>
-                <xccdf-1.2:rationale>In <html:code>firewalld</html:code> the default zone is applied only after all
+                <xccdf-1.2:rationale>In <html:code xmlns:html="http://www.w3.org/1999/xhtml">firewalld</html:code> the default zone is applied only after all
 the applicable rules in the table are examined for a match. Setting the
-default zone to <html:code>drop</html:code> implements proper design for a firewall, i.e.
+default zone to <html:code xmlns:html="http://www.w3.org/1999/xhtml">drop</html:code> implements proper design for a firewall, i.e.
 any packets which are not explicitly permitted should not be
 accepted.</xccdf-1.2:rationale>
                 <xccdf-1.2:platform idref="#package_firewalld"/>
@@ -2566,8 +2567,8 @@ accepted.</xccdf-1.2:rationale>
 the software which Red Hat Enterprise Linux 9 installs on a system and disable software which is not needed. It
 then enumerates the software packages installed on a default Red Hat Enterprise Linux 9 system and provides guidance about which
 ones can be safely disabled.
-<html:br/>
-     <html:br/>
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+     <html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
 Red Hat Enterprise Linux 9 provides a convenient minimal install option that essentially installs the bare necessities for a functional
 system. When building Red Hat Enterprise Linux 9 systems, it is highly recommended to select the minimal packages and then build up
 the system from there.</xccdf-1.2:description>
@@ -2582,9 +2583,9 @@ on which it is not needed.</xccdf-1.2:description>
             <xccdf-1.2:title>Uninstall dnsmasq Package</xccdf-1.2:title>
             <xccdf-1.2:description>dnsmasq is a lightweight tool that provides DNS caching, DNS forwarding and
 DHCP (Dynamic Host Configuration Protocol) services.
-<html:br/>
-The <html:code>dnsmasq</html:code> package can be removed with the following command:
-<html:pre>
+<html:br xmlns:html="http://www.w3.org/1999/xhtml"/>
+The <html:code xmlns:html="http://www.w3.org/1999/xhtml">dnsmasq</html:code> package can be removed with the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">
 $ sudo dnf remove dnsmasq</html:pre>
       </xccdf-1.2:description>
             <xccdf-1.2:rationale>Unless a system is specifically designated to act as a DNS
@@ -2647,8 +2648,8 @@ dnf remove dnsmasq
           <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_service_dnsmasq_disabled" severity="medium">
             <xccdf-1.2:title>Disable dnsmasq Service</xccdf-1.2:title>
             <xccdf-1.2:description>
-The <html:code>dnsmasq</html:code> service can be disabled with the following command:
-<html:pre>$ sudo systemctl mask --now dnsmasq.service</html:pre>
+The <html:code xmlns:html="http://www.w3.org/1999/xhtml">dnsmasq</html:code> service can be disabled with the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">$ sudo systemctl mask --now dnsmasq.service</html:pre>
       </xccdf-1.2:description>
             <xccdf-1.2:reference href="https://www.cisecurity.org/benchmark/red_hat_linux/">2.1.5</xccdf-1.2:reference>
             <xccdf-1.2:rationale>Unless a system is specifically designated to act as a DNS
@@ -2784,14 +2785,14 @@ discusses secure configuration of systems which must be
 nameservers.</xccdf-1.2:description>
             <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_package_bind_removed" severity="low">
               <xccdf-1.2:title>Uninstall bind Package</xccdf-1.2:title>
-              <xccdf-1.2:description>The <html:code>named</html:code> service is provided by the <html:code>bind</html:code> package.
-The <html:code>bind</html:code> package can be removed with the following command:
-<html:pre>
+              <xccdf-1.2:description>The <html:code xmlns:html="http://www.w3.org/1999/xhtml">named</html:code> service is provided by the <html:code xmlns:html="http://www.w3.org/1999/xhtml">bind</html:code> package.
+The <html:code xmlns:html="http://www.w3.org/1999/xhtml">bind</html:code> package can be removed with the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">
 $ sudo dnf remove bind</html:pre>
 
-On Red Hat Enterprise Linux 9.6 and newer, the <html:code>bind</html:code> command is also provided by the <html:code>bind9.18</html:code> package.
-The <html:code>bind9.18</html:code> package can be removed with the following command:
-<html:pre>
+On Red Hat Enterprise Linux 9.6 and newer, the <html:code xmlns:html="http://www.w3.org/1999/xhtml">bind</html:code> command is also provided by the <html:code xmlns:html="http://www.w3.org/1999/xhtml">bind9.18</html:code> package.
+The <html:code xmlns:html="http://www.w3.org/1999/xhtml">bind9.18</html:code> package can be removed with the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">
 $ sudo dnf remove bind9.18</html:pre>
        </xccdf-1.2:description>
               <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">11</xccdf-1.2:reference>
@@ -2959,8 +2960,8 @@ dnf remove bind9.18
             <xccdf-1.2:Rule selected="false" id="xccdf_org.ssgproject.content_rule_service_named_disabled" severity="medium">
               <xccdf-1.2:title>Disable named Service</xccdf-1.2:title>
               <xccdf-1.2:description>
-The <html:code>named</html:code> service can be disabled with the following command:
-<html:pre>$ sudo systemctl mask --now named.service</html:pre>
+The <html:code xmlns:html="http://www.w3.org/1999/xhtml">named</html:code> service can be disabled with the following command:
+<html:pre xmlns:html="http://www.w3.org/1999/xhtml">$ sudo systemctl mask --now named.service</html:pre>
        </xccdf-1.2:description>
               <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">11</xccdf-1.2:reference>
               <xccdf-1.2:reference href="https://www.cisecurity.org/controls/">14</xccdf-1.2:reference>

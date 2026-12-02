@@ -38,42 +38,51 @@ SHA-512 of the zip as retrieved, equal to the project's published
 standalone XCCDF file. The zip member `ssg-rhel9-ds.xml`, SHA-256
 `92204daafbf4f38011671ef034fae4cffb48f708516186710346a9ec702a1f8f`
 (28,867,269 bytes), is a `data-stream-collection`; the converter does not
-read one, so the fixture starts from the bytes of its `xccdf-1.2:Benchmark`
-element, component `scap_org.open-scap_comp_ssg-rhel9-xccdf.xml` (lines
-911-343,272 of the member, 19,693,179 bytes). The `data-stream-collection`
-wrapper, the `component` elements and the other components were dropped
-whole, as for the RHEL 8 V1R12 SCAP fixture; the name follows the component id.
+read one, so the fixture starts from its Benchmark component
+`scap_org.open-scap_comp_ssg-rhel9-xccdf.xml` as OpenSCAP writes it out on
+its own: `oscap ds sds-split ssg-rhel9-ds.xml <dir>`, OpenSCAP 1.3.16
+(`openscap-scanner-1.3.16-1.el9`, libxml2 2.9.13) in the
+`quay.io/centos/centos:stream9` image, digest
+`sha256:095a693560e2dabd3fadece05746acb961db4d2b5e88bde521d000032b551fe5`,
+run 2026-12-02. `sds-split` was removed in OpenSCAP 1.4.0, so a 1.3 release
+is needed. Its output `scap_org.open-scap_cref_ssg-rhel9-xccdf.xml`
+(20,065,633 bytes, SHA-256
+`419959d61d018a184a9069b6fe41241c654ce14ff03f4ba2089e60212e3ec48d`) is the
+component's `xccdf-1.2:Benchmark` element (lines 911-343,272 of the member)
+serialized by libxml2. Compared line by line with those member lines, it adds
+an XML declaration, drops the Benchmark start tag's indentation, and places
+namespace declarations where libxml2 puts them: the data stream declares all
+five prefixes (`cpe-lang`, `dc`, `html`, `xccdf-1.2`, `xsi`) on its root
+element, and the split file declares `xccdf-1.2` and `xsi` on the Benchmark
+and `html`, `dc` and `cpe-lang` on each outermost element that uses them
+(8,485, 361 and 1 declarations). No other byte differs. The
+`data-stream-collection` wrapper, the `component` elements and the other
+components are not part of it, as for the RHEL 8 V1R12 SCAP fixture; the
+name follows the component id.
 
-Two things were done to those bytes, and nothing else:
+From that file, whole elements were deleted, with the white space before
+each, and nothing else was changed: 1,523 of 1,540 Rules, the 170 of 183
+Groups left without a Rule, 453 of 454 Values (the one kept,
+`var_accounts_user_umask`, is the only one a kept Rule names), and the 7,573
+Profile entries (`select`, `refine-rule`, `refine-value`, `set-value`) that
+pointed at a deleted item, and all 358 `dc:contributor` elements of the
+Benchmark `metadata`, which list people by name and email address (one of
+them a user at a local host name). No text inside a kept element was changed.
+All 20 Profiles with every entry that points at a kept Rule, Group or Value,
+the rest of the Benchmark's `metadata` (`dc:publisher`, `dc:creator`,
+`dc:source`), its 27 `reference` elements and its `platform-specification`
+are kept.
 
-1. The Benchmark uses namespace prefixes that the data stream declares on its
-   root element and not on the Benchmark. The five declarations it uses
-   (`cpe-lang`, `dc`, `html`, `xccdf-1.2`, `xsi`) were copied, values
-   unchanged, from the `data-stream-collection` start tag onto the Benchmark
-   start tag; without them the element is not well-formed on its own. A final
-   newline was added.
-2. Whole elements were deleted, with the white space before each: 1,523 of
-   1,540 Rules, the 170 of 183 Groups left without a Rule, 453 of 454 Values
-   (the one kept, `var_accounts_user_umask`, is the only one a kept Rule
-   names), and the 7,573 Profile entries (`select`, `refine-rule`,
-   `refine-value`, `set-value`) that pointed at a deleted item, and all 358
-   `dc:contributor` elements of the Benchmark `metadata`, which list people by
-   name and email address (one of them a user at a local host name). No text
-   inside a kept element was changed. All 20 Profiles with every entry that
-   points at a kept Rule, Group or Value, the rest of the Benchmark's
-   `metadata` (`dc:publisher`, `dc:creator`, `dc:source`), its 27 `reference`
-   elements and its `platform-specification` are kept.
-
-The 17 Rules kept (236,417 bytes): the whole `services/dns` subtree
+The 17 Rules kept: the whole `services/dns` subtree
 (`package_dnsmasq_removed`, `service_dnsmasq_disabled`, and under
 `disabling_dns_server` `package_bind_removed`, `service_named_disabled`); the
 whole `network-firewalld` subtree (three Rules on the Group, two under
 `firewalld_activation`, five under `ruleset_modifications`);
 `accounts_umask_etc_bashrc`; `partition_for_tmp` and `partition_for_srv`.
-Result: 236,417 bytes, SHA-256
-`f9104756aaafe7d06cba68416941b5d98f8f542c5125b7857e4bae42988187f0`.
-The result validates against the vendored `xccdf_1.2.xsd` (libxml2,
-2026-11-23).
+Result: 241,374 bytes, SHA-256
+`9e0a11790f97084f799ad8df28fad43578b3bbdf33a798811be843810b0933dc`.
+The result validates against the vendored `xccdf_1.2.xsd` (libxml2 2.9.13,
+2026-12-02).
 
 It is here as the SCAP Security Guide shape of 2026: the
 `xccdf_org.ssgproject.content_` id prefix on the Benchmark, Groups, Rules,
@@ -675,7 +684,7 @@ A version below is what the fixture *says about itself*; where a format carries 
 - `U_SLES_V11_for_System_z_STIG_V1R12_Manual-xccdf.xml` (read 2026-10-28) — XCCDF 1.1 Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `SuSe_zLinux` version 1, `plain-text id="release-info"` `Release: 12 Benchmark Date: 26 Oct 2018`, `status` `accepted` dated 2018-09-19. The file carries no generator field, so the tool that produced it is not determinable from file content.
 - `U_RHEL_9_STIG_V2R9_Manual-xccdf.xml` (read 2026-10-28) — XCCDF 1.1 Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `RHEL_9_STIG` version 2, `plain-text id="release-info"` `Release: 9 Benchmark Date: 01 Jul 2026`, `status` `accepted` dated 2026-05-20; producer from `plain-text id="generator"`: `3.5.2` (no tool name given), `plain-text id="conventionsVersion"`: `1.10.0`.
 - `benchmark-stig-cisco-iosxe-router-ndm.xml` — XCCDF 1.1 Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `Cisco_IOS-XE_Router_NDM_STIG` version 3, `plain-text id="release-info"`: `Release: 7 Benchmark Date: 01 Apr 2026`.
-- `ssg-rhel9-xccdf.xml` (read 2026-11-23) — XCCDF 1.2 Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `xccdf_org.ssgproject.content_benchmark_RHEL-9` version 0.1.82, `version/@update` `https://github.com/ComplianceAsCode/content/releases/latest`.
+- `ssg-rhel9-xccdf.xml` (read 2026-12-02) — XCCDF 1.2 Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `xccdf_org.ssgproject.content_benchmark_RHEL-9` version 0.1.82, `version/@update` `https://github.com/ComplianceAsCode/content/releases/latest`.
 - `ssg-ubuntu2004-xccdf.xml` (read 2026-11-23) — XCCDF 1.1 Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `UBUNTU_20-04` version 0.1.58, `version/@update` `https://github.com/ComplianceAsCode/content/releases/latest`.
 - `empty.xml` — XCCDF Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `xccdf_moc.elpmaxe.www_benchmark_test` version 1.0.
 - `minimal.xml` — XCCDF Benchmark only (no `TestResult`, so no scanner and no scanner version); Benchmark `xccdf_moc.elpmaxe.www_benchmark_test` version 1.0.
@@ -748,7 +757,8 @@ The two SCAP Security Guide fixtures were validated on 2026-11-23 with `xmllint 
 `ssg-ubuntu2004-xccdf.xml` (XCCDF 1.1) against the same NIST 1.1.4 bundle (sha256 as retrieved that day
 `9fa7bcbac4fef7e288d26073c59fa9bce44a681d7a02f56a48a3da17327c38c7`; not vendored here), the trimmed fixture and the
 untrimmed source both validate; `ssg-rhel9-xccdf.xml` (XCCDF 1.2) against the vendored `xccdf_1.2.xsd`, the trimmed
-fixture validates.
+fixture validates. It was re-derived from `oscap ds sds-split` output on 2026-12-02 and validated again that day
+with the same libxml2: the split file and the trimmed fixture both validate.
 
 ### `rule-result-dispositions.xml`
 
