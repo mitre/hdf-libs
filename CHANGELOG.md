@@ -60,6 +60,7 @@ All notable changes to this project will be documented in this file.
   member values or native projection semantics.
 - **A CVSS 2.0 entry's severity follows NVD's v2 ranges,** in every converter: a 2.0 score of 7.0 to 10.0 is `high` (it was `critical` from 9.0) and 0.0 is `low` (it was `none`); 2.0 defines neither rating. In the committed corpus 9 entries change from `critical` to `high`: 2 in grype's `anchore_grype.json`, 1 in grype's `debian-12.json`, 2 in jfrog-xray's `jfrog_xray_sample.json`, 4 in neuvector's `neuvector-mitre-heimdall.json`. Nessus base and computed severities and GitLab computed severities use the same function.
 - **Go: `shared.CvssSeverityFromScore` takes the entry's version** (`CvssSeverityFromScore(version, score)`), and `shared.CvssVersionFromVector` reads a prefix-less vector carrying the 2.0-only `Au` metric as CVSS 2.0. The TypeScript peers in the converters' shared module change the same way.
+- **`fast-xml-parser` raised to 5.12.1** for GHSA-7cfw-w2rf-f3jc (quadratic-time scan in the validator's attribute parser under default options). Go consumers are unaffected.
 
 ### Deprecated
 
