@@ -6,7 +6,7 @@ import { TargetType } from '@mitre/hdf-schema';
 import { assertRequirementCount, countXmlElements } from '../../../shared/typescript/anchor.js';
 import { expectValidResults } from '../../../test/helpers/expectValidHdf.js';
 import { serializeHdf } from '../../../shared/typescript/converterutil.js';
-import { nessusScan, item, el } from '../../../test/helpers/nessusInput.js';
+import { nessusScan, namedItem, el } from '../../../test/helpers/nessusInput.js';
 
 const FIXTURES_DIR = join(__dirname, '..', 'fixtures');
 
@@ -1232,16 +1232,18 @@ const nonFiniteCases = JSON.parse(
 function temporalScan(c: ComputedSeverityCase): string {
   const [vectorEl, scoreEl, temporalEl] =
     c.version === '2.0'
-      ? ['cvss_vector', 'cvss_base_score', 'cvss_temporal_score']
-      : ['cvss3_vector', 'cvss3_base_score', 'cvss3_temporal_score'];
+      ? (['cvss_vector', 'cvss_base_score', 'cvss_temporal_score'] as const)
+      : (['cvss3_vector', 'cvss3_base_score', 'cvss3_temporal_score'] as const);
   return nessusScan({
     items: [
-      item(
+      namedItem(
         '999997',
+        'Synthetic Computed Severity Finding',
+        'Misc.',
         el('cvss_score_source', 'CVE-2024-99997'),
-        el(vectorEl!, c.vector),
-        el(scoreEl!, String(c.baseScore)),
-        el(temporalEl!, String(c.computedScore)),
+        el(vectorEl, c.vector),
+        el(scoreEl, String(c.baseScore)),
+        el(temporalEl, String(c.computedScore)),
         el('description', 'Synthetic finding for the computed-severity scale.'),
       ),
     ],
@@ -1252,8 +1254,10 @@ function rawTemporalScan(field: string, raw: string): string {
   const isV3 = field === 'cvss3_temporal_score';
   return nessusScan({
     items: [
-      item(
+      namedItem(
         '999995',
+        'Synthetic Temporal',
+        'General',
         el('cvss_score_source', 'CVE-2024-99995'),
         el(
           isV3 ? 'cvss3_vector' : 'cvss_vector',
@@ -1277,15 +1281,19 @@ function epssScan(score: string, percentile: string): string {
   if (score !== '') els.push(el('epss_score', score));
   if (percentile !== '') els.push(el('epss_percentile', percentile));
   els.push(el('description', 'Synthetic finding carrying EPSS members.'));
-  return nessusScan({ items: [item('999994', ...els)] });
+  return nessusScan({
+    items: [namedItem('999994', 'Synthetic EPSS', 'General', ...els)],
+  });
 }
 
 function epssDateScan(hostStart: string | null): string {
   return nessusScan({
     hostStart,
     items: [
-      item(
+      namedItem(
         '999993',
+        'Synthetic EPSS Date',
+        'General',
         el('cvss_score_source', 'CVE-2024-99993'),
         el('cvss_base_score', '5.0'),
         el('epss_score', '0.004'),
@@ -1365,5 +1373,55 @@ describe('an EPSS entry needs a publish date', () => {
     }
     expect(req!.epss).toBeDefined();
     expect(req!.epss!.date).toBe(c.expectDate);
+  });
+});
+
+// The peer of the Go metadata guard: the builder must not decide what the
+// converter reads, so each converted case keeps the plugin name and family its
+// input carried on main.
+describe('a built case keeps its own plugin metadata', () => {
+  it.each([
+    {
+      label: 'computed severity',
+      scan: temporalScan({
+        version: '2.0',
+        vector: 'AV:N/AC:L/Au:N/C:P/I:P/A:P',
+        baseScore: 6.8,
+        computedScore: 6.1,
+        computedSeverity: 'medium',
+      } as ComputedSeverityCase),
+      id: '999997',
+      pluginName: 'Synthetic Computed Severity Finding',
+      family: 'Misc.',
+    },
+    {
+      label: 'raw temporal',
+      scan: rawTemporalScan('cvss_temporal_score', '6.1'),
+      id: '999995',
+      pluginName: 'Synthetic Temporal',
+      family: 'General',
+    },
+    {
+      label: 'epss members',
+      scan: epssScan('0.004', '0.42'),
+      id: '999994',
+      pluginName: 'Synthetic EPSS',
+      family: 'General',
+    },
+    {
+      label: 'epss date',
+      scan: epssDateScan(null),
+      id: '999993',
+      pluginName: 'Synthetic EPSS Date',
+      family: 'General',
+    },
+  ])('$label', async (c) => {
+    expect(c.scan).toContain(`pluginName="${c.pluginName}"`);
+    expect(c.scan).toContain(`pluginFamily="${c.family}"`);
+    const result = await convertNessusToHdf(c.scan);
+    const req = findReqAcrossBaselines(result, c.id);
+    expect(req).toBeDefined();
+    expect(req!.title).toBe(c.pluginName);
+    expect(req!.descriptions?.[0]?.data).toContain(`Plugin Family: ${c.family}`);
   });
 });

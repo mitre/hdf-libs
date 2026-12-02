@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { nessusScan, item, el } from './nessusInput.js';
+import { nessusScan, item, namedItem, el } from './nessusInput.js';
 
 describe('the Nessus input builder', () => {
   it('renders the envelope once', () => {
     const got = nessusScan({ items: [item('999999', el('cvss_base_score', '5.0'))] });
     expect(got.match(/<NessusClientData_v2>/g)).toHaveLength(1);
+    expect(got.match(/<\/NessusClientData_v2>/g)).toHaveLength(1);
     expect(got).toContain('pluginID="999999"');
     expect(got).toContain('<cvss_base_score>5.0</cvss_base_score>');
   });
@@ -52,5 +53,22 @@ describe('the Nessus input builder', () => {
     const got = nessusScan({ items: [item('111'), item('222')] });
     expect(got.match(/<ReportHost/g)).toHaveLength(1);
     expect(got.match(/<ReportItem/g)).toHaveLength(2);
+  });
+
+  // namedItem is what a case uses when the plugin name or family matters to
+  // the converter, so both must reach the rendered scan verbatim.
+  it('namedItem carries both attributes, item defaults them', () => {
+    const got = nessusScan({
+      items: [
+        namedItem('999999', 'Synthetic Computed Severity Finding', 'Misc.', el('cvss_base_score', '5.0')),
+      ],
+    });
+    expect(got).toContain('pluginID="999999"');
+    expect(got).toContain('pluginName="Synthetic Computed Severity Finding"');
+    expect(got).toContain('pluginFamily="Misc."');
+
+    const dflt = nessusScan({ items: [item('999999')] });
+    expect(dflt).toContain('pluginName="Synthetic Finding 999999"');
+    expect(dflt).toContain('pluginFamily="General"');
   });
 });

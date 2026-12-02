@@ -65,3 +65,17 @@ func TestNessusScan_CarriesSeveralItems(t *testing.T) {
 	assert.Contains(t, got, `pluginID="111"`)
 	assert.Contains(t, got, `pluginID="222"`)
 }
+
+// NamedItem is what a case uses when the plugin name or family matters to the
+// converter, so both must reach the rendered scan verbatim.
+func TestNessusScan_NamedItemCarriesBothAttributes(t *testing.T) {
+	got := NessusScan(NamedItem("999999", "Synthetic Computed Severity Finding", "Misc.",
+		El("cvss_base_score", "5.0")))
+	assert.Contains(t, got, `pluginID="999999"`)
+	assert.Contains(t, got, `pluginName="Synthetic Computed Severity Finding"`)
+	assert.Contains(t, got, `pluginFamily="Misc."`)
+
+	deflt := NessusScan(Item("999999"))
+	assert.Contains(t, deflt, `pluginName="Synthetic Finding 999999"`)
+	assert.Contains(t, deflt, `pluginFamily="General"`, "Item defaults what NamedItem states")
+}
