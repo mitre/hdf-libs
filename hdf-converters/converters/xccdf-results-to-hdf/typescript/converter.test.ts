@@ -718,14 +718,15 @@ describe('xccdf-results-to-hdf converter', async () => {
       expect(rationale).toBeDefined();
       expect(rationale!.data).toContain('specifically designated to act as a DNS');
 
-      const withWarning = baseline.requirements.find((r) =>
-        r.descriptions.some((d) => d.label === 'warning')
+      const backend = findBaselineReq(
+        baseline,
+        'xccdf_org.ssgproject.content_rule_firewalld-backend'
       );
-      expect(withWarning).toBeDefined();
-      const warning = withWarning!.descriptions.find(
-        (d) => d.label === 'warning'
+      const warning = backend!.descriptions.find((d) => d.label === 'warning');
+      expect(warning).toBeDefined();
+      expect(warning!.data).toBe(
+        "Establish rate-limiting rules based on organization-defined types of DoS attacks on impacted network interfaces. You can use firewalld rich rules or advanced per-ip limiting in nftables configuration to rate-limit incoming connections to specific services. The rule doesn't configure any rate-limiting, this has to be configured individually."
       );
-      expect(warning!.data.length).toBeGreaterThan(0);
     });
   });
 

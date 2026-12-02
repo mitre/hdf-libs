@@ -70,6 +70,8 @@ The 17 Rules kept (236,417 bytes): the whole `services/dns` subtree
 whole `network-firewalld` subtree (three Rules on the Group, two under
 `firewalld_activation`, five under `ruleset_modifications`);
 `accounts_umask_etc_bashrc`; `partition_for_tmp` and `partition_for_srv`.
+Result: 236,417 bytes, SHA-256
+`f9104756aaafe7d06cba68416941b5d98f8f542c5125b7857e4bae42988187f0`.
 The result validates against the vendored `xccdf_1.2.xsd` (libxml2,
 2026-11-23).
 
@@ -122,7 +124,8 @@ every entry that points at a kept Rule, Group or Value, and the rest of the
 Benchmark's `metadata` (`dc:publisher`, `dc:creator`, `dc:source`) are kept.
 The seven Rules kept (47,297 bytes): the
 whole `user_umask` Group (five Rules), `policy_temp_passwords_immediate_change`
-and `ensure_rtc_utc_configuration`.
+and `ensure_rtc_utc_configuration`. Result: 47,297 bytes, SHA-256
+`e87fe2189ad150187a5479d32de224e799b3a3cd982c00c195ac8726bb9c8a21`.
 
 It is here as the older SCAP Security Guide shape, which the id prefix does
 not identify: XCCDF 1.1 in the default namespace, `style="SCAP_1.1"`,

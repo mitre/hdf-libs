@@ -730,7 +730,13 @@ func TestConvertXccdfBenchmarkToHDF_RationaleWarningAndTextRefs(t *testing.T) {
 	require.NotNil(t, rationale, "rationale description must be emitted")
 	assert.Contains(t, rationale.Data, "specifically designated to act as a DNS")
 
-	// dnssec keygen rule carries a <warning>, and a text-body <reference> + href.
+	// firewalld-backend carries a <warning>.
+	backend := findReq("xccdf_org.ssgproject.content_rule_firewalld-backend")
+	warning := findDescription(backend.Descriptions, "warning")
+	require.NotNil(t, warning, "warning description must be emitted")
+	assert.Equal(t, "Establish rate-limiting rules based on organization-defined types of DoS attacks on impacted network interfaces. You can use firewalld rich rules or advanced per-ip limiting in nftables configuration to rate-limit incoming connections to specific services. The rule doesn't configure any rate-limiting, this has to be configured individually.", warning.Data)
+
+	// service_dnsmasq_disabled carries one text-body <reference> with an href.
 	named := findReq("xccdf_org.ssgproject.content_rule_service_dnsmasq_disabled")
 	require.Len(t, named.Refs, 1)
 	require.NotNil(t, named.Refs[0].Ref)

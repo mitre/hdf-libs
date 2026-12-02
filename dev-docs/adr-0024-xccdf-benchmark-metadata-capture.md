@@ -390,7 +390,7 @@ upgrade matcher meets prior work that looks like its own output.
 **What becomes harder:**
 
 - Every benchmark-path golden under `fixtures/expected/` changes: the three that existed when this was first written
-  (`benchmark-minimal-1.1`, `benchmark-minimal-1.2`, `benchmark-ssg-nested-groups`) and the DISA and CIS goldens
+  (`benchmark-minimal-1.1`, `benchmark-minimal-1.2`, and an SSG golden since replaced by `ssg-rhel9-xccdf` and `ssg-ubuntu2004-xccdf`) and the DISA and CIS goldens
   added since. Nothing else compares a benchmark Baseline byte for
   byte: `hdf-fixtures/baseline/` holds static files, the CLI tests assert by `Contains` and schema, the generator and
   MCP goldens have no XCCDF input.
