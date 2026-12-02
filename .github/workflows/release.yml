@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.work
           cache: false
@@ -89,7 +89,7 @@ jobs:
     name: Publish npm packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [check-module-versions, release-evidence, verify-tag-signature]
+    needs: [check-module-versions, release-evidence, verify-tag-signature, build-cli]
     environment: npm-publish
     permissions:
       contents: read
@@ -108,7 +108,7 @@ jobs:
       # publishes to its default registry, https://registry.npmjs.org/, and
       # authenticates through OIDC (id-token: write) with a token it keeps in
       # memory.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           version: 2026.11.5
           install_args: node pnpm
@@ -262,7 +262,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.work
           # No module caching in a publish workflow: a cache restored from main,
@@ -290,8 +290,8 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
 
       # Asserts the pin above actually worked. Placed before attestation and
-      # upload, and every publishing job needs build-cli, so a mismatch
-      # publishes nothing. GITHUB_REF_NAME is the same tag the pin uses.
+      # upload, and publish-npm and create-release both need this job, so a
+      # mismatch publishes nothing. GITHUB_REF_NAME is the same tag the pin uses.
       - name: Assert the built version is the triggering tag
         run: bash scripts/check-release-version.sh hdf-cli/dist/metadata.json
 
@@ -325,7 +325,7 @@ jobs:
       # publish-npm: Node and pnpm at mise.lock's versions, with no cache
       # restored, instead of the shared setup action, which restores the mise
       # and pnpm store caches.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           version: 2026.11.5
           install_args: node pnpm
@@ -368,7 +368,7 @@ jobs:
             --json databaseId --jq '.[0].databaseId // empty')
           [ -n "$run_id" ] || { echo "::error::no passing main CI run for $commit; wait for CI before releasing"; exit 1; }
           echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: hdf-evidence-package
           path: evidence-dist
@@ -410,7 +410,7 @@ jobs:
           path: schema-dist
 
       - name: Download verified evidence
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-evidence
           path: evidence-dist
