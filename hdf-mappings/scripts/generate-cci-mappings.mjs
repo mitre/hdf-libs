@@ -24,8 +24,8 @@ const REVISIONS = new Set(['3', '4', '5']);
 // "(a)"), space-separated as DISA writes them. Mirrored by the dataset tests.
 const CONTROL_IDENTIFIER = /^[A-Z]{2}-\d+(?: \(\d+\))?(?: (?:[a-z]{1,2}|\d+|\([a-z0-9]+\)))*$/;
 
-// The control or enhancement a reference starts with, followed by a space.
-const REV3_LEAD = /^[A-Z]{2}-\d+(?: \(\d+\))?(?= )/;
+// An enhancement followed by "(" or a space stays in the lead, never backtracked away.
+const REV3_LEAD = /^[A-Z]{2}-\d+(?: \(\d+\)(?=[ (])|(?= ))/;
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -48,14 +48,20 @@ function child(body, name, id) {
   return all.length ? decode(all[0][1] ?? '') : undefined;
 }
 
-// One item's NIST 800-53 references keyed by revision. A reference that is not a
-// control identifier is reported and left out; a Rev 3 one keeps its leading
-// control or enhancement, since Rev 3 is read at that level only.
+// Rev 3 is read only when no Rev 4 or Rev 5 reference is accepted, and only at its lead.
 function itemReferences(id, body, rejected, reduced) {
   const nist = {};
-  for (const m of body.matchAll(/<reference\s[^>]*\/>/g)) {
-    const ref = attrs(m[0]);
-    if (ref.creator !== 'NIST' || !REVISIONS.has(ref.version) || ref.title?.endsWith('53A')) continue;
+  const refs = [...body.matchAll(/<reference\s[^>]*\/>/g)]
+    .map((m) => attrs(m[0]))
+    .filter((ref) => ref.creator === 'NIST' && REVISIONS.has(ref.version) && !ref.title?.endsWith('53A'));
+  const later = refs.filter((ref) => ref.version !== '3');
+  addReferences(id, later, nist, rejected, reduced);
+  if (!nist['4'] && !nist['5']) addReferences(id, refs.filter((ref) => ref.version === '3'), nist, rejected, reduced);
+  return nist;
+}
+
+function addReferences(id, refs, nist, rejected, reduced) {
+  for (const ref of refs) {
     let index = ref.index;
     if (!CONTROL_IDENTIFIER.test(index)) {
       const lead = ref.version === '3' ? REV3_LEAD.exec(index)?.[0] : undefined;
@@ -69,9 +75,6 @@ function itemReferences(id, body, rejected, reduced) {
     const list = (nist[ref.version] ??= []);
     if (!list.includes(index)) list.push(index);
   }
-  // Rev 3 is the fallback only: an item with a later reference does not carry it.
-  if (nist['4'] || nist['5']) delete nist['3'];
-  return nist;
 }
 
 export function parseCciList(xml) {
@@ -80,6 +83,7 @@ export function parseCciList(xml) {
   const opened = (xml.match(/<cci_item[\s>]/g) ?? []).length;
   if (items.length !== opened) throw new Error(`parsed ${items.length} cci_item elements of ${opened}`);
 
+  /** @type {Record<string, { def: string, nist: Record<string, string[]> }>} */
   const table = {};
   const rejected = [];
   const reduced = [];
