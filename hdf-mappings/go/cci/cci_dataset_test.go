@@ -74,6 +74,9 @@ func TestGetCCINistMappingsForRevision_FromDISA(t *testing.T) {
 		{"Rev 3 only, a Rev 4 control that Rev 5 moved", "CCI-000160", 5, []string{"SC-45 (1)"}},
 		{"Rev 3 only, withdrawn with no successor", "CCI-000554", 5, []string{}},
 		{"Rev 3 is not a revision to ask for: the stored reference is not handed back raw", "CCI-001435", 3, []string{}},
+		{"Rev 3 is not a revision to ask for: a Rev 5 reference is not handed back untranslated", "CCI-000054", 3, []string{}},
+		{"Rev 3 is not a revision to ask for: a Rev 4 reference is not handed back untranslated", "CCI-000262", 3, []string{}},
+		{"an unsupported revision", "CCI-000054", 6, []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name+" "+tt.cci, func(t *testing.T) {

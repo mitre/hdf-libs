@@ -2,6 +2,7 @@ package cci
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -72,14 +73,17 @@ func GetCCINistMappings(cciID string) []string {
 // When DISA gives none at rev, the other revision's references are translated
 // through the NIST crosswalk, and an item DISA references only at Revision 3
 // is read through it as well, so the result never mixes revisions. Returns nil
-// if the CCI ID is not found.
+// if the CCI ID is not found, and an empty list at a revision nist does not
+// support.
 func GetCCINistMappingsForRevision(cciID string, rev int) []string {
 	item, exists := loadCCIData()[cciID]
 	if cciID == "" || !exists {
 		return nil
 	}
-	// Key 3 is the stored fallback, never a revision to answer at.
-	if refs := item.Nist[rev]; len(refs) > 0 && rev != 3 {
+	if !slices.Contains(nist.SupportedRevisions(), rev) {
+		return []string{}
+	}
+	if refs := item.Nist[rev]; len(refs) > 0 {
 		return append([]string(nil), refs...)
 	}
 	for _, native := range []int{5, 4} {

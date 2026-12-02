@@ -318,6 +318,9 @@ describe('getCCINistMappings at a revision', () => {
     ['CCI-000160', 5, ['SC-45 (1)']],
     ['CCI-000554', 5, []],
     ['CCI-001435', 3, []],
+    ['CCI-000054', 3, []],
+    ['CCI-000262', 3, []],
+    ['CCI-000054', 6, []],
   ] as const)('%s at Rev %d', (cci, rev, want) => {
     expect(getCCINistMappings(cci, rev)).toEqual(want);
   });

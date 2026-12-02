@@ -265,22 +265,13 @@ func translateBase(c string, nativeRev, rev int) (targets []string, ok bool) {
 	return nil, false
 }
 
-// The control and optional spaced enhancement a Revision 3 reference starts
-// with, and what may follow it: statement parts ("a", "1", "(a)"), the CCI
-// table's grammar.
+// A Revision 3 reference's control and spaced enhancement, then statement parts.
 var (
 	rev3Control    = regexp.MustCompile(`^([A-Z]{2}-\d+)(?: \((\d+)\))?`)
 	statementParts = regexp.MustCompile(`^(?: (?:[a-z]{1,2}|\d+|\([a-z0-9]+\)))*$`)
 )
 
-// AtRevisionFromRev3 reads 800-53 Revision 3 references, in DISA's spacing, at
-// rev, as a control or enhancement: a Revision 3 statement letter is not kept,
-// because Revision 4 re-letters. Each is first placed at Revision 4 from NIST's
-// Revision 4 catalog: redirected where that catalog lists it as withdrawn (an
-// enhancement of a withdrawn control follows the control), kept where Revision
-// 4 still has it. Then it is translated as any Revision 4 reference is. A
-// reference Revision 4 does not know, or withdrew with no control successor, is
-// dropped.
+// AtRevisionFromRev3 reads Rev 3 references at rev via Rev 4, which re-letters parts.
 func AtRevisionFromRev3(controls []string, rev int) []string {
 	if !supportedRevision(rev) {
 		return []string{}
@@ -300,9 +291,7 @@ func AtRevisionFromRev3(controls []string, rev int) []string {
 	return AtRevision(atRev4, 4, rev)
 }
 
-// placeRev3AtRev4 is one Revision 3 reference as Revision 4 names it, in DISA's
-// spacing. The withdrawn table is read before the roster: the crosswalk's
-// Revision 4 roster lists a few identifiers Revision 4 withdrew.
+// placeRev3AtRev4 reads withdrawn first: the Rev 4 roster lists some withdrawn ids.
 func placeRev3AtRev4(c string, withdrawn map[string][]string) []string {
 	m := rev3Control.FindStringSubmatch(c)
 	if len(m) == 0 || !statementParts.MatchString(c[len(m[0]):]) {
@@ -325,8 +314,14 @@ func placeRev3AtRev4(c string, withdrawn map[string][]string) []string {
 	if xwRosters[4][key] {
 		return spaced(key)
 	}
-	if targets, ok := withdrawn[m[1]]; ok && key != m[1] {
+	if key == m[1] {
+		return nil
+	}
+	if targets, ok := withdrawn[m[1]]; ok {
 		return spaced(targets...)
+	}
+	if xwRosters[4][m[1]] {
+		return []string{m[1]}
 	}
 	return nil
 }
