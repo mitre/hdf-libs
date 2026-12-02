@@ -180,3 +180,46 @@ func TestReceipt_LookupDistinguishesKinds(t *testing.T) {
 	assert.Equal(t, "artifact", r.Lookup(push.KindArtifact, "shared").RemoteID)
 	assert.Nil(t, r.Lookup(push.KindMilestone, "shared"), "a kind with no entry returns nothing")
 }
+
+// A writer that issues one request per entity stops at the first failure and
+// reports the untried tail as NotAttempted. That is not a failure: it never
+// reached the target, so recording it as one would put a write that did not
+// happen in the receipt and turn a partial push into a total one. It is also
+// distinct from an entity the target silently omitted, which IS a failure.
+func TestExecute_NotAttemptedIsNeitherAWriteNorAFailure(t *testing.T) {
+	target := &stopsPartWayThrough{fakeTarget: fakeTarget{name: "batching"}}
+
+	receipt, err := push.Execute(context.Background(), target, "s", push.PackageRef{Name: "p"},
+		push.Plan{Steps: []push.Step{
+			{Entity: entity(push.KindTestResult, "landed", map[string]any{"n": 1}), Action: push.ActionCreate},
+			{Entity: entity(push.KindTestResult, "broke", map[string]any{"n": 2}), Action: push.ActionCreate},
+			{Entity: entity(push.KindTestResult, "untried", map[string]any{"n": 3}), Action: push.ActionCreate},
+		}})
+	require.Error(t, err)
+
+	assert.Equal(t, push.OutcomeCreated, receipt.Lookup(push.KindTestResult, "landed").Outcome)
+
+	broke := receipt.Lookup(push.KindTestResult, "broke")
+	require.NotNil(t, broke)
+	assert.Equal(t, push.OutcomeFailed, broke.Outcome)
+	assert.Contains(t, broke.Error, "this one broke", "the entity's own error, not the batch's")
+
+	untried := receipt.Lookup(push.KindTestResult, "untried")
+	require.NotNil(t, untried)
+	assert.Equal(t, push.OutcomePlanned, untried.Outcome)
+	assert.Empty(t, untried.Error, "it was never sent, so there is nothing to blame it for")
+	assert.Empty(t, untried.RemoteState, "and no observed state to carry into the next push")
+
+	assert.Equal(t, push.ExitPartial, push.ExitCode(receipt), "one wrote and one failed")
+}
+
+type stopsPartWayThrough struct{ fakeTarget }
+
+func (s *stopsPartWayThrough) WriteBatch(_ context.Context, _ push.EntityKind, steps []push.Step) ([]push.BatchOutcome, error) {
+	err := errors.New("this one broke")
+	return []push.BatchOutcome{
+		{Key: steps[0].Entity.Key, Result: push.WriteResult{RemoteID: "1", RemoteState: steps[0].Entity.Content}},
+		{Key: steps[1].Entity.Key, Err: err},
+		{Key: steps[2].Entity.Key, NotAttempted: true},
+	}, err
+}

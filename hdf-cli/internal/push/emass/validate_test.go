@@ -417,3 +417,60 @@ func TestValidate_EMASSSeverityBandsAreAccepted(t *testing.T) {
 		}
 	}
 }
+
+// The limits on the other two kinds had no guard: deleting their rows from the
+// table left the suite green. filename and testedBy are named by the card; name
+// is capped at 100 by the specification and had no row at all.
+func TestValidate_CharacterLimitsOnTheOtherKindsAreEnforced(t *testing.T) {
+	cases := []struct {
+		kind    push.EntityKind
+		content func() map[string]any
+		field   string
+		limit   int
+	}{
+		{push.KindTestResult, validTestResult, "testedBy", 100},
+		{push.KindArtifact, validArtifact, "filename", 1000},
+		{push.KindArtifact, validArtifact, "name", 100},
+	}
+	for _, tc := range cases {
+		t.Run(tc.field, func(t *testing.T) {
+			content := tc.content()
+			content[tc.field] = strings.Repeat("x", tc.limit+1)
+
+			err := emass.ValidateStep(stepFor(tc.kind, "k", content))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.field)
+			assert.Contains(t, err.Error(), "characters", "the message says what the limit is")
+
+			content[tc.field] = strings.Repeat("x", tc.limit)
+			assert.NoError(t, emass.ValidateStep(stepFor(tc.kind, "k", content)), "exactly at the limit is fine")
+		})
+	}
+}
+
+// Only the milestone write schema nests additionalProperties:false inside items,
+// so only there does eMASS reject an extra field itself. On the other three the
+// keyword sits on the array and is inert, and the message must not claim eMASS
+// would refuse a field it in fact accepts and the adapter merely does not map.
+func TestValidate_AnExtraFieldSaysWhoWouldRejectIt(t *testing.T) {
+	t.Run("a closed schema names eMASS", func(t *testing.T) {
+		content := map[string]any{"description": "m", "scheduledCompletionDate": int64(1), "milestoneId": int64(7)}
+		poam := validPoam()
+		poam["milestones"] = []any{content}
+
+		err := emass.ValidateStep(stepFor(push.KindPOAM, "k", poam))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "eMASS would reject the whole body")
+	})
+
+	t.Run("an open schema blames the adapter, not eMASS", func(t *testing.T) {
+		content := validPoam()
+		content["pocFirstName"] = "Dana" // a real POA&M property this adapter does not map
+
+		err := emass.ValidateStep(stepFor(push.KindPOAM, "k", content))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "this adapter does not map")
+		assert.NotContains(t, err.Error(), "does not accept",
+			"eMASS does accept pocFirstName; saying otherwise would send a maintainer the wrong way")
+	})
+}

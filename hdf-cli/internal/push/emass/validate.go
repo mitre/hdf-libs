@@ -12,9 +12,9 @@ import (
 // The specification misplaces required and additionalProperties at the array
 // level on every write body, so no schema validator — not Prism, not a generated
 // client — enforces either. These tables are what makes a well-formed body a
-// checked property instead of a hope, and they are transcribed from the write
-// schemas' items.properties and the required lists the endpoint descriptions
-// state in prose.
+// checked property instead of a hope. Each fields list is the subset of the
+// write schema's items.properties that this adapter maps, not the whole of it,
+// and each required list is what the endpoint descriptions state in prose.
 var writeSchemas = map[push.EntityKind]writeSchema{
 	push.KindTestResult: {
 		label:    "test result",
@@ -41,6 +41,7 @@ var writeSchemas = map[push.EntityKind]writeSchema{
 		label:    "milestone",
 		fields:   []string{"description", "scheduledCompletionDate", "isActive"},
 		required: []string{"description", "scheduledCompletionDate"},
+		closed:   true,
 		// The whole of MilestonesRequiredPut's items.properties, which nests
 		// additionalProperties:false correctly — so an id is rejected by eMASS
 		// itself. isActive is absent from the comparison content because the
@@ -59,6 +60,11 @@ type writeSchema struct {
 	label    string
 	fields   []string
 	required []string
+	// closed marks the one write schema whose additionalProperties:false nests
+	// inside items, so eMASS rejects an extra field itself. On the others the
+	// keyword sits on the array and is inert, and this check is the only thing
+	// between a stray field and a silent drop.
+	closed bool
 }
 
 // Vocabularies the specification fixes in prose rather than as a schema enum.
@@ -70,7 +76,10 @@ var (
 )
 
 // Character limits the specification states in prose. Every one is against an
-// HDF field with no maximum, so each is a live truncation risk.
+// HDF field with no maximum, so each is a live truncation risk. The four poc
+// rows guard fields no derivation maps yet, so only checkFields reaches them
+// today; they are here because the limit is the adapter's to enforce whenever
+// one is mapped.
 //
 // They are per kind because `description` means three different limits: 2,000 on
 // a milestone, 4,000 on a test result, 10,000 on an artifact. One table keyed by
@@ -84,6 +93,8 @@ var characterLimits = map[string]int{
 	"pocFirstName":                   100,
 	"pocLastName":                    100,
 	"pocPhoneNumber":                 100,
+	"pocEmail":                       100,
+	"name":                           100,
 	"externalUid":                    100,
 	"testedBy":                       100,
 	"filename":                       1000,
@@ -186,7 +197,11 @@ func checkEmbeddedMilestones(step push.Step) error {
 func checkFields(step push.Step, schema writeSchema) error {
 	for field := range step.Entity.Content {
 		if !slices.Contains(schema.fields, field) {
-			return fmt.Errorf("%s %q carries %q, which the eMASS %s write body does not accept; it would be silently dropped",
+			if schema.closed {
+				return fmt.Errorf("%s %q carries %q, which the eMASS %s write body does not accept; eMASS would reject the whole body",
+					schema.label, step.Entity.Key, field, schema.label)
+			}
+			return fmt.Errorf("%s %q carries %q, which this adapter does not map into the eMASS %s write body; it would be dropped rather than written",
 				schema.label, step.Entity.Key, field, schema.label)
 		}
 	}
