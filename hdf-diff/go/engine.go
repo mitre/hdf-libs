@@ -257,8 +257,10 @@ type baselinePairing struct {
 // comparison has, and keying on position would tie pairing to document order, which the
 // schema does not fix.
 func pairBaselinesByName(oldBaselines, newBaselines []hdf.EvaluatedBaseline) []baselinePairing {
-	byName := make(map[string]*baselinePairing, len(oldBaselines)+len(newBaselines))
-	order := make([]string, 0, len(oldBaselines)+len(newBaselines))
+	// Sized on one side: the distinct names are what both sides have in common far
+	// more often than their sum, so the old side's count is the closer estimate.
+	byName := make(map[string]*baselinePairing, len(oldBaselines))
+	order := make([]string, 0, len(oldBaselines))
 	gather := func(baselines []hdf.EvaluatedBaseline, old bool) {
 		for _, baseline := range baselines {
 			pairing, seen := byName[baseline.Name]
