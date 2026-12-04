@@ -92,13 +92,13 @@ func TestConvertXccdfResultsToHDF_MinimalRequirementCount(t *testing.T) {
 // requirement per source <Rule>, counted independently of the converter's own
 // traversal — this is the exact bug parity missed.
 func TestConvertXccdf_BenchmarkAnchor_SSGNestedGroups(t *testing.T) {
-	input := loadFixture(t, "benchmark-ssg-nested-groups.xml")
+	input := loadFixture(t, "ssg-rhel9-xccdf.xml")
 	result, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
 
 	want := shared.CountXMLElements(t, input, "Rule")
 	shared.AssertRequirementCount(t, result, want,
-		"benchmark-ssg-nested-groups.xml: one requirement per <Rule> across all nested groups")
+		"ssg-rhel9-xccdf.xml: one requirement per <Rule> across all nested groups")
 }
 
 // Results mode: one requirement per <rule-result>, counted from the source.
@@ -708,9 +708,9 @@ func TestConvertXccdfResultsToHDF_CheckDescriptionFromOvalName(t *testing.T) {
 
 // The baseline path must emit rationale and warning descriptions when the source
 // Rule carries them, and text-body references (SSG/CIS style) with their href as
-// url. Pinned against benchmark-ssg-nested-groups.
+// url. Pinned against ssg-rhel9-xccdf.
 func TestConvertXccdfBenchmarkToHDF_RationaleWarningAndTextRefs(t *testing.T) {
-	input := loadFixture(t, "benchmark-ssg-nested-groups.xml")
+	input := loadFixture(t, "ssg-rhel9-xccdf.xml")
 	result, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
 
@@ -730,19 +730,44 @@ func TestConvertXccdfBenchmarkToHDF_RationaleWarningAndTextRefs(t *testing.T) {
 	require.NotNil(t, rationale, "rationale description must be emitted")
 	assert.Contains(t, rationale.Data, "specifically designated to act as a DNS")
 
-	// dnssec keygen rule carries a <warning>, and a text-body <reference> + href.
+	// firewalld-backend carries a <warning>.
+	backend := findReq("xccdf_org.ssgproject.content_rule_firewalld-backend")
+	warning := findDescription(backend.Descriptions, "warning")
+	require.NotNil(t, warning, "warning description must be emitted")
+	assert.Equal(t, "Establish rate-limiting rules based on organization-defined types of DoS attacks on impacted network interfaces. You can use firewalld rich rules or advanced per-ip limiting in nftables configuration to rate-limit incoming connections to specific services. The rule doesn't configure any rate-limiting, this has to be configured individually.", warning.Data)
+
+	// service_dnsmasq_disabled carries one text-body <reference> with an href.
 	named := findReq("xccdf_org.ssgproject.content_rule_service_dnsmasq_disabled")
 	require.Len(t, named.Refs, 1)
 	require.NotNil(t, named.Refs[0].Ref)
 	require.NotNil(t, named.Refs[0].Ref.String, "text-body reference must serialize as a string")
-	assert.Equal(t, "2.1.6", *named.Refs[0].Ref.String)
+	assert.Equal(t, "2.1.5", *named.Refs[0].Ref.String)
 	require.NotNil(t, named.Refs[0].URL)
 	assert.Equal(t, "https://www.cisecurity.org/benchmark/red_hat_linux/", *named.Refs[0].URL)
 }
 
+// An attribute value is XML text too: an escaped ampersand in an href is a
+// plain ampersand in the URL.
+func TestConvertXccdfBenchmarkToHDF_DecodesCharacterReferencesInHref(t *testing.T) {
+	input := loadFixture(t, "ssg-ubuntu2004-xccdf.xml")
+	result, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
+	require.NoError(t, err)
+
+	req := findBaselineRequirement(result.Requirements, "accounts_umask_etc_bashrc")
+	require.NotNil(t, req)
+	var urls []string
+	for _, ref := range req.Refs {
+		if ref.URL != nil {
+			urls = append(urls, *ref.URL)
+			assert.NotContains(t, *ref.URL, "&amp;")
+		}
+	}
+	assert.Contains(t, urls, "https://www.isa.org/templates/one-column.aspx?pageid=111294&productId=116731")
+}
+
 // A rule carrying a <warning> must surface it as a warning description.
 func TestConvertXccdfBenchmarkToHDF_WarningDescription(t *testing.T) {
-	input := loadFixture(t, "benchmark-ssg-nested-groups.xml")
+	input := loadFixture(t, "ssg-rhel9-xccdf.xml")
 	result, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
 
@@ -1398,7 +1423,7 @@ func TestConvertXccdfBenchmarkToHDF_STIGTags(t *testing.T) {
 }
 
 func TestConvertXccdfBenchmark_MultiCheckPrefersOval(t *testing.T) {
-	input := loadFixture(t, "benchmark-ssg-nested-groups.xml")
+	input := loadFixture(t, "ssg-rhel9-xccdf.xml")
 	result, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
 
@@ -1652,17 +1677,18 @@ func findDescription(descriptions []hdf.Description, label string) *hdf.Descript
 // Real SCAP Security Guide content nests Groups and puts many Rules in one
 // Group. Modelling Group.Rule as a single element dropped every rule after the
 // first, and omitting nested Groups dropped whole subtrees — together those
-// silently discarded ~99% of the rules in an ssg-rhel8 benchmark.
+// silently discarded ~99% of the rules in an SSG benchmark.
 //
-// Fixture shape (verbatim from ComplianceAsCode v0.1.81, ssg-rhel8):
+// Fixture shape (ComplianceAsCode v0.1.82, ssg-rhel9, two of its subtrees):
 //
-//	Benchmark
-//	└── Group services
-//	    └── Group dns                      (2 rules directly on the group)
-//	        ├── Group disabling_dns_server (2 rules)
-//	        └── Group dns_server_protection (3 rules)
+//	Group services
+//	└── Group dns                        (2 rules directly on the group)
+//	    └── Group disabling_dns_server   (2 rules)
+//	Group network-firewalld              (3 rules directly on the group)
+//	├── Group firewalld_activation       (2 rules)
+//	└── Group ruleset_modifications      (5 rules)
 func TestConvertXccdfBenchmark_NestedAndMultiRuleGroups(t *testing.T) {
-	input := loadFixture(t, "benchmark-ssg-nested-groups.xml")
+	input := loadFixture(t, "ssg-rhel9-xccdf.xml")
 
 	baseline, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
@@ -1672,7 +1698,7 @@ func TestConvertXccdfBenchmark_NestedAndMultiRuleGroups(t *testing.T) {
 		ids = append(ids, req.ID)
 	}
 
-	assert.Len(t, ids, 7, "every rule at every depth must survive")
+	assert.Len(t, ids, 17, "every rule at every depth must survive")
 
 	// Rules sitting directly on a Group that also has nested Groups.
 	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_package_dnsmasq_removed")
@@ -1681,16 +1707,18 @@ func TestConvertXccdfBenchmark_NestedAndMultiRuleGroups(t *testing.T) {
 	// keep only the last rule of a group.
 	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_package_bind_removed")
 	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_service_named_disabled")
-	// Rules from a sibling nested Group holding 3 rules.
-	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_dns_server_authenticate_zone_transfers")
-	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_dns_server_disable_dynamic_updates")
-	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_dns_server_disable_zone_transfers")
+	// Two sibling nested Groups under a Group that has rules of its own.
+	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_firewalld-backend")
+	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_package_firewalld_installed")
+	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_service_firewalld_enabled")
+	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_configure_firewalld_ports")
+	assert.Contains(t, ids, "xccdf_org.ssgproject.content_rule_set_firewalld_default_zone")
 }
 
 // A Group with N rules is one RequirementGroup listing N requirements, not N
 // RequirementGroups each listing one.
 func TestConvertXccdfBenchmark_GroupCarriesAllItsRules(t *testing.T) {
-	input := loadFixture(t, "benchmark-ssg-nested-groups.xml")
+	input := loadFixture(t, "ssg-rhel9-xccdf.xml")
 
 	baseline, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
@@ -1702,13 +1730,15 @@ func TestConvertXccdfBenchmark_GroupCarriesAllItsRules(t *testing.T) {
 
 	assert.Len(t, byID["xccdf_org.ssgproject.content_group_dns"], 2)
 	assert.Len(t, byID["xccdf_org.ssgproject.content_group_disabling_dns_server"], 2)
-	assert.Len(t, byID["xccdf_org.ssgproject.content_group_dns_server_protection"], 3)
+	assert.Len(t, byID["xccdf_org.ssgproject.content_group_network-firewalld"], 3)
+	assert.Len(t, byID["xccdf_org.ssgproject.content_group_firewalld_activation"], 2)
+	assert.Len(t, byID["xccdf_org.ssgproject.content_group_ruleset_modifications"], 5)
 
 	total := 0
 	for _, reqs := range byID {
 		total += len(reqs)
 	}
-	assert.Equal(t, 7, total, "no rule may be dropped or duplicated across groups")
+	assert.Equal(t, 17, total, "no rule may be dropped or duplicated across groups")
 }
 
 // flattenGroups is the traversal both bugs came down to.
@@ -1777,7 +1807,7 @@ func TestXccdfSeverityToHDF(t *testing.T) {
 
 // Real SSG rules carry severity="unknown"; the fixture must stay schema-valid.
 func TestConvertXccdfBenchmark_UnknownSeverityOmitted(t *testing.T) {
-	input := loadFixture(t, "benchmark-ssg-nested-groups.xml")
+	input := loadFixture(t, "ssg-rhel9-xccdf.xml")
 
 	baseline, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
@@ -1791,10 +1821,10 @@ func TestConvertXccdfBenchmark_UnknownSeverityOmitted(t *testing.T) {
 		bySeverity[string(*req.Severity)]++
 	}
 
-	// The fixture holds 2 low, 3 medium, and 2 severity="unknown" rules.
-	assert.Equal(t, 2, bySeverity["low"])
-	assert.Equal(t, 3, bySeverity["medium"])
-	assert.Equal(t, 2, bySeverity["<omitted>"], `severity="unknown" must not be emitted`)
+	// The fixture holds 3 low, 13 medium, and 1 severity="unknown" rule.
+	assert.Equal(t, 3, bySeverity["low"])
+	assert.Equal(t, 13, bySeverity["medium"])
+	assert.Equal(t, 1, bySeverity["<omitted>"], `severity="unknown" must not be emitted`)
 	assert.Zero(t, bySeverity["unknown"], "raw XCCDF severity must never reach HDF")
 }
 
@@ -2112,4 +2142,65 @@ func TestRuleResultDispositions_ComplianceDenominator(t *testing.T) {
 	assert.Equal(t, 1, counts[hdf.NotReviewed], "only notchecked remains outstanding work")
 	assert.Equal(t, 3, counts[hdf.NotApplicable],
 		"notselected, notapplicable and informational all leave the denominator")
+}
+
+// Character references in element text decode as encoding/xml decodes them:
+// reference text, rule and benchmark version, status, and ident values.
+// Synthetic XML input, not a committed fixture.
+func TestConvertXccdfBenchmarkToHDF_DecodesCharacterReferencesInElementText(t *testing.T) {
+	input := []byte(`<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.1" xmlns:dc="http://purl.org/dc/elements/1.1/" id="x_benchmark">` +
+		`<status date="2021-02-02">&#97;ccepted</status><title>t</title><description>d</description><version>1.0&amp;2</version>` +
+		`<Group id="g"><title>g</title><Rule id="SV-1r1_rule" severity="low"><version>X-1&amp;2</version><title>r1</title><description>d</description>` +
+		`<reference href="https://example.invalid/iso">ISO/IEC 27001 &amp; 27002</reference>` +
+		`<reference><dc:publisher>DISA &amp; NIST</dc:publisher><dc:identifier>V-&#49;</dc:identifier><dc:type>DPMS&#32;Target</dc:type></reference>` +
+		`<ident system="http://cyber.mil/cci">CCI-&#48;00366</ident>` +
+		`</Rule></Group></Benchmark>`)
+	baseline, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
+	require.NoError(t, err)
+
+	raw, err := json.Marshal(baseline)
+	require.NoError(t, err)
+	var doc struct {
+		Version    string `json:"version"`
+		Extensions struct {
+			Passthrough map[string]any `json:"passthrough"`
+		} `json:"extensions"`
+		Requirements []struct {
+			Refs []map[string]any `json:"refs"`
+			Tags map[string]any   `json:"tags"`
+		} `json:"requirements"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &doc))
+
+	assert.Equal(t, "1.0&2", doc.Version)
+	assert.Equal(t, "accepted", doc.Extensions.Passthrough["benchmarkStatus"])
+	require.Len(t, doc.Requirements, 1)
+	req := doc.Requirements[0]
+	assert.Equal(t, []map[string]any{
+		{"ref": "ISO/IEC 27001 & 27002", "url": "https://example.invalid/iso"},
+		{"ref": []any{map[string]any{"identifier": "V-1", "publisher": "DISA & NIST", "type": "DPMS Target"}}},
+	}, req.Refs)
+	assert.Equal(t, "X-1&2", req.Tags["stig_id"])
+	assert.Equal(t, []any{"CCI-000366"}, req.Tags["cci"])
+	assert.Equal(t, []any{"CM-6 b"}, req.Tags["nist"])
+}
+
+// The results path reads CCE and legacy idents from element text the same way.
+// Synthetic XML input, not a committed fixture.
+func TestConvertXccdfResultsToHDF_DecodesCharacterReferencesInIdents(t *testing.T) {
+	input := []byte(`<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_moc.elpmaxe.www_benchmark_test">` +
+		`<status>incomplete</status><version>1.0</version>` +
+		`<Rule id="xccdf_moc.elpmaxe.www_rule_1" severity="low"><title>r1</title>` +
+		`<ident system="https://ncp.nist.gov/cce">CCE-&#x38;0000-0</ident>` +
+		`<ident system="http://cyber.mil/legacy">V-&#55;1849</ident>` +
+		`</Rule>` +
+		`<TestResult id="xccdf_moc.elpmaxe.www_testresult_1" start-time="2012-12-10T13:47:29" end-time="2012-12-10T13:47:29">` +
+		`<rule-result idref="xccdf_moc.elpmaxe.www_rule_1" time="2012-12-10T13:47:29"><result>pass</result></rule-result>` +
+		`</TestResult></Benchmark>`)
+	result, err := ConvertXccdfResultsToHDF(input, converterVersion)
+	require.NoError(t, err)
+
+	req := shared.MustFindRequirement(t, result.Baselines[0].Requirements, "xccdf_moc.elpmaxe.www_rule_1")
+	assert.Equal(t, "CCE-80000-0", req.Tags["cce"])
+	assert.Equal(t, []string{"V-71849"}, req.Tags["legacy_id"])
 }
