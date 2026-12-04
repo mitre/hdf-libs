@@ -169,3 +169,48 @@ func TestReconcile_SameKeyDifferentKinds_AreDistinctEntities(t *testing.T) {
 	assert.Equal(t, push.ActionSkipUnchanged, plan.Steps[0].Action)
 	assert.Equal(t, push.ActionCreate, plan.Steps[1].Action, "the artifact is absent and must be created")
 }
+
+// A record the target holds with no natural key cannot be correlated to the
+// package. It has to be named in the plan: an operator confirming a push needs
+// to see that a create may be duplicating something already there.
+func TestReconcile_RemoteRecordWithNoKeyIsReportedNotIgnored(t *testing.T) {
+	remote := []push.Entity{
+		{Kind: push.KindPOAM, Key: "", ID: "12", Content: map[string]any{"vulnerabilityDescription": "pre-existing"}},
+	}
+	desired := push.Desired{
+		PreparedAt: preparedAt,
+		Entities: []push.Entity{
+			{Kind: push.KindPOAM, Key: "RHEL-08-010010", Content: map[string]any{"status": "Ongoing"}},
+		},
+	}
+
+	plan, err := push.Reconcile(desired, remote, push.Policy{})
+	require.NoError(t, err)
+
+	require.Len(t, plan.Unmatchable, 1, "the keyless record must be reported")
+	assert.Equal(t, push.KindPOAM, plan.Unmatchable[0].Kind)
+	assert.Equal(t, "12", plan.Unmatchable[0].RemoteID, "the id an operator needs to go look at it")
+	assert.Contains(t, plan.Unmatchable[0].Reason, "no natural key")
+
+	// The desired entity still creates — the keyless record is not evidence
+	// against it, only context the operator is shown.
+	require.Len(t, plan.Steps, 1)
+	assert.Equal(t, push.ActionCreate, plan.Steps[0].Action)
+}
+
+// Two keyless records must not collide with each other: indexing both under the
+// empty key would hide one of them.
+func TestReconcile_TwoKeylessRemoteRecordsAreBothReported(t *testing.T) {
+	remote := []push.Entity{
+		{Kind: push.KindPOAM, Key: "", ID: "12"},
+		{Kind: push.KindPOAM, Key: "", ID: "13"},
+	}
+
+	plan, err := push.Reconcile(push.Desired{PreparedAt: preparedAt}, remote, push.Policy{})
+	require.NoError(t, err)
+
+	require.Len(t, plan.Unmatchable, 2)
+	ids := []string{plan.Unmatchable[0].RemoteID, plan.Unmatchable[1].RemoteID}
+	assert.ElementsMatch(t, []string{"12", "13"}, ids)
+	assert.True(t, plan.NothingToDo(), "nothing to write, but two records to report")
+}

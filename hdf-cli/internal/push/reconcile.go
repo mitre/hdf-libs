@@ -10,20 +10,34 @@ import (
 // which is what makes a dry run truthful and this layer testable without a
 // server.
 //
-// Conflict detection runs in the layers ADR-0025 Decision 3 defines, each
+// Conflict detection runs in the layers ADR-0026 Decision 3 defines, each
 // independent and none required. Where no layer can decide, the plan writes and
 // the step is marked ambiguous — the operator asked for the push, and refusing
 // every undecidable record would make the command useless on a populated system.
 func Reconcile(desired Desired, remote []Entity, policy Policy) (Plan, error) {
 	byKey := make(map[entityID]Entity, len(remote))
+	var unmatchable []Unmatchable
 	for _, r := range remote {
+		// A target record with no natural key cannot be correlated to anything
+		// the package carries — an eMASS POA&M created by hand has no
+		// externalUid, for instance. Indexing it under the empty key would let
+		// it collide with another; dropping it silently would let the push
+		// create a duplicate of a record the operator already has.
+		if r.Key == "" {
+			unmatchable = append(unmatchable, Unmatchable{
+				Kind:     r.Kind,
+				RemoteID: r.ID,
+				Reason:   "the target record carries no natural key, so nothing in this package can be matched to it",
+			})
+			continue
+		}
 		byKey[entityID{r.Kind, r.Key}] = r
 	}
 
 	// A duplicate (kind, key) cannot be audited: both entities would write, but
 	// the receipt keys on that pair, so the second outcome would overwrite the
 	// first and one real write would be left looking unattempted. Refusing here
-	// is the pre-write check ADR-0025 Decision 6 asks for.
+	// is the pre-write check ADR-0026 Decision 6 asks for.
 	seen := make(map[entityID]bool, len(desired.Entities))
 	for _, want := range desired.Entities {
 		id := entityID{want.Kind, want.Key}
@@ -33,7 +47,7 @@ func Reconcile(desired Desired, remote []Entity, policy Policy) (Plan, error) {
 		seen[id] = true
 	}
 
-	plan := Plan{Steps: make([]Step, 0, len(desired.Entities))}
+	plan := Plan{Steps: make([]Step, 0, len(desired.Entities)), Unmatchable: unmatchable}
 	for _, want := range desired.Entities {
 		current, found := byKey[entityID{want.Kind, want.Key}]
 		if !found {
