@@ -25,6 +25,8 @@ type NessusElement struct {
 
 type nessusItem struct {
 	pluginID string
+	name     string
+	family   string
 	elements []NessusElement
 }
 
@@ -41,10 +43,19 @@ func El(name, value string) NessusElement {
 	return NessusElement{name: name, value: value}
 }
 
-// Item adds one report item carrying the given elements.
+// Item adds one report item carrying the given elements, named for its id.
 func Item(pluginID string, elements ...NessusElement) NessusOption {
+	return NamedItem(pluginID, "Synthetic Finding "+pluginID, "General", elements...)
+}
+
+// NamedItem adds a report item whose plugin name and family the case chooses.
+// Both reach the converter: the family selects a NIST mapping and appears in
+// the default description, so a case that cares must say what it carries.
+func NamedItem(pluginID, pluginName, pluginFamily string, elements ...NessusElement) NessusOption {
 	return func(s *nessusScan) {
-		s.items = append(s.items, nessusItem{pluginID: pluginID, elements: elements})
+		s.items = append(s.items, nessusItem{
+			pluginID: pluginID, name: pluginName, family: pluginFamily, elements: elements,
+		})
 	}
 }
 
@@ -100,7 +111,7 @@ func NessusScan(opts ...NessusOption) string {
 	b.WriteString("      </HostProperties>\n")
 	for _, item := range s.items {
 		fmt.Fprintf(&b, "      <ReportItem port=\"443\" svc_name=\"www\" protocol=\"tcp\" severity=\"3\""+
-			" pluginID=%q pluginName=\"Synthetic Finding %s\" pluginFamily=\"General\">\n", item.pluginID, item.pluginID)
+			" pluginID=%q pluginName=%q pluginFamily=%q>\n", item.pluginID, item.name, item.family)
 		for _, el := range item.elements {
 			fmt.Fprintf(&b, "        <%s>%s</%s>\n", el.name, el.value, el.name)
 		}

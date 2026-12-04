@@ -18,6 +18,8 @@ export interface NessusElement {
 /** One report item and the elements it carries. */
 export interface NessusItem {
   pluginId: string;
+  pluginName: string;
+  pluginFamily: string;
   elements: NessusElement[];
 }
 
@@ -35,7 +37,19 @@ export function el(name: string, value: string): NessusElement {
 }
 
 export function item(pluginId: string, ...elements: NessusElement[]): NessusItem {
-  return { pluginId, elements };
+  return namedItem(pluginId, `Synthetic Finding ${pluginId}`, 'General', ...elements);
+}
+
+// Both attributes reach the converter: the family selects a NIST mapping and
+// appears in the default description, so a case that cares must say what it
+// carries rather than inherit a builder default.
+export function namedItem(
+  pluginId: string,
+  pluginName: string,
+  pluginFamily: string,
+  ...elements: NessusElement[]
+): NessusItem {
+  return { pluginId, pluginName, pluginFamily, elements };
 }
 
 export function nessusScan(options: NessusScanOptions): string {
@@ -52,8 +66,8 @@ export function nessusScan(options: NessusScanOptions): string {
         .join('');
       return (
         `      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3"` +
-        ` pluginID="${it.pluginId}" pluginName="Synthetic Finding ${it.pluginId}"` +
-        ` pluginFamily="General">\n${elements}      </ReportItem>\n`
+        ` pluginID="${it.pluginId}" pluginName="${it.pluginName}"` +
+        ` pluginFamily="${it.pluginFamily}">\n${elements}      </ReportItem>\n`
       );
     })
     .join('');
