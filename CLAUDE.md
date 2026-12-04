@@ -141,7 +141,7 @@ Multiple Go modules in the monorepo with `replace` directives for local developm
 
 `.husky/pre-commit` runs `mise exec -- pnpm check`: TypeScript build, ESLint and the repo's own lint scripts, typecheck, TypeScript tests with coverage, and the dependency audit, with every tool at the version in `mise.toml` and `mise.lock` — the releases CI runs. If it fails, fix the issue — do not bypass with `--no-verify` unless batching commits with no code changes between them.
 
-`pnpm lint:workflows` runs jactionlint (with shellcheck) over the workflows, composite actions and `dependabot.yml`, at the profile `.github/jactionlint.yaml` selects. It is not part of the hook; run it when you change a workflow. Both tools come from `mise.toml` at `mise.lock`'s versions, the releases CI's `scan-workflows` job runs: run `mise exec -- pnpm lint:workflows` unless mise is activated in your shell, so a shellcheck elsewhere on PATH is not used instead.
+`pnpm lint:workflows` runs jactionlint (with shellcheck) over the workflows and composite actions, at the profile `.github/jactionlint.yaml` selects. It is not part of the hook; run it when you change a workflow. Both tools come from `mise.toml` at `mise.lock`'s versions, the releases CI's `scan-workflows` job runs: run `mise exec -- pnpm lint:workflows` unless mise is activated in your shell, so a shellcheck elsewhere on PATH is not used instead.
 
 **It is not the full CI gate, and the gap is on the Go side.** `check` builds no Go at all (it calls `build:ts`, not `build`), lints 3 of the 13 workspace modules, runs Go *tests* for `hdf-cli` alone, and runs govulncheck and gosec only there. CI is broader: it lints and runs govulncheck across all 13 modules, runs every Go test, and reaches all 13 with gosec — there is no standalone gosec step, but golangci-lint inherits the root `.golangci.yml` in any module that does not override it (only `hdf-cli` does), and `scripts/check-gosec-coverage.sh` fails the build if a module ever resolves a config without gosec. So a Go change that passes locally has had roughly one module's worth of scrutiny; wait for CI before treating it as verified, or run `pnpm test:go` and `mise exec -- golangci-lint run` in the module you touched.
 
@@ -213,7 +213,7 @@ The sections below apply to Claude (and other AI coding agents) working in this 
 ## Git Policy
 
 - **Never commit without explicit permission** for each individual commit. Prepare detailed commit messages for approval first.
-- **Never push.** User handles all pushes.
+- **Never push to `main` or merge PRs without explicit approval.** After commit approval and AC verification, the agent may push a non-`main` feature branch and open a PR against `main` — wait for CI/CD on the PR to pass before starting follow-up card work unless told otherwise.
 - **No authorship attribution.** Do not add "written by Claude Code", "Co-Authored-By: Claude", or similar to commits, comments, or documentation.
 - **Brief commit messages.** Conventional-commit subject line, a blank line, then a short body (a few sentences) covering *what* changed and *why*. Don't list affected files — that's `git diff`'s job. Don't restate the subject in the body. Default to brevity; only substantial features warrant longer bodies.
 - **Run lint before proposing a commit.** At minimum run `mise exec -- golangci-lint run` (for Go changes) and/or `pnpm lint` (for TS changes) and fix all issues before asking the user to approve. The pre-commit hook will catch failures anyway, but catching them early avoids wasted time.
@@ -270,13 +270,13 @@ bd update <id> --status in_progress  # or:  bd close <id> -r "..."
 bd dolt push                         # publish the change
 ```
 
-Same pattern for creating + immediately reserving a new card. This is the Dolt issue-tracker remote only; it has no relationship to `git push` (which the user handles separately for code changes).
+Same pattern for creating + immediately reserving a new card. This is the Dolt issue-tracker remote only; it has no relationship to `git push` (which is governed by the "Git Policy" section above).
 
 If bd errors with "Database out of sync", run `bd dolt pull` first.
 
 **Architecture in one line:** issues live in a local Dolt DB and sync between clones over a Dolt remote; JSONL export is an optional interchange format, not the sync mechanism. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
 
-**Git policy:** the user owns every commit and push in this repo. The bd-tool's default session-completion workflow (which prescribes a mandatory `git push`) does not apply here — the "Git Policy" section above is the authoritative rule. `bd dolt push` / `bd dolt pull` (issue-tracker sync) is a separate concept; follow the dolt-sync rule above for those.
+**Git policy:** commits, pushes, and PR merges are governed by the "Git Policy" section above — never push directly to `main`, never merge without approval, and do not follow the bd-tool's default session-completion workflow that prescribes an unconditional `git push`. `bd dolt push` / `bd dolt pull` (issue-tracker sync) is a separate concept; follow the dolt-sync rule above for those.
 <!-- END BEADS INTEGRATION -->
 
 ### Card hygiene: no machine-local details
