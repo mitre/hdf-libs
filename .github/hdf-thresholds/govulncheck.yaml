@@ -7,7 +7,7 @@
 # that policy in HDF terms (error->high, warning->medium, note->low): only
 # reachable vulnerabilities fail CI, while the informational findings stay
 # visible — recorded as low/medium findings in the normalized artifact —
-# until dependabot bumps the module.
+# until Renovate bumps the module.
 rules:
     - name: no requirement errored
       where:

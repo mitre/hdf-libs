@@ -28,6 +28,9 @@ minimumReleaseAgeExclude:
   - source-map-js@1.2.2
   # Fixes both fast-uri URI-parsing advisories; remove after this patch ages past the cooldown.
   - fast-uri@3.1.9
+  # GHSA-ghv9-86vm-4v8m's patched cross-spawn (7.1.x) is younger than the
+  # cooldown; goes when 7.1.2 ages past the window.
+  - cross-spawn@7.1.2
   # GHSA-mrwp-f3q8-3g9p's only patched follow-redirects (1.16.2) is a day short of
   # the cooldown and the pre-commit audit blocks every commit until it is taken;
   # goes when 1.16.2 ages past the window.
@@ -51,11 +54,15 @@ overrides:
   # esbuild 0.21.5 via vite 5.4.x under vitepress 1.x; goes with the vitepress
   # 2.x bump that also clears the vite suppressions below.
   "esbuild@<0.25.0": "^0.25.0"
-  # GHSA-g3hv-75wg-m249 — minimatch 7.0.0 through 11.0.0, via
+  # GHSA-g3hv-75wg-m249 / GHSA-cf2h-pxjq-68xw — minimatch 7.0.0 through 11.0.0,
+  # then 11.0.0 through 11.0.6 (quadratic wildcard compile), via
   # @stryker-mutator/core (~10.2.4) and @typescript-eslint/typescript-estree
-  # (^10.2.2), both dev. Supersedes the <10.2.3 hold, which pinned into this
-  # range; goes when both declare ^11.0.1.
-  "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+  # (^10.2.2), both dev. Supersedes the <11.0.1 hold, which pinned into this
+  # range; goes when both declare ^11.0.7.
+  "minimatch@>=7.0.0 <11.0.7": "^11.0.7"
+  # GHSA-ghv9-86vm-4v8m — cross-spawn 7.0.x, via eslint and
+  # @microsoft/eslint-formatter-sarif (dev); goes when they resolve ^7.1.0.
+  "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
   # GHSA-pqg4-j6r4-53mv — shell-quote quote() command injection, every release
   # from 1.8.4 through 1.10.0, via concurrently (dev; its latest still declares
   # 1.9.0). Supersedes the earlier <1.8.5 hold, which pinned into this range.
