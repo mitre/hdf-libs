@@ -234,7 +234,7 @@ func runAmendApply(_ *cobra.Command, resultsPath, amendmentsPath, outputPath str
 
 	res, err := amend.MergeAmendments(resultsData, amendmentsData)
 	if err != nil {
-		return fmt.Errorf("merge failed: %w", err)
+		return errors.New("merge failed: " + sanitizeOutput(err.Error()))
 	}
 
 	// Never emit a non-schema-valid results file.
