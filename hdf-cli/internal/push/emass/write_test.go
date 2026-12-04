@@ -391,7 +391,7 @@ func TestExecute_ArtifactsAreWritableThroughTheBatchPath(t *testing.T) {
 
 // eMASS takes one file per request, so an artifact batch is N requests and a
 // failure partway through leaves earlier uploads in eMASS. The receipt is the
-// recovery record (ADR-0025 Decision 8) and a re-push reads it, so it must say
+// recovery record (ADR-0026 Decision 8) and a re-push reads it, so it must say
 // which artifacts actually landed — not fail the whole batch.
 func TestExecute_PartialArtifactBatchRecordsWhatActuallyLanded(t *testing.T) {
 	refused := errors.New("eMASS refused this upload")

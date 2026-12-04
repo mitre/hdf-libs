@@ -46,7 +46,7 @@ func (t *Target) Write(ctx context.Context, step push.Step) (push.WriteResult, e
 	return push.WriteResult{RemoteState: step.Entity.Content}, nil
 }
 
-// WriteBatch sends every step of one kind in a single request, which ADR-0025
+// WriteBatch sends every step of one kind in a single request, which ADR-0026
 // Decision 4 requires where eMASS offers it. eMASS reports an outcome per
 // object, so one rejected entity leaves the rest of the batch's outcomes intact.
 func (t *Target) WriteBatch(ctx context.Context, kind push.EntityKind, steps []push.Step) ([]push.BatchOutcome, error) {

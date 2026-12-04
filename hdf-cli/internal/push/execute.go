@@ -201,7 +201,7 @@ func ExitCode(r *Receipt) int {
 
 // BatchWriter is an optional capability a Target may implement. Where a target
 // accepts several entities of one kind in one request and reports an outcome per
-// object, Execute prefers this over one Write per step — ADR-0025 Decision 4
+// object, Execute prefers this over one Write per step — ADR-0026 Decision 4
 // requires using a batch endpoint where the target offers one.
 //
 // It is deliberately optional: a target without batch support implements Target

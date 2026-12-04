@@ -10,7 +10,7 @@ import (
 // which is what makes a dry run truthful and this layer testable without a
 // server.
 //
-// Conflict detection runs in the layers ADR-0025 Decision 3 defines, each
+// Conflict detection runs in the layers ADR-0026 Decision 3 defines, each
 // independent and none required. Where no layer can decide, the plan writes and
 // the step is marked ambiguous — the operator asked for the push, and refusing
 // every undecidable record would make the command useless on a populated system.
@@ -37,7 +37,7 @@ func Reconcile(desired Desired, remote []Entity, policy Policy) (Plan, error) {
 	// A duplicate (kind, key) cannot be audited: both entities would write, but
 	// the receipt keys on that pair, so the second outcome would overwrite the
 	// first and one real write would be left looking unattempted. Refusing here
-	// is the pre-write check ADR-0025 Decision 6 asks for.
+	// is the pre-write check ADR-0026 Decision 6 asks for.
 	seen := make(map[entityID]bool, len(desired.Entities))
 	for _, want := range desired.Entities {
 		id := entityID{want.Kind, want.Key}
