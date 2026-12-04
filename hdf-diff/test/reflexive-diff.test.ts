@@ -41,6 +41,16 @@ describe('diffHdf is reflexive on every shared results fixture', () => {
 
       const comparison = diffHdf(doc, doc);
 
+      // A positive count as well: every zero-counter assertion below also holds for a
+      // comparison that emitted no diffs at all.
+      const total = ((doc['baselines'] as { requirements?: unknown[] }[] | undefined) ?? []).reduce(
+        (n, baseline) => n + (baseline.requirements?.length ?? 0),
+        0,
+      );
+      expect(total).toBeGreaterThan(0);
+      expect(comparison.summary.unchanged, tc.why).toBe(total);
+      expect(comparison.requirementDiffs, tc.why).toHaveLength(total);
+
       expect(comparison.summary.new, tc.why).toBe(0);
       expect(comparison.summary.absent, tc.why).toBe(0);
       expect(comparison.summary.fixed, tc.why).toBe(0);

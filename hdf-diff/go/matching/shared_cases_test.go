@@ -21,6 +21,7 @@ type sharedMatchCase struct {
 	Old          []hdf.EvaluatedRequirement `json:"old"`
 	New          []hdf.EvaluatedRequirement `json:"new"`
 	Matched      [][]string                 `json:"matched"`
+	MatchedPkgs  [][]string                 `json:"matchedPackages"`
 	UnmatchedOld []string                   `json:"unmatchedOld"`
 	UnmatchedNew []string                   `json:"unmatchedNew"`
 	Why          string                     `json:"why"`
@@ -56,6 +57,12 @@ func TestSharedDuplicateIDCases(t *testing.T) {
 				assert.Equal(t, want[0], titleOf(result.Matched[i].OldReq), "pair %d old side: %s", i, tc.Why)
 				assert.Equal(t, want[1], titleOf(result.Matched[i].NewReq), "pair %d new side: %s", i, tc.Why)
 			}
+			// Asserted on the package wherever the two titles are deliberately equal: such a
+			// case exists to pin affectedPackages as the discriminator, which titles cannot show.
+			for i, want := range tc.MatchedPkgs {
+				assert.Equal(t, want[0], firstPackageOf(result.Matched[i].OldReq), "pair %d old package: %s", i, tc.Why)
+				assert.Equal(t, want[1], firstPackageOf(result.Matched[i].NewReq), "pair %d new package: %s", i, tc.Why)
+			}
 			assert.Equal(t, tc.UnmatchedOld, titlesOf(result.UnmatchedOld), tc.Why)
 			assert.Equal(t, tc.UnmatchedNew, titlesOf(result.UnmatchedNew), tc.Why)
 		})
@@ -72,6 +79,13 @@ func titleOf(req hdf.EvaluatedRequirement) string {
 		return ""
 	}
 	return *req.Title
+}
+
+func firstPackageOf(req hdf.EvaluatedRequirement) string {
+	if len(req.AffectedPackages) == 0 || req.AffectedPackages[0].Name == nil {
+		return ""
+	}
+	return *req.AffectedPackages[0].Name
 }
 
 func titlesOf(reqs []hdf.EvaluatedRequirement) []string {

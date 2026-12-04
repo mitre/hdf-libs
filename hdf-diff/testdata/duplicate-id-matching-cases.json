@@ -301,7 +301,17 @@
       ],
       "unmatchedOld": [],
       "unmatchedNew": [],
-      "whyPairingNotAsserted": "Titles are equal here on purpose; the point is that no occurrence is lost when only affectedPackages differs, which is the shipped dropwizard case.",
+      "matchedPackages": [
+        [
+          "libfoo",
+          "libfoo"
+        ],
+        [
+          "libbar",
+          "libbar"
+        ]
+      ],
+      "whyPairedOnPackage": "Titles are equal on purpose, so the pairing is asserted on affectedPackages instead: it is the only discriminator in the shipped cyclonedx golden, and a title comparison cannot see it.",
       "why": "One CVE reported against two packages: affectedPackages is the only discriminator in the shipped cyclonedx golden."
     },
     {
