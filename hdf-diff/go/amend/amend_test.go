@@ -6,8 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
-	"time"
 
+	diff "github.com/mitre/hdf-libs/hdf-diff/go/v3"
+	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1603,74 +1604,142 @@ func TestMergeAmendments_StaleEffectiveFieldsAreReplaced(t *testing.T) {
 	})
 }
 
-// Expiry needs an instant to judge against. The document's own timestamp is it
-// when there is one; otherwise the caller supplies it, and the merge writes
-// nothing back — timestamp records when the assessment ran, which an amendment
-// does not know.
-func TestMergeAmendments_JudgesExpiryAgainstAnExplicitInstant(t *testing.T) {
-	const lapsedWaiver = `{"name": "lapsed", "overrides": [{
+// The cached fields and the checksum are judged at the document's own timestamp,
+// not the wall clock: these fixed dates put the waiver in force at the document's
+// time and expired at any run date after 2026-07-01.
+func TestMergeAmendments_DatedDocumentIsJudgedAtItsOwnTimestamp(t *testing.T) {
+	const docTimestamp = "2026-06-01T00:00:00Z"
+	var seeded map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(minimalResults), &seeded))
+	seeded["timestamp"] = docTimestamp
+	results, err := json.Marshal(seeded)
+	require.NoError(t, err)
+
+	res, err := MergeAmendments(results, []byte(`{"name": "n", "overrides": [{
 		"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted",
 		"appliedBy": {"type": "email", "identifier": "admin@example.com"},
-		"appliedAt": "2026-01-01T00:00:00Z", "expiresAt": "2026-03-01T00:00:00Z"}]}`
+		"appliedAt": "2026-01-01T00:00:00Z", "expiresAt": "2026-07-01T00:00:00Z"}]}`))
+	require.NoError(t, err)
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal(res.Output, &doc))
+	assert.Equal(t, docTimestamp, doc["timestamp"])
+	req := doc["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})[0].(map[string]interface{})
 
-	mergeAt := func(t *testing.T, results []byte, asOf time.Time) (map[string]interface{}, []byte) {
+	assert.Equal(t, "passed", req["effectiveStatus"])
+	assert.Equal(t, "waiver", req["disposition"])
+
+	raw, err := json.Marshal(req)
+	require.NoError(t, err)
+	var typed hdf.EvaluatedRequirement
+	require.NoError(t, json.Unmarshal(raw, &typed))
+	want := diff.ComputeEffectiveChecksum(typed, docTimestamp)
+	require.NotNil(t, want)
+	assert.Equal(t, want.Value, req["effectiveChecksum"].(map[string]interface{})["value"],
+		"the checksum must hash the posture at the document's timestamp")
+}
+
+// mergedAC1 merges overrides into undated results and returns requirement AC-1.
+func mergedAC1(t *testing.T, results []byte, overrides string) map[string]interface{} {
+	t.Helper()
+	res, err := MergeAmendments(results, []byte(`{"name": "n", "overrides": `+overrides+`}`))
+	require.NoError(t, err)
+	var in, doc map[string]interface{}
+	require.NoError(t, json.Unmarshal(results, &in))
+	require.NoError(t, json.Unmarshal(res.Output, &doc))
+	_, hadKey := in["timestamp"]
+	ts, hasKey := doc["timestamp"]
+	assert.Equal(t, hadKey, hasKey, "the merge must not add or drop the timestamp key")
+	assert.Nil(t, ts, "the merge must not invent a timestamp for an undated document")
+	baseline := doc["baselines"].([]interface{})[0].(map[string]interface{})
+	return baseline["requirements"].([]interface{})[0].(map[string]interface{})
+}
+
+// A document that records no timestamp, or a null one, is judged at the time of the
+// merge, the same instant the refusal gate uses, and the cached fields and the
+// checksum read that instant once so they agree.
+func TestMergeAmendments_UndatedDocumentIsJudgedAtTheTimeOfTheMerge(t *testing.T) {
+	const applier = `"appliedBy": {"type": "email", "identifier": "admin@example.com"}`
+
+	var nullDoc map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(minimalResults), &nullDoc))
+	nullDoc["timestamp"] = nil
+	nullTimestamp, err := json.Marshal(nullDoc)
+	require.NoError(t, err)
+
+	for _, undated := range []struct {
+		name    string
+		results []byte
+	}{
+		{"with no timestamp key", []byte(minimalResults)},
+		{"with a null timestamp", nullTimestamp},
+	} {
+		t.Run(undated.name, func(t *testing.T) {
+			t.Run("an override not yet expired governs", func(t *testing.T) {
+				req := mergedAC1(t, undated.results, `[
+					{"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted", `+applier+`,
+					 "appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"}]`)
+				assert.Equal(t, "passed", req["effectiveStatus"])
+				assert.Equal(t, "waiver", req["disposition"])
+				want := sha256.Sum256([]byte(`{"status":"passed","impact":0.5,"disposition":"waiver"}`))
+				assert.Equal(t, hex.EncodeToString(want[:]), req["effectiveChecksum"].(map[string]interface{})["value"])
+			})
+
+			t.Run("an override that has expired governs nothing", func(t *testing.T) {
+				req := mergedAC1(t, undated.results, `[
+					{"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted", `+applier+`,
+					 "appliedAt": "2019-01-01T00:00:00Z", "expiresAt": "2020-01-01T00:00:00Z"}]`)
+				assert.Equal(t, "failed", req["effectiveStatus"])
+				assert.NotContains(t, req, "disposition")
+				want := sha256.Sum256([]byte(`{"status":"failed","impact":0.5,"disposition":null}`))
+				assert.Equal(t, hex.EncodeToString(want[:]), req["effectiveChecksum"].(map[string]interface{})["value"])
+			})
+		})
+	}
+}
+
+// The cached effective fields are written from the merge or not at all: a
+// timestamp that cannot be read, or a requirement that cannot be typed, fails
+// the merge rather than counting the override applied over a stale cache.
+func TestMergeAmendments_FailsWhenTheEffectiveFieldsCannotBeResolved(t *testing.T) {
+	const waiver = `{"name": "n", "overrides": [{
+		"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted",
+		"appliedBy": {"type": "email", "identifier": "admin@example.com"},
+		"appliedAt": "2026-05-01T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"}]}`
+
+	withTimestamp := func(t *testing.T, ts interface{}) []byte {
 		t.Helper()
-		res, err := MergeAmendmentsAt(results, []byte(lapsedWaiver), asOf)
-		require.NoError(t, err)
 		var doc map[string]interface{}
-		require.NoError(t, json.Unmarshal(res.Output, &doc))
-		return doc["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})[0].(map[string]interface{}), res.Output
+		require.NoError(t, json.Unmarshal([]byte(minimalResults), &doc))
+		doc["timestamp"] = ts
+		out, err := json.Marshal(doc)
+		require.NoError(t, err)
+		return out
 	}
 
-	t.Run("the instant decides whether the waiver has lapsed", func(t *testing.T) {
-		inForce, _ := mergeAt(t, []byte(minimalResults), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
-		lapsed, _ := mergeAt(t, []byte(minimalResults), time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
-		assert.Equal(t, "passed", inForce["effectiveStatus"], "before expiry the waiver governs")
-		assert.Equal(t, "failed", lapsed["effectiveStatus"], "after expiry the roll-up governs")
+	for _, tc := range []struct {
+		name string
+		ts   interface{}
+	}{
+		{"an unparseable string", "last Tuesday"},
+		{"an empty string", ""},
+		{"a non-string", 20260601},
+	} {
+		t.Run("a timestamp that is "+tc.name, func(t *testing.T) {
+			res, err := MergeAmendments(withTimestamp(t, tc.ts), []byte(waiver))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "timestamp")
+			assert.Nil(t, res.Output, "a failed merge must emit no document")
+		})
+	}
 
-		// The checksum is stamped from the same resolved instant as the cache,
-		// so it moves with it. Asserting it here is what stops the two
-		// consumers drifting onto different instants: a stamp that read the
-		// clock instead would hash the lapsed posture in both cases.
-		checksumOf := func(req map[string]interface{}) interface{} {
-			return req["effectiveChecksum"].(map[string]interface{})["value"]
-		}
-		want := sha256.Sum256([]byte(`{"status":"passed","impact":0.5,"disposition":"waiver"}`))
-		assert.Equal(t, hex.EncodeToString(want[:]), checksumOf(inForce),
-			"the checksum must hash the posture the supplied instant produces")
-		assert.NotEqual(t, checksumOf(inForce), checksumOf(lapsed),
-			"a different instant is a different posture, so a different checksum")
-	})
-
-	t.Run("the same inputs and instant produce byte-identical output", func(t *testing.T) {
-		asOf := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-		_, first := mergeAt(t, []byte(minimalResults), asOf)
-		_, second := mergeAt(t, []byte(minimalResults), asOf)
-		assert.Equal(t, string(first), string(second))
-	})
-
-	t.Run("a document without a timestamp is not given one", func(t *testing.T) {
-		res, err := MergeAmendmentsAt([]byte(minimalResults), []byte(lapsedWaiver), time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
-		require.NoError(t, err)
-		var doc map[string]interface{}
-		require.NoError(t, json.Unmarshal(res.Output, &doc))
-		assert.NotContains(t, doc, "timestamp",
-			"timestamp records when the assessment ran, so the merge must not invent one")
-		assert.False(t, HasReferenceInstant(res.Output), "and it still reports as carrying no instant")
-	})
-
-	t.Run("a document's own timestamp wins over the caller's instant", func(t *testing.T) {
-		var seeded map[string]interface{}
-		require.NoError(t, json.Unmarshal([]byte(minimalResults), &seeded))
-		seeded["timestamp"] = "2026-02-01T00:00:00Z"
-		results, err := json.Marshal(seeded)
-		require.NoError(t, err)
-		require.True(t, HasReferenceInstant(results))
-
-		req, out := mergeAt(t, results, time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
-		var doc map[string]interface{}
-		require.NoError(t, json.Unmarshal(out, &doc))
-		assert.Equal(t, "2026-02-01T00:00:00Z", doc["timestamp"], "the document's own timestamp is left alone")
-		assert.Equal(t, "passed", req["effectiveStatus"], "judged against the document, not the caller's instant")
+	t.Run("an override whose appliedAt is a bare date", func(t *testing.T) {
+		const dateOnly = `{"name": "n", "overrides": [{
+			"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "Risk accepted",
+			"appliedBy": {"type": "email", "identifier": "admin@example.com"},
+			"appliedAt": "2026-05-01", "expiresAt": "2099-12-31T00:00:00Z"}]}`
+		res, err := MergeAmendments(withTimestamp(t, "2026-06-01T00:00:00Z"), []byte(dateOnly))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "AC-1")
+		assert.Nil(t, res.Output, "a failed merge must emit no document")
 	})
 }

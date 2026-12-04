@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	appmcp "github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp/handle"
@@ -93,15 +92,11 @@ func hdfApplyAmendment(ldr *loader.Loader) sdkmcp.ToolHandlerFor[applyAmendmentI
 			return toolError(werr), applyAmendmentOutput{}, nil
 		}
 
-		// Resolved once: the gate and the merge must judge expiry against the
-		// same instant, and reading the clock in each would be two instants.
-		instant := amend.ReferenceInstant(results.Content, time.Now())
-
-		if terr := refuseUnverifiedAmendments(instant, amendments.Content); terr != nil {
+		if terr := refuseUnverifiedAmendments(amendments.Content); terr != nil {
 			return toolError(terr), applyAmendmentOutput{}, nil
 		}
 
-		mergeRes, terr := applyMerge(results.Content, amendments.Content, instant)
+		mergeRes, terr := applyMerge(results.Content, amendments.Content)
 		if terr != nil {
 			return toolError(terr), applyAmendmentOutput{}, nil
 		}
@@ -147,25 +142,20 @@ func hdfApplyAmendment(ldr *loader.Loader) sdkmcp.ToolHandlerFor[applyAmendmentI
 }
 
 // refuseUnverifiedAmendments gates apply on the same verdict `hdf amend verify`
-// returns, so this tool cannot apply a document the CLI refuses to verify. The
-// instant is passed in rather than resolved here, so it is the same one the
-// merge judges against: it cannot refuse an override the merge would honour, or
-// admit one the merge then discards.
-func refuseUnverifiedAmendments(instant time.Time, amendments []byte) *mcperr.Error {
-	if err := amend.RefuseUnverifiedAt(amendments, instant); err != nil {
+// returns, so this tool cannot apply a document the CLI refuses to verify.
+func refuseUnverifiedAmendments(amendments []byte) *mcperr.Error {
+	if err := amend.RefuseUnverified(amendments); err != nil {
 		return mcperr.New(mcperr.SchemaInvalid, err.Error(), nil).
 			WithNextCall("renew the expired amendments, repair the amendment chain, or fix the structural errors named above; there is no flag to apply them as-is")
 	}
 	return nil
 }
 
-// applyMerge runs the shared amend.MergeAmendmentsAt and funnels its error
-// through the taxonomy, so the handler never checks a bare error and returns
-// nil in the Go-error slot. Expiry is judged against the instant the caller
-// resolved: the results document's own timestamp when it carries one, and the
-// instant of this call when it does not.
-func applyMerge(results, amendments []byte, instant time.Time) (amend.MergeResult, *mcperr.Error) {
-	res, err := amend.MergeAmendmentsAt(results, amendments, instant)
+// applyMerge runs the shared amend.MergeAmendments and funnels
+// its error through the taxonomy (so the handler never checks a bare error and
+// returns nil in the Go-error slot).
+func applyMerge(results, amendments []byte) (amend.MergeResult, *mcperr.Error) {
+	res, err := amend.MergeAmendments(results, amendments)
 	if err != nil {
 		return amend.MergeResult{}, mcperr.New(mcperr.SchemaInvalid, "applying the amendments failed: "+err.Error(), nil).
 			WithNextCall("verify the amendments target requirement IDs that exist in the results")

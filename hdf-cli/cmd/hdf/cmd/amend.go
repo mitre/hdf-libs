@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/atomicfile"
 	"github.com/mitre/hdf-libs/hdf-diff/go/v3/amend"
-	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/spf13/cobra"
 )
@@ -113,7 +111,6 @@ func newAmendApplyCmd() *cobra.Command {
 		outputPath     string
 	)
 
-	var asOf string
 	cmd := &cobra.Command{
 		Use:   "apply --results <file> --amendments <file> [-o output]",
 		Short: "Apply amendments to an HDF results file",
@@ -127,11 +124,10 @@ Output goes to stdout by default, or to a file with -o/--output.
 
 Examples:
   hdf amend apply --results results.json --amendments waivers.json
-  hdf amend apply --results results.json --amendments waivers.json -o merged.json
-  hdf amend apply --results results.json --amendments waivers.json --as-of 2026-06-01T00:00:00Z`,
+  hdf amend apply --results results.json --amendments waivers.json -o merged.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAmendApply(cmd, resultsPath, amendmentsPath, outputPath, requireMatch, asOf)
+			return runAmendApply(cmd, resultsPath, amendmentsPath, outputPath, requireMatch)
 		},
 	}
 
@@ -140,8 +136,6 @@ Examples:
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Write merged output to file instead of stdout")
 	cmd.Flags().BoolVar(&requireMatch, "require-match", false,
 		"Fail when no override matched; by default a register carried across documents may legitimately match nothing")
-	cmd.Flags().StringVar(&asOf, "as-of", "",
-		"Instant to judge override expiry against (RFC3339); required when the results file carries no timestamp of its own, and ignored when it has one")
 	_ = cmd.MarkFlagRequired("results")
 	_ = cmd.MarkFlagRequired("amendments")
 
@@ -205,7 +199,7 @@ Examples:
 	}
 }
 
-func runAmendApply(_ *cobra.Command, resultsPath, amendmentsPath, outputPath string, requireMatch bool, asOf string) error {
+func runAmendApply(_ *cobra.Command, resultsPath, amendmentsPath, outputPath string, requireMatch bool) error {
 	resultsData, err := readInputFile(resultsPath)
 	if err != nil {
 		return fmt.Errorf("failed to read results file: %w", err)
@@ -234,34 +228,13 @@ func runAmendApply(_ *cobra.Command, resultsPath, amendmentsPath, outputPath str
 	// The refusal embeds requirementIds and schema-error text taken from the
 	// document, so it goes through the same sanitizer as every other path that
 	// prints untrusted content.
-	// One instant for both the refusal gate and the merge. The merge prefers
-	// the document's own timestamp, so the gate has to resolve the same way:
-	// resolving them separately let --as-of admit an override the merge then
-	// discarded, while apply still reported success.
-	reference := time.Now()
-	if asOf != "" {
-		reference = hdfutil.ParseTimestamp(asOf)
-		if reference.IsZero() {
-			return fmt.Errorf("--as-of is not a timestamp I can parse: %s", sanitizeOutput(asOf))
-		}
-	} else if !amend.HasReferenceInstant(resultsData) {
-		// Whether an override has expired needs an instant to judge against,
-		// and this document carries none. Letting the wall clock decide would
-		// make the verdict depend on when the command ran, with nothing in the
-		// output saying so, and timestamp cannot be filled in here: it records
-		// when the assessment was executed, which this command does not know.
-		return errors.New("the results file carries no timestamp, so there is nothing to judge override expiry against: " +
-			"pass --as-of <RFC3339> to supply the instant, or amend a results file that records when its assessment ran")
-	}
-
-	gateInstant := amend.ReferenceInstant(resultsData, reference)
-	if refuseErr := amend.RefuseUnverifiedAt(amendmentsData, gateInstant); refuseErr != nil {
+	if refuseErr := amend.RefuseUnverified(amendmentsData); refuseErr != nil {
 		return errors.New(sanitizeOutput(refuseErr.Error()))
 	}
 
-	res, err := amend.MergeAmendmentsAt(resultsData, amendmentsData, gateInstant)
+	res, err := amend.MergeAmendments(resultsData, amendmentsData)
 	if err != nil {
-		return fmt.Errorf("merge failed: %w", err)
+		return errors.New("merge failed: " + sanitizeOutput(err.Error()))
 	}
 
 	// Never emit a non-schema-valid results file.
