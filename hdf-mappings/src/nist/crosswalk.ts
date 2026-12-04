@@ -7,6 +7,7 @@
  */
 
 import rawCrosswalk from '../../go/datasets/mappings/nist-revision-crosswalk.json';
+import rawRev4Withdrawn from '../../go/datasets/mappings/nist-rev4-withdrawn.json';
 
 /**
  * Relations a translation can carry. `identity` means the control exists at
@@ -233,6 +234,37 @@ function translateBase(c: string, nativeRev: number, rev: number): string[] | un
     return btr.targets.map((t) => (spaced ? t.replace(SPACED_ENHANCEMENT, '$1 ($2)') : t));
   }
   return undefined;
+}
+
+/** A Revision 3 reference's control and spaced enhancement, then statement parts. */
+const REV3_CONTROL = /^([A-Z]{2}-\d+)(?: \((\d+)\))?/;
+const STATEMENT_PARTS = /^(?: (?:[a-z]{1,2}|\d+|\([a-z0-9]+\)))*$/;
+
+const rev4Withdrawn = new Map<string, string[]>(
+  Object.entries((rawRev4Withdrawn as { withdrawn: Record<string, string[]> }).withdrawn)
+);
+
+/** Reads withdrawn first: the Rev 4 roster lists some withdrawn ids. */
+function placeRev3AtRev4(c: string): string[] {
+  const m = REV3_CONTROL.exec(c);
+  if (!m || !STATEMENT_PARTS.test(c.slice(m[0].length))) return [];
+  const [, family, enhancement] = m;
+  const spaced = (ids: string[]): string[] => ids.map((id) => id.replace(SPACED_ENHANCEMENT, '$1 ($2)'));
+  const key = enhancement ? `${family}(${enhancement})` : family!;
+  const own = rev4Withdrawn.get(key);
+  if (own) return spaced(own);
+  if (rosters.get(4)?.has(key)) return spaced([key]);
+  if (!enhancement) return [];
+  const parent = rev4Withdrawn.get(family!);
+  if (parent) return spaced(parent);
+  return rosters.get(4)?.has(family!) ? [family!] : [];
+}
+
+/** Reads Rev 3 references at `rev` via Rev 4, dropping letters Rev 4 re-letters. */
+export function nistControlsFromRev3(controls: string[], rev: number): string[] {
+  if (!SUPPORTED.has(rev)) return [];
+  const atRev4 = [...new Set(controls.flatMap(placeRev3AtRev4))];
+  return nistControlsAtRevision(atRev4, 4, rev);
 }
 
 /**

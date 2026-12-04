@@ -2,6 +2,7 @@ package cci
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -14,8 +15,8 @@ import (
 type CCIItem struct {
 	// Definition/description of the CCI
 	Def string `json:"def"`
-	// DISA's NIST SP 800-53 references keyed by revision (4, 5), as published;
-	// a revision DISA gives no reference for is absent
+	// DISA's NIST SP 800-53 references keyed by revision, as published: 4 and 5
+	// where DISA gives them, and 3 only for an item with neither
 	Nist map[int][]string `json:"nist"`
 }
 
@@ -70,12 +71,17 @@ func GetCCINistMappings(cciID string) []string {
 
 // GetCCINistMappingsForRevision returns DISA's references for the CCI at rev.
 // When DISA gives none at rev, the other revision's references are translated
-// through the NIST crosswalk, so the result never mixes revisions. Returns nil
-// if the CCI ID is not found.
+// through the NIST crosswalk, and an item DISA references only at Revision 3
+// is read through it as well, so the result never mixes revisions. Returns nil
+// if the CCI ID is not found, and an empty list at a revision nist does not
+// support.
 func GetCCINistMappingsForRevision(cciID string, rev int) []string {
 	item, exists := loadCCIData()[cciID]
 	if cciID == "" || !exists {
 		return nil
+	}
+	if !slices.Contains(nist.SupportedRevisions(), rev) {
+		return []string{}
 	}
 	if refs := item.Nist[rev]; len(refs) > 0 {
 		return append([]string(nil), refs...)
@@ -85,7 +91,7 @@ func GetCCINistMappingsForRevision(cciID string, rev int) []string {
 			return nist.AtRevision(append([]string(nil), refs...), native, rev)
 		}
 	}
-	return []string{}
+	return nist.AtRevisionFromRev3(item.Nist[3], rev)
 }
 
 // GetAllCCIIDs returns all CCI IDs available in the database.
