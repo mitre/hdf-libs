@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mitre/hdf-libs/hdf-converters/v3/internal/testinput"
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	"github.com/stretchr/testify/assert"
@@ -746,13 +747,26 @@ func TestBuildEpss(t *testing.T) {
 	assert.InDelta(t, 0.9, e.Percentile, 0.001)
 }
 
-func TestEpssDate_FallsBackToToday(t *testing.T) {
-	host := &ReportHost{}
-	got := epssDate(host)
-	// Should be a YYYY-MM-DD shape (10 chars).
-	assert.Len(t, got, 10)
-	assert.Equal(t, "-", got[4:5])
-	assert.Equal(t, "-", got[7:8])
+// This replaces a test that pinned the clock fallback this converter no longer
+// has: Nessus carries no publish date, so a scan without a start time supplies
+// none, and the caller omits the entry.
+func TestEpssDate_ReportsWhetherTheScanSuppliedOne(t *testing.T) {
+	got, dated := epssDate(&ReportHost{HostProperties: HostProperties{Tags: []HostPropertyTag{
+		{Name: "HOST_START", Value: "Mon Jan 29 10:00:00 2024"},
+	}}})
+	assert.True(t, dated)
+	assert.Equal(t, "2024-01-29", got)
+
+	for _, host := range []*ReportHost{
+		nil,
+		{},
+		{HostProperties: HostProperties{Tags: []HostPropertyTag{{Name: "HOST_START", Value: ""}}}},
+		{HostProperties: HostProperties{Tags: []HostPropertyTag{{Name: "HOST_START", Value: "not a date"}}}},
+	} {
+		got, dated = epssDate(host)
+		assert.False(t, dated)
+		assert.Empty(t, got)
+	}
 }
 
 // TestConvertNessusToHDF_Synopsis verifies the Nessus <synopsis> short summary
@@ -1008,43 +1022,12 @@ func loadComputedSeverityCases(t *testing.T) []computedSeverityCase {
 	return doc.Cases
 }
 
-// syntheticNessusTemporalScan renders one ReportItem carrying the case's base
-// vector and score with its computed score as the temporal score, under the v2
-// or v3 element names the case's version selects.
-func syntheticNessusTemporalScan(c computedSeverityCase) string {
-	vectorEl, scoreEl, temporalEl := "cvss_vector", "cvss_base_score", "cvss_temporal_score"
-	if c.Version != hdf.The20 {
-		vectorEl, scoreEl, temporalEl = "cvss3_vector", "cvss3_base_score", "cvss3_temporal_score"
-	}
-	return fmt.Sprintf(`<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-        <tag name="HOST_START">Mon Jan 29 10:00:00 2024</tag>
-      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999997" pluginName="Synthetic Computed Severity Finding" pluginFamily="Misc.">
-        <cvss_score_source>CVE-2024-99997</cvss_score_source>
-        <%[1]s>%[2]s</%[1]s>
-        <%[3]s>%[4]v</%[3]s>
-        <%[5]s>%[6]v</%[5]s>
-        <description>Synthetic finding for the computed-severity scale.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`, vectorEl, c.Vector, scoreEl, c.BaseScore, temporalEl, c.ComputedScore)
-}
-
 // Nessus gives the temporal score, which the converter records as the computed
 // score; its severity must come from the entry's own version scale.
 func TestConvertNessusToHDF_ComputedSeverityFollowsTheEntryVersion(t *testing.T) {
 	for _, c := range loadComputedSeverityCases(t) {
 		t.Run(fmt.Sprintf("%s/%v", c.Version, c.ComputedScore), func(t *testing.T) {
-			result, err := ConvertNessusToHDF([]byte(syntheticNessusTemporalScan(c)), converterVersion)
+			result, err := ConvertNessusToHDF([]byte(temporalScan(c)), converterVersion)
 			require.NoError(t, err)
 
 			req := findReqAcrossBaselines(result, "999997")
@@ -1060,32 +1043,96 @@ func TestConvertNessusToHDF_ComputedSeverityFollowsTheEntryVersion(t *testing.T)
 	}
 }
 
-// syntheticNessusWithRawBaseScore renders one ReportItem whose v2 base score is
-// the given raw text, with or without a base vector beside it.
-func syntheticNessusWithRawBaseScore(rawScore string, withVector bool) string {
-	vector := ""
-	if withVector {
-		vector = "        <cvss_vector>AV:N/AC:L/Au:N/C:C/I:C/A:C</cvss_vector>\n"
+// temporalScan renders the case's version-specific vector, base score and
+// temporal score; the element names differ between 2.0 and 3.x.
+func temporalScan(c computedSeverityCase) string {
+	vectorEl, scoreEl, temporalEl := "cvss_vector", "cvss_base_score", "cvss_temporal_score"
+	if c.Version != hdf.The20 {
+		vectorEl, scoreEl, temporalEl = "cvss3_vector", "cvss3_base_score", "cvss3_temporal_score"
 	}
-	return fmt.Sprintf(`<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-        <tag name="HOST_START">Mon Jan 29 10:00:00 2024</tag>
-      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999996" pluginName="Synthetic Non-Finite Score Finding" pluginFamily="Misc.">
-        <cvss_score_source>CVE-2024-99996</cvss_score_source>
-        <cvss_base_score>%s</cvss_base_score>
-%s        <description>Synthetic finding carrying a non-finite base score.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`, rawScore, vector)
+	return testinput.NessusScan(testinput.NamedItem("999997", "Synthetic Computed Severity Finding", "Misc.",
+		testinput.El("cvss_score_source", "CVE-2024-99997"),
+		testinput.El(vectorEl, c.Vector),
+		testinput.El(scoreEl, fmt.Sprintf("%v", c.BaseScore)),
+		testinput.El(temporalEl, fmt.Sprintf("%v", c.ComputedScore)),
+		testinput.El("description", "Synthetic finding for the computed-severity scale."),
+	))
+}
+
+// rawBaseScoreScan renders a base score as the given text, with or without a
+// vector beside it to supply the score the text cannot.
+func rawBaseScoreScan(rawScore string, withVector bool) string {
+	els := []testinput.NessusElement{
+		testinput.El("cvss_score_source", "CVE-2024-99996"),
+		testinput.El("cvss_base_score", rawScore),
+	}
+	if withVector {
+		els = append(els, testinput.El("cvss_vector", "AV:N/AC:L/Au:N/C:C/I:C/A:C"))
+	}
+	els = append(els, testinput.El("description", "Synthetic finding carrying a non-finite base score."))
+	return testinput.NessusScan(testinput.NamedItem("999996",
+		"Synthetic Non-Finite Score Finding", "Misc.", els...))
+}
+
+// rawTemporalScan renders a temporal score as the given text beside a base
+// vector of that field's own version.
+func rawTemporalScan(field, raw string) string {
+	return testinput.NessusScan(testinput.NamedItem("999995", "Synthetic Temporal", "General",
+		testinput.El("cvss_score_source", "CVE-2024-99995"),
+		testinput.El(vectorElementFor(field), vectorFor(field)),
+		testinput.El(field, raw),
+		testinput.El("description", "Synthetic finding carrying a temporal score."),
+	))
+}
+
+// vectorElementFor and vectorFor pair a temporal field with a base vector of
+// its own version, so the converter reads the version the case means.
+func vectorElementFor(field string) string {
+	if field == "cvss3_temporal_score" {
+		return "cvss3_vector"
+	}
+	return "cvss_vector"
+}
+
+func vectorFor(field string) string {
+	if field == "cvss3_temporal_score" {
+		return "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+	}
+	return "AV:N/AC:L/Au:N/C:P/I:P/A:P"
+}
+
+// epssScan renders the EPSS members as the given text; an empty string omits
+// the element, as a scan that never reported it would.
+func epssScan(score, percentile string) string {
+	els := []testinput.NessusElement{
+		testinput.El("cvss_score_source", "CVE-2024-99994"),
+		testinput.El("cvss_base_score", "5.0"),
+	}
+	if score != "" {
+		els = append(els, testinput.El("epss_score", score))
+	}
+	if percentile != "" {
+		els = append(els, testinput.El("epss_percentile", percentile))
+	}
+	els = append(els, testinput.El("description", "Synthetic finding carrying EPSS members."))
+	return testinput.NessusScan(testinput.NamedItem("999994", "Synthetic EPSS", "General", els...))
+}
+
+// epssDateScan renders an EPSS-bearing item under a host whose scan start is
+// the given raw text; a nil pointer reports no start at all.
+func epssDateScan(hostStart *string) string {
+	opts := []testinput.NessusOption{testinput.NoHostStart()}
+	if hostStart != nil {
+		opts = []testinput.NessusOption{testinput.HostStart(*hostStart)}
+	}
+	opts = append(opts, testinput.NamedItem("999993", "Synthetic EPSS Date", "General",
+		testinput.El("cvss_score_source", "CVE-2024-99993"),
+		testinput.El("cvss_base_score", "5.0"),
+		testinput.El("epss_score", "0.004"),
+		testinput.El("epss_percentile", "0.42"),
+		testinput.El("description", "Synthetic finding carrying EPSS members."),
+	))
+	return testinput.NessusScan(opts...)
 }
 
 // strconv.ParseFloat accepts these, so a .nessus file can put a non-finite
@@ -1094,7 +1141,7 @@ func TestConvertNessusToHDF_NonFiniteBaseScore(t *testing.T) {
 	for _, raw := range []string{"NaN", "Inf", "Infinity", "-Inf"} {
 		t.Run(raw, func(t *testing.T) {
 			t.Run("the base vector supplies the score", func(t *testing.T) {
-				result, err := ConvertNessusToHDF([]byte(syntheticNessusWithRawBaseScore(raw, true)), converterVersion)
+				result, err := ConvertNessusToHDF([]byte(rawBaseScoreScan(raw, true)), converterVersion)
 				require.NoError(t, err)
 				_, err = json.Marshal(result)
 				require.NoError(t, err, "the document must serialize")
@@ -1107,7 +1154,7 @@ func TestConvertNessusToHDF_NonFiniteBaseScore(t *testing.T) {
 			})
 
 			t.Run("without a vector the entry carries no score", func(t *testing.T) {
-				result, err := ConvertNessusToHDF([]byte(syntheticNessusWithRawBaseScore(raw, false)), converterVersion)
+				result, err := ConvertNessusToHDF([]byte(rawBaseScoreScan(raw, false)), converterVersion)
 				require.NoError(t, err)
 				_, err = json.Marshal(result)
 				require.NoError(t, err, "the document must serialize")
@@ -1161,65 +1208,6 @@ func loadNonFiniteCases(t *testing.T) (temporal []nonFiniteTemporalCase, epss []
 	return table.TemporalScore, table.Epss
 }
 
-// syntheticNessusWithRawTemporal renders one ReportItem whose named temporal
-// field carries the given raw text, beside a base vector of its own version.
-func syntheticNessusWithRawTemporal(field, raw string) string {
-	vector := "        <cvss_vector>AV:N/AC:L/Au:N/C:P/I:P/A:P</cvss_vector>\n"
-	if field == "cvss3_temporal_score" {
-		vector = "        <cvss3_vector>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</cvss3_vector>\n"
-	}
-	return fmt.Sprintf(`<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-        <tag name="HOST_START">Mon Jan 29 10:00:00 2024</tag>
-      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999995" pluginName="Synthetic Temporal" pluginFamily="General">
-        <cvss_score_source>CVE-2024-99995</cvss_score_source>
-%s        <%s>%s</%s>
-        <description>Synthetic finding carrying a temporal score.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`, vector, field, raw, field)
-}
-
-// syntheticNessusWithRawEpss renders one ReportItem carrying the given raw EPSS
-// members; an empty string omits the element, as a real scan would.
-func syntheticNessusWithRawEpss(score, percentile string) string {
-	el := ""
-	if score != "" {
-		el += fmt.Sprintf("        <epss_score>%s</epss_score>\n", score)
-	}
-	if percentile != "" {
-		el += fmt.Sprintf("        <epss_percentile>%s</epss_percentile>\n", percentile)
-	}
-	return fmt.Sprintf(`<?xml version="1.0"?>
-<NessusClientData_v2>
-  <Policy>
-    <policyName>Synthetic</policyName>
-    <Preferences><ServerPreferences/></Preferences>
-  </Policy>
-  <Report name="Synthetic">
-    <ReportHost name="10.0.0.1">
-      <HostProperties>
-        <tag name="HOST_START">Mon Jan 29 10:00:00 2024</tag>
-      </HostProperties>
-      <ReportItem port="443" svc_name="www" protocol="tcp" severity="3" pluginID="999994" pluginName="Synthetic EPSS" pluginFamily="General">
-        <cvss_score_source>CVE-2024-99994</cvss_score_source>
-        <cvss_base_score>5.0</cvss_base_score>
-%s        <description>Synthetic finding carrying EPSS members.</description>
-      </ReportItem>
-    </ReportHost>
-  </Report>
-</NessusClientData_v2>`, el)
-}
-
 // A temporal score the scan did not report as a finite number is absent, not a
 // substitute: Go wrote NaN and failed the document's own serialization, while
 // TypeScript wrote 0, which is a real threat score.
@@ -1227,7 +1215,7 @@ func TestConvertNessusToHDF_NonFiniteTemporalScoreIsOmitted(t *testing.T) {
 	temporal, _ := loadNonFiniteCases(t)
 	for _, c := range temporal {
 		t.Run(c.Name, func(t *testing.T) {
-			result, err := ConvertNessusToHDF([]byte(syntheticNessusWithRawTemporal(c.Field, c.Raw)), converterVersion)
+			result, err := ConvertNessusToHDF([]byte(rawTemporalScan(c.Field, c.Raw)), converterVersion)
 			require.NoError(t, err)
 			_, err = json.Marshal(result)
 			require.NoError(t, err, "the document must serialize")
@@ -1255,7 +1243,7 @@ func TestConvertNessusToHDF_NonFiniteEpssOmitsTheEntry(t *testing.T) {
 	_, epss := loadNonFiniteCases(t)
 	for _, c := range epss {
 		t.Run(c.Name, func(t *testing.T) {
-			result, err := ConvertNessusToHDF([]byte(syntheticNessusWithRawEpss(c.Score, c.Percentile)), converterVersion)
+			result, err := ConvertNessusToHDF([]byte(epssScan(c.Score, c.Percentile)), converterVersion)
 			require.NoError(t, err)
 			_, err = json.Marshal(result)
 			require.NoError(t, err, "the document must serialize")
@@ -1271,6 +1259,99 @@ func TestConvertNessusToHDF_NonFiniteEpssOmitsTheEntry(t *testing.T) {
 			assert.InDelta(t, *c.ExpectScore, req.Epss.Score, 1e-9)
 			require.NotNil(t, c.ExpectPercentile)
 			assert.InDelta(t, *c.ExpectPercentile, req.Epss.Percentile, 1e-9)
+		})
+	}
+}
+
+// epssDateCase is a row of the shared table both language suites read.
+type epssDateCase struct {
+	Name        string  `json:"name"`
+	HostStart   *string `json:"hostStart"`
+	ExpectEntry bool    `json:"expectEntry"`
+	ExpectDate  string  `json:"expectDate"`
+}
+
+func loadEpssDateCases(t *testing.T) []epssDateCase {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(shared.GetSharedDir(), "nessus-epss-date-cases.json"))
+	require.NoError(t, err)
+	var table struct {
+		Cases []epssDateCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases)
+	return table.Cases
+}
+
+// Epss requires a publish date, and Nessus supplies none of its own, so a scan
+// that reports no start time costs the entry: a date read from the clock would
+// convert the same input differently tomorrow.
+func TestConvertNessusToHDF_EpssEntryNeedsAPublishDate(t *testing.T) {
+	for _, c := range loadEpssDateCases(t) {
+		t.Run(c.Name, func(t *testing.T) {
+			result, err := ConvertNessusToHDF([]byte(epssDateScan(c.HostStart)), converterVersion)
+			require.NoError(t, err)
+
+			req := findReqAcrossBaselines(result, "999993")
+			require.NotNil(t, req)
+			if !c.ExpectEntry {
+				assert.Nil(t, req.Epss, "no scan start means no publish date, so no entry")
+				return
+			}
+			require.NotNil(t, req.Epss)
+			assert.Equal(t, c.ExpectDate, req.Epss.Date)
+		})
+	}
+}
+
+// The same input must convert to the same bytes whenever it runs, which a date
+// read from the clock cannot promise.
+func TestConvertNessusToHDF_EpssDateDoesNotComeFromTheClock(t *testing.T) {
+	today := time.Now().UTC().Format("2006-01-02")
+	result, err := ConvertNessusToHDF([]byte(epssDateScan(nil)), converterVersion)
+	require.NoError(t, err)
+	req := findReqAcrossBaselines(result, "999993")
+	require.NotNil(t, req)
+	if req.Epss != nil {
+		assert.NotEqual(t, today, req.Epss.Date, "the date was read from the clock")
+	}
+	assert.Nil(t, req.Epss)
+}
+
+// The builder must not decide what the converter reads: each converted case
+// keeps the plugin name and family its input carried on main, so a default in
+// the builder cannot silently change the title or the description.
+func TestConvertNessusToHDF_SyntheticCasesKeepTheirPluginMetadata(t *testing.T) {
+	cases := []struct {
+		name       string
+		scan       string
+		id         string
+		pluginName string
+		family     string
+	}{
+		{"computed severity", temporalScan(computedSeverityCase{
+			Version: hdf.The20, Vector: "AV:N/AC:L/Au:N/C:P/I:P/A:P",
+			BaseScore: 6.8, ComputedScore: 6.1, ComputedSeverity: "medium",
+		}), "999997", "Synthetic Computed Severity Finding", "Misc."},
+		{"raw base score", rawBaseScoreScan("NaN", true), "999996", "Synthetic Non-Finite Score Finding", "Misc."},
+		{"raw temporal", rawTemporalScan("cvss_temporal_score", "6.1"), "999995", "Synthetic Temporal", "General"},
+		{"epss members", epssScan("0.004", "0.42"), "999994", "Synthetic EPSS", "General"},
+		{"epss date", epssDateScan(nil), "999993", "Synthetic EPSS Date", "General"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Contains(t, tc.scan, `pluginName="`+tc.pluginName+`"`,
+				"the case's own plugin name must reach the converter")
+			assert.Contains(t, tc.scan, `pluginFamily="`+tc.family+`"`,
+				"the case's own family must reach the converter")
+			result, err := ConvertNessusToHDF([]byte(tc.scan), converterVersion)
+			require.NoError(t, err)
+			req := findReqAcrossBaselines(result, tc.id)
+			require.NotNil(t, req)
+			require.NotEmpty(t, req.Descriptions)
+			assert.Contains(t, req.Descriptions[0].Data, "Plugin Family: "+tc.family)
+			require.NotNil(t, req.Title)
+			assert.Equal(t, tc.pluginName, *req.Title, "the title follows the plugin name")
 		})
 	}
 }

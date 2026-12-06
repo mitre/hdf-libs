@@ -392,7 +392,12 @@ const PROSE_STOP_NODES = ['*.description', '*.rationale', '*.warning', '*.fixtex
 // trimValues would strip each text node before the parser concatenates them, so
 // prose interrupted by an inline element ("The <xhtml:code>x</xhtml:code> package")
 // came back as "Thepackage". Keep the whitespace, which is the source's prose.
-const PARSE_OPTIONS = { trimValues: false, stopNodes: PROSE_STOP_NODES };
+// Attribute values are XML text: decode their character references as Go does.
+const PARSE_OPTIONS = {
+  trimValues: false,
+  stopNodes: PROSE_STOP_NODES,
+  attributeValueProcessor: (_name: string, value: string): string => decodeXmlEntities(value),
+};
 
 export async function convertXccdfResultsToHdf(input: string, converterVersion = '1.0.0'): Promise<string> {
   if (!input || !input.trim()) {
@@ -610,7 +615,7 @@ function currentStatus(benchmark: BenchmarkElement): { value: string; date: stri
   let current = { value: '', date: '' };
   const statuses = Array.isArray(benchmark.status) ? benchmark.status : benchmark.status === undefined ? [] : [benchmark.status];
   for (const s of statuses) {
-    const candidate = typeof s === 'string' ? { value: s, date: '' } : { value: s['#text'] ?? '', date: s.date ?? '' };
+    const candidate = typeof s === 'string' ? { value: decodeXmlEntities(s), date: '' } : { value: decodeXmlEntities(s['#text'] ?? ''), date: s.date ?? '' };
     if (candidate.date > current.date || (candidate.date === '' && current.date === '')) {
       current = candidate;
     }
@@ -1392,9 +1397,9 @@ function extractVersion(
     return '';
   }
   if (typeof field === 'string') {
-    return field;
+    return decodeXmlEntities(field);
   }
-  return (field as VersionElement)['#text'] ?? '';
+  return decodeXmlEntities((field as VersionElement)['#text'] ?? '');
 }
 
 /**
@@ -1503,15 +1508,18 @@ function buildRefs(refs: ReferenceElement[] | undefined): Reference[] {
   }
   const out: Reference[] = [];
   for (const r of refs) {
-    const text = (typeof r['#text'] === 'string' ? r['#text']! : '').trim();
+    const text = decodeXmlEntities(typeof r['#text'] === 'string' ? r['#text']! : '').trim();
+    const publisher = decodeXmlEntities(r.publisher ?? '');
+    const identifier = decodeXmlEntities(r.identifier ?? '');
+    const type = decodeXmlEntities(r.type ?? '');
 
     let ref: { [key: string]: string }[] | string | undefined;
-    if (r.publisher || r.identifier || r.type) {
+    if (publisher || identifier || type) {
       const obj: Record<string, string> = {};
-      if (r.identifier) obj.identifier = r.identifier;
-      if (r.publisher) obj.publisher = r.publisher;
+      if (identifier) obj.identifier = identifier;
+      if (publisher) obj.publisher = publisher;
       if (text) obj.text = text;
-      if (r.type) obj.type = r.type;
+      if (type) obj.type = type;
       ref = [obj];
     } else if (text) {
       ref = text;
@@ -1650,7 +1658,7 @@ function descriptionSubElementText(description: string, element: string): string
 function extractCCIs(idents: IdentElement[]): string[] {
   const ccis = idents
     .filter((i) => (i.system ?? '').toLowerCase().includes('cci'))
-    .map((i) => i['#text'] ?? '')
+    .map((i) => decodeXmlEntities(i['#text'] ?? ''))
     .filter((v) => v.length > 0);
   return [...new Set(ccis)];
 }
@@ -1662,7 +1670,7 @@ function extractCCIs(idents: IdentElement[]): string[] {
 function extractIdentsBySystem(idents: IdentElement[], marker: string): string[] {
   const values = idents
     .filter((i) => (i.system ?? '').toLowerCase().includes(marker))
-    .map((i) => i['#text'] ?? '')
+    .map((i) => decodeXmlEntities(i['#text'] ?? ''))
     .filter((v) => v.length > 0);
   return [...new Set(values)];
 }

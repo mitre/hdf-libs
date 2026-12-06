@@ -151,7 +151,7 @@ func refuseUnverifiedAmendments(amendments []byte) *mcperr.Error {
 	return nil
 }
 
-// applyMerge runs the shared, deterministic amend.MergeAmendments and funnels
+// applyMerge runs the shared amend.MergeAmendments and funnels
 // its error through the taxonomy (so the handler never checks a bare error and
 // returns nil in the Go-error slot).
 func applyMerge(results, amendments []byte) (amend.MergeResult, *mcperr.Error) {

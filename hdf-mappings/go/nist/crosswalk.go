@@ -265,6 +265,87 @@ func translateBase(c string, nativeRev, rev int) (targets []string, ok bool) {
 	return nil, false
 }
 
+// A Revision 3 reference's control and spaced enhancement, then statement parts.
+var (
+	rev3Control    = regexp.MustCompile(`^([A-Z]{2}-\d+)(?: \((\d+)\))?`)
+	statementParts = regexp.MustCompile(`^(?: (?:[a-z]{1,2}|\d+|\([a-z0-9]+\)))*$`)
+)
+
+// AtRevisionFromRev3 reads Rev 3 references at rev via Rev 4, which re-letters parts.
+func AtRevisionFromRev3(controls []string, rev int) []string {
+	if !supportedRevision(rev) {
+		return []string{}
+	}
+	loadCrosswalk()
+	withdrawn := loadRev4Withdrawn()
+	seen := make(map[string]bool)
+	atRev4 := make([]string, 0, len(controls))
+	for _, c := range controls {
+		for _, placed := range placeRev3AtRev4(c, withdrawn) {
+			if !seen[placed] {
+				seen[placed] = true
+				atRev4 = append(atRev4, placed)
+			}
+		}
+	}
+	return AtRevision(atRev4, 4, rev)
+}
+
+// placeRev3AtRev4 reads withdrawn first: the Rev 4 roster lists some withdrawn ids.
+func placeRev3AtRev4(c string, withdrawn map[string][]string) []string {
+	m := rev3Control.FindStringSubmatch(c)
+	if len(m) == 0 || !statementParts.MatchString(c[len(m[0]):]) {
+		return nil
+	}
+	spaced := func(ids ...string) []string {
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = spacedEnhancement.ReplaceAllString(id, "$1 ($2)")
+		}
+		return out
+	}
+	key := m[1]
+	if m[2] != "" {
+		key = m[1] + "(" + m[2] + ")"
+	}
+	if targets, ok := withdrawn[key]; ok {
+		return spaced(targets...)
+	}
+	if xwRosters[4][key] {
+		return spaced(key)
+	}
+	if key == m[1] {
+		return nil
+	}
+	if targets, ok := withdrawn[m[1]]; ok {
+		return spaced(targets...)
+	}
+	if xwRosters[4][m[1]] {
+		return []string{m[1]}
+	}
+	return nil
+}
+
+var (
+	rev4Withdrawn     map[string][]string
+	rev4WithdrawnOnce sync.Once
+)
+
+// loadRev4Withdrawn parses the embedded table once. A parse failure is a build
+// defect in an embedded asset, handled as the crosswalk's is.
+func loadRev4Withdrawn() map[string][]string {
+	rev4WithdrawnOnce.Do(func() {
+		var doc struct {
+			Withdrawn map[string][]string `json:"withdrawn"`
+		}
+		if err := json.Unmarshal(datasets.NISTRev4Withdrawn, &doc); err != nil {
+			panic(fmt.Errorf("embedded nist-rev4-withdrawn.json: %w", err))
+		}
+		rev4Withdrawn = doc.Withdrawn
+	})
+	return rev4Withdrawn
+}
+
 // RosterSize returns the number of control IDs in the crosswalk's catalog for
 // the given revision, or 0 for unsupported revisions.
 func RosterSize(rev int) int {

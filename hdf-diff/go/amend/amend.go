@@ -9,6 +9,7 @@ import (
 	"time"
 
 	diff "github.com/mitre/hdf-libs/hdf-diff/go/v3"
+	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 )
@@ -33,6 +34,9 @@ type MergeResult struct {
 // The results input is assumed to be a schema-valid HDF v3 results document;
 // the document type and schema are gated by the caller at its boundary (the CLI
 // and MCP entry points) before this is invoked.
+//
+// The cached effective fields and effectiveChecksum are judged at the results
+// document's own timestamp, or at the time of the merge when it records none.
 func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 	var doc map[string]interface{}
 	if err := json.Unmarshal(results, &doc); err != nil {
@@ -60,6 +64,10 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 		return MergeResult{}, fmt.Errorf("amendments overrides field is not an array")
 	}
 
+	if err := refuseInvalidOverrideStatus(overrides); err != nil {
+		return MergeResult{}, err
+	}
+
 	total := len(overrides)
 	if total == 0 {
 		out, err := json.MarshalIndent(doc, "", "  ")
@@ -68,6 +76,12 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 
 	// Hash the results exactly as they were read, before any modification.
 	checksum := computeSHA256(results)
+
+	// Resolved once so the cached fields and the checksum cannot disagree.
+	reference, err := referenceInstant(doc)
+	if err != nil {
+		return MergeResult{}, err
+	}
 
 	// Apply each override to matching requirements.
 	applied := 0
@@ -82,7 +96,11 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 			continue
 		}
 		baselineRef, _ := ov["baselineRef"].(string)
-		if applyOverrideToDoc(doc, ov, reqID, baselineRef) {
+		matched, err := applyOverrideToDoc(doc, ov, reqID, baselineRef, reference)
+		if err != nil {
+			return MergeResult{}, err
+		}
+		if matched {
 			applied++
 		} else {
 			unmatched = append(unmatched, reqID)
@@ -99,10 +117,9 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 	}
 
 	// Re-stamp per-requirement effective checksums: overrides change the
-	// effective posture the checksum hashes. Expiry is anchored to the
-	// document timestamp for determinism.
-	docTimestamp, _ := doc["timestamp"].(string)
-	if err := diff.StampEffectiveChecksums(doc, docTimestamp); err != nil {
+	// effective posture the checksum hashes. Both this and the cached fields
+	// use the one reference instant, so they cannot disagree about expiry.
+	if err := diff.StampEffectiveChecksums(doc, reference); err != nil {
 		return MergeResult{}, fmt.Errorf("failed to stamp effective checksums: %w", err)
 	}
 
@@ -117,20 +134,35 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 	return MergeResult{Output: out, Applied: applied, Total: total, Unmatched: unmatched}, err
 }
 
+// referenceInstant is the instant the cached effective fields are judged at:
+// the document's own timestamp, or the time of the merge when it records none.
+// Nothing is written back, since timestamp records when the assessment ran.
+func referenceInstant(doc map[string]interface{}) (string, error) {
+	raw := doc["timestamp"]
+	if raw == nil { // absent and JSON null both mean undated, as the typed readers decode them
+		return hdfutil.NormalizeTimestamp(time.Now()).Format(time.RFC3339Nano), nil
+	}
+	ts, isString := raw.(string)
+	if !isString || hdfutil.ParseTimestamp(ts).IsZero() {
+		return "", fmt.Errorf("the results timestamp %s is not an RFC 3339 date-time, so override expiry cannot be judged against it", strconv.Quote(fmt.Sprint(raw)))
+	}
+	return ts, nil
+}
+
 // applyOverrideToDoc finds the matching requirement across all baselines and
 // applies the override.
 // applyOverrideToDoc reports whether it found a requirement to apply to. The
 // caller needs that answer: an amendments document may legitimately cover a
 // fleet and be applied per host, so "matched nothing here" is normal, but it
 // must leave the document alone rather than half-stamping it.
-func applyOverrideToDoc(doc, override map[string]interface{}, reqID, baselineRef string) bool {
+func applyOverrideToDoc(doc, override map[string]interface{}, reqID, baselineRef, referenceTimestamp string) (bool, error) {
 	baselinesRaw, ok := doc["baselines"]
 	if !ok {
-		return false
+		return false, nil
 	}
 	baselines, ok := baselinesRaw.([]interface{})
 	if !ok {
-		return false
+		return false, nil
 	}
 
 	matched := false
@@ -167,43 +199,76 @@ func applyOverrideToDoc(doc, override map[string]interface{}, reqID, baselineRef
 				continue
 			}
 
-			applyOverrideToReq(req, override)
+			if err := applyOverrideToReq(req, override, referenceTimestamp); err != nil {
+				return false, fmt.Errorf("requirement %s: %w", reqID, err)
+			}
 			matched = true
 		}
 	}
-	return matched
+	return matched, nil
 }
 
-// applyOverrideToReq applies a single override to a matched requirement.
-func applyOverrideToReq(req, override map[string]interface{}) {
-	// Set effectiveStatus from the override's status, validating it first.
-	if statusRaw, ok := override["status"]; ok {
-		validStatuses := map[string]bool{
-			"passed": true, "failed": true, "notApplicable": true,
-			"notReviewed": true, "error": true,
-		}
-		status, isString := statusRaw.(string)
-		if isString && validStatuses[status] {
-			req["effectiveStatus"] = status
-		}
-	}
-
-	// Set effectiveImpact from the override's impact field.
-	if impactObj, ok := override["impact"].(map[string]interface{}); ok {
-		if val, ok := impactObj["value"].(float64); ok {
-			req["effectiveImpact"] = val
-		}
-	}
-
-	// Set disposition from the override's type.
-	if ovType, ok := override["type"].(string); ok && ovType != "" {
-		req["disposition"] = ovType
-	}
-
-	// Build a statusOverride entry and append to the array.
-	statusOverride := buildStatusOverride(override)
+// applyOverrideToReq records the override on the requirement, then resolves the
+// cached effective fields from every override it now carries.
+func applyOverrideToReq(req, override map[string]interface{}, referenceTimestamp string) error {
 	existing, _ := req["statusOverrides"].([]interface{})
-	req["statusOverrides"] = append(existing, statusOverride)
+	req["statusOverrides"] = append(existing, buildStatusOverride(override))
+	return resolveEffectiveFields(req, referenceTimestamp)
+}
+
+// validOverrideStatuses is the Result_Status vocabulary an override may name.
+var validOverrideStatuses = map[hdf.ResultStatus]bool{
+	hdf.Passed: true, hdf.Failed: true, hdf.NotApplicable: true, hdf.NotReviewed: true, hdf.Error: true,
+}
+
+// refuseInvalidOverrideStatus rejects an override naming a status outside the
+// Result_Status vocabulary. Neither thing that could be written is valid:
+// keeping the value emits a document off its own enum, and dropping it leaves a
+// status-only override carrying neither a status nor an impact, which
+// Status_Override's anyOf forbids. Both entry points schema-gate the amendments
+// document before reaching this, so in practice it guards direct library use.
+func refuseInvalidOverrideStatus(overrides []interface{}) error {
+	for i, ovRaw := range overrides {
+		ov, isObject := ovRaw.(map[string]interface{})
+		if !isObject {
+			continue
+		}
+		raw, present := ov["status"]
+		if !present {
+			continue
+		}
+		status, isString := raw.(string)
+		if !isString || !validOverrideStatuses[hdf.ResultStatus(status)] {
+			return fmt.Errorf("overrides.%d: status must be one of passed, failed, notApplicable, notReviewed or error", i)
+		}
+	}
+	return nil
+}
+
+// resolveEffectiveFields brings the cached effective fields in line with the
+// ladder, which resolves them from the governing (most recently applied,
+// non-expired) override rather than the one applied last. Every field is
+// written from the same helpers the effectiveChecksum is stamped from, so the
+// cache and the checksum cannot describe different outcomes. A requirement that
+// cannot be typed is an error rather than a stale cache beside a new override.
+func resolveEffectiveFields(req map[string]interface{}, referenceTimestamp string) error {
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return fmt.Errorf("cannot resolve its effective fields: %w", err)
+	}
+	var typed hdf.EvaluatedRequirement
+	if err := json.Unmarshal(raw, &typed); err != nil {
+		return fmt.Errorf("cannot resolve its effective fields: %w", err)
+	}
+
+	req["effectiveStatus"] = diff.ComputeEffectiveStatus(typed, referenceTimestamp)
+	req["effectiveImpact"] = diff.ComputeEffectiveImpact(typed, referenceTimestamp)
+	if disposition := diff.ComputeDisposition(typed, referenceTimestamp); disposition != nil {
+		req["disposition"] = string(*disposition)
+	} else {
+		delete(req, "disposition")
+	}
+	return nil
 }
 
 // buildStatusOverride creates a statusOverride map from a standalone override.
