@@ -35,6 +35,10 @@ minimumReleaseAgeExclude:
   # the cooldown and the pre-commit audit blocks every commit until it is taken;
   # goes when 1.16.2 ages past the window.
   - follow-redirects@1.16.2
+  # GHSA-3924-r96c-gp9w's patched minimatch (11.0.10) is a day short of the
+  # cooldown, and the OSV gate fails on every branch until it is taken; goes when
+  # 11.0.10 ages past the window.
+  - minimatch@11.0.10
 # Forced patched versions for transitive advisories (see the security gate).
 # Every target is a RANGE, never an exact version: an exact pin names the floor
 # itself, so when the advisory's patched floor rises the pin becomes the new
@@ -54,12 +58,16 @@ overrides:
   # esbuild 0.21.5 via vite 5.4.x under vitepress 1.x; goes with the vitepress
   # 2.x bump that also clears the vite suppressions below.
   "esbuild@<0.25.0": "^0.25.0"
-  # GHSA-g3hv-75wg-m249 / GHSA-cf2h-pxjq-68xw — minimatch 7.0.0 through 11.0.0,
-  # then 11.0.0 through 11.0.6 (quadratic wildcard compile), via
-  # @stryker-mutator/core (~10.2.4) and @typescript-eslint/typescript-estree
-  # (^10.2.2), both dev. Supersedes the <11.0.1 hold, which pinned into this
-  # range; goes when both declare ^11.0.7.
-  "minimatch@>=7.0.0 <11.0.7": "^11.0.7"
+  # GHSA-g3hv-75wg-m249 / GHSA-cf2h-pxjq-68xw (quadratic wildcard compile) and
+  # GHSA-3924-r96c-gp9w (a __proto__ key in the options object poisons the
+  # module-global matcher cache, flipping a cached matcher's case-sensitivity for
+  # every later caller of the same pattern), which names 11.0.8 and 11.0.9 — the
+  # versions the previous <11.0.7 hold resolved to. Reached through eslint,
+  # @eslint/config-array, @stryker-mutator/core, @typescript-eslint/typescript-estree
+  # and glob, all dev. Supersedes the <11.0.7 and <11.0.1 holds, each of which
+  # pinned into the range that came after it; goes when those packages declare
+  # ^11.0.10 themselves.
+  "minimatch@>=7.0.0 <11.0.10": "^11.0.10"
   # GHSA-ghv9-86vm-4v8m — cross-spawn 7.0.x, via eslint and
   # @microsoft/eslint-formatter-sarif (dev); goes when they resolve ^7.1.0.
   "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
