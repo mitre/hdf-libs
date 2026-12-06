@@ -318,3 +318,13 @@ func TestDerivePoams_CommentsHaveNoAmendmentsSideSource(t *testing.T) {
 	assert.False(t, present, "the reason must not be duplicated into comments")
 	assert.Equal(t, "the finding itself", derivedPoams.Entities[0].Content["vulnerabilityDescription"])
 }
+
+// The limit is on characters, so a requirement id that fits in characters is
+// accepted however many bytes it occupies.
+func TestDerivePoams_AcceptsANonASCIIRequirementIDThatFits(t *testing.T) {
+	id := strings.Repeat("ж", 100) // 100 characters, 200 bytes
+	derived, err := emass.DerivePoams([]map[string]any{override(t, map[string]any{"requirementId": id})}, operatorInput())
+	require.NoError(t, err)
+	require.NotEmpty(t, derived.Entities)
+	assert.Equal(t, id, derived.Entities[0].Content["externalUid"])
+}

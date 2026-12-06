@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
@@ -59,10 +60,10 @@ func DerivePoams(overrides []map[string]any, input OperatorInput) (DerivedPoams,
 		if requirementID == "" {
 			return DerivedPoams{}, fmt.Errorf("overrides[%d] has no requirementId, which is the only handle eMASS has on a POA&M", i)
 		}
-		if len(requirementID) > characterLimits["externalUid"] {
+		if characters := utf8.RuneCountInString(requirementID); characters > characterLimits["externalUid"] {
 			return DerivedPoams{}, fmt.Errorf(
 				"overrides[%d] has a requirementId of %d characters; it becomes the eMASS externalUid, which allows %d",
-				i, len(requirementID), characterLimits["externalUid"])
+				i, characters, characterLimits["externalUid"])
 		}
 
 		milestones := milestonesFromOverride(override)

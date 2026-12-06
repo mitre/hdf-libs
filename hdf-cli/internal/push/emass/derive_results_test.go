@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push/emass"
@@ -185,7 +186,9 @@ func TestDeriveTestResults_TruncatesAnOverlongDescriptionVisibly(t *testing.T) {
 	require.NoError(t, err)
 
 	description := derived.Entities[0].Content["description"].(string)
-	assert.Len(t, description, 4000)
+	// Counted in characters, as eMASS's limit is: assert.Len would count the
+	// marker's multi-byte ellipsis as three.
+	assert.Equal(t, 4000, utf8.RuneCountInString(description))
 	assert.Contains(t, description, "truncated", "a reader of the eMASS record must know prose was lost")
 	require.Len(t, derived.Truncated, 1, "and the push must report it")
 	assert.Equal(t, "V-230221", derived.Truncated[0].RequirementID)
@@ -322,4 +325,35 @@ func TestDeriveTestResults_ProseCarriesBothCodeDescAndMessage(t *testing.T) {
 	assert.Contains(t, description, "requires the setting to be enabled")
 	assert.Contains(t, description, "found it disabled",
 		"the message is the finding's detail and must not be dropped")
+}
+
+// eMASS states its limits in characters, so the cut counts runes. A byte cut
+// lands inside a multi-byte rune, and encoding/json then substitutes U+FFFD —
+// so what reaches eMASS differs from the RemoteState the receipt compares.
+func TestDeriveTestResults_TruncatesOnRuneBoundaries(t *testing.T) {
+	// Cyrillic: 2 bytes per rune, so 4001 runes is 8002 bytes.
+	long := strings.Repeat("ж", 4001)
+	derived, err := emass.DeriveTestResults([]map[string]any{requirement(map[string]any{
+		"results": []any{map[string]any{"status": "passed", "codeDesc": long, "startTime": "2026-01-15T12:00:00Z"}},
+	})}, resultsInput())
+	require.NoError(t, err)
+
+	description := derived.Entities[0].Content["description"].(string)
+	assert.True(t, utf8.ValidString(description), "a byte cut would split a rune")
+	assert.Equal(t, 4000, utf8.RuneCountInString(description), "the limit is in characters")
+	assert.Contains(t, description, "truncated")
+	require.Len(t, derived.Truncated, 1)
+}
+
+// Non-ASCII prose that fits in characters must not be truncated for being long
+// in bytes: len() counts bytes, and eMASS's limit is not in bytes.
+func TestDeriveTestResults_DoesNotTruncateNonASCIIProseThatFits(t *testing.T) {
+	fits := strings.Repeat("ж", 3000) // 3000 characters, 6000 bytes
+	derived, err := emass.DeriveTestResults([]map[string]any{requirement(map[string]any{
+		"results": []any{map[string]any{"status": "passed", "codeDesc": fits, "startTime": "2026-01-15T12:00:00Z"}},
+	})}, resultsInput())
+	require.NoError(t, err)
+
+	assert.Equal(t, fits, derived.Entities[0].Content["description"], "it fits in characters")
+	assert.Empty(t, derived.Truncated)
 }

@@ -474,3 +474,27 @@ func TestValidate_AnExtraFieldSaysWhoWouldRejectIt(t *testing.T) {
 			"eMASS does accept pocFirstName; saying otherwise would send a maintainer the wrong way")
 	})
 }
+
+// The limits are in characters, and the validator reports them as characters,
+// so a value that fits in characters passes however many bytes it occupies.
+func TestValidate_CharacterLimitsCountCharactersNotBytes(t *testing.T) {
+	for _, field := range []string{"vulnerabilityDescription", "comments", "resources", "pocOrganization", "externalUid"} {
+		t.Run(field, func(t *testing.T) {
+			content := validPoam()
+			content[field] = strings.Repeat("ж", characterLimitOf(field))
+
+			require.NoError(t, emass.ValidateStep(stepFor(push.KindPOAM, "k", content)))
+		})
+	}
+}
+
+func characterLimitOf(field string) int {
+	switch field {
+	case "vulnerabilityDescription", "comments":
+		return 2000
+	case "resources":
+		return 250
+	default:
+		return 100
+	}
+}

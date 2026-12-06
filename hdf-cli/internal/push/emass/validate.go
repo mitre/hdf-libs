@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
 )
@@ -264,11 +265,12 @@ func checkLimits(step push.Step, schema writeSchema) error {
 
 	for field, limit := range limits {
 		value, ok := step.Entity.Content[field].(string)
-		if !ok || len(value) <= limit {
+		characters := utf8.RuneCountInString(value)
+		if !ok || characters <= limit {
 			continue
 		}
 		return fmt.Errorf("%s %q sets %s to %d characters; eMASS allows %d, and the HDF field it comes from has no maximum",
-			schema.label, step.Entity.Key, field, len(value), limit)
+			schema.label, step.Entity.Key, field, characters, limit)
 	}
 	return nil
 }

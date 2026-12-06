@@ -105,40 +105,73 @@ func (t *Target) writePoams(ctx context.Context, steps []push.Step) ([]push.Batc
 		creates = append(creates, step)
 	}
 
+	// Both groups' bodies are built before either is sent. An update whose ids
+	// the read did not supply would otherwise fail after the creates had already
+	// landed, and the error discarded their outcomes — recording writes that
+	// happened as failures.
+	createBodies := t.poamBodies(creates)
+	updateBodies, err := t.poamBodiesWithIDs(updates)
+	if err != nil {
+		return nil, err
+	}
+
 	var all []push.BatchOutcome
 	for _, group := range []struct {
 		steps []push.Step
+		poams []Poam
 		send  func(context.Context, string, []Poam) ([]ObjectOutcome, error)
 		verb  string
 	}{
-		{creates, t.api.AddPoams, "creating"},
-		{updates, t.api.UpdatePoams, "updating"},
+		{creates, createBodies, t.api.AddPoams, "creating"},
+		{updates, updateBodies, t.api.UpdatePoams, "updating"},
 	} {
 		if len(group.steps) == 0 {
 			continue
 		}
-		poams := make([]Poam, 0, len(group.steps))
-		for _, step := range group.steps {
-			poam := poamFrom(step.Entity.Content)
-			if step.Action == push.ActionUpdate {
-				ids, known := t.ids[poam.ExternalUID]
-				if !known {
-					return nil, fmt.Errorf(
-						"updating POA&M %q needs the poamId and displayPoamId eMASS requires, which come from reading the target first",
-						poam.ExternalUID)
-				}
-				poam.PoamID, poam.DisplayPoamID = ids.PoamID, ids.DisplayPoamID
-				poam.Milestones = reconcileMilestones(poam.Milestones, ids.Milestones)
-			}
-			poams = append(poams, poam)
-		}
-		outcomes, err := group.send(ctx, t.systemID(group.steps...), poams)
+		outcomes, err := group.send(ctx, t.systemID(group.steps...), group.poams)
 		if err != nil {
-			return nil, fmt.Errorf("%s %d POA&M items: %w", group.verb, len(poams), err)
+			// The outcomes already collected go back with the error, so a group
+			// that landed is still reported as landed. This group's own steps are
+			// failures rather than unattempted: the request went out, and a
+			// request that errors may still have applied part of itself.
+			wrapped := fmt.Errorf("%s %d POA&M items: %w", group.verb, len(group.poams), err)
+			for _, attempted := range group.steps {
+				all = append(all, push.BatchOutcome{Key: attempted.Entity.Key, Err: wrapped})
+			}
+			return all, wrapped
 		}
 		all = append(all, matchOutcomes(group.steps, outcomes)...)
 	}
 	return all, nil
+}
+
+// poamBodies builds the write bodies for a create group, which need nothing the
+// target holds.
+func (t *Target) poamBodies(steps []push.Step) []Poam {
+	poams := make([]Poam, 0, len(steps))
+	for _, step := range steps {
+		poams = append(poams, poamFrom(step.Entity.Content))
+	}
+	return poams
+}
+
+// poamBodiesWithIDs builds an update group's bodies, taking the ids eMASS
+// requires from the read. A missing one fails here, before anything is sent.
+func (t *Target) poamBodiesWithIDs(steps []push.Step) ([]Poam, error) {
+	poams := make([]Poam, 0, len(steps))
+	for _, step := range steps {
+		poam := poamFrom(step.Entity.Content)
+		ids, known := t.ids[poam.ExternalUID]
+		if !known {
+			return nil, fmt.Errorf(
+				"updating POA&M %q needs the poamId and displayPoamId eMASS requires, which come from reading the target first",
+				poam.ExternalUID)
+		}
+		poam.PoamID, poam.DisplayPoamID = ids.PoamID, ids.DisplayPoamID
+		poam.Milestones = reconcileMilestones(poam.Milestones, ids.Milestones)
+		poams = append(poams, poam)
+	}
+	return poams, nil
 }
 
 // matchByPosition pairs a test-result batch's outcomes to its steps by order,

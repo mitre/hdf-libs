@@ -25,6 +25,9 @@ type fakeAPI struct {
 	updatedArtifacts []emass.Artifact
 	artifactBytes    [][]byte
 	writeErr         error
+	// updateErr fails only the update leg, so a test can see what happens to the
+	// outcomes of creates eMASS already accepted.
+	updateErr error
 	// rejectKey makes eMASS reject one entity of a batch, which it reports per
 	// object rather than failing the request.
 	rejectKey map[string]error
@@ -82,6 +85,9 @@ func (f *fakeAPI) AddPoams(_ context.Context, _ string, p []emass.Poam) ([]emass
 
 func (f *fakeAPI) UpdatePoams(_ context.Context, _ string, p []emass.Poam) ([]emass.ObjectOutcome, error) {
 	f.updatedPoams = append(f.updatedPoams, p...)
+	if f.updateErr != nil {
+		return nil, f.updateErr
+	}
 	return f.outcomesFor(len(p), func(i int) string { return p[i].ExternalUID }), f.writeErr
 }
 
