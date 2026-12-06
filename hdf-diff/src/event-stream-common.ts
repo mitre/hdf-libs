@@ -4,6 +4,22 @@ import { foldEffectiveState } from './effective-checksum.js';
 type Doc = Record<string, unknown>;
 
 /** Extract the priorChecksum hex from an event ('' when null/absent). */
+/**
+ * The entries an event's `after` carries, or null when it carries none a caller
+ * can use. `after` holds every entry of the requirement id; before the fold it
+ * was one object, so a stream written by an older producer still reaches the
+ * chainGap warning its callers emit instead of refusing the whole run. Go gets
+ * this from unmarshalling into []map, which fails softly the same way.
+ */
+export function afterEntries(ev: Doc): Doc[] | null {
+  const after = ev['after'];
+  if (!Array.isArray(after)) {
+    return null;
+  }
+  const entries = after.filter((e) => e !== null && typeof e === 'object' && !Array.isArray(e));
+  return entries.length === after.length ? (entries as Doc[]) : null;
+}
+
 export function eventPriorValue(ev: Doc): string {
   const prior = ev['priorChecksum'] as { value?: string } | null | undefined;
   return prior?.value ?? '';
@@ -102,6 +118,6 @@ export async function verifyEventChain(
         `priorChecksum "${prior}" does not match expected chain state "${expected}" — either events are missing from this chain, or it was derived under an older effective-status semantics (see status-determination.md); re-derive from a fresh rescan to re-anchor`,
       );
     }
-    expected = await requirementChecksum(ev['after'] as Doc[] | null, ev['timestamp'] as string);
+    expected = await requirementChecksum(afterEntries(ev), ev['timestamp'] as string);
   }
 }

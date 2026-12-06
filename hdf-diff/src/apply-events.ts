@@ -1,5 +1,6 @@
 import { compareCodePoint, formatTimestamp, parseTimestamp, sha256 } from '@mitre/hdf-utilities';
 import {
+  afterEntries,
   dedupEvents,
   groupEventChains,
   verifyEventChain,
@@ -201,7 +202,7 @@ export async function applyChangeEvents(
       keyWarn('chainGap', 'non-new chain for a key the seed does not carry');
     }
 
-    const payload = winner['after'] as Doc[] | null;
+    const payload = afterEntries(winner);
     if (!payload || payload.length === 0) {
       keyWarn('chainGap', 'winning event carries no applicable after payload');
       continue;

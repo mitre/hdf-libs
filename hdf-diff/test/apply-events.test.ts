@@ -332,6 +332,24 @@ describe('applyChangeEvents defensive edges', () => {
     );
     expect(warnings.some((w) => w.kind === 'chainGap')).toBe(true);
   });
+
+  // `after` became an array of every entry the id carries; before that it was
+  // one object. An event in the older shape, or any other non-array, must
+  // reach the same chainGap warning rather than refuse the whole apply — Go
+  // unmarshals into []map and warns, so refusing here also broke parity.
+  it('warns chainGap when the winning event carries a non-array after payload', async () => {
+    const { warnings } = await applyChangeEvents(
+      MINI_SEED,
+      [rawEvent({
+        requirementId: 'R1',
+        state: 'updated',
+        after: { id: 'R1', title: 'object-shaped, as events were written before the fold' },
+        before: { effectiveStatus: 'failed', effectiveImpact: 0.5 },
+      })],
+      applyInputs(),
+    );
+    expect(warnings.some((w) => w.kind === 'chainGap')).toBe(true);
+  });
 });
 
 describe('applyChangeEvents insertion order (shared vectors)', () => {

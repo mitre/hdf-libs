@@ -360,6 +360,20 @@ describe('foldChangeEventsIntoComparison defensive edges', () => {
     expect(warnings.some((w) => w.kind === 'chainGap')).toBe(true);
   });
 
+  // The older one-object `after` shape, and any other non-array, reach the same
+  // warning rather than refusing the fold, matching Go.
+  it('warns chainGap when the winning event carries a non-array after payload', async () => {
+    const { warnings } = await foldChangeEventsIntoComparison(MINI_SEED, [
+      rawEvent({
+        requirementId: 'R1',
+        state: 'updated',
+        after: { id: 'R1', title: 'object-shaped, as events were written before the fold' },
+        before: { effectiveStatus: 'failed', effectiveImpact: 0.5 },
+      }),
+    ]);
+    expect(warnings.some((w) => w.kind === 'chainGap')).toBe(true);
+  });
+
   it('emits an absent diff for a known tombstone', async () => {
     const { comparison, warnings } = await foldChangeEventsIntoComparison(MINI_SEED, [
       rawEvent({ requirementId: 'R1', state: 'absent', after: null, before: { effectiveStatus: 'failed', effectiveImpact: 0.5 }, priorChecksum: { algorithm: 'sha256', value: '704f62b2d0803438ad6b7b9bab45e2c4f350b7344135a2a7f8ef986d98669021' } }),
