@@ -652,19 +652,20 @@ function groupsById(groups: GroupElement[], index = new Map<string, GroupElement
   return index;
 }
 
-function groupRequirementIds(group: GroupElement): string[] {
-  const ids: string[] = [];
+// Hands each selected rule id in the group, at any depth, to add. It walks
+// rather than returning an array so a group's ids are never materialized twice,
+// and so a large group cannot exceed the spread-argument limit.
+function addGroupRequirementIds(group: GroupElement, add: (id: string) => void): void {
   for (const rule of group.Rule ?? []) {
     if (!isDeselected(rule.selected)) {
-      ids.push(baselineRequirementId(rule));
+      add(baselineRequirementId(rule));
     }
   }
   for (const inner of group.Group ?? []) {
     if (!isDeselected(inner.selected)) {
-      ids.push(...groupRequirementIds(inner));
+      addGroupRequirementIds(inner, add);
     }
   }
-  return ids;
 }
 
 // Resolves a Profile's selects to requirement ids: a Rule contributes its own
@@ -677,7 +678,19 @@ function selectedRequirementIds(
   rules: Map<string, RuleElement>,
   groups: Map<string, GroupElement>
 ): string[] {
+  // Deduplicated as ids are collected, not afterwards: a profile may name one
+  // group in many selects, and expanding each into a shared array first costs
+  // selects x rules.
   const ids: string[] = [];
+  const seen = new Set<string>();
+  const add = (id: string): void => {
+    if (seen.has(id)) {
+      return;
+    }
+    seen.add(id);
+    ids.push(id);
+  };
+  const expanded = new Set<string>();
   for (const s of profile.select ?? []) {
     const idref = s.idref ?? '';
     if (isDeselected(s.selected) || idref === '') {
@@ -686,14 +699,18 @@ function selectedRequirementIds(
     const rule = rules.get(idref);
     const group = groups.get(idref);
     if (rule) {
-      ids.push(baselineRequirementId(rule));
+      add(baselineRequirementId(rule));
     } else if (group) {
-      ids.push(...groupRequirementIds(group));
+      if (expanded.has(idref)) {
+        continue;
+      }
+      expanded.add(idref);
+      addGroupRequirementIds(group, add);
     } else {
-      ids.push(extractRuleID(idref));
+      add(extractRuleID(idref));
     }
   }
-  return [...new Set(ids)];
+  return ids;
 }
 
 // The text of the first of several same-named elements (a Profile may carry

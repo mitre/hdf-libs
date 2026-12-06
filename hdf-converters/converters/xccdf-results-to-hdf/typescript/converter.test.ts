@@ -1993,6 +1993,39 @@ describe('profile selects', () => {
   });
 });
 
+// A Profile may name the same Group in many selects. Expanding each select into
+// a shared array and deduplicating afterwards costs selects x rules, so ids are
+// deduplicated as they are collected and a group idref already expanded for the
+// profile is skipped. Synthetic XML input, not a committed fixture.
+describe('profile selects naming one group repeatedly', () => {
+  function benchmarkRepeatingOneGroup(rules: number, selects: number): string {
+    const rule: string[] = [];
+    for (let i = 0; i < rules; i += 1) {
+      rule.push(`<Rule id="SV-${100000 + i}r1_rule" severity="low"><version>V-${i}</version><title>t</title><description>d</description></Rule>`);
+    }
+    const select: string[] = [];
+    for (let i = 0; i < selects; i += 1) {
+      select.push('<select idref="g1" selected="true"/>');
+    }
+    return '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.1" id="x_benchmark"><status>accepted</status><title>t</title><description>d</description><version>1</version>' +
+      `<Profile id="p"><title>P</title>${select.join('')}</Profile><Group id="g1"><title>g1</title>${rule.join('')}</Group></Benchmark>`;
+  }
+
+  it('contribute each rule once, in document order', async () => {
+    const baseline = JSON.parse(await convertXccdfBenchmarkToHdf(benchmarkRepeatingOneGroup(3, 4))) as HDFBaseline;
+    const profiles = passthroughOf(baseline)['profiles'] as Array<Record<string, unknown>>;
+
+    expect(profiles[0]!['selectedRuleIds']).toEqual(['SV-100000', 'SV-100001', 'SV-100002']);
+  });
+
+  it('cost what naming the group once costs', async () => {
+    const baseline = JSON.parse(await convertXccdfBenchmarkToHdf(benchmarkRepeatingOneGroup(2000, 20000))) as HDFBaseline;
+    const profiles = passthroughOf(baseline)['profiles'] as Array<Record<string, unknown>>;
+
+    expect(profiles[0]!['selectedRuleIds']).toHaveLength(2000);
+  }, 1500); // this 935 KB input took 4,826 ms before the expansion was bounded
+});
+
 // Edges no fixture carries, resolved alike in both languages: several status
 // elements (latest dated wins; undated, the last), attributed Dublin Core
 // children, first non-empty publisher and source, a Profile with several titles
