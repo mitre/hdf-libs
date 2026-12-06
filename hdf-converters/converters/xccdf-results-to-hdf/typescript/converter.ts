@@ -1327,8 +1327,47 @@ function codePointText(n: number): string {
   return n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? '\uFFFD' : String.fromCodePoint(n);
 }
 
+// Drops comments and processing instructions, scanning linearly. A lazy regex
+// rescans to the end of the string from every opener that has no terminator,
+// which is quadratic; once no terminator for a kind exists after one opener,
+// none exists after a later one either, so that kind stops being considered.
+// The two kinds are tracked separately because an unterminated comment must
+// still leave a later processing instruction matchable, as the regex did.
+function stripCommentsAndPIs(s: string): string {
+  let out = '';
+  let from = 0;
+  let noCommentEnd = false;
+  let noPIEnd = false;
+  for (;;) {
+    const comment = noCommentEnd ? -1 : s.indexOf('<!--', from);
+    const pi = noPIEnd ? -1 : s.indexOf('<?', from);
+    let start: number;
+    let openLength: number;
+    let terminator: string;
+    if (comment !== -1 && (pi === -1 || comment <= pi)) {
+      [start, openLength, terminator] = [comment, '<!--'.length, '-->'];
+    } else if (pi !== -1) {
+      [start, openLength, terminator] = [pi, '<?'.length, '?>'];
+    } else {
+      break;
+    }
+    const end = s.indexOf(terminator, start + openLength);
+    if (end === -1) {
+      if (terminator === '-->') {
+        noCommentEnd = true;
+      } else {
+        noPIEnd = true;
+      }
+      continue;
+    }
+    out += s.slice(from, start);
+    from = end + terminator.length;
+  }
+  return out + s.slice(from);
+}
+
 function proseMarkupText(s: string): string {
-  return decodeXmlEntities(s.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, ''));
+  return decodeXmlEntities(stripCommentsAndPIs(s));
 }
 
 // A prose element is a stop node, so its value is the raw inner XML: a string,
@@ -1347,11 +1386,27 @@ function proseText(field: string | TextElement | FixtextElement | undefined): st
 // first ">" inside one), and the predefined and numeric entities decoded
 // everywhere else. Element tags stay in place for stripHTMLTags.
 function proseFromInnerXml(inner: string): string {
-  return inner
-    .replace(/\r\n?/g, '\n')
-    .split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
-    .map((part, i) => (i % 2 === 1 ? part.slice('<![CDATA['.length, -']]>'.length) : proseMarkupText(part)))
-    .join('');
+  const folded = inner.replace(/\r\n?/g, '\n');
+  const open = '<![CDATA[';
+  const close = ']]>';
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const start = folded.indexOf(open, from);
+    if (start === -1) {
+      break;
+    }
+    const end = folded.indexOf(close, start + open.length);
+    if (end === -1) {
+      // No terminator after this opener means none after any later one, so the
+      // rest is markup text and the search stops here rather than per opener.
+      break;
+    }
+    out += proseMarkupText(folded.slice(from, start));
+    out += folded.slice(start + open.length, end);
+    from = end + close.length;
+  }
+  return out + proseMarkupText(folded.slice(from));
 }
 
 /**

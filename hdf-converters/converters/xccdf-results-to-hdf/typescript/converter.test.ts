@@ -2026,6 +2026,43 @@ describe('profile selects naming one group repeatedly', () => {
   }, 1500); // this 935 KB input took 4,826 ms before the expansion was bounded
 });
 
+// A prose element is a stop node, so its raw inner XML is scanned here rather
+// than by the parser. The scan must be linear: an opener with no terminator
+// anywhere later means no later opener has one either, so one failed lookup
+// ends the search instead of repeating it per opener. Go is linear already
+// because RE2 is. Synthetic XML input, not a committed fixture.
+describe('prose scanning with unterminated markup openers', () => {
+  function benchmarkWithDescription(description: string): string {
+    return '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.1" id="x_benchmark"><status>accepted</status><title>t</title><description>d</description><version>1</version>' +
+      `<Group id="g1"><title>g</title><Rule id="SV-1r1_rule" severity="low"><version>V-1</version><title>t</title><description>${description}</description></Rule></Group></Benchmark>`;
+  }
+
+  async function descriptionOf(description: string): Promise<string> {
+    const baseline = JSON.parse(await convertXccdfBenchmarkToHdf(benchmarkWithDescription(description))) as HDFBaseline;
+    const requirement = baseline.requirements![0]! as unknown as Record<string, unknown>;
+    const descriptions = requirement['descriptions'] as Array<{ label: string; data: string }> | undefined;
+    return descriptions?.find((d) => d.label === 'default')?.data ?? '';
+  }
+
+  // A bare unterminated opener is unreachable here: the parser rejects
+  // `before<![CDATA[after` as invalid XML. Inside a comment it is well-formed,
+  // which is the vector the scan has to stay linear for.
+  it('still take a terminated CDATA section literally', async () => {
+    expect(await descriptionOf('a<![CDATA[ &amp; ]]>b')).toBe('a &amp; b');
+    expect(await descriptionOf('a &amp; b')).toBe('a & b');
+  });
+
+  it('still drop a comment that holds CDATA openers', async () => {
+    expect(await descriptionOf('a<!-- <![CDATA[<![CDATA[ -->b')).toBe('ab');
+  });
+
+  it('cost the same whether the openers terminate or not', async () => {
+    const openers = `a<!-- ${'<![CDATA['.repeat(80000)} -->b`;
+
+    expect(await descriptionOf(openers)).toBe('ab');
+  }, 1500); // this 703 KB description took 5,560 ms before the scan was linear
+});
+
 // Edges no fixture carries, resolved alike in both languages: several status
 // elements (latest dated wins; undated, the last), attributed Dublin Core
 // children, first non-empty publisher and source, a Profile with several titles
