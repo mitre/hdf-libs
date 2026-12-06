@@ -279,6 +279,55 @@ describe('helpers', () => {
     expect(nan.baseScore).toBeUndefined();
     expect(nan.source).toBe('CVE-Y');
   });
+
+  // Number.parseFloat('Infinity') is not NaN, so the old guard passed it
+  // through and JSON.stringify turned it into `baseScore: null` — a value the
+  // schema rejects. The shared builder drops any non-finite score, and Go's
+  // strconv.ParseFloat accepts the same spellings, so both languages must.
+  it.each(['Infinity', '-Infinity', 'NaN'])('buildCvss drops a non-finite score (%s)', (raw) => {
+    const cvss = buildCvss(
+      { type: 'security_CvssV3VulnAssessmentRelationship', security_score: raw },
+      'CVE-2024-0001',
+    );
+    expect(cvss.baseScore).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(cvss))).not.toHaveProperty('baseScore');
+  });
+
+  it('buildCvss recovers a non-finite score from the vector that does score', () => {
+    const cvss = buildCvss(
+      {
+        type: 'security_CvssV3VulnAssessmentRelationship',
+        security_score: 'Infinity',
+        security_vectorString: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
+      },
+      'CVE-2024-0001',
+    );
+    expect(cvss.baseScore).toBeCloseTo(9.8, 1);
+  });
+
+  it('buildCvss derives an absent score from the vector', () => {
+    const cvss = buildCvss(
+      {
+        type: 'security_CvssV3VulnAssessmentRelationship',
+        security_vectorString: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
+      },
+      'CVE-2024-0001',
+    );
+    expect(cvss.baseScore).toBeCloseTo(9.8, 1);
+  });
+
+  it('buildCvss keeps the SPDX severity over the derived one', () => {
+    const cvss = buildCvss(
+      {
+        type: 'security_CvssV3VulnAssessmentRelationship',
+        security_score: '9.8',
+        security_severity: 'medium',
+        security_vectorString: 'CVSS:3.1/AV:N',
+      },
+      'CVE-2024-0001',
+    );
+    expect(cvss.baseSeverity).toBe(CVSSSeverity.Medium);
+  });
 });
 
 /**
@@ -678,7 +727,7 @@ describe('convertSpdxVexToHdf — fallback branch coverage', () => {
           spdxId: 'vuln-1',
           externalIdentifier: [{ externalIdentifierType: 'cve', identifier: 'CVE-1' }],
         },
-        // Only a score; no vector, unknown severity -> version-only + baseScore.
+        // Only a score; no vector, unrecognized severity band.
         {
           type: 'security_CvssV2VulnAssessmentRelationship',
           from: 'vuln-1',
@@ -695,6 +744,8 @@ describe('convertSpdxVexToHdf — fallback branch coverage', () => {
     expect(cvss?.version).toBe(Version.The20);
     expect(cvss?.baseScore).toBeCloseTo(5.0, 3);
     expect(cvss?.baseVector).toBeUndefined();
-    expect(cvss?.baseSeverity).toBeUndefined();
+    // The source's band is unrecognized, so the severity comes from the score
+    // on the entry's own v2 scale instead of being dropped. Go agrees.
+    expect(cvss?.baseSeverity).toBe(CVSSSeverity.Medium);
   });
 });
