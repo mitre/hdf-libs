@@ -216,11 +216,11 @@ export interface V2Requirement {
   [key: string]: unknown;
 }
 
+/** The three fields HDF declares, closed: an undeclared key fails validation. */
 export interface V2Group {
   id: string;
   title?: string;
   requirements: string[]; // Array of requirement IDs
-  [key: string]: unknown;
 }
 
 /** The nine fields HDF declares, closed: an undeclared key fails validation. */
@@ -607,14 +607,6 @@ function convertGroup(v1Group: LegacyGroup): V2Group {
 
   if (present(v1Group.title)) {
     v2Group.title = v1Group.title;
-  }
-
-  // Preserve any other fields
-  const knownFields = new Set(['id', 'title', 'controls']);
-  for (const [key, value] of Object.entries(v1Group)) {
-    if (!knownFields.has(key) && !(key in v2Group)) {
-      v2Group[key] = value;
-    }
   }
 
   return v2Group;
