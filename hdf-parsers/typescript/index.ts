@@ -7,6 +7,8 @@ import type {
   HDFComparison,
 } from '@mitre/hdf-schema';
 export { flattenOverlays } from './flatten.js';
+export { legacyRefValue, legacyReference, legacyStatusMessage, legacySupportedPlatform } from './legacy.js';
+export { legacyDependencyLocation, legacyGitLocation } from './legacy-location.js';
 export type { FlattenResult, FlattenMetadata, BaselineMerge } from './flatten.js';
 import { normalizeSafSupplement } from './saf-supplement.js';
 export { normalizeSafSupplement } from './saf-supplement.js';

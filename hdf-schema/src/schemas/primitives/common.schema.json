@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mitre.github.io/hdf-libs/schemas/primitives/common/v3.8.0",
+  "$id": "https://mitre.github.io/hdf-libs/schemas/primitives/common/v3.9.0",
   "title": "HDF Common Primitives",
   "description": "Shared building blocks used by hdf-results and hdf-baseline schemas.",
   "$defs": {
@@ -279,7 +279,7 @@
         "git": {
           "type": "string",
           "format": "uri-reference",
-          "description": "The location of the git repo, remote or local. Example: 'https://github.com/my-org/ubuntu-22.04-stig-baseline.git'. A uri-reference rather than a uri, so a local checkout reached by relative path and an scp-style remote are both valid — matching this definition's own description and the sibling 'url'."
+          "description": "The location of the git repo, remote or local. Example: 'https://github.com/my-org/ubuntu-22.04-stig-baseline.git'. A uri-reference rather than a uri, so a local checkout reached by relative path is valid, matching the sibling 'url'. Write an scp-style remote in its ssh:// form: scp syntax is not a uri-reference, because RFC 3986 forbids a colon in a relative reference's first segment."
         },
         "supermarket": {
           "type": "string",

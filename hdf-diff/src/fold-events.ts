@@ -2,7 +2,7 @@ import { compareCodePoint, formatTimestamp, parseTimestamp } from '@mitre/hdf-ut
 import { computeSummary } from './summary.js';
 import { foldEffectiveState } from './effective-checksum.js';
 import { computeFieldChanges, extractDrift, DEFAULT_TRACKED_FIELDS, recordRequirementBaseline } from './diff.js';
-import { dedupEvents, groupEventChains, verifyEventChain } from './event-stream-common.js';
+import { afterEntries, dedupEvents, groupEventChains, verifyEventChain } from './event-stream-common.js';
 import type { ApplyWarning } from './apply-events.js';
 import type { RequirementDiff, ChangeReason, RequirementState } from './types.js';
 
@@ -141,9 +141,9 @@ export async function foldChangeEventsIntoComparison(
 
     // The event carries every entry of the id. The fold emits ONE requirementDiff per key,
     // so the posture is the folded one and the representative entry is the first.
-    const afterEntries = winner['after'] as Doc[] | null;
-    const after = afterEntries?.[0] ?? null;
-    const afterFolded = afterEntries ? await foldEffectiveState(afterEntries, newTs) : null;
+    const entries = afterEntries(winner);
+    const after = entries?.[0] ?? null;
+    const afterFolded = entries ? await foldEffectiveState(entries, newTs) : null;
     if (!after || !afterFolded) {
       keyWarn('chainGap', 'winning event carries no applicable after payload');
       continue;
@@ -165,7 +165,7 @@ export async function foldChangeEventsIntoComparison(
         state: 'new',
         newEffectiveStatus: newStatus,
         changeReasons: [],
-        newImpact: highestImpact(afterEntries ?? []),
+        newImpact: highestImpact(entries ?? []),
         fieldChanges: [],
         before: null,
         after,
@@ -184,7 +184,7 @@ export async function foldChangeEventsIntoComparison(
       oldImpact,
       // The impact a requirementDiff carries is the requirement's own, not its effective
       // one — the batch comparison's contract — so the fold takes the highest of them.
-      newImpact: highestImpact(afterEntries ?? []),
+      newImpact: highestImpact(entries ?? []),
       fieldChanges: computeFieldChanges(
         seedReq as FieldChangesInput,
         after as FieldChangesInput,

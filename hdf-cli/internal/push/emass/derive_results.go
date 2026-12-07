@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
@@ -192,12 +193,17 @@ func describe(req map[string]any) (string, bool) {
 	}
 
 	joined := strings.Join(parts, "\n")
-	if len(joined) <= descriptionLimit {
+	if utf8.RuneCountInString(joined) <= descriptionLimit {
 		return joined, false
 	}
 
+	// eMASS counts characters, and prose carried verbatim from a scanner is
+	// routinely multi-byte: a byte cut lands inside a rune, and encoding/json
+	// then substitutes U+FFFD, so what is sent differs from the RemoteState the
+	// receipt compares it against.
 	const marker = "… [truncated]"
-	return joined[:descriptionLimit-len(marker)] + marker, true
+	keep := []rune(joined)[:descriptionLimit-utf8.RuneCountInString(marker)]
+	return string(keep) + marker, true
 }
 
 // controlOf takes the first NIST control, which is what eMASS's single

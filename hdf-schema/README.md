@@ -193,6 +193,13 @@ All schemas use **JSON Schema draft/2020-12**.
 Interactive schema reference documentation is published at:
 **<https://mitre.github.io/hdf-libs/schemas/>**
 
+### What's new in v3.9.0
+
+- **`Requirement_Change_Event.after` is an array of `Evaluated_Requirement`. BREAKING** for an event consumer. A requirement id names the requirement, not one finding of it, so several entries of a document may carry it; the event folds them into one state and `after` carries every entry (`minItems: 1`, `null` only for `absent`) so a replay can reconstruct the document. A reader that treated `after` as a single object must index it.
+- **System and Plan documents declare an optional root `createdAt`.** `hdf system create` and `hdf plan create` have written it (an RFC 3339 date-time) since hdf-cli v3.3.0, but neither schema declared it, so those files would have been rejected once the validators began enforcing closure. Additive; the generated Go and TypeScript types gain one optional field.
+- **`Dependency.git` is a `uri-reference`, not a `uri`.** `format: uri` rejected every value that is not an absolute URI — a relative path and a POSIX absolute path — contradicting the definition's own description and its sibling `url`. InSpec accepts a local path as a dependency, so a legacy document the InSpec schema accepts could not convert to a valid HDF document. Additive: every value valid under `uri` stays valid.
+- **Compatibility.** The two additive changes validate v3.8.x documents cleanly, and a 3.8.0 consumer reads a 3.9.0 results, baseline, system, plan, amendments, evidence-package or comparison document unchanged. The one breaking item is the `after` array, which affects change-event readers only.
+
 ### What's new in v3.8.0
 
 - **`extensions` is now a closed object. BREAKING.** Its only members are `passthrough` and `rawSourceArtifacts`; any other key is invalid. Producer data HDF does not model goes inside `passthrough`, which stays deliberately permissive. Typed consumers break at compile time rather than silently: `Extensions` becomes a struct in both languages, so `results.Extensions["key"]` becomes `results.Extensions.Passthrough["key"]`. Closure uses `additionalProperties: false` rather than the house `unevaluatedProperties: false`, because the shipped Go validator is a draft-07 engine that ignores the latter. A legacy document carrying a sibling such as `extensions.audit` is relocated into `passthrough` by the SAF-supplement normalizers; one that reaches validation untouched now fails.

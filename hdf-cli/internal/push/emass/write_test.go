@@ -490,3 +490,41 @@ func TestExecute_AWholeRequestFailureRecordsTheRequestsOwnError(t *testing.T) {
 		"that message is for a reply that omitted an entity, not for a failed request")
 	assert.Equal(t, push.ExitFailure, push.ExitCode(receipt), "nothing written, so total failure")
 }
+
+// A create eMASS accepted stays reported even when the update leg then fails:
+// discarding it records a write that happened as a failure, so a re-push would
+// duplicate the POA&M and the receipt would say nothing landed.
+func TestWriteBatch_PoamCreatesSurviveAnUpdateFailure(t *testing.T) {
+	api := &fakeAPI{
+		poams:     []emass.Poam{{PoamID: 77, DisplayPoamID: 42, ExternalUID: "RHEL-08-010020", Status: "Ongoing"}},
+		updateErr: errors.New("eMASS refused the update request"),
+	}
+	adapter := emass.New(api, packageFS())
+	_, err := adapter.Read(context.Background(), "36")
+	require.NoError(t, err)
+
+	create := stepFor(push.KindPOAM, "RHEL-08-010010", validPoam())
+	updateContent := validPoam()
+	updateContent["externalUid"] = "RHEL-08-010020"
+	update := stepFor(push.KindPOAM, "RHEL-08-010020", updateContent)
+	update.Action = push.ActionUpdate
+
+	outcomes, err := adapter.WriteBatch(context.Background(), push.KindPOAM, []push.Step{create, update})
+
+	require.Error(t, err)
+	byKey := map[string]push.BatchOutcome{}
+	for _, o := range outcomes {
+		byKey[o.Key] = o
+	}
+	created, reported := byKey[create.Entity.Key]
+	require.True(t, reported, "the accepted create must still be reported, got %#v", outcomes)
+	require.NoError(t, created.Err)
+	assert.Equal(t, "900", created.Result.RemoteID, "and must carry the id eMASS assigned")
+
+	// The update's request went out and errored, so it is a failure rather than
+	// planned: a request that errors may still have applied part of itself.
+	failed, reported := byKey[update.Entity.Key]
+	require.True(t, reported)
+	assert.Error(t, failed.Err)
+	assert.False(t, failed.NotAttempted, "it was attempted")
+}

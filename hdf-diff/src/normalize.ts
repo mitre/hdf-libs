@@ -8,6 +8,13 @@
  * so the diff engine only needs to handle one format.
  */
 
+import {
+  legacyDependencyLocation,
+  legacyGitLocation,
+  legacyReference,
+  legacyStatusMessage,
+  legacySupportedPlatform,
+} from '@mitre/hdf-parsers';
 import { parseTimestamp } from '@mitre/hdf-utilities';
 
 interface V1Result {
@@ -45,7 +52,11 @@ interface V1Profile {
   controls?: V1Control[];
   groups?: unknown[];
   supports?: unknown[];
+  depends?: unknown;
   attributes?: unknown[];
+  status?: string;
+  status_message?: string;
+  skip_message?: string;
   [key: string]: unknown;
 }
 
@@ -76,6 +87,38 @@ export function normalizeToV2(doc: Record<string, unknown>): Record<string, unkn
   };
 }
 
+/**
+ * Map legacy depends[] onto the nine fields HDF's Dependency declares; legacy
+ * sets additionalProperties: true, so anything else is dropped rather than
+ * carried into a closed object. url and git are rewritten to the uri-reference
+ * HDF declares, which path is not, so path is carried verbatim.
+ */
+function normalizeDepends(depends: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(depends)) return undefined;
+  const out: Record<string, unknown>[] = [];
+  for (const entry of depends) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const d = entry as Record<string, unknown>;
+    const str = (key: string): string | undefined =>
+      typeof d[key] === 'string' ? (d[key] as string) : undefined;
+    const url = str('url');
+    const git = str('git');
+    const dep: Record<string, unknown> = {
+      name: str('name'),
+      path: str('path'),
+      branch: str('branch'),
+      status: str('status'),
+      statusMessage: legacyStatusMessage(str('status_message'), str('skip_message')),
+      supermarket: str('supermarket'),
+      compliance: str('compliance'),
+      url: url === undefined ? undefined : legacyDependencyLocation(url),
+      git: git === undefined ? undefined : legacyGitLocation(git),
+    };
+    out.push(dep);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function normalizeProfile(profile: V1Profile): Record<string, unknown> {
   const controls = profile.controls ?? [];
   const requirements = controls.map(normalizeControl);
@@ -84,9 +127,12 @@ function normalizeProfile(profile: V1Profile): Record<string, unknown> {
     name: profile.name,
     title: profile.title,
     version: profile.version,
+    status: profile.status,
+    statusMessage: legacyStatusMessage(profile.status_message, profile.skip_message),
     integrity: profile.sha256 ? { algorithm: 'sha256', checksum: profile.sha256 } : undefined,
     groups: normalizeGroups(profile.groups),
     supports: normalizeSupports(profile.supports),
+    depends: normalizeDepends(profile.depends),
     requirements,
   };
 
@@ -123,21 +169,9 @@ function normalizeGroups(groups: unknown[] | undefined): Record<string, unknown>
 
 /** InSpec writes hyphenated support keys; the declared shape is camelCase. */
 function normalizeSupports(supports: unknown[] | undefined): Record<string, string>[] {
-  const KEYS: Array<[string, string]> = [
-    ['platform', 'platform'],
-    ['platform-family', 'platformFamily'],
-    ['platform-name', 'platformName'],
-    ['release', 'release'],
-  ];
   return (supports ?? []).flatMap((raw) => {
-    const s = plainObject(raw);
-    if (!s) return [];
-    const out: Record<string, string> = {};
-    for (const [legacyKey, declaredKey] of KEYS) {
-      const value = s[legacyKey];
-      if (typeof value === 'string' && value !== '') out[declaredKey] = value;
-    }
-    return Object.keys(out).length > 0 ? [out] : [];
+    const platform = legacySupportedPlatform(raw);
+    return platform === undefined ? [] : [platform];
   });
 }
 
@@ -156,28 +190,10 @@ function normalizeStatistics(stats: unknown): { duration?: number } {
 function normalizeRefs(refs: unknown[] | undefined): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   for (const raw of refs ?? []) {
-    if (typeof raw === 'string') {
-      if (raw !== '') out.push({ ref: raw });
-      continue;
-    }
-    const r = plainObject(raw);
-    if (!r) continue;
-    const ref: Record<string, unknown> = {};
-    const value = normalizeRefValue(r.ref);
-    if (value !== undefined) ref.ref = value;
-    if (typeof r.url === 'string' && r.url !== '') ref.url = r.url;
-    if (typeof r.uri === 'string' && r.uri !== '') ref.uri = r.uri;
-    if (Object.keys(ref).length > 0) out.push(ref);
+    const ref = legacyReference(raw);
+    if (ref !== undefined) out.push(ref);
   }
   return out;
-}
-
-/** Ref is a string or an array of objects; an empty array carries nothing. */
-function normalizeRefValue(raw: unknown): unknown {
-  if (typeof raw === 'string') return raw === '' ? undefined : raw;
-  if (!Array.isArray(raw)) return undefined;
-  const maps = raw.map(plainObject).filter((m) => m !== undefined);
-  return maps.length > 0 ? maps : undefined;
 }
 
 /** Project rather than copy: the declared SourceLocation is a closed {ref, line}. */

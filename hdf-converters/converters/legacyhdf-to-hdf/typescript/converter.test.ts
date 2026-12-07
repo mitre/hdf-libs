@@ -562,6 +562,33 @@ describe('HDF v1.0 to v2.0 Converter', () => {
       expect(group.requirements).toEqual(['control-1', 'control-2']);
     });
 
+    // Requirement_Group is closed (unevaluatedProperties: false), so an
+    // undeclared key fails the 2020-12 validator this release enforces. Go
+    // builds a typed RequirementGroup and drops such keys; emit the same three
+    // fields here rather than copying whatever the legacy group carried.
+    it('emits only the group fields HDF declares', () => {
+      const v1: LegacyHDFResults = {
+        version: '1.0.0',
+        platform: { name: 'test' },
+        profiles: [{
+          name: 'test-profile',
+          groups: [{
+            id: 'controls/example.rb',
+            title: 'Group Title',
+            controls: ['control-1'],
+            note: 'extra',
+            sort_order: 3,
+          }],
+          controls: [],
+        }],
+        statistics: {},
+      };
+
+      const group = convertLegacyHdf(v1).baselines[0].groups![0];
+
+      expect(Object.keys(group).sort()).toEqual(['id', 'requirements', 'title']);
+    });
+
     it('should convert dependency with all optional fields', () => {
       const v1: LegacyHDFResults = {
         version: '1.0.0',
@@ -701,7 +728,7 @@ describe('HDF v1.0 to v2.0 Converter', () => {
       expect(v2.baselines[0].requirements![0]).not.toHaveProperty('custom_control_field');
     });
 
-    it('should preserve unknown fields in groups', () => {
+    it('should drop unknown fields in groups (closed v2 shape)', () => {
       const v1: LegacyHDFResults = {
         version: '1.0.0',
         platform: { name: 'test' },
@@ -718,7 +745,7 @@ describe('HDF v1.0 to v2.0 Converter', () => {
       };
 
       const v2 = convertLegacyHdf(v1);
-      expect(v2.baselines[0].groups![0]).toHaveProperty('custom_group_field', 'custom');
+      expect(v2.baselines[0].groups![0]).not.toHaveProperty('custom_group_field');
     });
 
     it('should drop unknown fields in dependencies (closed v2 shape)', () => {

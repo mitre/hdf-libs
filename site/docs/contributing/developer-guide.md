@@ -480,8 +480,8 @@ add a field to a schema, before release confirm it reaches the whole pipeline:
 ### $ref URI Pattern
 
 ```
-https://mitre.github.io/hdf-libs/schemas/primitives/<name>/v3.8.0#/$defs/<Type>
-https://mitre.github.io/hdf-libs/schemas/hdf-<name>/v3.8.0#/$defs/<Type>
+https://mitre.github.io/hdf-libs/schemas/primitives/<name>/v3.9.0#/$defs/<Type>
+https://mitre.github.io/hdf-libs/schemas/hdf-<name>/v3.9.0#/$defs/<Type>
 ```
 
 ---

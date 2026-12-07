@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	hdfparsers "github.com/mitre/hdf-libs/hdf-parsers/go/v3"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
@@ -88,6 +89,57 @@ func convertV1ToV2(raw map[string]any) (hdf.HDFResults, []string, error) {
 	return result, warnings, nil
 }
 
+// optionalString returns a pointer to the key's string value, or nil when the key
+// is absent or not a string, so an absent legacy field stays absent in HDF.
+func optionalString(m map[string]any, key string) *string {
+	if v, ok := m[key].(string); ok {
+		value := v
+		return &value
+	}
+	return nil
+}
+
+// normalizeDepends maps legacy depends[] onto the nine fields HDF's Dependency
+// declares; legacy sets additionalProperties: true, so anything else is dropped
+// rather than carried into a closed object. url and git are rewritten to the
+// uri-reference HDF declares, which path is not, so path is carried verbatim.
+func normalizeDepends(profile map[string]any) []hdf.Dependency {
+	raw, ok := profile["depends"].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]hdf.Dependency, 0, len(raw))
+	for _, entry := range raw {
+		d, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		dep := hdf.Dependency{
+			Name:        optionalString(d, "name"),
+			Path:        optionalString(d, "path"),
+			Branch:      optionalString(d, "branch"),
+			Status:      optionalString(d, "status"),
+			Supermarket: optionalString(d, "supermarket"),
+			Compliance:  optionalString(d, "compliance"),
+		}
+		dep.StatusMessage = hdfparsers.LegacyStatusMessage(
+			optionalString(d, "status_message"),
+			optionalString(d, "skip_message"),
+		)
+		if u := optionalString(d, "url"); u != nil {
+			dep.URL = hdfutil.Ptr(hdfparsers.LegacyDependencyLocation(*u))
+		}
+		if g := optionalString(d, "git"); g != nil {
+			dep.Git = hdfutil.Ptr(hdfparsers.LegacyGitLocation(*g))
+		}
+		out = append(out, dep)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) {
 	baseline := hdf.EvaluatedBaseline{}
 	var warnings []string
@@ -100,6 +152,13 @@ func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) 
 	if version, ok := profile["version"].(string); ok {
 		baseline.Version = &version
 	}
+	if status, ok := profile["status"].(string); ok {
+		baseline.Status = &status
+	}
+	baseline.StatusMessage = hdfparsers.LegacyStatusMessage(
+		optionalString(profile, "status_message"),
+		optionalString(profile, "skip_message"),
+	)
 
 	// sha256 -> integrity
 	if sha, ok := profile["sha256"].(string); ok && sha != "" {
@@ -115,6 +174,8 @@ func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) 
 
 	// Supports
 	baseline.Supports = normalizeSupports(profile)
+
+	baseline.Depends = normalizeDepends(profile)
 
 	// Inputs: legacy "attributes" are unstructured maps that don't conform to
 	// the typed Input schema. Store in extensions.passthrough to preserve the
@@ -217,7 +278,8 @@ func normalizeDescriptions(control map[string]any) []hdf.Description {
 
 	// A legacy `default` entry is the source's own prose and wins over `desc`;
 	// overwriting it from `desc` dropped that prose whenever the two differed.
-	// Matches ensureDefaultDescription, which the converter uses.
+	// Matches shared.EnsureDefaultDescription, which the converter uses on its
+	// already-typed descriptions.
 	if hasDefault {
 		return legacy
 	}
@@ -338,25 +400,11 @@ func normalizeSupports(profile map[string]any) []hdf.SupportedPlatform {
 	}
 	result := make([]hdf.SupportedPlatform, 0, len(supports))
 	for _, s := range supports {
-		if sMap, ok := s.(map[string]any); ok {
-			// InSpec writes these hyphenated; reading camelCase meant every key
-			// but `platform` was silently dropped.
-			sp := hdf.SupportedPlatform{}
-			if p, ok := sMap["platform"].(string); ok && p != "" {
-				sp.Platform = &p
-			}
-			if pf, ok := sMap["platform-family"].(string); ok && pf != "" {
-				sp.PlatformFamily = &pf
-			}
-			if pn, ok := sMap["platform-name"].(string); ok && pn != "" {
-				sp.PlatformName = &pn
-			}
-			if r, ok := sMap["release"].(string); ok && r != "" {
-				sp.Release = &r
-			}
-			if sp.Platform == nil && sp.PlatformFamily == nil && sp.PlatformName == nil && sp.Release == nil {
-				continue
-			}
+		sMap, ok := s.(map[string]any)
+		if !ok {
+			continue
+		}
+		if sp, carries := hdfparsers.LegacySupportedPlatform(sMap); carries {
 			result = append(result, sp)
 		}
 	}
@@ -384,71 +432,11 @@ func normalizeRefs(control map[string]any) []hdf.Reference {
 	}
 	result := make([]hdf.Reference, 0, len(refs))
 	for _, r := range refs {
-		if ref := normalizeRef(r); ref != nil {
+		if ref := hdfparsers.LegacyReference(r); ref != nil {
 			result = append(result, *ref)
 		}
 	}
 	return result
-}
-
-// A Reference with nothing in it fails the schema, which requires one of ref,
-// url or uri. Real InSpec emits `{"ref": []}`, so preserving a slot for it (the
-// previous behaviour) emitted an empty Reference and made the output invalid.
-// Mirrors convertRef in the legacyhdf-to-hdf converter.
-func normalizeRef(raw any) *hdf.Reference {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Reference{Ref: &hdf.Ref{String: &s}}
-	case map[string]any:
-		ref := &hdf.Reference{}
-		has := false
-		if r := normalizeRefValue(v["ref"]); r != nil {
-			ref.Ref = r
-			has = true
-		}
-		if u, ok := v["url"].(string); ok && u != "" {
-			ref.URL = &u
-			has = true
-		}
-		if u, ok := v["uri"].(string); ok && u != "" {
-			ref.URI = &u
-			has = true
-		}
-		if !has {
-			return nil
-		}
-		return ref
-	}
-	return nil
-}
-
-// Ref is a union of a string and an array of objects; an empty array carries
-// nothing, so it is absence rather than a value.
-func normalizeRefValue(raw any) *hdf.Ref {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Ref{String: &s}
-	case []any:
-		maps := make([]map[string]any, 0, len(v))
-		for _, e := range v {
-			if m, ok := e.(map[string]any); ok {
-				maps = append(maps, m)
-			}
-		}
-		if len(maps) == 0 {
-			return nil
-		}
-		return &hdf.Ref{AnythingMapArray: maps}
-	}
-	return nil
 }
 
 // Helper functions for safe type extraction from map[string]any.

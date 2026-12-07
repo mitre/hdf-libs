@@ -1039,38 +1039,51 @@ func benchmarkPassthrough(b *Benchmark) map[string]any {
 // document order. Ids are revision-free and deduplicated; an idref naming
 // nothing is kept as given, revision-free.
 func selectedRequirementIDs(p *Profile, rules map[string]*Rule, groups map[string]*Group) []string {
-	var ids []string
+	out := []string{}
+	// Deduplicated as ids are collected, not afterwards: a profile may name one
+	// group in many selects, and expanding each into a shared slice first costs
+	// selects x rules.
+	seen := make(map[string]struct{}, len(p.Selects))
+	add := func(id string) {
+		if _, dup := seen[id]; dup {
+			return
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	expanded := make(map[string]struct{}, len(p.Selects))
 	for _, s := range p.Selects {
 		switch {
 		case isDeselected(s.Selected) || s.IDRef == "":
 		case rules[s.IDRef] != nil:
-			ids = append(ids, baselineRequirementID(rules[s.IDRef]))
+			add(baselineRequirementID(rules[s.IDRef]))
 		case groups[s.IDRef] != nil:
-			ids = append(ids, groupRequirementIDs(groups[s.IDRef])...)
+			if _, done := expanded[s.IDRef]; done {
+				continue
+			}
+			expanded[s.IDRef] = struct{}{}
+			appendGroupRequirementIDs(groups[s.IDRef], add)
 		default:
-			ids = append(ids, extractRuleID(s.IDRef))
+			add(extractRuleID(s.IDRef))
 		}
-	}
-	out := dedup(ids)
-	if out == nil {
-		out = []string{}
 	}
 	return out
 }
 
-func groupRequirementIDs(g *Group) []string {
-	var ids []string
+// appendGroupRequirementIDs hands each selected rule id in the group, at any
+// depth, to add. It walks rather than returning a slice so a group's ids are
+// never materialized twice.
+func appendGroupRequirementIDs(g *Group, add func(string)) {
 	for i := range g.Rules {
 		if !isDeselected(g.Rules[i].Selected) {
-			ids = append(ids, baselineRequirementID(&g.Rules[i]))
+			add(baselineRequirementID(&g.Rules[i]))
 		}
 	}
 	for i := range g.Groups {
 		if !isDeselected(g.Groups[i].Selected) {
-			ids = append(ids, groupRequirementIDs(&g.Groups[i])...)
+			appendGroupRequirementIDs(&g.Groups[i], add)
 		}
 	}
-	return ids
 }
 
 // groupsByID indexes every Group at any depth by its id.

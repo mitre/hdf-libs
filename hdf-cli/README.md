@@ -56,7 +56,7 @@ Download the latest release for your platform from [GitHub Releases](https://git
 Release assets are versioned, so set `VERSION` to the release you want (without the `v` prefix):
 
 ```bash
-VERSION=3.8.0
+VERSION=3.9.0
 
 # Example: download and install on macOS (Apple Silicon)
 curl -sL https://github.com/mitre/hdf-libs/releases/download/v${VERSION}/hdf_${VERSION}_darwin_arm64.tar.gz | tar xz
@@ -170,7 +170,7 @@ EXAMPLES
 
 ### list
 
-Summarize any HDF document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown — this replaces the former `info` and `stats` commands.
+Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
 
 ```
 USAGE
@@ -178,15 +178,11 @@ USAGE
   (alias: hdf ls)
 
 DETAIL SECTIONS by document type
-  results:           requirements, baselines, components
-  baseline:          requirements, groups
-  system:            components, dataFlows
-  plan:              assessments
-  amendments:        overrides
-  evidence-package:  contents
+  results:  requirements, baselines, components, amendments
+  system:   components, dataFlows
 
   Short aliases: r (requirements), b (baselines), t/c (components),
-    g (groups), a (assessments), o (overrides)
+    o (amendments), d (dataFlows)
 
 FLAGS
   -s, --status string    Filter requirements by status: passed, failed, notApplicable, notReviewed,
@@ -200,8 +196,8 @@ EXAMPLES
   hdf list results.json                              # summary (counts + status breakdown)
   hdf list results.json --detail requirements        # list individual requirements
   hdf list results.json --detail requirements -s failed
+  hdf list results.json --detail amendments          # list applied waivers/attestations
   hdf list system.json --detail components           # list system components
-  hdf list amendments.json --detail overrides        # list waivers/attestations
   hdf list results.json --json
 ```
 
@@ -211,7 +207,7 @@ Example output, from the shared fixture `hdf-fixtures/results/inspec-multilayere
 $ hdf list hdf-fixtures/results/inspec-multilayered.json
 Baselines:    5
 Requirements: 1603
-Components:   0
+Components:   1
 
   ✓ passed          134
   ✗ failed          273
@@ -774,6 +770,8 @@ SUBCOMMANDS
   add-reference Reference inert external context (CTI/STIX, advisories, BOMs); alias add-ref
   update        Record newer results in an existing package, keeping its identity and history
   bundle        Bundle a package and every document it references into one portable archive
+  resolve       Verify a packaged SIEM finding and recover its original HDF source
+                (documented under `convert` above, since it reads a SIEM export)
 
 EXAMPLES
   hdf evidence build --system system.json --results r1.json --results r2.json -o q1.hdf-evidence-package.json
