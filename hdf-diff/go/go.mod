@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/mitre/hdf-libs/hdf-fixtures/v3 v3.8.0
+	github.com/mitre/hdf-libs/hdf-parsers/go/v3 v3.8.0
 	github.com/mitre/hdf-libs/hdf-schema/dist/go/v3 v3.8.0
 	github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3 v3.8.0
 	github.com/mitre/hdf-libs/hdf-utilities/go/v3 v3.8.0
@@ -42,6 +43,8 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	sigs.k8s.io/release-utils v0.12.5 // indirect
 )
+
+replace github.com/mitre/hdf-libs/hdf-parsers/go/v3 => ../../hdf-parsers/go
 
 replace github.com/mitre/hdf-libs/hdf-schema/dist/go/v3 => ../../hdf-schema/dist/go
 

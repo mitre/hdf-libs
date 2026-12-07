@@ -9,7 +9,7 @@
  * - Overlay flattening: merge overlay/wrapper baselines so every requirement has results
  */
 
-import { flattenOverlays } from '@mitre/hdf-parsers';
+import { flattenOverlays, legacyReference, legacySupportedPlatform } from '@mitre/hdf-parsers';
 import { InputType } from '@mitre/hdf-schema';
 import type { HDFResults } from '@mitre/hdf-schema';
 import {
@@ -421,61 +421,13 @@ function convertResult(v1Result: LegacyResult): V2Result {
 }
 
 /**
- * Convert a v1 ref value (a string or an array of objects) to the v2
- * Reference.ref union value. Returns undefined when there is no content (e.g.
- * an empty array), so callers can drop empty references — matching the Go
- * converter's toRef.
- */
-function toRefValue(raw: unknown): string | Record<string, unknown>[] | undefined {
-  if (typeof raw === 'string') return raw === '' ? undefined : raw;
-  if (Array.isArray(raw)) {
-    const maps = raw.filter(
-      (e): e is Record<string, unknown> => !!e && typeof e === 'object' && !Array.isArray(e),
-    );
-    return maps.length === 0 ? undefined : maps;
-  }
-  return undefined;
-}
-
-/**
- * Convert a single v1 refs[] element (a bare string or an object with
- * ref/url/uri) to a v2 Reference object. Returns null when the element carries
- * no usable content. Key order (ref, url, uri) matches the Go Reference struct.
- */
-function convertRef(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw === 'string') {
-    return raw === '' ? null : { ref: raw };
-  }
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const m = raw as Record<string, unknown>;
-    const out: Record<string, unknown> = {};
-    let has = false;
-    const refVal = toRefValue(m.ref);
-    if (refVal !== undefined) {
-      out.ref = refVal;
-      has = true;
-    }
-    if (typeof m.url === 'string' && m.url !== '') {
-      out.url = m.url;
-      has = true;
-    }
-    if (typeof m.uri === 'string' && m.uri !== '') {
-      out.uri = m.uri;
-      has = true;
-    }
-    return has ? out : null;
-  }
-  return null;
-}
-
-/**
  * Map v1 control-level refs to v2 requirement refs, dropping empty/contentless
  * entries. Returns undefined when nothing maps.
  */
 function convertRefs(refs: unknown[]): Record<string, unknown>[] | undefined {
   const out: Record<string, unknown>[] = [];
   for (const raw of refs) {
-    const ref = convertRef(raw);
+    const ref = legacyReference(raw);
     if (ref) out.push(ref);
   }
   return out.length ? out : undefined;
@@ -717,16 +669,8 @@ function convertDependency(v1Dep: LegacyDependency): V2Dependency {
 function convertSupports(supports: unknown[]): Record<string, string>[] | undefined {
   const out: Record<string, string>[] = [];
   for (const raw of supports) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const s = raw as Record<string, unknown>;
-    const sp: Record<string, string> = {};
-    if (typeof s.platform === 'string' && s.platform !== '') sp.platform = s.platform;
-    if (typeof s['platform-family'] === 'string' && s['platform-family'] !== '')
-      sp.platformFamily = s['platform-family'] as string;
-    if (typeof s['platform-name'] === 'string' && s['platform-name'] !== '')
-      sp.platformName = s['platform-name'] as string;
-    if (typeof s.release === 'string' && s.release !== '') sp.release = s.release;
-    if (Object.keys(sp).length > 0) out.push(sp);
+    const sp = legacySupportedPlatform(raw);
+    if (sp) out.push(sp);
   }
   return out.length ? out : undefined;
 }

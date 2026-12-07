@@ -122,6 +122,9 @@ importers:
 
   hdf-diff:
     dependencies:
+      '@mitre/hdf-parsers':
+        specifier: workspace:^
+        version: link:../hdf-parsers
       '@mitre/hdf-utilities':
         specifier: workspace:^
         version: link:../hdf-utilities

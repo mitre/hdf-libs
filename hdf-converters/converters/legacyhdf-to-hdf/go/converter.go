@@ -140,69 +140,12 @@ func impactToSeverity(impact float64) hdf.Severity {
 // toRef converts a v1 ref value (a string or an array of objects) to the v2
 // Reference.Ref union. Returns nil when the value carries no content (e.g. an
 // empty array), so callers can drop empty references.
-func toRef(raw interface{}) *hdf.Ref {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Ref{String: &s}
-	case []interface{}:
-		maps := make([]map[string]interface{}, 0, len(v))
-		for _, e := range v {
-			if m, ok := e.(map[string]interface{}); ok {
-				maps = append(maps, m)
-			}
-		}
-		if len(maps) == 0 {
-			return nil
-		}
-		return &hdf.Ref{AnythingMapArray: maps}
-	}
-	return nil
-}
-
-// convertRef converts a single v1 refs[] element to a v2 Reference. v1 elements
-// are either a bare string or an object with ref/url/uri keys. Returns nil when
-// the element carries no usable content.
-func convertRef(raw interface{}) *hdf.Reference {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Reference{Ref: &hdf.Ref{String: &s}}
-	case map[string]interface{}:
-		ref := &hdf.Reference{}
-		has := false
-		if r := toRef(v["ref"]); r != nil {
-			ref.Ref = r
-			has = true
-		}
-		if u, ok := v["url"].(string); ok && u != "" {
-			ref.URL = &u
-			has = true
-		}
-		if u, ok := v["uri"].(string); ok && u != "" {
-			ref.URI = &u
-			has = true
-		}
-		if !has {
-			return nil
-		}
-		return ref
-	}
-	return nil
-}
-
 // convertRefs maps v1 control-level refs to v2 Requirement refs, dropping
 // empty/contentless entries. Returns nil when nothing maps.
 func convertRefs(refs []interface{}) []hdf.Reference {
 	out := make([]hdf.Reference, 0, len(refs))
 	for _, raw := range refs {
-		if ref := convertRef(raw); ref != nil {
+		if ref := hdfparsers.LegacyReference(raw); ref != nil {
 			out = append(out, *ref)
 		}
 	}
@@ -532,25 +475,7 @@ func convertDependency(v1 LegacyDependency) hdf.Dependency {
 func convertSupports(supports []map[string]interface{}) []hdf.SupportedPlatform {
 	out := make([]hdf.SupportedPlatform, 0, len(supports))
 	for _, s := range supports {
-		var sp hdf.SupportedPlatform
-		has := false
-		if v, ok := s["platform"].(string); ok && v != "" {
-			sp.Platform = &v
-			has = true
-		}
-		if v, ok := s["platform-family"].(string); ok && v != "" {
-			sp.PlatformFamily = &v
-			has = true
-		}
-		if v, ok := s["platform-name"].(string); ok && v != "" {
-			sp.PlatformName = &v
-			has = true
-		}
-		if v, ok := s["release"].(string); ok && v != "" {
-			sp.Release = &v
-			has = true
-		}
-		if has {
+		if sp, carries := hdfparsers.LegacySupportedPlatform(s); carries {
 			out = append(out, sp)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	hdfparsers "github.com/mitre/hdf-libs/hdf-parsers/go/v3"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
@@ -217,7 +218,8 @@ func normalizeDescriptions(control map[string]any) []hdf.Description {
 
 	// A legacy `default` entry is the source's own prose and wins over `desc`;
 	// overwriting it from `desc` dropped that prose whenever the two differed.
-	// Matches ensureDefaultDescription, which the converter uses.
+	// Matches shared.EnsureDefaultDescription, which the converter uses on its
+	// already-typed descriptions.
 	if hasDefault {
 		return legacy
 	}
@@ -338,25 +340,11 @@ func normalizeSupports(profile map[string]any) []hdf.SupportedPlatform {
 	}
 	result := make([]hdf.SupportedPlatform, 0, len(supports))
 	for _, s := range supports {
-		if sMap, ok := s.(map[string]any); ok {
-			// InSpec writes these hyphenated; reading camelCase meant every key
-			// but `platform` was silently dropped.
-			sp := hdf.SupportedPlatform{}
-			if p, ok := sMap["platform"].(string); ok && p != "" {
-				sp.Platform = &p
-			}
-			if pf, ok := sMap["platform-family"].(string); ok && pf != "" {
-				sp.PlatformFamily = &pf
-			}
-			if pn, ok := sMap["platform-name"].(string); ok && pn != "" {
-				sp.PlatformName = &pn
-			}
-			if r, ok := sMap["release"].(string); ok && r != "" {
-				sp.Release = &r
-			}
-			if sp.Platform == nil && sp.PlatformFamily == nil && sp.PlatformName == nil && sp.Release == nil {
-				continue
-			}
+		sMap, ok := s.(map[string]any)
+		if !ok {
+			continue
+		}
+		if sp, carries := hdfparsers.LegacySupportedPlatform(sMap); carries {
 			result = append(result, sp)
 		}
 	}
@@ -384,71 +372,11 @@ func normalizeRefs(control map[string]any) []hdf.Reference {
 	}
 	result := make([]hdf.Reference, 0, len(refs))
 	for _, r := range refs {
-		if ref := normalizeRef(r); ref != nil {
+		if ref := hdfparsers.LegacyReference(r); ref != nil {
 			result = append(result, *ref)
 		}
 	}
 	return result
-}
-
-// A Reference with nothing in it fails the schema, which requires one of ref,
-// url or uri. Real InSpec emits `{"ref": []}`, so preserving a slot for it (the
-// previous behaviour) emitted an empty Reference and made the output invalid.
-// Mirrors convertRef in the legacyhdf-to-hdf converter.
-func normalizeRef(raw any) *hdf.Reference {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Reference{Ref: &hdf.Ref{String: &s}}
-	case map[string]any:
-		ref := &hdf.Reference{}
-		has := false
-		if r := normalizeRefValue(v["ref"]); r != nil {
-			ref.Ref = r
-			has = true
-		}
-		if u, ok := v["url"].(string); ok && u != "" {
-			ref.URL = &u
-			has = true
-		}
-		if u, ok := v["uri"].(string); ok && u != "" {
-			ref.URI = &u
-			has = true
-		}
-		if !has {
-			return nil
-		}
-		return ref
-	}
-	return nil
-}
-
-// Ref is a union of a string and an array of objects; an empty array carries
-// nothing, so it is absence rather than a value.
-func normalizeRefValue(raw any) *hdf.Ref {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Ref{String: &s}
-	case []any:
-		maps := make([]map[string]any, 0, len(v))
-		for _, e := range v {
-			if m, ok := e.(map[string]any); ok {
-				maps = append(maps, m)
-			}
-		}
-		if len(maps) == 0 {
-			return nil
-		}
-		return &hdf.Ref{AnythingMapArray: maps}
-	}
-	return nil
 }
 
 // Helper functions for safe type extraction from map[string]any.
