@@ -556,7 +556,7 @@
       "systemRef": "apptier.hdf-system.json",
       "componentId": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
       "timestamp": "2026-07-22T14:03:11Z",
-      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.8.0",
+      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.9.0",
       "priorChecksum": {
         "algorithm": "sha256",
         "value": "704f62b2d0803438ad6b7b9bab45e2c4f350b7344135a2a7f8ef986d98669021"
@@ -608,7 +608,7 @@
       "systemRef": "apptier.hdf-system.json",
       "componentId": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
       "timestamp": "2026-07-21T00:00:05Z",
-      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.8.0",
+      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.9.0",
       "priorChecksum": {
         "algorithm": "sha256",
         "value": "d11c074ab9131807816013a71d986f1ceb2e5871a8a01dee4043391b7a6bf37b"
@@ -674,7 +674,7 @@
       "systemRef": "apptier.hdf-system.json",
       "componentId": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
       "timestamp": "2026-07-22T14:03:12Z",
-      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.8.0",
+      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.9.0",
       "priorChecksum": null,
       "requirementId": "RHEL-09-671010",
       "state": "new",
@@ -717,7 +717,7 @@
       "systemRef": "apptier.hdf-system.json",
       "componentId": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
       "timestamp": "2026-07-23T08:00:00Z",
-      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.8.0",
+      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.9.0",
       "priorChecksum": {
         "algorithm": "sha256",
         "value": "704f62b2d0803438ad6b7b9bab45e2c4f350b7344135a2a7f8ef986d98669021"
@@ -737,7 +737,7 @@
       "systemRef": "apptier.hdf-system.json",
       "componentId": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
       "timestamp": "2026-07-24T10:15:00Z",
-      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.8.0",
+      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.9.0",
       "priorChecksum": {
         "algorithm": "sha256",
         "value": "704f62b2d0803438ad6b7b9bab45e2c4f350b7344135a2a7f8ef986d98669021"
@@ -807,7 +807,7 @@
       "systemRef": "apptier.hdf-system.json",
       "componentId": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
       "timestamp": "2026-07-22T14:03:11Z",
-      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.8.0",
+      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.9.0",
       "priorChecksum": {
         "algorithm": "sha256",
         "value": "704f62b2d0803438ad6b7b9bab45e2c4f350b7344135a2a7f8ef986d98669021"
@@ -887,7 +887,7 @@
       "systemRef": "apptier.hdf-system.json",
       "componentId": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
       "timestamp": "2026-07-22T14:03:11Z",
-      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.8.0",
+      "schemaRef": "https://mitre.github.io/hdf-libs/schemas/hdf-requirement-change-event/v3.9.0",
       "priorChecksum": {
         "algorithm": "sha256",
         "value": "704f62b2d0803438ad6b7b9bab45e2c4f350b7344135a2a7f8ef986d98669021"

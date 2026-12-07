@@ -33,7 +33,7 @@ Do not change schema content, consumer input policy, package versions or depende
 
 The owner instructed implementation using project-tdd crosscheck/standard after reviewing the proposed engine choice and complete PR scope. For this fix, retain the installed Ajv and ajv-formats versions, select Tekuri v6.0.3 for modern Go validation, and retain the older engines only for existing legacy behavior and exported format-registration compatibility. This is a bounded keep decision for the dependencies flagged stale by the activity rule, not an assertion that they are current or that age alone implies a vulnerability. Do not broaden this change into a dependency replacement or public input-policy change.
 
-Amended 2026-11-15: one schema change ships with this fix. Released hdf-cli versions (v3.3.0 to v3.7.2) write a root `createdAt` on System and Plan documents that neither schema declared, so enforcing closure would reject every such file users already have. The owner decided to declare `createdAt` as an optional date-time on both schemas (additive, schema 3.8.0) rather than move it under `extensions.passthrough`, which would leave those files invalid.
+Amended 2026-11-15: one schema change ships with this fix. Released hdf-cli versions (v3.3.0 to v3.7.2) write a root `createdAt` on System and Plan documents that neither schema declared, so enforcing closure would reject every such file users already have. The owner decided to declare `createdAt` as an optional date-time on both schemas (additive; it landed after the v3.8.0 tag, so it ships as schema 3.9.0) rather than move it under `extensions.passthrough`, which would leave those files invalid.
 
 ## Prior Art
 
