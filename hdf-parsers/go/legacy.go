@@ -87,3 +87,14 @@ func LegacySupportedPlatform(s map[string]any) (hdf.SupportedPlatform, bool) {
 	set("release", &sp.Release)
 	return sp, has
 }
+
+// LegacyStatusMessage resolves legacy's two overlapping explanations into the one
+// slot HDF declares. status_message wins when it carries text; skip_message folds
+// into the slot rather than being dropped, because the declared slot means the
+// same thing.
+func LegacyStatusMessage(statusMessage, skipMessage *string) *string {
+	if (statusMessage == nil || *statusMessage == "") && skipMessage != nil {
+		return skipMessage
+	}
+	return statusMessage
+}

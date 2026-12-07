@@ -603,6 +603,10 @@ describe('normalizeToV2 matches the shared cross-language vector', () => {
     expect(baseline.integrity).toEqual(VECTORS.expected.integrity);
   });
 
+  it('folds skip_message into the one declared slot rather than dropping it', () => {
+    expect(baseline.statusMessage).toBe(VECTORS.expected.statusMessage);
+  });
+
   it('parks the legacy attributes where the vector declares', () => {
     expect(baseline.extensions.passthrough.legacyAttributes).toEqual(VECTORS.expected.legacyAttributes);
   });

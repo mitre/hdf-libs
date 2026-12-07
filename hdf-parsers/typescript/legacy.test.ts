@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { legacyRefValue, legacyReference, legacySupportedPlatform } from './legacy.js';
+import { legacyRefValue, legacyReference, legacyStatusMessage, legacySupportedPlatform } from './legacy.js';
 
 describe('legacyRefValue', () => {
   it('takes a non-empty string as the string arm', () => {
@@ -72,5 +72,27 @@ describe('legacySupportedPlatform', () => {
     expect(legacySupportedPlatform({ platform: '', release: '' })).toBeUndefined();
     expect(legacySupportedPlatform({})).toBeUndefined();
     expect(legacySupportedPlatform(undefined)).toBeUndefined();
+  });
+});
+
+describe('legacyStatusMessage', () => {
+  it('lets status_message win when it carries text', () => {
+    expect(legacyStatusMessage('skipped: not applicable', 'older')).toBe('skipped: not applicable');
+  });
+
+  it('folds skip_message into the slot when status_message is absent', () => {
+    expect(legacyStatusMessage(undefined, 'older')).toBe('older');
+  });
+
+  it('folds skip_message into the slot when status_message is empty', () => {
+    expect(legacyStatusMessage('', 'older')).toBe('older');
+  });
+
+  it('keeps an empty status_message when there is no skip_message', () => {
+    expect(legacyStatusMessage('', undefined)).toBe('');
+  });
+
+  it('leaves the slot unset when neither is present', () => {
+    expect(legacyStatusMessage(undefined, undefined)).toBeUndefined();
   });
 });

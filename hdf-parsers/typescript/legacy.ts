@@ -63,3 +63,19 @@ export function legacySupportedPlatform(raw: unknown): Record<string, string> | 
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
+
+/**
+ * Resolves legacy's two overlapping explanations into the one slot HDF declares.
+ * status_message wins when it carries text; skip_message folds into the slot
+ * rather than being dropped, because the declared slot means the same thing.
+ */
+export function legacyStatusMessage(
+  statusMessage?: string | null,
+  skipMessage?: string | null,
+): string | undefined {
+  if (statusMessage !== undefined && statusMessage !== null && statusMessage !== '') {
+    return statusMessage;
+  }
+  if (skipMessage !== undefined && skipMessage !== null) return skipMessage;
+  return statusMessage ?? undefined;
+}

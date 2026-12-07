@@ -1149,6 +1149,7 @@ func TestNormalizeMatchesSharedCrossLanguageVector(t *testing.T) {
 			DescriptionsByID   map[string][]map[string]any `json:"descriptionsById"`
 			RefsByID           map[string][]map[string]any `json:"refsById"`
 			SourceLocationByID map[string]map[string]any   `json:"sourceLocationById"`
+			StatusMessage      string                      `json:"statusMessage"`
 		} `json:"expected"`
 	}
 	require.NoError(t, json.Unmarshal(readSharedVector(t), &table))
@@ -1163,6 +1164,9 @@ func TestNormalizeMatchesSharedCrossLanguageVector(t *testing.T) {
 	assertJSONEqual(t, table.Expected.Groups, b.Groups, "groups")
 	assertJSONEqual(t, table.Expected.Supports, b.Supports, "supports")
 	assertJSONEqual(t, table.Expected.Integrity, b.Integrity, "integrity")
+
+	require.NotNil(t, b.StatusMessage, "skip_message must fold into the declared slot, not drop")
+	assert.Equal(t, table.Expected.StatusMessage, *b.StatusMessage, "statusMessage")
 
 	require.NotNil(t, b.Extensions)
 	require.NotNil(t, b.Extensions.Passthrough)

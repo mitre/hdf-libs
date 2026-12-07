@@ -9,7 +9,12 @@
  * - Overlay flattening: merge overlay/wrapper baselines so every requirement has results
  */
 
-import { flattenOverlays, legacyReference, legacySupportedPlatform } from '@mitre/hdf-parsers';
+import {
+  flattenOverlays,
+  legacyReference,
+  legacyStatusMessage,
+  legacySupportedPlatform,
+} from '@mitre/hdf-parsers';
 import { InputType } from '@mitre/hdf-schema';
 import type { HDFResults } from '@mitre/hdf-schema';
 import {
@@ -646,16 +651,8 @@ function convertDependency(v1Dep: LegacyDependency): V2Dependency {
   if (present(v1Dep.status)) v2Dep.status = v1Dep.status;
 
   // Same one declared slot as at profile level, and the same precedence.
-  // skip_message is an undeclared extra here too, but it folds rather than
-  // drops because the declared slot means the same thing; status_message was
-  // listed as a known field here and then never mapped.
-  if (present(v1Dep.status_message) && v1Dep.status_message !== '') {
-    v2Dep.statusMessage = v1Dep.status_message;
-  } else if (present(v1Dep.skip_message)) {
-    v2Dep.statusMessage = v1Dep.skip_message;
-  } else if (present(v1Dep.status_message)) {
-    v2Dep.statusMessage = v1Dep.status_message;
-  }
+  const depStatusMessage = legacyStatusMessage(v1Dep.status_message, v1Dep.skip_message);
+  if (depStatusMessage !== undefined) v2Dep.statusMessage = depStatusMessage;
 
   return v2Dep;
 }
@@ -757,17 +754,11 @@ function convertProfile(v1Profile: LegacyProfile): V2Baseline {
   if (present(v1Profile.parent_profile)) {
     v2Baseline.parentBaseline = v1Profile.parent_profile;
   }
-  // Legacy carries two overlapping explanations and the closed baseline declares
-  // one slot: status_message is documented as covering why a profile was skipped,
-  // so it wins when it carries text, and skip_message is the older narrower field
-  // that Go dropped and TypeScript emitted under a name the schema forbids.
-  if (present(v1Profile.status_message) && v1Profile.status_message !== '') {
-    v2Baseline.statusMessage = v1Profile.status_message;
-  } else if (present(v1Profile.skip_message)) {
-    v2Baseline.statusMessage = v1Profile.skip_message;
-  } else if (present(v1Profile.status_message)) {
-    v2Baseline.statusMessage = v1Profile.status_message;
-  }
+  const baselineStatusMessage = legacyStatusMessage(
+    v1Profile.status_message,
+    v1Profile.skip_message,
+  );
+  if (baselineStatusMessage !== undefined) v2Baseline.statusMessage = baselineStatusMessage;
 
   // Transform groups (controls → requirements). Omit when empty to match the
   // Go converter (omitempty).

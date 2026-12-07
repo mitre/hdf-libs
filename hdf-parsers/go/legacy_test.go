@@ -95,3 +95,35 @@ func TestLegacySupportedPlatform(t *testing.T) {
 		assert.False(t, none)
 	})
 }
+
+func TestLegacyStatusMessage(t *testing.T) {
+	s := func(v string) *string { return &v }
+
+	t.Run("status_message wins when it carries text", func(t *testing.T) {
+		got := hdfparsers.LegacyStatusMessage(s("skipped: not applicable"), s("older"))
+		require.NotNil(t, got)
+		assert.Equal(t, "skipped: not applicable", *got)
+	})
+
+	t.Run("skip_message fills the slot when status_message is absent", func(t *testing.T) {
+		got := hdfparsers.LegacyStatusMessage(nil, s("older"))
+		require.NotNil(t, got)
+		assert.Equal(t, "older", *got)
+	})
+
+	t.Run("skip_message fills the slot when status_message is empty", func(t *testing.T) {
+		got := hdfparsers.LegacyStatusMessage(s(""), s("older"))
+		require.NotNil(t, got)
+		assert.Equal(t, "older", *got)
+	})
+
+	t.Run("an empty status_message survives when there is no skip_message", func(t *testing.T) {
+		got := hdfparsers.LegacyStatusMessage(s(""), nil)
+		require.NotNil(t, got)
+		assert.Equal(t, "", *got)
+	})
+
+	t.Run("neither present leaves the slot unset", func(t *testing.T) {
+		assert.Nil(t, hdfparsers.LegacyStatusMessage(nil, nil))
+	})
+}

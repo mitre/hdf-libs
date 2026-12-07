@@ -89,6 +89,16 @@ func convertV1ToV2(raw map[string]any) (hdf.HDFResults, []string, error) {
 	return result, warnings, nil
 }
 
+// optionalString returns a pointer to the key's string value, or nil when the key
+// is absent or not a string, so an absent legacy field stays absent in HDF.
+func optionalString(m map[string]any, key string) *string {
+	if v, ok := m[key].(string); ok {
+		value := v
+		return &value
+	}
+	return nil
+}
+
 func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) {
 	baseline := hdf.EvaluatedBaseline{}
 	var warnings []string
@@ -101,6 +111,13 @@ func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) 
 	if version, ok := profile["version"].(string); ok {
 		baseline.Version = &version
 	}
+	if status, ok := profile["status"].(string); ok {
+		baseline.Status = &status
+	}
+	baseline.StatusMessage = hdfparsers.LegacyStatusMessage(
+		optionalString(profile, "status_message"),
+		optionalString(profile, "skip_message"),
+	)
 
 	// sha256 -> integrity
 	if sha, ok := profile["sha256"].(string); ok && sha != "" {

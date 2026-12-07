@@ -8,7 +8,7 @@
  * so the diff engine only needs to handle one format.
  */
 
-import { legacyReference, legacySupportedPlatform } from '@mitre/hdf-parsers';
+import { legacyReference, legacyStatusMessage, legacySupportedPlatform } from '@mitre/hdf-parsers';
 import { parseTimestamp } from '@mitre/hdf-utilities';
 
 interface V1Result {
@@ -47,6 +47,9 @@ interface V1Profile {
   groups?: unknown[];
   supports?: unknown[];
   attributes?: unknown[];
+  status?: string;
+  status_message?: string;
+  skip_message?: string;
   [key: string]: unknown;
 }
 
@@ -85,6 +88,8 @@ function normalizeProfile(profile: V1Profile): Record<string, unknown> {
     name: profile.name,
     title: profile.title,
     version: profile.version,
+    status: profile.status,
+    statusMessage: legacyStatusMessage(profile.status_message, profile.skip_message),
     integrity: profile.sha256 ? { algorithm: 'sha256', checksum: profile.sha256 } : undefined,
     groups: normalizeGroups(profile.groups),
     supports: normalizeSupports(profile.supports),
