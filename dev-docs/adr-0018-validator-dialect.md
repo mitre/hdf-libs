@@ -18,7 +18,7 @@ The public validation result is consumed by converters, the CLI and MCP. Replaci
 
 Use the existing Ajv dependency's `Ajv2020` class for modern TypeScript HDF validation and `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3 for modern Go validation. Retain the existing Ajv instance and gojsonschema path for legacy v2. Preserve `RegisterRFCFormatCheckers`, which other Go packages call.
 
-Do not change schema content, consumer input policy, package versions or dependency versions as part of selecting the correct dialect. Tekuri is a direct validator dependency and is also used by the converter module.
+Do not change schema content, consumer input policy, package versions or dependency versions as part of selecting the correct dialect, apart from the one schema change recorded below. Tekuri is a direct validator dependency and is also used by the converter module.
 
 ### Compatibility requirements
 
@@ -28,6 +28,12 @@ Do not change schema content, consumer input policy, package versions or depende
 4. Adapt structured Go errors into the existing `ValidationError`: dotted `Field`, `invalid_type` for type violations, `format` plus `Format` for format violations, and the offending `Value`. New closure failures must identify the actual property. Do not parse human-readable error strings to reconstruct the contract.
 5. Keep the converters' existing narrow input checks. `rejectWronglyTypedFields` deliberately rejects non-null type violations and date-time format violations. Changing that policy is a separate decision; do not add new keyword filtering to hide stricter output validation failures.
 6. Accept schema-declared open scopes such as `extensions.passthrough` without mutating input. Do not strip unknown properties, substitute defaults or weaken schema closure.
+
+### Recorded implementation decision
+
+The owner instructed implementation using project-tdd crosscheck/standard after reviewing the proposed engine choice and complete PR scope. For this fix, retain the installed Ajv and ajv-formats versions, select Tekuri v6.0.3 for modern Go validation, and retain the older engines only for existing legacy behavior and exported format-registration compatibility. This is a bounded keep decision for the dependencies flagged stale by the activity rule, not an assertion that they are current or that age alone implies a vulnerability. Do not broaden this change into a dependency replacement or public input-policy change.
+
+Amended 2026-11-15: one schema change ships with this fix. Released hdf-cli versions (v3.3.0 to v3.7.2) write a root `createdAt` on System and Plan documents that neither schema declared, so enforcing closure would reject every such file users already have. The owner decided to declare `createdAt` as an optional date-time on both schemas (additive, schema 3.8.0) rather than move it under `extensions.passthrough`, which would leave those files invalid.
 
 ## Prior Art
 
@@ -57,7 +63,23 @@ Research ran against upstream main commit `a9a5901d4cb3473dcdfc2a50efcdcecc098b7
 
 Both Go candidates compile all eight committed bundles with external loading unavailable. Tekuri reports an instance location ending in the actual undeclared member. Google's error identifies the schema traversal instead. A separate format probe using Google's resolved draft-2020-12 schema accepts `not-a-timestamp` against `format: date-time`.
 
+The Tekuri tagged README reports JSON-Schema-Test-Suite support for the relevant drafts and documents format assertion and custom format APIs. This research exercised HDF bundles and the cases above; it did not independently rerun the full upstream conformance suite. Full HDF shared-table coverage belongs to the implementation children.
+
+The source inventory finds 78 `unevaluatedProperties` keyword occurrences. It finds no `dependentRequired`, `dependentSchemas`, `prefixItems`, `unevaluatedItems`, `$dynamicRef`, `$dynamicAnchor`, `minContains` or `maxContains` in active source schemas after excluding example/default data. The older epic's `dependentRequired` counts describe an earlier revision. The implementation table must cover keywords actually used and composition/conditional branches, without inventing current HDF fields to exercise absent keywords.
+
+### Baseline and corpus findings
+
+The unchanged validator passes all 142 TypeScript tests, the Go validator package tests and TypeScript type checking. Shared fixtures must be built before the TypeScript integration suite; a missing fixture-package build was corrected during setup.
+
+Four of five shared results documents pass both current TypeScript and Ajv2020 unchanged: `minimal.json`, `duplicate-baselines.json`, `merge-grype.json` and `merge-zap.json`. The 7,103,929-byte `inspec-multilayered.json` fails both raw because of noncanonical timestamps. After the public timestamp normalization used by consumers, current TypeScript accepts it but Ajv2020 rejects its undeclared root `targets` member. This is a concrete rollout finding, not permission to delete data or relax the schema. The integration child must trace and correct the historical fixture with provenance intact.
+
 ### Performance tradeoff
+
+#### Preliminary probes (2026-11-07)
+
+Five warm TypeScript validation iterations of the largest document, after public timestamp normalization and outside parsing, averaged approximately 0.96 ms for the current engine and 1.10 ms for Ajv2020 in this local probe. These are different validity outcomes because of `targets`; they are not a successful-valid-document performance comparison and do not establish a production budget. Go timings with parsing included for each engine, excluding schema compilation and timestamp normalization: current 31.78 ms (valid), Tekuri 35.24 ms (invalid), Google 39.43 ms (invalid). These also have different verdicts and establish no valid-document regression bound. No performance threshold has been accepted from this preliminary probe. Before rollout, measure the largest valid shared fixture and a corrected large real document with comparable verdicts, compilation accounted for separately.
+
+#### Comparable-verdict measurement (2026-11-10)
 
 The Go comparison on 2026-11-10 uses identical, corrected and timestamp-normalized bytes derived from `hdf-fixtures/results/inspec-multilayered.json`: 7,101,796 bytes, SHA-256 `8eb7286407ec5c85f0d5b20c1ebf1b2ea6c0bc10a780455a29091f368365bd55`. Both engines accept that document. The modern measurement is pinned to commit `0aa5a63eb55d8f8a71214052a1d6ed8af64ca365`; subsequent diagnostic-summary changes affect invalid results, not this valid-document path.
 
@@ -66,9 +88,9 @@ The Go comparison on 2026-11-10 uses identical, corrected and timestamp-normaliz
 | First validation after schema-cache reset | 37.192 ms | 47.542 ms | 1.278× |
 | Mean of ten subsequent validations | 31.6423 ms | 40.5553 ms | 1.282× |
 
-Both measurements include JSON parsing. The first validation also includes schema compilation; the subsequent validations reuse compiled schemas. File reading and timestamp normalization occur outside the timed sections. This is a local comparative measurement, not a production latency guarantee or a concurrent-load benchmark.
+Both measurements include JSON parsing. The first validation also includes schema compilation; the subsequent validations reuse compiled schemas. File reading and timestamp normalization occur outside the timed sections. This is a local comparative measurement, not a production latency guarantee or a concurrent-load benchmark. It supersedes the preliminary, unequal-verdict comparison above for assessing this rollout.
 
-The owner accepted this measured rollout tradeoff on 2026-11-10: approximately 9 ms additional warm validation time (31.6423 ms to 40.5553 ms, about 28%) for correct JSON Schema 2020-12 enforcement. This acceptance applies to the comparison above, not a general latency guarantee or permission for future regressions.
+The owner accepted this measured rollout tradeoff on 2026-11-10: approximately 9 ms additional warm validation time (31.6423 ms to 40.5553 ms, about 28%) for correct JSON Schema 2020-12 enforcement. This acceptance applies to the comparison above, not a general latency guarantee or permission for future regressions. The Go implementation card's ten-times-baseline escalation threshold is not an agreed performance budget.
 
 ## Alternatives Considered
 
@@ -96,7 +118,7 @@ The owner accepted this measured rollout tradeoff on 2026-11-10: approximately 9
 
 **What becomes harder:** Invalid historical fixtures and producer output become visible. The Go adapter must normalize structured errors carefully and preserve intentionally narrow input checks.
 
-**Risks and mitigation:** Cross-language format drift is controlled by the existing shared format table; closure drift by the new shared conformance table. Error adaptation is tested through the converter and CLI consumers. All bundled resources compile offline. Legacy-v2 stays separate.
+**Risks and mitigation:** Cross-language format drift is controlled by the existing shared format table; closure drift by the new shared conformance table. Error adaptation is tested through the converter and CLI consumers. All bundled resources compile offline. Legacy-v2 stays separate. The stricter validator may expose changes covered by [PR #518](https://github.com/mitre/hdf-libs/pull/518).
 
 ## Implementation references
 
