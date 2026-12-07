@@ -1,5 +1,5 @@
 {
-  "$comment": "One legacy exec-json document and the baseline-level shape both normalizers must produce from it. Read by test/normalize.test.ts and go/normalize_test.go so the two implementations are asserted against ONE definition; they had diverged badly here, each failing differently, which single-language tests could not catch. Only the fields whose shape was wrong are pinned: groups, supports, integrity, descriptions and the legacy attributes' resting place. refsById pins that a reference carrying nothing is dropped rather than emitted empty — real InSpec writes {\"ref\": []}, and the declared Reference requires one of ref/url/uri. sourceLocationById pins the projection of a closed {ref, line} whose legacy members are both nullable. statusMessage pins that legacy's two overlapping explanations land in the one declared slot: skip_message folds in when status_message is absent, rather than being dropped as it was.",
+  "$comment": "One legacy exec-json document and the baseline-level shape both normalizers must produce from it. Read by test/normalize.test.ts and go/normalize_test.go so the two implementations are asserted against ONE definition; they had diverged badly here, each failing differently, which single-language tests could not catch. Only the fields whose shape was wrong are pinned: groups, supports, integrity, descriptions and the legacy attributes' resting place. refsById pins that a reference carrying nothing is dropped rather than emitted empty — real InSpec writes {\"ref\": []}, and the declared Reference requires one of ref/url/uri. sourceLocationById pins the projection of a closed {ref, line} whose legacy members are both nullable. statusMessage pins that legacy's two overlapping explanations land in the one declared slot: skip_message folds in when status_message is absent, rather than being dropped as it was. depends pins that a dependency's location reaches HDF as the uri-reference it declares: an scp-style git remote becomes its ssh:// form, and `path` is carried verbatim because HDF does not declare it as a uri-reference.",
   "legacy": {
     "statistics": {
       "duration": 1.5,
@@ -98,7 +98,23 @@
             }
           }
         ],
-        "skip_message": "Profile skipped: platform not supported"
+        "skip_message": "Profile skipped: platform not supported",
+        "depends": [
+          {
+            "name": "inspec-aws",
+            "url": "https://github.com/org/inspec-aws.git",
+            "status": "loaded"
+          },
+          {
+            "name": "local-overlay",
+            "path": "C:\\profiles\\overlay"
+          },
+          {
+            "name": "ssh-dep",
+            "git": "git@github.com:org/baseline.git",
+            "branch": "main"
+          }
+        ]
       }
     ]
   },
@@ -174,7 +190,23 @@
       },
       "V-2": {}
     },
-    "statusMessage": "Profile skipped: platform not supported"
+    "statusMessage": "Profile skipped: platform not supported",
+    "depends": [
+      {
+        "name": "inspec-aws",
+        "url": "https://github.com/org/inspec-aws.git",
+        "status": "loaded"
+      },
+      {
+        "name": "local-overlay",
+        "path": "C:\\profiles\\overlay"
+      },
+      {
+        "name": "ssh-dep",
+        "git": "ssh://git@github.com/org/baseline.git",
+        "branch": "main"
+      }
+    ]
   },
   "refCases": {
     "$comment": "Reference normalization, read by both languages. The declared Reference requires one of ref/url/uri, so an entry carrying nothing must be dropped rather than emitted empty. `refs` is spliced into a control verbatim and `want` is the normalized array. These lived inline in the Go suite and asserted only a count, with no TypeScript twin at all — which is how the empty-ref defect reached one language and not the other.",

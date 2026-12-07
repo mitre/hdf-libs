@@ -99,6 +99,47 @@ func optionalString(m map[string]any, key string) *string {
 	return nil
 }
 
+// normalizeDepends maps legacy depends[] onto the nine fields HDF's Dependency
+// declares; legacy sets additionalProperties: true, so anything else is dropped
+// rather than carried into a closed object. url and git are rewritten to the
+// uri-reference HDF declares, which path is not, so path is carried verbatim.
+func normalizeDepends(profile map[string]any) []hdf.Dependency {
+	raw, ok := profile["depends"].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]hdf.Dependency, 0, len(raw))
+	for _, entry := range raw {
+		d, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		dep := hdf.Dependency{
+			Name:        optionalString(d, "name"),
+			Path:        optionalString(d, "path"),
+			Branch:      optionalString(d, "branch"),
+			Status:      optionalString(d, "status"),
+			Supermarket: optionalString(d, "supermarket"),
+			Compliance:  optionalString(d, "compliance"),
+		}
+		dep.StatusMessage = hdfparsers.LegacyStatusMessage(
+			optionalString(d, "status_message"),
+			optionalString(d, "skip_message"),
+		)
+		if u := optionalString(d, "url"); u != nil {
+			dep.URL = hdfutil.Ptr(hdfparsers.LegacyDependencyLocation(*u))
+		}
+		if g := optionalString(d, "git"); g != nil {
+			dep.Git = hdfutil.Ptr(hdfparsers.LegacyGitLocation(*g))
+		}
+		out = append(out, dep)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) {
 	baseline := hdf.EvaluatedBaseline{}
 	var warnings []string
@@ -133,6 +174,8 @@ func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) 
 
 	// Supports
 	baseline.Supports = normalizeSupports(profile)
+
+	baseline.Depends = normalizeDepends(profile)
 
 	// Inputs: legacy "attributes" are unstructured maps that don't conform to
 	// the typed Input schema. Store in extensions.passthrough to preserve the

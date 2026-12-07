@@ -187,7 +187,7 @@
   "hdf-converters/converters/legacyhdf-to-hdf/go/converter.go": 2,
   "hdf-converters/converters/legacyhdf-to-hdf/go/types.go": 1,
   "hdf-converters/converters/legacyhdf-to-hdf/typescript/converter.test.ts": 1,
-  "hdf-converters/converters/legacyhdf-to-hdf/typescript/converter.ts": 9,
+  "hdf-converters/converters/legacyhdf-to-hdf/typescript/converter.ts": 8,
   "hdf-converters/converters/legacyhdf-to-hdf/typescript/fingerprint.ts": 1,
   "hdf-converters/converters/msft-defender-cloud-to-hdf/go/converter.go": 2,
   "hdf-converters/converters/msft-defender-devops-to-hdf/go/converter_test.go": 1,

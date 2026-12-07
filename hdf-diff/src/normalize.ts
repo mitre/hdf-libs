@@ -8,7 +8,13 @@
  * so the diff engine only needs to handle one format.
  */
 
-import { legacyReference, legacyStatusMessage, legacySupportedPlatform } from '@mitre/hdf-parsers';
+import {
+  legacyDependencyLocation,
+  legacyGitLocation,
+  legacyReference,
+  legacyStatusMessage,
+  legacySupportedPlatform,
+} from '@mitre/hdf-parsers';
 import { parseTimestamp } from '@mitre/hdf-utilities';
 
 interface V1Result {
@@ -46,6 +52,7 @@ interface V1Profile {
   controls?: V1Control[];
   groups?: unknown[];
   supports?: unknown[];
+  depends?: unknown;
   attributes?: unknown[];
   status?: string;
   status_message?: string;
@@ -80,6 +87,38 @@ export function normalizeToV2(doc: Record<string, unknown>): Record<string, unkn
   };
 }
 
+/**
+ * Map legacy depends[] onto the nine fields HDF's Dependency declares; legacy
+ * sets additionalProperties: true, so anything else is dropped rather than
+ * carried into a closed object. url and git are rewritten to the uri-reference
+ * HDF declares, which path is not, so path is carried verbatim.
+ */
+function normalizeDepends(depends: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(depends)) return undefined;
+  const out: Record<string, unknown>[] = [];
+  for (const entry of depends) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const d = entry as Record<string, unknown>;
+    const str = (key: string): string | undefined =>
+      typeof d[key] === 'string' ? (d[key] as string) : undefined;
+    const url = str('url');
+    const git = str('git');
+    const dep: Record<string, unknown> = {
+      name: str('name'),
+      path: str('path'),
+      branch: str('branch'),
+      status: str('status'),
+      statusMessage: legacyStatusMessage(str('status_message'), str('skip_message')),
+      supermarket: str('supermarket'),
+      compliance: str('compliance'),
+      url: url === undefined ? undefined : legacyDependencyLocation(url),
+      git: git === undefined ? undefined : legacyGitLocation(git),
+    };
+    out.push(dep);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function normalizeProfile(profile: V1Profile): Record<string, unknown> {
   const controls = profile.controls ?? [];
   const requirements = controls.map(normalizeControl);
@@ -93,6 +132,7 @@ function normalizeProfile(profile: V1Profile): Record<string, unknown> {
     integrity: profile.sha256 ? { algorithm: 'sha256', checksum: profile.sha256 } : undefined,
     groups: normalizeGroups(profile.groups),
     supports: normalizeSupports(profile.supports),
+    depends: normalizeDepends(profile.depends),
     requirements,
   };
 
