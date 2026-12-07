@@ -241,8 +241,9 @@ type Dependency struct {
 	Compliance                                                                                  *string `json:"compliance,omitempty"`
 	// The location of the git repo, remote or local. Example:
 	// 'https://github.com/my-org/ubuntu-22.04-stig-baseline.git'. A uri-reference rather than a
-	// uri, so a local checkout reached by relative path and an scp-style remote are both valid
-	// — matching this definition's own description and the sibling 'url'.
+	// uri, so a local checkout reached by relative path is valid, matching the sibling 'url'.
+	// Write an scp-style remote in its ssh:// form: scp syntax is not a uri-reference, because
+	// RFC 3986 forbids a colon in a relative reference's first segment.
 	Git                                                                                         *string `json:"git,omitempty"`
 	// The name or assigned alias.
 	Name                                                                                        *string `json:"name,omitempty"`
