@@ -30,9 +30,10 @@ func NewListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "list <file> [file...] [--detail <section>]",
 		Aliases: []string{"ls"},
-		Short:   "Show contents of any HDF document",
-		Long: `Show a summary of any HDF document. Auto-detects the document type
-(results, baseline, system, plan, amendments, evidence-package).
+		Short:   "Show contents of an HDF results or system document",
+		Long: `Show a summary of an HDF results or system document. Another document
+type is refused with the command that reads it: see hdf amend list, hdf plan
+info and hdf evidence info.
 
 Multiple files and glob patterns are supported:
   hdf list file1.json file2.json
@@ -41,24 +42,20 @@ Multiple files and glob patterns are supported:
 Use --detail to expand a specific section to item-level detail.
 
 Detail sections by document type:
-  results:          requirements, baselines, components
-  baseline:         requirements, groups
-  system:           components, dataFlows
-  plan:             assessments
-  amendments:       overrides
-  evidence-package: contents
+  results: requirements, baselines, components, amendments
+  system:  components, dataFlows
 
-Short aliases for --detail: r (requirements), b (baselines), t (components),
-  c (components), g (groups), a (assessments), o (overrides)
+Short aliases for --detail: r (requirements), b (baselines), c or t
+  (components), o (amendments), d (dataFlows)
 
 Examples:
   hdf list results.json                                Summary of a results file
   hdf list results.json --detail requirements          List individual requirements
   hdf list results.json --detail requirements -s failed
   hdf list file1.json file2.json                       Summary of multiple files
+  hdf list results.json --detail amendments            List applied amendments
   hdf list system.json                                 Summary of a system document
-  hdf list system.json --detail components             List components
-  hdf list amendments.json --detail overrides          List amendments`,
+  hdf list system.json --detail components             List components`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Refused here rather than where it filters, so a typo cannot ride

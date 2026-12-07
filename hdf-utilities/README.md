@@ -506,7 +506,8 @@ pnpm test:coverage
 pnpm build
 
 # Lint code
-pnpm lint
+pnpm -w lint
+pnpm lint:go
 ```
 
 ## Test Coverage
