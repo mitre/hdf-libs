@@ -9,14 +9,14 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/configservice v1.76.0
 	github.com/aws/aws-sdk-go-v2/service/securityhub v1.88.0
 	github.com/aws/smithy-go v1.28.9
-	github.com/mitre/hdf-libs/hdf-engine/go/v3 v3.9.0
-	github.com/mitre/hdf-libs/hdf-fixtures/v3 v3.9.0
-	github.com/mitre/hdf-libs/hdf-mappings/go/v3 v3.9.0
-	github.com/mitre/hdf-libs/hdf-parsers/go/v3 v3.9.0
-	github.com/mitre/hdf-libs/hdf-schema/dist/go/v3 v3.9.0
-	github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3 v3.9.0
-	github.com/mitre/hdf-libs/hdf-utilities/go/v3 v3.9.0
-	github.com/mitre/hdf-libs/hdf-validators/go/v3 v3.9.0
+	github.com/mitre/hdf-libs/hdf-engine/go/v3 v3.9.0-next.47860515190.1
+	github.com/mitre/hdf-libs/hdf-fixtures/v3 v3.9.0-next.47860515190.1
+	github.com/mitre/hdf-libs/hdf-mappings/go/v3 v3.9.0-next.47860515190.1
+	github.com/mitre/hdf-libs/hdf-parsers/go/v3 v3.9.0-next.47860515190.1
+	github.com/mitre/hdf-libs/hdf-schema/dist/go/v3 v3.9.0-next.47860515190.1
+	github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3 v3.9.0-next.47860515190.1
+	github.com/mitre/hdf-libs/hdf-utilities/go/v3 v3.9.0-next.47860515190.1
+	github.com/mitre/hdf-libs/hdf-validators/go/v3 v3.9.0-next.47860515190.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
 	github.com/terminalstatic/go-xsd-validate v0.1.8
