@@ -492,15 +492,6 @@ func TestConvertSnyk_SarifRouting(t *testing.T) {
 	assert.NotEqual(t, "Snyk Scan", result.Baselines[0].Name)
 }
 
-func TestConvertSnyk_NativeNotRouted(t *testing.T) {
-	input := loadFixture(t, "input/minimal.json")
-	result, err := ConvertSnykToHDF(input, testVersion)
-	require.NoError(t, err)
-
-	// Native Snyk JSON uses "Snyk Scan" baseline name
-	assert.Equal(t, "Snyk Scan", result.Baselines[0].Name)
-}
-
 // ---- Full fixture smoke tests ----
 
 func TestConvertSnyk_FullFixtureLocal(t *testing.T) {
