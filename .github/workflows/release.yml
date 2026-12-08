@@ -390,7 +390,7 @@ jobs:
     timeout-minutes: 10
     needs: [publish-npm, build-cli, build-schemas, release-evidence, verify-tag-signature]
     permissions:
-      contents: write  # create GitHub Release + push Go module tags
+      contents: write  # create the GitHub Release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -531,12 +531,35 @@ jobs:
             --notes-file release-notes.md \
             $PRERELEASE_FLAG
 
-      - name: Create Go module version tags
-        # Checkout runs with persist-credentials: false, so the push
-        # authenticates explicitly here — credentials scoped to this one
-        # step instead of sitting in .git/config for the whole job.
+  tag-modules:
+    name: Create Go module version tags
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: create-release
+    # Supplies the App credentials; its ref policy must admit `v*` tags.
+    environment: snapshot-tags
+    permissions:
+      contents: read  # the push authenticates as the App, not GITHUB_TOKEN
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          client-id: ${{ vars.SNAPSHOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SNAPSHOT_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - name: Push the module tags
+        # Ref creation under this tag namespace is restricted and GITHUB_TOKEN
+        # is not a bypass actor, so the push goes out as the App that already
+        # publishes the snapshot module tags.
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           VERSION="${GITHUB_REF_NAME}"
 
@@ -556,17 +579,24 @@ jobs:
             "hdf-schema/testhdf/go"
           )
 
+          REFS=()
           for mod in "${GO_MODULES[@]}"; do
             TAG="${mod}/${VERSION}"
             echo "Creating tag: ${TAG}"
             git tag "${TAG}"
+            REFS+=("refs/tags/${TAG}")
           done
 
-          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" --tags
+          auth=$(printf 'x-access-token:%s' "$APP_TOKEN" | openssl base64 -A)
+          export GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          # --atomic: a rejected ref must not leave a half-tagged release.
+          git push --atomic origin "${REFS[@]}"
 
   deploy-site:
     name: Deploy schema site
-    needs: create-release
+    needs: tag-modules
     # Stable releases only — never publish docs for a pre-release (-rc) tag.
     if: ${{ !contains(github.ref_name, '-rc') }}
     permissions:
