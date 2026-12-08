@@ -153,6 +153,33 @@ describe('dbprotect to HDF converter', () => {
       expect(code).toBe(sorted);
     });
 
+    // Go TestConvertDbprotect_RequirementCodeByteOrder asserts this exact string.
+    it('orders numeric column names by bytes and escapes as Go does', async () => {
+      const xml = '<?xml version="1.0"?><dataset><metadata>'
+        + '<item name="Check ID" type="xs:string"/>'
+        + '<item name="Check" type="xs:string"/>'
+        + '<item name="Risk DV" type="xs:string"/>'
+        + '<item name="Details" type="xs:string"/>'
+        + '<item name="Date" type="xs:string"/>'
+        + '<item name="9" type="xs:string"/>'
+        + '<item name="10" type="xs:string"/>'
+        + '</metadata><data><row><value>CK1</value><value>Check</value><value>Low</value>'
+        + '<value>a&lt;b&amp;c&#x2028;d</value><value>Feb 18 2021 15:57</value>'
+        + '<value>nine</value><value>ten</value></row></data></dataset>';
+      const hdf = JSON.parse(await convertDbprotectToHdf(xml)) as HDFResults;
+      expect(hdf.baselines[0]!.requirements[0]!.code).toBe([
+        '{',
+        '  "10": "ten",',
+        '  "9": "nine",',
+        '  "Check": "Check",',
+        '  "Check ID": "CK1",',
+        '  "Date": "Feb 18 2021 15:57",',
+        '  "Details": "a<b&c\\u2028d",',
+        '  "Risk DV": "Low"',
+        '}',
+      ].join('\n'));
+    });
+
     it('populates code for every requirement in the Findings Detail report', async () => {
       const hdf = JSON.parse(await convertDbprotectToHdf(loadFixture('sample-findings-detail.xml'))) as HDFResults;
       for (const req of hdf.baselines[0]!.requirements) {

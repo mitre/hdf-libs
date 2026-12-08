@@ -1,4 +1,4 @@
-import { parseJSON, severityToImpact } from '@mitre/hdf-utilities';
+import { compareCodePoint, parseJSON, severityToImpact } from '@mitre/hdf-utilities';
 import { detectConverter } from '../../../shared/typescript/fingerprint.js';
 import { registerAllFingerprints } from '../../../shared/typescript/register-all.js';
 import { convertSarifToHdf } from '../../sarif-to-hdf/typescript/converter.js';
@@ -211,7 +211,7 @@ function flattenGoErrors(errs: Record<string, GosecGoError[]> | undefined): Gose
     return [];
   }
   const out: GosecFlatGoError[] = [];
-  for (const file of Object.keys(errs).sort()) {
+  for (const file of Object.keys(errs).sort(compareCodePoint)) {
     for (const e of errs[file]!) {
       out.push({ file, line: e.line, column: e.column, error: e.error });
     }

@@ -251,7 +251,7 @@ function allMilestonesCompleted(o: StandaloneOverride): boolean {
 }
 
 export function stripProductsLine(reason: string): string {
-  return reason.replace(PRODUCTS_LINE, '').replace(/\n+$/, '');
+  return reason.replace(PRODUCTS_LINE, '').replace(/(?<!\n)\n+$/, '');
 }
 
 async function buildDocumentID(input: string, a: HDFAmendments): Promise<string> {

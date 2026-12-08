@@ -321,6 +321,14 @@ describe('helpers', () => {
   it('stripProductsLine removes the tail', () => {
     expect(stripProductsLine('prose\nProducts: A')).toBe('prose');
   });
+  it('stripProductsLine trims trailing newlines in linear time', () => {
+    expect(stripProductsLine('prose\n\n\nProducts: A\n')).toBe('prose');
+    expect(stripProductsLine('a\n\nb\n\n')).toBe('a\n\nb');
+    const pathological = '\n'.repeat(50_000) + 'x';
+    const start = performance.now();
+    expect(stripProductsLine(pathological)).toBe(pathological);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
 });
 
 // Byte-for-byte equality with the SAME golden files the Go TestGoldenParity

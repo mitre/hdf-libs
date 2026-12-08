@@ -1906,6 +1906,20 @@ describe('security-severity (CVSS) impact and severity', () => {
     expect(req.impact).toBe(0.91);
     expect(req.severity).toBe('critical');
   });
+
+  it.each([
+    ['7', 0.7], ['7.', 0.7], ['7.5', 0.75], ['.5', 0.05], ['+7.5', 0.75], ['7.5e0', 0.75], ['75E-1', 0.75],
+  ])('accepts the decimal form %s', async (value, impact) => {
+    expect((await firstRequirement(sarifWith('note', value))).impact).toBe(impact);
+  });
+
+  it('rejects a long non-decimal score in linear time', async () => {
+    const input = sarifWith('error', '1'.repeat(50_000) + 'x');
+    const start = performance.now();
+    const req = await firstRequirement(input);
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(req.impact).toBe(0.7);
+  });
 });
 
 describe('rules defined on tool.extensions', () => {

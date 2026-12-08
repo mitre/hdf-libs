@@ -8,7 +8,7 @@
  * both languages canonicalize the whole document instead of maintaining two
  * field orders by hand.
  */
-import { asciiLower, formatJsonNumber, impactToSeverity } from '@mitre/hdf-utilities';
+import { asciiLower, compareCodePoint, formatJsonNumber, impactToSeverity } from '@mitre/hdf-utilities';
 import { requireHdfResults } from '../../../shared/typescript/converterutil.js';
 import {
   type Obj,
@@ -552,7 +552,7 @@ function ruleTags(req: Obj): string[] {
   }
   for (const nist of stringSlice(reqTags?.nist)) if (nist !== '') tags.add(`nist/${nist}`);
   for (const cci of stringSlice(reqTags?.cci)) if (cci !== '') tags.add(`cci/${cci}`);
-  return [...tags].sort();
+  return [...tags].sort(compareCodePoint);
 }
 
 /** The first CVSS base score on the requirement. */
