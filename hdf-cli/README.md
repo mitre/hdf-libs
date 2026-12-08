@@ -170,7 +170,7 @@ EXAMPLES
 
 ### list
 
-Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
+Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown, compliance beside compliance on raw scan statuses, and the amendments that produced it — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
 
 ```
 USAGE
@@ -191,6 +191,9 @@ FLAGS
                          rendered from the engine's vocabulary, so help and refusal cannot disagree.
   -a, --all              With --detail requirements, print a flat ID/Status/Title table instead of
                          grouping by status. No effect on the summary or on any other section.
+      --expiring-within int
+                         Summary: count governing amendments that lapse within this many days
+                         (default 30). A negative value is refused.
 
 EXAMPLES
   hdf list results.json                              # summary (counts + status breakdown)
@@ -213,6 +216,8 @@ Components:   1
   ✗ failed          273
   ? not_reviewed    1196
 
+Compliance:   8.36% (raw 8.36%)
+
 $ hdf list hdf-fixtures/results/inspec-multilayered.json --detail requirements -s failed
 Requirements: 273
 
@@ -222,6 +227,49 @@ SV-257777  failed  RHEL 9 must be a vendor-supported release.
 SV-257777  failed  RHEL 9 must be a vendor-supported release.
 V-242387   failed  The Kubernetes Kubelet must have the read-only port flag ...
 V-242391   failed  The Kubernetes Kubelet must have anonymous authentication...
+```
+
+When amendments govern any requirement, each status line names them and an Amendments block counts them. This is `hdf-fixtures/results/merge-grype.json` after `hdf amend apply` with `hdf-cli/cmd/hdf/cmd/testdata/threshold-smoke-amendments.json`:
+
+```console
+$ hdf list amended.json
+Baselines:    1
+Requirements: 26
+Components:   1
+
+  ✓ passed          4  (1 by attestation, 2 by inherited, 1 by waiver)
+  ✗ failed          6  (2 by poam)
+  ○ not_applicable  2  (2 by falsePositive)
+  ? not_reviewed    14
+
+Compliance:   16.67% (raw 0.00%)
+
+Amendments:   8 applied
+  attestation     1
+  falsePositive   2
+  inherited       2
+  poam            2
+  waiver          1
+  expired         0
+  expiring ≤30d   0
+```
+
+A requirement is counted under the amendment that governs it (the rule `hdf query --disposition` uses), whether or not that amendment changed its status, so a POA&M appears under `failed`. `expired` counts amendments present but lapsed, so no longer applied. `--json` adds the same numbers as an `amendments` object:
+
+```json
+"amendments": {
+  "applied": 8,
+  "byType": { "attestation": 1, "falsePositive": 2, "inherited": 2, "poam": 2, "waiver": 1 },
+  "byEffectiveStatus": {
+    "failed": { "total": 6, "byType": { "poam": 2 } },
+    "notApplicable": { "total": 2, "byType": { "falsePositive": 2 } },
+    "notReviewed": { "total": 14, "byType": {} },
+    "passed": { "total": 4, "byType": { "attestation": 1, "inherited": 2, "waiver": 1 } }
+  },
+  "expired": 0,
+  "expiringWithin": { "days": 30, "count": 0 },
+  "rawCompliance": 0
+}
 ```
 
 ### query

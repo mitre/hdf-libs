@@ -1,0 +1,535 @@
+{
+  "$comment": "Amendment counts: one shared contract for hdf-engine/go/amendments_test.go and test/amendments.test.ts. 'now' is the injected reference and 'expiringDays' the window, so every expiry relationship here is fixed and none depends on the day the suite runs. Counting follows the governing-amendment rule hdf query --disposition uses (statusOverrides and poams[] as one set, never the stored disposition field), and a requirement is attributed to its governing amendment whether or not that amendment changed its status, so A-POAM counts under failed. Every date is either deliberately past (2020) or in 2099, so nothing here nears the real clock; 'now' sits at 2099-11-01 so the 30-day window ends 2099-12-01, before the 2099-12-31 deadlines that mean 'in force'. Baseline A is the GitHub #672 example. Baseline B carries all seven amendment types between the two baselines' coverage: B-WAIVER-LAPSED is the one expired entry; B-EXPIRING-AT-EDGE pins the window as inclusive at now+30 days and B-BEYOND-EDGE pins it as closed one second later; B-NEVER-EXPIRES is a governing entry with no expiresAt, which never counts as expiring. It is deliberately schema-invalid (Status_Override requires expiresAt) and exercises the counter's defensive path, because the shared resolver reads a missing or Go zero-time expiry as never lapsing; B-OPERATIONAL is an operationalRequirement that leaves the status failed; B-POAMS-ARRAY shows a poams[] plan counted as the flat 'poam'; B-WAIVED-THEN-ADJUSTED shows status and attribution following different overrides, because its effective status comes from the waiver while the newer impact-only riskAdjustment governs. rawCompliance is compliance on raw result statuses, ignoring every amendment.",
+  "now": "2099-11-01T00:00:00Z",
+  "expiringDays": 30,
+  "fixture": {
+    "baselines": [
+      {
+        "name": "baseline-a",
+        "requirements": [
+          {
+            "id": "A-WAIVED",
+            "title": "Failed, governed by a waiver to passed",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "waiver",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "id": "A-FALSE-POSITIVE",
+            "title": "Failed, governed by a false positive to notApplicable",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "falsePositive",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "status": "notApplicable"
+              }
+            ]
+          },
+          {
+            "id": "A-POAM",
+            "title": "Failed, governed by a POA&M override that keeps it failed",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "poam",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "id": "A-NOT-APPLICABLE",
+            "title": "notApplicable with no amendment",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "notApplicable",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {}
+          }
+        ]
+      },
+      {
+        "name": "baseline-b",
+        "requirements": [
+          {
+            "id": "B-PASSED",
+            "title": "Passed with no amendment",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "passed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {}
+          },
+          {
+            "id": "B-WAIVER-LAPSED",
+            "title": "Failed, waiver expired before the reference, so present but not applied",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "waiver",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2020-01-01T00:00:00Z",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "id": "B-EXPIRING-AT-EDGE",
+            "title": "Failed, waiver lapsing exactly at the end of the 30-day window",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "waiver",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-01T00:00:00Z",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "id": "B-BEYOND-EDGE",
+            "title": "Failed, attestation lapsing one second after the window",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "attestation",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-01T00:00:01Z",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "id": "B-INHERITED",
+            "title": "Failed, inherited from a platform boundary to passed",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "inherited",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "id": "B-OPERATIONAL",
+            "title": "Failed, operationalRequirement recording a deviation, status unchanged",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "operationalRequirement",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "id": "B-NEVER-EXPIRES",
+            "title": "Failed, governing waiver with no expiresAt, which never lapses",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "waiver",
+                "status": "passed",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z"
+              }
+            ]
+          },
+          {
+            "id": "B-POAMS-ARRAY",
+            "title": "Failed, governed by a poams[] plan, which counts as the flat poam type",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "poams": [
+              {
+                "type": "remediation",
+                "explanation": "remediation scheduled",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z"
+              }
+            ]
+          },
+          {
+            "id": "B-WAIVED-THEN-ADJUSTED",
+            "title": "Failed, older waiver sets passed, newer impact-only riskAdjustment governs",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2025-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "waiver",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-01-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "status": "passed"
+              },
+              {
+                "type": "riskAdjustment",
+                "reason": "test",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-06-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "impact": {
+                  "value": 0.3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "want": {
+    "document": {
+      "applied": 10,
+      "byType": {
+        "waiver": 3,
+        "falsePositive": 1,
+        "poam": 2,
+        "attestation": 1,
+        "inherited": 1,
+        "operationalRequirement": 1,
+        "riskAdjustment": 1
+      },
+      "byEffectiveStatus": {
+        "passed": {
+          "total": 7,
+          "byType": {
+            "waiver": 3,
+            "attestation": 1,
+            "inherited": 1,
+            "riskAdjustment": 1
+          }
+        },
+        "failed": {
+          "total": 4,
+          "byType": {
+            "operationalRequirement": 1,
+            "poam": 2
+          }
+        },
+        "notApplicable": {
+          "total": 2,
+          "byType": {
+            "falsePositive": 1
+          }
+        }
+      },
+      "expired": 1,
+      "expiringWithin": {
+        "days": 30,
+        "count": 1
+      },
+      "rawCompliance": 8.33
+    },
+    "baselines": {
+      "baseline-a": {
+        "applied": 3,
+        "byType": {
+          "waiver": 1,
+          "falsePositive": 1,
+          "poam": 1
+        },
+        "byEffectiveStatus": {
+          "passed": {
+            "total": 1,
+            "byType": {
+              "waiver": 1
+            }
+          },
+          "failed": {
+            "total": 1,
+            "byType": {
+              "poam": 1
+            }
+          },
+          "notApplicable": {
+            "total": 2,
+            "byType": {
+              "falsePositive": 1
+            }
+          }
+        },
+        "expired": 0,
+        "expiringWithin": {
+          "days": 30,
+          "count": 0
+        },
+        "rawCompliance": 0
+      },
+      "baseline-b": {
+        "applied": 7,
+        "byType": {
+          "waiver": 2,
+          "attestation": 1,
+          "inherited": 1,
+          "operationalRequirement": 1,
+          "poam": 1,
+          "riskAdjustment": 1
+        },
+        "byEffectiveStatus": {
+          "passed": {
+            "total": 6,
+            "byType": {
+              "waiver": 2,
+              "attestation": 1,
+              "inherited": 1,
+              "riskAdjustment": 1
+            }
+          },
+          "failed": {
+            "total": 3,
+            "byType": {
+              "operationalRequirement": 1,
+              "poam": 1
+            }
+          }
+        },
+        "expired": 1,
+        "expiringWithin": {
+          "days": 30,
+          "count": 1
+        },
+        "rawCompliance": 11.11
+      }
+    }
+  }
+}

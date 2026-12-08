@@ -156,18 +156,29 @@ $ hdf amend create --from waiver-spec.json -o cve-waivers.json
 Created cve-waivers.json with 1 amendments
 
 $ hdf amend apply --results scan-tuesday-amended.json --amendments cve-waivers.json -o scan-tuesday-final.json
+Applied 1 of 1 override(s)
 Merged output written to scan-tuesday-final.json
 
 $ hdf list scan-tuesday-final.json
 Baselines:    1
-Requirements: 89
+Requirements: 47
 Components:   1
 
-  ✗ failed          88
-  ○ not_applicable  1
+  ✗ failed          46  (1 by poam)
+  ○ not_applicable  1  (1 by waiver)
+
+Compliance:   0.00% (raw 0.00%)
+
+Amendments:   2 applied
+  poam            1
+  waiver          1
+  expired         0
+  expiring ≤30d   0
 ```
 
 The waived requirement now reads `effectiveStatus: notApplicable` with `disposition: waiver`, and compliance rollups and threshold checks — which count by effective status — exclude it. The raw scanner result underneath is untouched, and the override records exactly who accepted the risk and until when.
+
+The summary says how much of the posture the amendments account for: each status line names the amendments governing requirements in it, the POA&M under `failed` included, and the Amendments block counts them by type, along with any that have lapsed and any that lapse within `--expiring-within` days (30 by default). `hdf list --json` carries the same numbers in an `amendments` object, and each per-type count equals `hdf query --disposition <type> --count` on the same file.
 
 ## Scaffolding at scale
 

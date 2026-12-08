@@ -6,7 +6,13 @@
 // go/filter.go.
 
 import type { EvaluatedRequirement } from '@mitre/hdf-schema';
-import { computeEffectiveImpact, parseTimestamp, type StatusOverrideInput, isGoZeroTime } from '@mitre/hdf-utilities';
+import {
+  computeEffectiveImpact,
+  governingOverrideIndex,
+  parseTimestamp,
+  type StatusOverrideInput,
+  isGoZeroTime,
+} from '@mitre/hdf-utilities';
 
 /**
  * Maps a requirement's schema overrides onto the shared helper's neutral shape,
@@ -53,4 +59,55 @@ function rfc3339(value: Date | string | undefined): string | undefined {
  */
 export function effectiveImpactOf(control: EvaluatedRequirement, now?: string): number {
   return computeEffectiveImpact({ impact: control.impact, overrides: overrideInputs(control) }, now);
+}
+
+/**
+ * A requirement's overrides followed by its POA&Ms, in the neutral shape the
+ * governing resolver compares. Overrides and POA&Ms are ONE ordered set, not two
+ * tiers: the schema defines disposition as 'the most recent non-expired override
+ * or POAM governing this requirement', and both carry appliedAt and expiresAt with
+ * the same meaning. Parity: amendmentEntries in go/filter.go.
+ */
+export function amendmentEntries(control: EvaluatedRequirement): StatusOverrideInput[] {
+  return [...overrideInputs(control), ...poamInputs(control)];
+}
+
+/**
+ * Projects POA&Ms onto the shape the override resolver compares, carrying no
+ * status or impact because a POA&M changes neither: it tracks the work being
+ * done about a failure rather than adjudicating it.
+ * Parity: poamInputs in go/filter.go.
+ */
+function poamInputs(control: EvaluatedRequirement): StatusOverrideInput[] {
+  return (control.poams ?? []).map((p) => ({
+    appliedAt: new Date(p.appliedAt).toISOString(),
+    expiresAt: new Date(p.expiresAt).toISOString(),
+  }));
+}
+
+/** The governing entry and its disposition type. */
+export interface GoverningAmendment {
+  kind: string;
+  entry: StatusOverrideInput;
+}
+
+/**
+ * The entry that governs the requirement and its disposition type, or undefined
+ * when nothing governs. `entries` must be amendmentEntries(control).
+ * Parity: governingAmendment in go/filter.go.
+ */
+export function governingAmendment(
+  control: EvaluatedRequirement,
+  entries: readonly StatusOverrideInput[],
+  now?: string
+): GoverningAmendment | undefined {
+  const index = governingOverrideIndex(entries, () => true, now);
+  const entry = entries[index];
+  if (index < 0 || entry === undefined) return undefined;
+  const overrides = control.statusOverrides ?? [];
+  if (index < overrides.length) return { kind: overrides[index]?.type ?? '', entry };
+  // A POA&M's own kind — remediation, mitigation, riskAcceptance,
+  // vendorDependency — is not a member of Override_Type, which is what
+  // disposition is typed as, so every governing POA&M reports the flat 'poam'.
+  return { kind: 'poam', entry };
 }
