@@ -32,7 +32,7 @@ report() {
   fi
 }
 
-git_q() { git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+git_q() { git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false -c tag.gpgsign=false "$@" >/dev/null 2>&1; }
 
 # declare <version> writes hdf-schema/package.json and commits it.
 declare_version() {
