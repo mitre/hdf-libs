@@ -271,13 +271,26 @@ func TestConvertHDFDocumentsToHTML_AggregatesAcrossSources(t *testing.T) {
 		// two facts only, so this one is shown open
 		"<details class=\"fold\" id=\"source-2\" open=\"open\">\n<summary><h3>finding-detail.json</h3>",
 		`<table class="summary" aria-label="Status by source">`,
-		// rich.json: 1 passed (waived), 3 failed; finding-detail.json: 1 not applicable (false positive)
-		`<tr><th scope="row"><a href="#source-1">rich.json</a></th><td>1</td><td>3</td><td>0</td><td>0</td><td>0</td><td>4</td><td>25.00%</td></tr>`,
-		`<tr><th scope="row"><a href="#source-2">finding-detail.json</a></th><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>1</td><td>0.00%</td></tr>`,
-		wantSummaryRow("All sources", "1", "3", "0", "1", "0", "5", "25.00%"),
-		wantSummaryRow("rich.json \u203a OWASP ZAP Scan of http://mymac.com:8191", "1", "2", "0", "0", "0", "3", "33.33%"),
-		wantSummaryRow("finding-detail.json \u203a Static analysis", "0", "0", "0", "1", "0", "1", "0.00%"),
-		wantSummaryRow("All baselines", "1", "3", "0", "1", "0", "5", "25.00%"),
+		// rich.json: 1 passed (waived), 3 failed; finding-detail.json: 1 not applicable
+		// (a false positive, then a POA&M applied a day later, which governs).
+		// passed, failed, notReviewed, notApplicable, error, total, compliance, raw
+		`<th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>`,
+		wantSummaryRow(`<a href="#source-1">rich.json</a>`, "1", "3", "0", "0", "0", "4", "25.00%", "0.00%"),
+		wantSummaryRow(`<a href="#source-2">finding-detail.json</a>`, "0", "0", "0", "1", "0", "1", "0.00%", "0.00%"),
+		wantSummaryRow("All sources", "1", "3", "0", "1", "0", "5", "25.00%", "0.00%"),
+		wantSummaryRow("rich.json \u203a OWASP ZAP Scan of http://mymac.com:8191", "1", "2", "0", "0", "0", "3", "33.33%", "0.00%"),
+		wantSummaryRow("finding-detail.json \u203a Static analysis", "0", "0", "0", "1", "0", "1", "0.00%", "0.00%"),
+		wantSummaryRow("All baselines", "1", "3", "0", "1", "0", "5", "25.00%", "0.00%"),
+		// POA&M, waiver
+		`<table class="summary" aria-label="Amendments by source">`,
+		`<thead><tr><th scope="col">Source</th><th scope="col">POA&amp;M</th><th scope="col">Waiver</th></tr></thead>`,
+		wantSummaryRow(`<a href="#source-1">rich.json</a>`, "0", "1"),
+		wantSummaryRow(`<a href="#source-2">finding-detail.json</a>`, "1", "0"),
+		wantSummaryRow("All sources", "1", "1"),
+		`<table class="summary" aria-label="Amendments by baseline">`,
+		wantSummaryRow("rich.json \u203a OWASP ZAP Scan of http://mymac.com:8191", "0", "1"),
+		wantSummaryRow("finding-detail.json \u203a Static analysis", "1", "0"),
+		wantSummaryRow("All baselines", "1", "1"),
 		`<h2 id="components-heading">Components (2)</h2>`,
 		"<dt>Source</dt><dd>rich.json</dd>",
 		`<summary><h3>rich.json</h3><span class="count">4</span></summary>`,

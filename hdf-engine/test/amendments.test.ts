@@ -4,7 +4,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import { computeEffectiveStatus } from '@mitre/hdf-utilities';
-import { countAmendments, countBaselineAmendments, filter, overrideInputs, type AmendmentCounts } from '../src/index.js';
+import {
+  countAmendmentGroups,
+  countAmendments,
+  countBaselineAmendments,
+  DEFAULT_EXPIRING_WITHIN_DAYS,
+  filter,
+  governingAmendmentType,
+  overrideInputs,
+  statusAmendmentType,
+  type AmendmentCounts,
+} from '../src/index.js';
 import { DISPOSITION_VALUES } from '../src/query.js';
 
 // The same table go/amendments_test.go reads, so the two counters are held to one
@@ -175,5 +185,129 @@ describe('countAmendments POA&M dates Go would refuse to decode', () => {
     const req = { ...base, statusOverrides: [], poams: [plan('not a date', 'not a date either')] };
     const got = countAmendments(docWith(req), undefined, table.now, table.expiringDays);
     expect(got).toMatchObject({ applied: 1, byType: { poam: 1 }, expired: 0, expiringWithin: { count: 0 } });
+  });
+});
+
+// Mirrors TestGoverningAmendmentType_* in go/amendments_test.go.
+describe('governingAmendmentType', () => {
+  it('is what the disposition filter selects each requirement under', () => {
+    const want = new Map<string, string>();
+    for (const kind of DISPOSITION_VALUES) {
+      for (const m of filter(table.fixture, { disposition: [kind], now: table.now })) want.set(`${m.baseline}/${m.id}`, kind);
+    }
+    expect(want.size).toBeGreaterThan(0);
+    let governed = 0;
+    for (const b of table.fixture.baselines) {
+      for (const req of b.requirements) {
+        const got = governingAmendmentType(req, table.now);
+        expect(got, req.id).toBe(want.get(`${b.name}/${req.id}`) ?? '');
+        if (got !== '') governed++;
+      }
+    }
+    expect(governed).toBe(10);
+  });
+
+  it('judges against now without a reference', () => {
+    const byId = new Map(table.fixture.baselines[1]?.requirements.map((r) => [r.id, r]));
+    const lapsed = byId.get('B-WAIVER-LAPSED');
+    const poams = byId.get('B-POAMS-ARRAY');
+    if (!lapsed || !poams) throw new Error('the case table must carry both requirements');
+    expect(governingAmendmentType(lapsed)).toBe('');
+    expect(governingAmendmentType(poams)).toBe('poam');
+  });
+});
+
+// Mirrors TestStatusAmendmentType_* in go/amendments_test.go.
+describe('statusAmendmentType', () => {
+  const byId = new Map(table.fixture.baselines.flatMap((b) => b.requirements.map((r) => [r.id, r] as const)));
+  const req = (id: string): EvaluatedRequirement => {
+    const found = byId.get(id);
+    if (!found) throw new Error(`the case table must carry ${id}`);
+    return found;
+  };
+
+  it('is what the status breakdown counts', () => {
+    const got: Record<string, Record<string, number>> = {};
+    for (const r of byId.values()) {
+      const kind = statusAmendmentType(r, table.now);
+      if (kind === '') continue;
+      const bucket = (got[statusAt(table.now)(r)] ??= {});
+      bucket[kind] = (bucket[kind] ?? 0) + 1;
+    }
+    for (const [status, bucket] of Object.entries(table.want.document.byEffectiveStatus)) {
+      if (Object.keys(bucket.byType).length > 0) expect(got[status], status).toEqual(bucket.byType);
+    }
+  });
+
+  it('credits the override that set the status, not a newer entry that sets none', () => {
+    const adjusted = req('B-WAIVED-THEN-ADJUSTED');
+    expect(governingAmendmentType(adjusted, table.now)).toBe('riskAdjustment');
+    expect(statusAmendmentType(adjusted, table.now)).toBe('waiver');
+
+    const fp = req('A-FALSE-POSITIVE');
+    const applied = String(fp.statusOverrides?.[0]?.appliedAt);
+    const planned: EvaluatedRequirement = {
+      ...fp,
+      poams: [
+        {
+          type: 'remediation',
+          explanation: 'remediation scheduled',
+          appliedBy: { type: 'simple', identifier: 'test' },
+          appliedAt: new Date(Date.parse(applied) + 24 * 60 * 60 * 1000).toISOString(),
+          expiresAt: '2099-12-31T00:00:00Z',
+        },
+      ],
+    };
+    expect(governingAmendmentType(planned, table.now)).toBe('poam');
+    expect(statusAmendmentType(planned, table.now)).toBe('falsePositive');
+
+    // Nothing set the status, so the governing amendment keeps the credit.
+    expect(statusAmendmentType(req('B-POAMS-ARRAY'), table.now)).toBe('poam');
+    expect(statusAmendmentType(req('B-WAIVER-LAPSED'), table.now)).toBe('');
+    expect(statusAmendmentType(req('A-NOT-APPLICABLE'), table.now)).toBe('');
+  });
+
+  it('judges against now without a reference', () => {
+    expect(statusAmendmentType(req('B-WAIVER-LAPSED'))).toBe('');
+    expect(statusAmendmentType(req('B-WAIVED-THEN-ADJUSTED'))).toBe('waiver');
+  });
+});
+
+// Mirrors TestCountAmendmentGroups_* in go/amendments_test.go.
+describe('countAmendmentGroups', () => {
+  it('is the document counted whole when every group shares one instant', () => {
+    const groups = table.fixture.baselines.map((b) => ({ baselines: [b], statusOf: statusAt(table.now), now: table.now }));
+    expect(countAmendmentGroups(groups, table.expiringDays)).toEqual(
+      countAmendments(table.fixture, statusAt(table.now), table.now, table.expiringDays)
+    );
+  });
+
+  it('counts each group as of its own instant, and raw compliance over all of them', () => {
+    const later = new Date(Date.parse(table.now) + 45 * 24 * 60 * 60 * 1000).toISOString();
+    const [a, b] = table.fixture.baselines;
+    if (!a || !b) throw new Error('the case table must carry two baselines');
+    const got = countAmendmentGroups(
+      [
+        { baselines: [a], statusOf: statusAt(table.now), now: table.now },
+        { baselines: [b], statusOf: statusAt(later), now: later },
+      ],
+      table.expiringDays
+    );
+    const ga = countBaselineAmendments(a, statusAt(table.now), table.now, table.expiringDays);
+    const gb = countBaselineAmendments(b, statusAt(later), later, table.expiringDays);
+    expect(got.applied).toBe(ga.applied + gb.applied);
+    expect(got.expired).toBe(ga.expired + gb.expired);
+    expect(got.expiringWithin.count).toBe(ga.expiringWithin.count + gb.expiringWithin.count);
+    for (const kind of Object.keys(got.byType)) {
+      expect(got.byType[kind], kind).toBe((ga.byType[kind] ?? 0) + (gb.byType[kind] ?? 0));
+    }
+    expect(gb.expired).toBeGreaterThan(countBaselineAmendments(b, statusAt(table.now), table.now, table.expiringDays).expired);
+    expect(got.rawCompliance).toBeCloseTo(countAmendments(table.fixture, undefined, table.now, 0).rawCompliance, 9);
+  });
+});
+
+describe('DEFAULT_EXPIRING_WITHIN_DAYS', () => {
+  it('is 30, as in Go', () => {
+    expect(DEFAULT_EXPIRING_WITHIN_DAYS).toBe(30);
   });
 });

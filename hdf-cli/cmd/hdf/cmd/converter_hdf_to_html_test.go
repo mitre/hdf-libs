@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -158,11 +159,14 @@ func TestConvertToHTML_CombinesSeveralInputs(t *testing.T) {
 	t.Run("a glob behaves as the files it matches", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "report.html")
 		pattern := filepath.Join(filepath.Dir(rich), "*.json")
-		_, _, err := executeCommand("convert", pattern, "--to", "html", "-o", out, "--report-type", "executive")
+		matches, err := filepath.Glob(pattern)
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, len(matches), 2, "the glob must match more than one input")
+		_, _, err = executeCommand("convert", pattern, "--to", "html", "-o", out, "--report-type", "executive")
 		require.NoError(t, err)
 		data, err := os.ReadFile(out)
 		require.NoError(t, err)
-		assert.Contains(t, string(data), `<h2 id="sources-heading">Sources (2)</h2>`)
+		assert.Contains(t, string(data), `<h2 id="sources-heading">Sources (`+strconv.Itoa(len(matches))+`)</h2>`)
 		assert.Contains(t, string(data), "Report type: Executive")
 	})
 

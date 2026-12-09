@@ -9,15 +9,22 @@ import { canonicalJson, compareCodePoint, computeEffectiveStatus, formatTimestam
 import {
   addCounts,
   calculateCompliance,
+  countAmendmentGroups,
+  countBaselineAmendments,
   countControlsByStatus,
+  DEFAULT_EXPIRING_WITHIN_DAYS,
   deriveSeverity,
+  governingAmendmentType,
+  statusAmendmentType,
   severityTotals,
+  type AmendmentCounts,
+  type AmendmentGroup,
   type StatusCounts,
   severityBucket,
 } from '@mitre/hdf-engine';
 import type { EvaluatedBaseline, EvaluatedRequirement, HDFResults, Severity } from '@mitre/hdf-schema';
 import { requireHdfResults } from '../../../shared/typescript/converterutil.js';
-import { requirementEffectiveImpact, requirementDisposition } from '../../../shared/typescript/status.js';
+import { requirementDisposition, requirementEffectiveImpact } from '../../../shared/typescript/status.js';
 import { SCRIPT, SCRIPT_HASH, STYLESHEET } from './assets.js';
 
 const CONVERTER_NAME = 'hdf-to-html';
@@ -328,9 +335,84 @@ function plural(n: number, noun: string): string {
   return n === 1 ? `1 ${noun}` : `${n} ${noun}s`;
 }
 
-function stat(cls: string, n: number, label: string, sub: string): string {
-  const subHtml = sub === '' ? '' : `<span class="sub">${sub}</span>`;
+/** A status or severity count; each non-empty sub is HTML. */
+function stat(cls: string, n: number, label: string, ...subs: string[]): string {
+  const subHtml = subs
+    .filter((sub) => sub !== '')
+    .map((sub) => `<span class="sub">${sub}</span>`)
+    .join('');
   return `<li class="stat c-${cls}"><span class="num">${n}</span><span class="lbl">${label}</span>${subHtml}</li>`;
+}
+
+/** A count with no status or severity colour; `label` is HTML. */
+function neutralStat(n: number, label: string): string {
+  return `<li class="stat stat-neutral"><span class="num">${n}</span><span class="lbl">${label}</span></li>`;
+}
+
+/** The report's expiring-soon window, counted from each source's assessment time. */
+const EXPIRING_WITHIN_DAYS = DEFAULT_EXPIRING_WITHIN_DAYS;
+
+/**
+ * Each amendment type named in running text; a type the schema adds later is
+ * shown as its key.
+ */
+const AMENDMENT_NOUNS: Readonly<Record<string, string>> = {
+  attestation: 'attestation',
+  falsePositive: 'false positive',
+  inherited: 'inherited',
+  operationalRequirement: 'operational requirement',
+  poam: 'POA&M',
+  riskAdjustment: 'risk adjustment',
+  waiver: 'waiver',
+};
+
+function amendmentNoun(kind: string): string {
+  return Object.hasOwn(AMENDMENT_NOUNS, kind) ? AMENDMENT_NOUNS[kind]! : kind;
+}
+
+function amendmentLabel(kind: string): string {
+  const noun = amendmentNoun(kind);
+  const first = noun.codePointAt(0);
+  if (first === undefined) return noun;
+  const head = String.fromCodePoint(first);
+  return head.toUpperCase() + noun.slice(head.length);
+}
+
+/** Keys in Go's sort.Strings order. */
+function sortedKeys(m: Readonly<Record<string, number>>): string[] {
+  return Object.keys(m).sort(compareCodePoint);
+}
+
+/** How many of a status's requirements each amendment type put there, as HTML. */
+function amendedBreakdown(c: AmendmentCounts, status: string): string {
+  const byType = c.byEffectiveStatus[status]?.byType ?? {};
+  return escapeHtml(
+    sortedKeys(byType)
+      .map((kind) => `${byType[kind]} by ${amendmentNoun(kind)}`)
+      .join(', '),
+  );
+}
+
+function rawComplianceText(c: AmendmentCounts): string {
+  return `${c.rawCompliance.toFixed(2)}%`;
+}
+
+/** The worst of the requirement's result statuses, before any amendment. */
+function rawStatus(results: Json[]): string {
+  return worstStatus(results.map((r) => text(r.status)));
+}
+
+/**
+ * The summary's status cell: an amended requirement states the amendment credited
+ * with its status and its raw status.
+ */
+function requirementState(effective: string, credited: string, results: Json[]): string {
+  if (credited === '') return statusBadge(effective);
+  const [, raw] = statusPresentation(rawStatus(results));
+  return (
+    `<span class="state">${statusBadge(effective)}<span class="amended">by ${escapeHtml(amendmentNoun(credited))}` +
+    ` \u00b7 raw: ${escapeHtml(raw)}</span></span>`
+  );
 }
 
 type Segment = readonly [cls: string, name: string, n: number];
@@ -367,9 +449,16 @@ const REPORT_TYPE_LABEL: Record<HtmlReportType, string> = {
 
 type Pair = readonly [term: string, value: string];
 
+/**
+ * The Amended filter's value and the attribute that marks a requirement for it,
+ * whatever its status.
+ */
+const FILTER_AMENDED = 'amended';
+
 const STATUS_FILTERS: ReadonlyArray<readonly [string, string]> = [
   ['passed', 'Passed'],
   ['failed', 'Failed'],
+  [FILTER_AMENDED, 'Amended'],
   ['not-applicable', 'Not Applicable'],
   ['not-reviewed', 'Not Reviewed'],
   ['error', 'Error'],
@@ -401,6 +490,34 @@ export function isLongText(value: string): boolean {
 
 function countFacts(pairs: readonly Pair[]): number {
   return pairs.filter(([, value]) => value !== '').length;
+}
+
+/**
+ * The requirement as the engine reads it: a null member of the arrays it walks
+ * becomes an empty object, as Go's typed decode makes it a zero struct.
+ */
+function engineRequirement(req: Json): EvaluatedRequirement {
+  return {
+    ...req,
+    results: list(req.results).map(obj),
+    statusOverrides: list(req.statusOverrides).map(obj),
+    poams: list(req.poams).map(obj),
+  } as unknown as EvaluatedRequirement;
+}
+
+/** The requirement's effective status as of the source's assessment time. */
+function effectiveStatusAt(req: Json, src: Source): string {
+  return computeEffectiveStatus(
+    {
+      // The ladder ignores impact; it is carried only by the shared input shape,
+      // and defaulted to Go's zero value so the two languages hand it the same
+      // input for a document that omits it.
+      impact: numeric(req.impact),
+      resultStatuses: list(req.results).map(obj).map((res) => text(res.status)),
+      overrides: overrideInputs(list(req.statusOverrides).map(obj)),
+    },
+    src.ref.stamp,
+  );
 }
 
 class Renderer {
@@ -641,27 +758,23 @@ class Renderer {
   }
 
   private effectiveStatus(req: Json): string {
-    return computeEffectiveStatus(
-      {
-        // The ladder ignores impact; it is carried only by the shared input
-        // shape, and defaulted to Go's zero value so the two languages hand it
-        // the same input for a document that omits it.
-        impact: numeric(req.impact),
-        resultStatuses: list(req.results).map(obj).map((res) => text(res.status)),
-        overrides: overrideInputs(list(req.statusOverrides).map(obj)),
-      },
-      this.src.ref.stamp,
-    );
+    return effectiveStatusAt(req, this.src);
   }
 
   private status(): void {
     // Individual results, worded as the Heimdall report words them. A requirement
     // passed by an override keeps its failed checks out of the passed tally.
     const checks = { underPassed: 0, passedUnderFailed: 0, failedUnderFailed: 0, total: 0 };
+    // Amendment counts mirror the status counts level for level, from hdf-engine.
+    const groups: AmendmentGroup[] = [];
+    const amendmentsPerBaseline: AmendmentCounts[][] = [];
     const perBaseline = this.sources.map((src) => {
       this.src = src;
-      return src.baselines.map((baseline) => {
+      const statusOf = (req: EvaluatedRequirement): string => effectiveStatusAt(req as unknown as Json, src);
+      const typed: EvaluatedBaseline[] = [];
+      const counts = src.baselines.map((baseline) => {
         const requirements = list(baseline.requirements).map(obj);
+        typed.push({ ...baseline, requirements: requirements.map(engineRequirement) } as unknown as EvaluatedBaseline);
         for (const req of requirements) {
           const status = this.effectiveStatus(req);
           for (const res of list(req.results).map(obj)) {
@@ -682,9 +795,16 @@ class Renderer {
           this.src.ref.stamp,
         );
       });
+      amendmentsPerBaseline.push(typed.map((b) => countBaselineAmendments(b, statusOf, src.ref.stamp, EXPIRING_WITHIN_DAYS)));
+      groups.push({ baselines: typed, statusOf, now: src.ref.stamp });
+      return counts;
     });
     const perSource: StatusCounts[] = perBaseline.map((counts) => addCounts(...counts));
     const all = addCounts(...perSource);
+    const amendmentsPerSource = groups.map((g) => countAmendmentGroups([g], EXPIRING_WITHIN_DAYS));
+    const amended = countAmendmentGroups(groups, EXPIRING_WITHIN_DAYS);
+    // The types any requirement is governed by: the summary tables' amendment columns.
+    const types = sortedKeys(amended.byType);
     const severities = severityTotals(all);
     const anyRef = this.sources.some((src) => src.ref.known);
 
@@ -709,7 +829,15 @@ class Renderer {
     this.line('<div class="panel">');
     this.line('<h3>Requirements</h3>');
     this.line('<ul class="stats">');
-    this.line(stat('passed', all.passed.total, 'Passed', `${plural(checks.underPassed, 'individual check')} passed`));
+    this.line(
+      stat(
+        'passed',
+        all.passed.total,
+        'Passed',
+        `${plural(checks.underPassed, 'individual check')} passed`,
+        amendedBreakdown(amended, 'passed'),
+      ),
+    );
     this.line(
       stat(
         'failed',
@@ -717,11 +845,12 @@ class Renderer {
         'Failed',
         `${plural(checks.passedUnderFailed, 'individual check')} passed, ` +
           `${checks.failedUnderFailed} failed out of ${plural(checks.total, 'total check')}`,
+        amendedBreakdown(amended, 'failed'),
       ),
     );
-    this.line(stat('not-applicable', all.notApplicable.total, 'Not Applicable', ''));
-    this.line(stat('not-reviewed', all.skipped.total, 'Not Reviewed', ''));
-    this.line(stat('error', all.error.total, 'Error', ''));
+    this.line(stat('not-applicable', all.notApplicable.total, 'Not Applicable', amendedBreakdown(amended, 'notApplicable')));
+    this.line(stat('not-reviewed', all.skipped.total, 'Not Reviewed', amendedBreakdown(amended, 'notReviewed')));
+    this.line(stat('error', all.error.total, 'Error', amendedBreakdown(amended, 'error')));
     this.line(`<li class="stat stat-total"><span class="num">${severities.total}</span><span class="lbl">Total</span></li>`);
     this.line('</ul>');
     this.line(
@@ -769,49 +898,89 @@ class Renderer {
         `<span class="pct">${compliance(all)}</span></div>`,
     );
     this.line(`<p class="level">${levelLabel}</p>`);
+    this.line(`<p class="raw">Raw, without amendments: ${rawComplianceText(amended)}</p>`);
     this.line('<p class="formula">Passed / (Passed + Failed + Not Reviewed + Error) \u00d7 100</p>');
     this.line('</div>');
 
+    this.amendmentPanel(amended, severities.total, types);
     this.line('</div>');
 
     if (this.aggregated) {
-      const bySource = this.openFold('', '', 'h3', 'Status by source', 'the status by source', this.sources.length);
-      this.line('<div class="table-wrap">');
-      this.line('<table class="summary" aria-label="Status by source">');
-      this.line(summaryHead('Source'));
-      this.line('<tbody>');
-      this.sources.forEach((src, si) =>
-        this.line(summaryRow(`<a href="#${sourceId(si)}">${escapeHtml(src.name)}</a>`, perSource[si]!)),
-      );
-      this.line('</tbody>');
-      this.line('<tfoot>');
-      this.line(summaryRow('All sources', all));
-      this.line('</tfoot>');
-      this.line('</table>');
-      this.line('</div>');
-      this.closeFold(bySource);
+      const links = this.sources.map((src, si) => `<a href="#${sourceId(si)}">${escapeHtml(src.name)}</a>`);
+      this.summaryTables('source', 'Source', links, perSource, amendmentsPerSource, ['All sources', all, amended], types);
     }
 
-    const baselineCount = this.sources.reduce((n, src) => n + src.baselines.length, 0);
-    const byBaseline = this.openFold('', '', 'h3', 'Status by baseline', 'the status by baseline', baselineCount);
+    const labels = this.sources.flatMap((src) =>
+      src.baselineLabels.map((own) => escapeHtml(this.aggregated ? `${src.name} \u203a ${own}` : own)),
+    );
+    this.summaryTables('baseline', 'Baseline', labels, perBaseline.flat(), amendmentsPerBaseline.flat(), ['All baselines', all, amended], types);
+    this.line('</section>');
+  }
+
+  /**
+   * The status table for one row per `labels` entry (already HTML), then, when any
+   * amendment applies, the amendment-type table for the same rows below it.
+   */
+  private summaryTables(
+    noun: string,
+    first: string,
+    labels: readonly string[],
+    counts: readonly StatusCounts[],
+    amendments: readonly AmendmentCounts[],
+    [totalLabel, total, totalAmended]: readonly [string, StatusCounts, AmendmentCounts],
+    types: readonly string[],
+  ): void {
+    this.summaryTable(
+      `Status by ${noun}`,
+      summaryHead(first),
+      labels.map((label, i) => summaryRow(label, counts[i]!, amendments[i]!)),
+      summaryRow(totalLabel, total, totalAmended),
+    );
+    if (types.length === 0) return;
+    this.summaryTable(
+      `Amendments by ${noun}`,
+      amendmentHead(first, types),
+      labels.map((label, i) => amendmentRow(label, amendments[i]!, types)),
+      amendmentRow(totalLabel, totalAmended, types),
+    );
+  }
+
+  private summaryTable(title: string, head: string, rows: readonly string[], foot: string): void {
+    const fold = this.openFold('', '', 'h3', title, `the ${title.toLowerCase()}`, rows.length);
     this.line('<div class="table-wrap">');
-    this.line('<table class="summary" aria-label="Status by baseline">');
-    this.line(summaryHead('Baseline'));
+    this.line(`<table class="summary" aria-label="${title}">`);
+    this.line(head);
     this.line('<tbody>');
-    this.sources.forEach((src, si) => {
-      src.baselineLabels.forEach((own, i) => {
-        const label = this.aggregated ? `${src.name} \u203a ${own}` : own;
-        this.line(summaryRow(escapeHtml(label), perBaseline[si]![i]!));
-      });
-    });
+    for (const row of rows) this.line(row);
     this.line('</tbody>');
     this.line('<tfoot>');
-    this.line(summaryRow('All baselines', all));
+    this.line(foot);
     this.line('</tfoot>');
     this.line('</table>');
     this.line('</div>');
-    this.closeFold(byBaseline);
-    this.line('</section>');
+    this.closeFold(fold);
+  }
+
+  /**
+   * Counts what amendments did to the posture: requirements each type governs,
+   * then the entries that had lapsed and those about to.
+   */
+  private amendmentPanel(c: AmendmentCounts, total: number, types: readonly string[]): void {
+    this.line('<div class="panel amendments">');
+    this.line('<h3>Amendments</h3>');
+    if (c.applied === 0) {
+      this.line('<p class="empty">No requirement has an amendment in force.</p>');
+    } else {
+      // "In force", not "governed": see the Go peer.
+      const noun = total === 1 ? 'requirement has' : 'requirements have';
+      this.line(`<p class="lead">${c.applied} of ${total} ${noun} an amendment in force, each counted below by its most recent one.</p>`);
+    }
+    this.line('<ul class="stats">');
+    for (const kind of types) this.line(neutralStat(c.byType[kind] ?? 0, escapeHtml(amendmentLabel(kind))));
+    this.line(neutralStat(c.expired, 'Expired, not applied'));
+    this.line(neutralStat(c.expiringWithin.count, `Expiring within ${plural(c.expiringWithin.days, 'day')}`));
+    this.line('</ul>');
+    this.line('</div>');
   }
 
   private results(): void {
@@ -886,12 +1055,17 @@ class Renderer {
     const nist = tagItems(tags, 'nist');
     const cci = tagItems(tags, 'cci');
 
+    const typed = engineRequirement(req);
+    const governing = governingAmendmentType(typed, this.src.ref.stamp);
+    const credited = statusAmendmentType(typed, this.src.ref.stamp);
+
     const [cls] = statusPresentation(effective);
     this.requirements++;
     const id = `req-${this.requirements}`;
+    const marker = governing === '' ? '' : ` data-${FILTER_AMENDED}="${escapeHtml(governing)}"`;
     // Each requirement is independently meaningful, so it is an article holding
     // one disclosure rather than a bare disclosure.
-    this.line(`<article class="requirement c-${cls}" data-status="${cls}" id="${id}">`);
+    this.line(`<article class="requirement c-${cls}" data-status="${cls}"${marker} id="${id}">`);
     this.line('<details>');
     const referenceCount = list(req.externalReferences).length;
     const tagHtml =
@@ -899,7 +1073,7 @@ class Renderer {
         .map((t, i) => `${i === 0 ? '<span class="vh">Controls: </span>' : ''}<span class="tag">${escapeHtml(t)}</span>`)
         .join('') + (referenceCount > 0 ? `<span class="tag enriched">Enriched (${referenceCount})</span>` : '');
     this.line(
-      `<summary>${statusBadge(effective)}<span class="req-id">${escapeHtml(text(req.id))}</span>` +
+      `<summary>${requirementState(effective, credited, results)}<span class="req-id">${escapeHtml(text(req.id))}</span>` +
         `<span class="sev c-${severityClass(severity)}"><span class="vh">Severity: </span>${escapeHtml(severityLabel(severity))}</span>` +
         `<span class="req-title">${escapeHtml(text(req.title))}</span><span class="tags">${tagHtml}</span></summary>`,
     );
@@ -926,7 +1100,7 @@ class Renderer {
     const impact = numeric(req.impact);
     const rows = [
       detailRow('Effective status', statusBadge(effective)),
-      detailRow('Assessed status', statusBadge(worstStatus(results.map((r) => text(r.status))))),
+      detailRow('Assessed status', statusBadge(rawStatus(results))),
     ];
     const details: Pair[] = [
       ['Control', text(req.id)],
@@ -936,7 +1110,8 @@ class Renderer {
       // Through the ladder, never the stored cache: the summary table this page
       // also shows already counts the ladder, and the cache may be stale or absent.
       ['Effective impact', requirementEffectiveImpact(req as unknown as EvaluatedRequirement, this.src.ref.stamp).toFixed(2)],
-      ['Disposition', requirementDisposition(req as unknown as EvaluatedRequirement, this.src.ref.stamp)],
+      // The disposition every exporter writes, so a report and a CSV of one document agree.
+      ['Disposition', requirementDisposition(typed, this.src.ref.stamp)],
       ['Control type', text(req.controlType)],
       ['Verification method', text(req.verificationMethod)],
       ['Applicability', text(req.applicability)],
@@ -1413,19 +1588,29 @@ function identity(value: unknown): string {
 }
 
 /** A summary table row; `name` is already HTML. */
-function summaryRow(name: string, c: StatusCounts): string {
+function summaryRow(name: string, c: StatusCounts, a: AmendmentCounts): string {
   const cells = [c.passed.total, c.failed.total, c.skipped.total, c.notApplicable.total, c.error.total, severityTotals(c).total]
     .map((n) => `<td>${n}</td>`)
     .join('');
-  return `<tr><th scope="row">${name}</th>${cells}<td>${compliance(c)}</td></tr>`;
+  return `<tr><th scope="row">${name}</th>${cells}<td>${compliance(c)}</td><td>${rawComplianceText(a)}</td></tr>`;
 }
 
 function summaryHead(first: string): string {
   return (
     `<thead><tr><th scope="col">${first}</th><th scope="col">Passed</th><th scope="col">Failed</th>` +
     '<th scope="col">Not Reviewed</th><th scope="col">Not Applicable</th><th scope="col">Error</th>' +
-    '<th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>'
+    '<th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>'
   );
+}
+
+/** Counts the requirements each type in `types` governs; `name` is already HTML. */
+function amendmentRow(name: string, a: AmendmentCounts, types: readonly string[]): string {
+  return `<tr><th scope="row">${name}</th>${types.map((kind) => `<td>${a.byType[kind] ?? 0}</td>`).join('')}</tr>`;
+}
+
+function amendmentHead(first: string, types: readonly string[]): string {
+  const byType = types.map((kind) => `<th scope="col">${escapeHtml(amendmentLabel(kind))}</th>`).join('');
+  return `<thead><tr><th scope="col">${first}</th>${byType}</tr></thead>`;
 }
 
 function sourceId(i: number): string {

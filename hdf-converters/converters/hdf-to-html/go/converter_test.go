@@ -247,7 +247,7 @@ func TestConvertHDFToHTML_ZeroTimeExpiryIsAbsent(t *testing.T) {
 	out := renderDoc(t, waived(t, goZeroTime), Manager)
 
 	assert.Contains(t, out, detail("Effective status", badge("passed", "Passed")))
-	assert.Contains(t, out, badge("passed", "Passed")+`<span class="req-id">V-1</span>`)
+	assert.Contains(t, out, `<span class="state">`+badge("passed", "Passed")+`<span class="amended">by waiver · raw: Failed</span></span><span class="req-id">V-1</span>`)
 	assert.Contains(t, out, "<td>governing</td>")
 	assert.NotContains(t, out, "<td>expired</td>")
 	assert.Contains(t, out, "100.00%", "the waived requirement counts as passed")
@@ -469,10 +469,10 @@ func TestConvertHDFToHTML_SummaryCountsAndCompliance(t *testing.T) {
 	)
 	out := renderDoc(t, doc, Executive)
 
-	// passed, failed, notReviewed, notApplicable, error, total, compliance
-	assert.Contains(t, out, wantSummaryRow("one", "2", "1", "0", "1", "0", "4", "66.67%"))
-	assert.Contains(t, out, wantSummaryRow("two", "0", "0", "1", "0", "1", "2", "0.00%"))
-	assert.Contains(t, out, wantSummaryRow("All baselines", "2", "1", "1", "1", "1", "6", "40.00%"))
+	// passed, failed, notReviewed, notApplicable, error, total, compliance, raw compliance
+	assert.Contains(t, out, wantSummaryRow("one", "2", "1", "0", "1", "0", "4", "66.67%", "66.67%"))
+	assert.Contains(t, out, wantSummaryRow("two", "0", "0", "1", "0", "1", "2", "0.00%", "0.00%"))
+	assert.Contains(t, out, wantSummaryRow("All baselines", "2", "1", "1", "1", "1", "6", "40.00%", "40.00%"))
 }
 
 // A requirement at impact 0 whose result passed is counted as PASSED and enters
@@ -489,9 +489,9 @@ func TestConvertHDFToHTML_ImpactZeroPassedCountsAsPassed(t *testing.T) {
 	)
 	out := renderDoc(t, doc, Executive)
 
-	// passed, failed, notReviewed, notApplicable, error, total, compliance
-	assert.Contains(t, out, wantSummaryRow("one", "1", "0", "0", "0", "0", "1", "100.00%"))
-	assert.NotContains(t, out, wantSummaryRow("one", "0", "0", "0", "1", "0", "1", "0.00%"),
+	// passed, failed, notReviewed, notApplicable, error, total, compliance, raw compliance
+	assert.Contains(t, out, wantSummaryRow("one", "1", "0", "0", "0", "0", "1", "100.00%", "100.00%"))
+	assert.NotContains(t, out, wantSummaryRow("one", "0", "0", "0", "1", "0", "1", "0.00%", "0.00%"),
 		"the pre-change shape — counted Not Applicable and scored 0%")
 }
 
@@ -523,9 +523,9 @@ func TestConvertHDFToHTML_ComplianceComesFromTheEngine(t *testing.T) {
 	}
 
 	out := renderDoc(t, testhdf.Doc(baseline("divergent", 23, 137), baseline("clean", 1, 1)), Executive)
-	assert.Contains(t, out, wantSummaryRow("divergent", "23", "137", "0", "0", "0", "160", "14.37%"))
-	assert.Contains(t, out, wantSummaryRow("clean", "1", "1", "0", "0", "0", "2", "50.00%"))
-	assert.Contains(t, out, wantSummaryRow("All baselines", "24", "138", "0", "0", "0", "162", "14.81%"))
+	assert.Contains(t, out, wantSummaryRow("divergent", "23", "137", "0", "0", "0", "160", "14.37%", "14.37%"))
+	assert.Contains(t, out, wantSummaryRow("clean", "1", "1", "0", "0", "0", "2", "50.00%", "50.00%"))
+	assert.Contains(t, out, wantSummaryRow("All baselines", "24", "138", "0", "0", "0", "162", "14.81%", "14.81%"))
 	assert.NotContains(t, out, "14.38", "the half-up integer formula printed 14.38 where the engine prints 14.37")
 
 	gauge := renderDoc(t, testhdf.Doc(baseline("divergent", 23, 137)), Executive)
@@ -584,7 +584,7 @@ func TestConvertHDFToHTML_RejectsWhatIsNotResults(t *testing.T) {
 func TestConvertHDFToHTML_ZeroBaselinesStillReports(t *testing.T) {
 	out, err := ConvertHDFToHTML([]byte(`{"baselines":[]}`))
 	require.NoError(t, err)
-	assert.Contains(t, string(out), wantSummaryRow("All baselines", "0", "0", "0", "0", "0", "0", "0.00%"))
+	assert.Contains(t, string(out), wantSummaryRow("All baselines", "0", "0", "0", "0", "0", "0", "0.00%", "0.00%"))
 	assert.NotContains(t, string(out), "Effective status evaluated as of", "nothing was evaluated")
 }
 
@@ -787,7 +787,7 @@ func TestAssessmentTime_NoUsableTime(t *testing.T) {
 	out, err := ConvertHDFToHTML([]byte(`{"baselines":[{"name":"b","requirements":[{"id":"V-1","impact":0.5,"tags":{},"descriptions":[],"results":[]}]}]}`))
 	require.NoError(t, err)
 	assert.NotContains(t, string(out), "evaluated as of", "no time in the document, so none is claimed")
-	assert.Contains(t, string(out), wantSummaryRow("b", "0", "0", "1", "0", "0", "1", "0.00%"))
+	assert.Contains(t, string(out), wantSummaryRow("b", "0", "0", "1", "0", "0", "1", "0.00%", "0.00%"))
 }
 
 // A report is read by people using a keyboard or a screen reader: it needs a way

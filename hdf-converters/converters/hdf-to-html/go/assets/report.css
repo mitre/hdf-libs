@@ -134,6 +134,11 @@ details.fold > summary > .count { flex: none; margin-left: auto; }
 .stat-total { background: none; color: var(--pico-color); border: var(--pico-border-width) dashed var(--pico-form-element-border-color); border-left: 6px solid var(--pico-s-unknown); }
 .bar { display: flex; gap: 2px; height: 0.8rem; border-radius: 5rem; overflow: hidden; background: var(--pico-progress-background-color); margin-top: auto; }
 .stats + .bar { margin-top: 1rem; }
+/* Amendment counts are neither a status nor a severity, so they carry no status
+   colour; the panel spans the dashboard beneath the three it qualifies. */
+.dashboard .amendments { grid-column: 1 / -1; }
+.amendments > .lead { margin: 0 0 0.7rem; }
+.stat-neutral { background: none; color: var(--pico-color); border: var(--pico-border-width) solid var(--pico-muted-border-color); border-left: 6px solid var(--pico-muted-color); }
 .seg { flex: var(--n) 0 0; background: var(--c); }
 
 .compliance { text-align: center; align-items: center; }
@@ -142,6 +147,7 @@ details.fold > summary > .count { flex: none; margin-left: auto; }
 .compliance > h3 { align-self: flex-start; margin-bottom: 0; }
 .compliance > p { margin: 0; }
 .compliance > .level { margin-bottom: 0.45rem; }
+.compliance > .raw { font-size: 0.88rem; font-weight: 600; }
 /* The ring: the percentage swept out of the track, with the same number printed
    inside it, and the engine's 60/90 bands as its colour. The auto block margins
    centre it in whatever height the row settles on. */
@@ -189,6 +195,10 @@ article.requirement > details { margin: 0; }
 article.requirement summary { line-height: inherit; padding: 0.7rem 2.6rem 0.7rem 0.95rem; position: relative; }
 article.requirement summary::after { position: absolute; right: 1.1rem; top: calc(50% - 0.5rem); margin-inline-start: 0; }
 article.requirement summary:hover { background: var(--pico-card-sectioning-background-color); }
+/* An amended requirement's status cell: the effective badge, with the amendment
+   that decides it and the raw status beneath it, in the same grid column. */
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+.amended { font-size: 0.78rem; color: var(--pico-muted-color); }
 article.requirement details[open] > summary { border-bottom: var(--pico-border-width) solid var(--pico-muted-border-color); background: var(--pico-card-sectioning-background-color); }
 article.requirement details[open] > summary { position: sticky; top: 3.4rem; z-index: 5; }
 .req-body { padding: 0.9rem 1.1rem 1.1rem; }

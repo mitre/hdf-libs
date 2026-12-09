@@ -9,7 +9,8 @@ import (
 )
 
 // AmendmentStatusCounts is one effective status: how many requirements reached
-// it, and how many of those are governed by each amendment type.
+// it, and how many of those each amendment type is credited with (see
+// StatusAmendmentType).
 type AmendmentStatusCounts struct {
 	Total  int            `json:"total"`
 	ByType map[string]int `json:"byType"`
@@ -23,10 +24,10 @@ type ExpiringCount struct {
 }
 
 // AmendmentCounts says how much of a result set's posture comes from
-// amendments rather than from the scan. A requirement is attributed to its
-// governing amendment (the rule hdf query --disposition uses) whether or not
-// that amendment changed its status, so a POA&M on a failed requirement counts
-// under failed.
+// amendments rather than from the scan. Applied and ByType count requirements
+// by governing amendment, the rule hdf query --disposition uses; each status in
+// ByEffectiveStatus is credited as StatusAmendmentType says, so a POA&M on a
+// failed requirement counts under failed.
 type AmendmentCounts struct {
 	// Applied is the number of requirements with a governing amendment.
 	Applied int `json:"applied"`
@@ -44,36 +45,95 @@ type AmendmentCounts struct {
 	RawCompliance float64 `json:"rawCompliance"`
 }
 
+// DefaultExpiringWithinDays is the expiring-soon window, in days, used when a
+// caller sets none.
+const DefaultExpiringWithinDays = 30
+
+// AmendmentGroup is baselines judged at one instant (zero means now), with the
+// resolver that gives their effective status.
+type AmendmentGroup struct {
+	Baselines []hdf.EvaluatedBaseline
+	StatusOf  func(hdf.EvaluatedRequirement) string
+	Ref       time.Time
+}
+
 // CountAmendments counts a result set's amendments as of ref (zero means now).
 // statusOf resolves each requirement's effective status, injected as in
 // CountControlsByStatus; a nil resolver counts every requirement under "".
 // A negative expiringDays is treated as zero.
 func CountAmendments(results hdf.HDFResults, statusOf func(hdf.EvaluatedRequirement) string, ref time.Time, expiringDays int) AmendmentCounts {
-	return countAmendments(results.Baselines, statusOf, ref, expiringDays)
+	return CountAmendmentGroups(expiringDays, AmendmentGroup{Baselines: results.Baselines, StatusOf: statusOf, Ref: ref})
 }
 
 // CountBaselineAmendments is CountAmendments for one baseline.
 func CountBaselineAmendments(baseline hdf.EvaluatedBaseline, statusOf func(hdf.EvaluatedRequirement) string, ref time.Time, expiringDays int) AmendmentCounts {
-	return countAmendments([]hdf.EvaluatedBaseline{baseline}, statusOf, ref, expiringDays)
+	return CountAmendmentGroups(expiringDays, AmendmentGroup{Baselines: []hdf.EvaluatedBaseline{baseline}, StatusOf: statusOf, Ref: ref})
 }
 
-func countAmendments(baselines []hdf.EvaluatedBaseline, statusOf func(hdf.EvaluatedRequirement) string, ref time.Time, expiringDays int) AmendmentCounts {
-	if ref.IsZero() {
-		ref = time.Now()
-	}
+// CountAmendmentGroups counts several groups as one set, each as of its own
+// instant, as a report over documents assessed at different times needs. Raw
+// compliance covers every group's requirements together.
+func CountAmendmentGroups(expiringDays int, groups ...AmendmentGroup) AmendmentCounts {
 	expiringDays = max(expiringDays, 0)
-
 	out := AmendmentCounts{
 		ByType:            map[string]int{},
 		ByEffectiveStatus: map[string]AmendmentStatusCounts{},
 		ExpiringWithin:    ExpiringCount{Days: expiringDays},
 	}
-	for _, baseline := range baselines {
+	var all []hdf.EvaluatedBaseline
+	for _, g := range groups {
+		out.addGroup(g, expiringDays)
+		all = append(all, g.Baselines...)
+	}
+	out.RawCompliance = CalculateCompliance(CountControlsByStatusSeverity(hdf.HDFResults{Baselines: all}))
+	return out
+}
+
+// GoverningAmendmentType is the type of the amendment governing req as of ref
+// (zero means now), the value hdf query --disposition selects it under; empty
+// when none governs.
+func GoverningAmendmentType(req hdf.EvaluatedRequirement, ref time.Time) string {
+	if ref.IsZero() {
+		ref = time.Now()
+	}
+	return governingDisposition(req, ref)
+}
+
+// StatusAmendmentType is the amendment type req's effective status is credited
+// to as of ref (zero means now): the status-setting override the status came
+// from, else the governing amendment, such as a POA&M on a failure; empty when
+// none governs. It differs from GoverningAmendmentType only when a newer entry
+// that sets no status governs.
+func StatusAmendmentType(req hdf.EvaluatedRequirement, ref time.Time) string {
+	if ref.IsZero() {
+		ref = time.Now()
+	}
+	entries := amendmentEntries(req)
+	kind, _, _ := governingAmendment(req, entries, ref)
+	return statusCredit(req, entries, ref, kind)
+}
+
+// statusCredit is StatusAmendmentType given req's amendmentEntries and its
+// governing kind. The entries start with the overrides, which are the only
+// ones effective status reads.
+func statusCredit(req hdf.EvaluatedRequirement, entries []hdfutil.StatusOverrideInput, ref time.Time, governing string) string {
+	if i := hdfutil.GoverningStatusOverrideIndex(entries[:len(req.StatusOverrides)], ref); i >= 0 {
+		return string(req.StatusOverrides[i].Type)
+	}
+	return governing
+}
+
+func (out *AmendmentCounts) addGroup(g AmendmentGroup, expiringDays int) {
+	ref := g.Ref
+	if ref.IsZero() {
+		ref = time.Now()
+	}
+	for _, baseline := range g.Baselines {
 		for i := range baseline.Requirements {
 			req := baseline.Requirements[i]
 			status := ""
-			if statusOf != nil {
-				status = statusOf(req)
+			if g.StatusOf != nil {
+				status = g.StatusOf(req)
 			}
 			bucket := out.ByEffectiveStatus[status]
 			if bucket.ByType == nil {
@@ -90,7 +150,7 @@ func countAmendments(baselines []hdf.EvaluatedBaseline, statusOf func(hdf.Evalua
 			if kind, governing, ok := governingAmendment(req, entries, ref); ok {
 				out.Applied++
 				out.ByType[kind]++
-				bucket.ByType[kind]++
+				bucket.ByType[statusCredit(req, entries, ref, kind)]++
 				// A governing entry has not lapsed, so only the window's far edge
 				// needs checking; the edge itself is inside the window.
 				if !governing.ExpiresAt.IsZero() && withinDays(governing.ExpiresAt, ref, expiringDays) {
@@ -100,8 +160,6 @@ func countAmendments(baselines []hdf.EvaluatedBaseline, statusOf func(hdf.Evalua
 			out.ByEffectiveStatus[status] = bucket
 		}
 	}
-	out.RawCompliance = CalculateCompliance(CountControlsByStatusSeverity(hdf.HDFResults{Baselines: baselines}))
-	return out
 }
 
 const secondsPerDay = 24 * 60 * 60

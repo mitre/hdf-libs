@@ -170,7 +170,7 @@ EXAMPLES
 
 ### list
 
-Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown, compliance beside compliance on raw scan statuses, and the amendments governing the requirements in each status — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
+Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown, compliance beside compliance on raw scan statuses, and the amendments behind each status — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
 
 ```
 USAGE
@@ -254,7 +254,7 @@ Amendments:   8 applied
   expiring ≤30d   0
 ```
 
-A requirement is counted under the amendment that governs it (the rule `hdf query --disposition` uses), whether or not that amendment changed its status, so a POA&M appears under `failed`. `expired` counts amendments present but lapsed, so no longer applied. `--json` adds the effective compliance as `compliance` (16.67 here) and the remaining numbers as an `amendments` object:
+The Amendments block counts each requirement under the amendment that governs it, the most recent one in force and the rule `hdf query --disposition` uses. Each status line names the amendment that set the status, or the governing one where none did, so a POA&M appears under `failed`. The two differ only when a newer entry that sets no status governs: a POA&M added after a false positive counts as `poam` in the block and as `falsePositive` on the `not_applicable` line. `expired` counts amendments present but lapsed, so no longer applied. `--json` adds the effective compliance as `compliance` (16.67 here) and the remaining numbers as an `amendments` object:
 
 ```json
 "amendments": {

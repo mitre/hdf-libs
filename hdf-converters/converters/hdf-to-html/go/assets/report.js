@@ -94,7 +94,12 @@
   }
 
   function matches(d, query) {
-    if (status !== 'all') {
+    // Amended selects every requirement with an amendment in force, whatever its status.
+    if (status === 'amended') {
+      if (d.getAttribute('data-amended') === null) {
+        return false;
+      }
+    } else if (status !== 'all') {
       if (d.getAttribute('data-status') !== status) {
         return false;
       }
