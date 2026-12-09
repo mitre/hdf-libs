@@ -15,6 +15,7 @@ interface AmendmentCountsCases {
   expiringDays: number;
   fixture: HDFResults;
   want: { document: AmendmentCounts; baselines: Record<string, AmendmentCounts> };
+  edgeCases: { name: string; now: string; expiringDays: number; fixture: HDFResults; want: AmendmentCounts }[];
 }
 
 const table = JSON.parse(
@@ -49,6 +50,11 @@ describe('countAmendments (parity with go/amendments.go)', () => {
   it.each(table.fixture.baselines.map((b) => [b.name, b] as const))('counts baseline %s on its own', (name, baseline) => {
     const got = countBaselineAmendments(baseline, statusAt(table.now), table.now, table.expiringDays);
     expect(got).toEqual(table.want.baselines[name]);
+  });
+
+  it.each(table.edgeCases.map((c) => [c.name, c] as const))('counts edge case %s', (_name, c) => {
+    const got = countAmendments(c.fixture, statusAt(c.now), c.now, c.expiringDays);
+    expect(got).toEqual(c.want);
   });
 
   it('matches what the disposition filter selects, type by type', () => {
@@ -127,5 +133,47 @@ describe('countAmendments expiring window across a DST change', () => {
     const doc = { ...table.fixture, baselines: [{ ...a, requirements: [req] }] };
     const got = countAmendments(doc, undefined, '2099-03-01T00:00:00-05:00', 30);
     expect(got.expiringWithin.count).toBe(1);
+  });
+});
+
+// Go cannot decode either document below, since its POA&M dates are typed time.Time,
+// so these have no row in the shared table. TypeScript reads POA&M dates the way it
+// reads override dates: zone-less as UTC, unparseable as absent.
+describe('countAmendments POA&M dates Go would refuse to decode', () => {
+  const [a] = table.fixture.baselines;
+  const base = a?.requirements[0];
+  if (!a || !base) throw new Error('the case table must carry a requirement');
+  const plan = (appliedAt: string, expiresAt: string) => ({
+    type: 'remediation' as const,
+    explanation: 'remediation scheduled',
+    appliedBy: { type: 'simple' as const, identifier: 'test' },
+    appliedAt,
+    expiresAt,
+  });
+  const docWith = (req: EvaluatedRequirement) => ({ ...table.fixture, baselines: [{ ...a, requirements: [req] }] });
+
+  it('reads a zone-less appliedAt as UTC, not host-local', () => {
+    const saved = process.env['TZ'];
+    process.env['TZ'] = 'Asia/Tokyo';
+    try {
+      // Host-local, 03:00 in Tokyo is 18:00Z the day before, older than the waiver.
+      expect(new Date('2099-06-01T03:00:00').toISOString()).toBe('2099-05-31T18:00:00.000Z');
+      const req = {
+        ...base,
+        statusOverrides: [{ ...base.statusOverrides![0]!, appliedAt: '2099-06-01T02:00:00Z' }],
+        poams: [plan('2099-06-01T03:00:00', '2099-12-31T00:00:00Z')],
+      };
+      const got = countAmendments(docWith(req), undefined, table.now, table.expiringDays);
+      expect(got.byType).toEqual({ poam: 1 });
+    } finally {
+      if (saved === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = saved;
+    }
+  });
+
+  it('reads unparseable dates as absent instead of throwing', () => {
+    const req = { ...base, statusOverrides: [], poams: [plan('not a date', 'not a date either')] };
+    const got = countAmendments(docWith(req), undefined, table.now, table.expiringDays);
+    expect(got).toMatchObject({ applied: 1, byType: { poam: 1 }, expired: 0, expiringWithin: { count: 0 } });
   });
 });

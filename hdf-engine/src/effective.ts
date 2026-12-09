@@ -79,10 +79,7 @@ export function amendmentEntries(control: EvaluatedRequirement): StatusOverrideI
  * Parity: poamInputs in go/filter.go.
  */
 function poamInputs(control: EvaluatedRequirement): StatusOverrideInput[] {
-  return (control.poams ?? []).map((p) => ({
-    appliedAt: new Date(p.appliedAt).toISOString(),
-    expiresAt: new Date(p.expiresAt).toISOString(),
-  }));
+  return (control.poams ?? []).map((p) => ({ appliedAt: rfc3339(p.appliedAt), expiresAt: rfc3339(p.expiresAt) }));
 }
 
 /** The governing entry and its disposition type. */

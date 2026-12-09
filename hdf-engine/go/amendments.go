@@ -1,6 +1,7 @@
 package hdfengine
 
 import (
+	"math"
 	"time"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
@@ -61,9 +62,6 @@ func countAmendments(baselines []hdf.EvaluatedBaseline, statusOf func(hdf.Evalua
 		ref = time.Now()
 	}
 	expiringDays = max(expiringDays, 0)
-	// Days of 24 hours, as in the TypeScript twin: AddDate counts calendar days in
-	// ref's zone, which drifts an hour across a DST change.
-	windowEnd := ref.Add(time.Duration(expiringDays) * 24 * time.Hour)
 
 	out := AmendmentCounts{
 		ByType:            map[string]int{},
@@ -95,7 +93,7 @@ func countAmendments(baselines []hdf.EvaluatedBaseline, statusOf func(hdf.Evalua
 				bucket.ByType[kind]++
 				// A governing entry has not lapsed, so only the window's far edge
 				// needs checking; the edge itself is inside the window.
-				if !governing.ExpiresAt.IsZero() && !governing.ExpiresAt.After(windowEnd) {
+				if !governing.ExpiresAt.IsZero() && withinDays(governing.ExpiresAt, ref, expiringDays) {
 					out.ExpiringWithin.Count++
 				}
 			}
@@ -104,4 +102,17 @@ func countAmendments(baselines []hdf.EvaluatedBaseline, statusOf func(hdf.Evalua
 	}
 	out.RawCompliance = CalculateCompliance(CountControlsByStatusSeverity(hdf.HDFResults{Baselines: baselines}))
 	return out
+}
+
+const secondsPerDay = 24 * 60 * 60
+
+// withinDays reports whether t is at most days 24-hour days after ref, as the TypeScript
+// twin counts them; in seconds, since a Duration overflows past about 106,751 days.
+func withinDays(t, ref time.Time, days int) bool {
+	if int64(days) > math.MaxInt64/4/secondsPerDay {
+		// Longer than any gap between two RFC3339 instants.
+		return true
+	}
+	over := t.Unix() - ref.Unix() - int64(days)*secondsPerDay
+	return over < 0 || (over == 0 && t.Nanosecond() <= ref.Nanosecond())
 }

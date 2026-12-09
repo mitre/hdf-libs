@@ -1,5 +1,5 @@
 {
-  "$comment": "Amendment counts: one shared contract for hdf-engine/go/amendments_test.go and test/amendments.test.ts. 'now' is the injected reference and 'expiringDays' the window, so every expiry relationship here is fixed and none depends on the day the suite runs. Counting follows the governing-amendment rule hdf query --disposition uses (statusOverrides and poams[] as one set, never the stored disposition field), and a requirement is attributed to its governing amendment whether or not that amendment changed its status, so A-POAM counts under failed. Every date is either deliberately past (2020) or in 2099, so nothing here nears the real clock; 'now' sits at 2099-11-01 so the 30-day window ends 2099-12-01, before the 2099-12-31 deadlines that mean 'in force'. Baseline A is the GitHub #672 example. Baseline B carries all seven amendment types between the two baselines' coverage: B-WAIVER-LAPSED is the one expired entry; B-EXPIRING-AT-EDGE pins the window as inclusive at now+30 days and B-BEYOND-EDGE pins it as closed one second later; B-NEVER-EXPIRES is a governing entry with no expiresAt, which never counts as expiring. It is deliberately schema-invalid (Status_Override requires expiresAt) and exercises the counter's defensive path, because the shared resolver reads a missing or Go zero-time expiry as never lapsing; B-OPERATIONAL is an operationalRequirement that leaves the status failed; B-POAMS-ARRAY shows a poams[] plan counted as the flat 'poam'; B-WAIVED-THEN-ADJUSTED shows status and attribution following different overrides, because its effective status comes from the waiver while the newer impact-only riskAdjustment governs. rawCompliance is compliance on raw result statuses, ignoring every amendment.",
+  "$comment": "Amendment counts: one shared contract for hdf-engine/go/amendments_test.go and test/amendments.test.ts. 'now' is the injected reference and 'expiringDays' the window, so every expiry relationship here is fixed and none depends on the day the suite runs. Counting follows the governing-amendment rule hdf query --disposition uses (statusOverrides and poams[] as one set, never the stored disposition field), and a requirement is attributed to its governing amendment whether or not that amendment changed its status, so A-POAM counts under failed. Every date is either deliberately past (2020) or in 2099, so nothing here nears the real clock; 'now' sits at 2099-11-01 so the 30-day window ends 2099-12-01, before the 2099-12-31 deadlines that mean 'in force'. Baseline A reaches each status three ways: a waiver to passed, a falsePositive to notApplicable beside a requirement notApplicable on its own, and a POA&M that leaves its requirement failed. Baseline B carries all seven amendment types between the two baselines' coverage: B-WAIVER-LAPSED is the one expired entry; B-EXPIRING-AT-EDGE pins the window as inclusive at now+30 days and B-BEYOND-EDGE pins it as closed one second later; B-NEVER-EXPIRES is a governing entry with no expiresAt, which never counts as expiring. It is deliberately schema-invalid (Status_Override requires expiresAt) and exercises the counter's defensive path, because the shared resolver reads a missing or Go zero-time expiry as never lapsing; B-OPERATIONAL is an operationalRequirement that leaves the status failed; B-POAMS-ARRAY shows a poams[] plan counted as the flat 'poam'; B-WAIVED-THEN-ADJUSTED shows status and attribution following different overrides, because its effective status comes from the waiver while the newer impact-only riskAdjustment governs. rawCompliance is compliance on raw result statuses, ignoring every amendment. edgeCases are self-contained documents, each with its own now, window and expectation.",
   "now": "2099-11-01T00:00:00Z",
   "expiringDays": 30,
   "fixture": {
@@ -531,5 +531,271 @@
         "rawCompliance": 11.11
       }
     }
-  }
+  },
+  "edgeCases": [
+    {
+      "name": "poam-go-zero-expiry",
+      "$comment": "A poams[] plan whose expiresAt is Go's zero time, which is how Go writes an unset time.Time. Both languages read it as no deadline: the plan governs, has not lapsed, and is never expiring.",
+      "now": "2099-11-01T00:00:00Z",
+      "expiringDays": 30,
+      "fixture": {
+        "baselines": [
+          {
+            "name": "zero",
+            "requirements": [
+              {
+                "id": "Z-POAM",
+                "title": "Failed, governed by a plan with a zero-time deadline",
+                "impact": 0.7,
+                "descriptions": [
+                  {
+                    "label": "default",
+                    "data": "test"
+                  }
+                ],
+                "results": [
+                  {
+                    "status": "failed",
+                    "codeDesc": "check",
+                    "startTime": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "tags": {},
+                "poams": [
+                  {
+                    "type": "remediation",
+                    "explanation": "remediation scheduled",
+                    "appliedBy": {
+                      "type": "simple",
+                      "identifier": "test"
+                    },
+                    "appliedAt": "2025-06-01T00:00:00Z",
+                    "expiresAt": "0001-01-01T00:00:00Z"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "want": {
+        "applied": 1,
+        "byType": {
+          "poam": 1
+        },
+        "byEffectiveStatus": {
+          "failed": {
+            "total": 1,
+            "byType": {
+              "poam": 1
+            }
+          }
+        },
+        "expired": 0,
+        "expiringWithin": {
+          "days": 30,
+          "count": 0
+        },
+        "rawCompliance": 0
+      }
+    },
+    {
+      "name": "window-past-duration-range",
+      "$comment": "200000 days is past the 106751 a Go Duration holds, yet still ends in 2646: the 2099 deadline is inside and the year-9999 one is not.",
+      "now": "2099-11-01T00:00:00Z",
+      "expiringDays": 200000,
+      "fixture": {
+        "baselines": [
+          {
+            "name": "window",
+            "requirements": [
+              {
+                "id": "W-IN-2099",
+                "title": "Failed, waived to passed until 2099-12-31",
+                "impact": 0.7,
+                "descriptions": [
+                  {
+                    "label": "default",
+                    "data": "test"
+                  }
+                ],
+                "results": [
+                  {
+                    "status": "failed",
+                    "codeDesc": "check",
+                    "startTime": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "tags": {},
+                "statusOverrides": [
+                  {
+                    "type": "waiver",
+                    "reason": "test",
+                    "appliedBy": {
+                      "type": "simple",
+                      "identifier": "test"
+                    },
+                    "appliedAt": "2025-06-01T00:00:00Z",
+                    "expiresAt": "2099-12-31T00:00:00Z",
+                    "status": "passed"
+                  }
+                ]
+              },
+              {
+                "id": "W-IN-9999",
+                "title": "Failed, waived to passed until the last RFC3339 second",
+                "impact": 0.7,
+                "descriptions": [
+                  {
+                    "label": "default",
+                    "data": "test"
+                  }
+                ],
+                "results": [
+                  {
+                    "status": "failed",
+                    "codeDesc": "check",
+                    "startTime": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "tags": {},
+                "statusOverrides": [
+                  {
+                    "type": "waiver",
+                    "reason": "test",
+                    "appliedBy": {
+                      "type": "simple",
+                      "identifier": "test"
+                    },
+                    "appliedAt": "2025-06-01T00:00:00Z",
+                    "expiresAt": "9999-12-31T23:59:59Z",
+                    "status": "passed"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "want": {
+        "applied": 2,
+        "byType": {
+          "waiver": 2
+        },
+        "byEffectiveStatus": {
+          "passed": {
+            "total": 2,
+            "byType": {
+              "waiver": 2
+            }
+          }
+        },
+        "expired": 0,
+        "expiringWithin": {
+          "days": 200000,
+          "count": 1
+        },
+        "rawCompliance": 0
+      }
+    },
+    {
+      "name": "window-past-every-instant",
+      "$comment": "The largest integer both languages hold exactly; the window reaches past every RFC3339 instant, so both deadlines are inside.",
+      "now": "2099-11-01T00:00:00Z",
+      "expiringDays": 9007199254740991,
+      "fixture": {
+        "baselines": [
+          {
+            "name": "window",
+            "requirements": [
+              {
+                "id": "W-IN-2099",
+                "title": "Failed, waived to passed until 2099-12-31",
+                "impact": 0.7,
+                "descriptions": [
+                  {
+                    "label": "default",
+                    "data": "test"
+                  }
+                ],
+                "results": [
+                  {
+                    "status": "failed",
+                    "codeDesc": "check",
+                    "startTime": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "tags": {},
+                "statusOverrides": [
+                  {
+                    "type": "waiver",
+                    "reason": "test",
+                    "appliedBy": {
+                      "type": "simple",
+                      "identifier": "test"
+                    },
+                    "appliedAt": "2025-06-01T00:00:00Z",
+                    "expiresAt": "2099-12-31T00:00:00Z",
+                    "status": "passed"
+                  }
+                ]
+              },
+              {
+                "id": "W-IN-9999",
+                "title": "Failed, waived to passed until the last RFC3339 second",
+                "impact": 0.7,
+                "descriptions": [
+                  {
+                    "label": "default",
+                    "data": "test"
+                  }
+                ],
+                "results": [
+                  {
+                    "status": "failed",
+                    "codeDesc": "check",
+                    "startTime": "2025-01-01T00:00:00Z"
+                  }
+                ],
+                "tags": {},
+                "statusOverrides": [
+                  {
+                    "type": "waiver",
+                    "reason": "test",
+                    "appliedBy": {
+                      "type": "simple",
+                      "identifier": "test"
+                    },
+                    "appliedAt": "2025-06-01T00:00:00Z",
+                    "expiresAt": "9999-12-31T23:59:59Z",
+                    "status": "passed"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "want": {
+        "applied": 2,
+        "byType": {
+          "waiver": 2
+        },
+        "byEffectiveStatus": {
+          "passed": {
+            "total": 2,
+            "byType": {
+              "waiver": 2
+            }
+          }
+        },
+        "expired": 0,
+        "expiringWithin": {
+          "days": 9007199254740991,
+          "count": 2
+        },
+        "rawCompliance": 0
+      }
+    }
+  ]
 }

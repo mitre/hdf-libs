@@ -49,8 +49,8 @@ Multiple files and glob patterns are supported:
 
 The results summary also shows compliance beside compliance on raw scan
 statuses, and, when amendments govern any requirement, how many of each type,
-which statuses they produced, how many have lapsed, and how many lapse within
---expiring-within days.
+how many requirements in each status are governed by each type, how many have
+lapsed, and how many lapse within --expiring-within days.
 
 Use --detail to expand a specific section to item-level detail.
 
@@ -254,8 +254,16 @@ func listSystemDataFlows(doc map[string]interface{}) error {
 }
 
 func listSummary(results hdf.HDFResults) error {
-	statusOf := shared.RequirementEffectiveStatus
-	amendments := hdfengine.CountAmendments(results, statusOf, time.Time{}, listExpiringWithin)
+	// One instant for every figure, so a deadline passing mid-run cannot split them.
+	ref := time.Now()
+	statusOf := func(r hdf.EvaluatedRequirement) string {
+		return hdfutil.ComputeEffectiveStatus(shared.RequirementStatusInput(r), ref)
+	}
+	displayStatus := func(r hdf.EvaluatedRequirement) string {
+		return SchemaStatusToDisplay(hdf.ResultStatus(statusOf(r)))
+	}
+	amendments := hdfengine.CountAmendments(results, statusOf, ref, listExpiringWithin)
+	compliance := hdfengine.CalculateCompliance(hdfengine.CountControlsByStatusAt(results, statusOf, ref))
 
 	if jsonOutput {
 		summary := struct {
@@ -267,16 +275,18 @@ func listSummary(results hdf.HDFResults) error {
 			Error         int                       `json:"error"`
 			NotApplicable int                       `json:"not_applicable"`
 			NotReviewed   int                       `json:"not_reviewed"`
+			Compliance    float64                   `json:"compliance"`
 			Amendments    hdfengine.AmendmentCounts `json:"amendments"`
 		}{
 			Baselines:  len(results.Baselines),
 			Components: len(results.Components),
+			Compliance: compliance,
 			Amendments: amendments,
 		}
 		for _, b := range results.Baselines {
 			summary.Requirements += len(b.Requirements)
 			for _, r := range b.Requirements {
-				switch determineControlStatus(r) {
+				switch displayStatus(r) {
 				case StatusPassed:
 					summary.Passed++
 				case StatusFailed:
@@ -300,13 +310,10 @@ func listSummary(results hdf.HDFResults) error {
 	for _, b := range results.Baselines {
 		totalReqs += len(b.Requirements)
 		for _, r := range b.Requirements {
-			counts[determineControlStatus(r)]++
+			counts[displayStatus(r)]++
 		}
 	}
-	byAmendment := make(map[string]map[string]int, len(amendments.ByEffectiveStatus))
-	for status, bucket := range amendments.ByEffectiveStatus {
-		byAmendment[SchemaStatusToDisplay(hdf.ResultStatus(status))] = bucket.ByType
-	}
+	byAmendment := amendmentsByDisplayStatus(amendments.ByEffectiveStatus)
 
 	fmt.Printf("Baselines:    %d\n", len(results.Baselines))
 	fmt.Printf("Requirements: %d\n", totalReqs)
@@ -324,8 +331,7 @@ func listSummary(results hdf.HDFResults) error {
 	}
 
 	fmt.Println()
-	effective := hdfengine.CalculateCompliance(hdfengine.CountControlsByStatus(results, statusOf))
-	fmt.Printf("Compliance:   %s%% (raw %s%%)\n", hdfutil.FormatFixed(effective, 2), hdfutil.FormatFixed(amendments.RawCompliance, 2))
+	fmt.Printf("Compliance:   %s%% (raw %s%%)\n", hdfutil.FormatFixed(compliance, 2), hdfutil.FormatFixed(amendments.RawCompliance, 2))
 
 	if amendments.Applied > 0 || amendments.Expired > 0 {
 		fmt.Println()
@@ -335,6 +341,22 @@ func listSummary(results hdf.HDFResults) error {
 	}
 
 	return nil
+}
+
+// amendmentsByDisplayStatus keys the per-status amendment counts by display status.
+func amendmentsByDisplayStatus(byStatus map[string]hdfengine.AmendmentStatusCounts) map[string]map[string]int {
+	out := make(map[string]map[string]int, len(byStatus))
+	for status, bucket := range byStatus {
+		// Unrecognized statuses all display as not_reviewed, so their counts add up.
+		display := SchemaStatusToDisplay(hdf.ResultStatus(status))
+		if out[display] == nil {
+			out[display] = map[string]int{}
+		}
+		for kind, n := range bucket.ByType {
+			out[display][kind] += n
+		}
+	}
+	return out
 }
 
 // amendmentBlockLines renders the Amendments block: one line per type, then the

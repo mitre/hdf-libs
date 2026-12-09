@@ -16,6 +16,15 @@ import (
 )
 
 type amendmentCountsCases struct {
+	Now          string                `json:"now"`
+	ExpiringDays int                   `json:"expiringDays"`
+	Fixture      hdf.HDFResults        `json:"fixture"`
+	Want         json.RawMessage       `json:"want"`
+	EdgeCases    []amendmentCountsCase `json:"edgeCases"`
+}
+
+type amendmentCountsCase struct {
+	Name         string          `json:"name"`
 	Now          string          `json:"now"`
 	ExpiringDays int             `json:"expiringDays"`
 	Fixture      hdf.HDFResults  `json:"fixture"`
@@ -76,6 +85,19 @@ func TestCountBaselineAmendments_PerBaseline(t *testing.T) {
 			require.True(t, ok, "no expectation for baseline %s", b.Name)
 			got := CountBaselineAmendments(b, statusAt(now), now, table.ExpiringDays)
 			assert.JSONEq(t, string(expected), asJSON(t, got))
+		})
+	}
+}
+
+func TestCountAmendments_EdgeCases(t *testing.T) {
+	table, _ := loadAmendmentCountsCases(t)
+	require.NotEmpty(t, table.EdgeCases)
+	for _, c := range table.EdgeCases {
+		t.Run(c.Name, func(t *testing.T) {
+			now, err := time.Parse(time.RFC3339, c.Now)
+			require.NoError(t, err)
+			got := CountAmendments(c.Fixture, statusAt(now), now, c.ExpiringDays)
+			assert.JSONEq(t, string(c.Want), asJSON(t, got))
 		})
 	}
 }
@@ -164,3 +186,14 @@ func TestCountAmendments_WindowIsTwentyFourHourDaysAcrossDST(t *testing.T) {
 }
 
 func ptrStatus(s hdf.ResultStatus) *hdf.ResultStatus { return &s }
+
+// The window's far edge is inclusive to the nanosecond, including when ref itself
+// carries a fraction of a second.
+func TestWithinDays_SubSecondEdge(t *testing.T) {
+	ref := time.Date(2099, 11, 1, 0, 0, 0, 500_000_000, time.UTC)
+	edge := ref.Add(30 * 24 * time.Hour)
+	assert.True(t, withinDays(edge, ref, 30))
+	assert.True(t, withinDays(edge.Add(-600*time.Millisecond), ref, 30))
+	assert.False(t, withinDays(edge.Add(300*time.Millisecond), ref, 30))
+	assert.False(t, withinDays(edge.Add(600*time.Millisecond), ref, 30))
+}

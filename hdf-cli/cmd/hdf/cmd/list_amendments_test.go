@@ -48,6 +48,8 @@ func TestListSummary_AmendmentsJSON(t *testing.T) {
 	summary := listSummaryJSON(t, smokeAmended(t))
 	require.Contains(t, summary, "amendments")
 	assert.JSONEq(t, smokeAmendmentsJSON, string(summary["amendments"]))
+	// Effective compliance, the figure the text prints beside the raw one.
+	assert.JSONEq(t, "16.67", string(summary["compliance"]))
 	// The existing fields are untouched.
 	assert.JSONEq(t, "4", string(summary["passed"]))
 	assert.JSONEq(t, "26", string(summary["requirements"]))
@@ -142,6 +144,18 @@ func TestListSummary_ExpiringWithinFlag(t *testing.T) {
 		assert.Equal(t, 8, block.ExpiringWithin.Count)
 	})
 
+	// 200000 days is past the 106751 a Go Duration holds, which once wrapped the
+	// window's end into the past and counted nothing.
+	t.Run("counts a window longer than a Duration holds", func(t *testing.T) {
+		var block struct {
+			ExpiringWithin struct {
+				Count int `json:"count"`
+			} `json:"expiringWithin"`
+		}
+		require.NoError(t, json.Unmarshal(listSummaryJSON(t, amended, "--expiring-within", "200000")["amendments"], &block))
+		assert.Equal(t, 8, block.ExpiringWithin.Count)
+	})
+
 	t.Run("refuses a negative window", func(t *testing.T) {
 		_, _, err := executeCommand("list", amended, "--expiring-within", "-1")
 		require.Error(t, err)
@@ -172,4 +186,18 @@ func TestAmendmentBlockLines_AlignsWideLabels(t *testing.T) {
 		"  expired                0",
 		"  expiring ≤40000d       2",
 	}, lines)
+}
+
+// Every status the display does not recognize folds into not_reviewed, so its
+// amendments add to that line's rather than replacing them.
+func TestAmendmentsByDisplayStatus_MergesFoldedStatuses(t *testing.T) {
+	got := amendmentsByDisplayStatus(map[string]hdfengine.AmendmentStatusCounts{
+		"notReviewed": {Total: 2, ByType: map[string]int{"attestation": 1, "waiver": 1}},
+		"skipped":     {Total: 1, ByType: map[string]int{"waiver": 1}},
+		"passed":      {Total: 1, ByType: map[string]int{"waiver": 1}},
+	})
+	assert.Equal(t, map[string]map[string]int{
+		StatusNotReviewed: {"attestation": 1, "waiver": 2},
+		StatusPassed:      {"waiver": 1},
+	}, got)
 }
