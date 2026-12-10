@@ -177,8 +177,12 @@ function summaryRow(name: string, ...cells: string[]): string {
 
 /** The Status-by-baseline table alone, so a label assertion cannot be satisfied by the same text appearing elsewhere. */
 function statusByBaselineTable(html: string): string {
-  const start = html.indexOf('<table class="summary" aria-label="Status by baseline">');
-  expect(start, 'the report must carry a Status-by-baseline table').toBeGreaterThanOrEqual(0);
+  return summaryTable(html, 'Status by baseline');
+}
+
+function summaryTable(html: string, label: string): string {
+  const start = html.indexOf(`<table class="summary" aria-label="${label}">`);
+  expect(start, `the report must carry a ${label} table`).toBeGreaterThanOrEqual(0);
   const end = html.indexOf('</table>', start);
   expect(end).toBeGreaterThanOrEqual(0);
   return html.slice(start, end);
@@ -321,7 +325,7 @@ describe('hdf-to-html converter', () => {
       '{"baselines":[{"name":"b","requirements":[{"id":"V-1","impact":0.5,"tags":{},"descriptions":[],"results":[]}]}]}',
     );
     expect(out).not.toContain('evaluated as of');
-    expect(out).toContain(summaryRow('b', '0', '0', '1', '0', '0', '1', '0.00%'));
+    expect(out).toContain(summaryRow('b', '0', '0', '1', '0', '0', '1', '0.00%', '0.00%'));
   });
 
   it('is deterministic', () => {
@@ -412,9 +416,9 @@ describe('hdf-to-html converter', () => {
       ),
     );
     const out = render(doc, 'executive');
-    expect(out).toContain(summaryRow('one', '2', '1', '0', '1', '0', '4', '66.67%'));
-    expect(out).toContain(summaryRow('two', '0', '0', '1', '0', '1', '2', '0.00%'));
-    expect(out).toContain(summaryRow('All baselines', '2', '1', '1', '1', '1', '6', '40.00%'));
+    expect(out).toContain(summaryRow('one', '2', '1', '0', '1', '0', '4', '66.67%', '66.67%'));
+    expect(out).toContain(summaryRow('two', '0', '0', '1', '0', '1', '2', '0.00%', '0.00%'));
+    expect(out).toContain(summaryRow('All baselines', '2', '1', '1', '1', '1', '6', '40.00%', '40.00%'));
   });
 
   // Parity: TestConvertHDFToHTML_ImpactZeroPassedCountsAsPassed in go/.
@@ -427,8 +431,8 @@ describe('hdf-to-html converter', () => {
       testhdf.baseline('one', testhdf.req('Z', { impact: 0, status: 'passed' })),
     );
     const out = render(doc, 'executive');
-    expect(out).toContain(summaryRow('one', '1', '0', '0', '0', '0', '1', '100.00%'));
-    expect(out).not.toContain(summaryRow('one', '0', '0', '0', '1', '0', '1', '0.00%'));
+    expect(out).toContain(summaryRow('one', '1', '0', '0', '0', '0', '1', '100.00%', '100.00%'));
+    expect(out).not.toContain(summaryRow('one', '0', '0', '0', '1', '0', '1', '0.00%', '0.00%'));
   });
 
   // The report prints the compliance hdf-engine computes, so a report and
@@ -445,9 +449,9 @@ describe('hdf-to-html converter', () => {
       );
 
     const out = render(testhdf.doc(baseline('divergent', 23, 137), baseline('clean', 1, 1)), 'executive');
-    expect(out).toContain(summaryRow('divergent', '23', '137', '0', '0', '0', '160', '14.37%'));
-    expect(out).toContain(summaryRow('clean', '1', '1', '0', '0', '0', '2', '50.00%'));
-    expect(out).toContain(summaryRow('All baselines', '24', '138', '0', '0', '0', '162', '14.81%'));
+    expect(out).toContain(summaryRow('divergent', '23', '137', '0', '0', '0', '160', '14.37%', '14.37%'));
+    expect(out).toContain(summaryRow('clean', '1', '1', '0', '0', '0', '2', '50.00%', '50.00%'));
+    expect(out).toContain(summaryRow('All baselines', '24', '138', '0', '0', '0', '162', '14.81%', '14.81%'));
     expect(out).not.toContain('14.38');
 
     const gauge = render(testhdf.doc(baseline('divergent', 23, 137)), 'executive');
@@ -464,7 +468,9 @@ describe('hdf-to-html converter', () => {
     const out = render(doc, 'manager');
 
     expect(out).toContain(detail('Effective status', badge('passed', 'Passed')));
-    expect(out).toContain(`${badge('passed', 'Passed')}<span class="req-id">V-1</span>`);
+    expect(out).toContain(
+      `<span class="state">${badge('passed', 'Passed')}<span class="amended">by waiver · raw: Failed</span></span><span class="req-id">V-1</span>`,
+    );
     expect(out).toContain('<td>governing</td>');
     expect(out).not.toContain('<td>expired</td>');
     expect(out).toContain('100.00%');
@@ -708,7 +714,7 @@ describe('hdf-to-html converter', () => {
 
     it('reports on a document with no baselines', () => {
     const out = convertHdfToHtml('{"baselines":[]}');
-    expect(out).toContain(summaryRow('All baselines', '0', '0', '0', '0', '0', '0', '0.00%'));
+    expect(out).toContain(summaryRow('All baselines', '0', '0', '0', '0', '0', '0', '0.00%', '0.00%'));
     expect(out).not.toContain('evaluated as of');
     expect(out).toContain('The document carries no assessment metadata.');
     expect(out).toContain('The document names no components.');
@@ -1026,7 +1032,10 @@ describe('hdf-to-html parity with the Go peer', () => {
       '<h2 id="sources-heading">Sources (2)</h2>',
       '<table class="summary" aria-label="Status by source">',
       '<tr><th scope="row"><a href="#source-1">rich.json</a></th><td>1</td><td>3</td>',
-      summaryRow('All sources', '1', '3', '0', '1', '0', '5', '25.00%'),
+      summaryRow('All sources', '1', '3', '0', '1', '0', '5', '25.00%', '0.00%'),
+      '<table class="summary" aria-label="Amendments by source">',
+      // POA&M, waiver
+      summaryRow('All sources', '1', '1'),
       '<dt>Source</dt><dd>rich.json</dd>',
       '<summary><h3>finding-detail.json</h3><span class="count">1</span></summary>',
       '<summary><h4>Static analysis</h4><span class="count">1</span></summary>',
@@ -1081,5 +1090,237 @@ describe('hdf-to-html parity with the Go peer', () => {
     const out = convertHdfToHtml(sharedResults.mergeZap.read(), { reportType });
     expectSelfContained(out, true);
     expect(createHash('sha256').update(out, 'utf-8').digest('hex')).toBe(digests[`merge-zap.${reportType}`]);
+  });
+});
+
+// Mirrors go/amendments_test.go. amended.json is the real merge-grype scan with
+// the threshold smoke amendments applied: schema-confirmed, not real
+// (fixtures/provenance.txt). Its counts are the ones `hdf list` and
+// `hdf query --disposition` give for the same file.
+describe('hdf-to-html amendments', () => {
+  const amended = loadFixture('input', 'amended.json');
+  const renderAmended = (reportType: string): string => convertHdfToHtml(amended, { reportType });
+  const neutralStat = (n: string, label: string): string =>
+    `<li class="stat stat-neutral"><span class="num">${n}</span><span class="lbl">${label}</span></li>`;
+  const stateCell = (cls: string, label: string, note: string): string =>
+    `<span class="state">${badge(cls, label)}<span class="amended">${note}</span></span>`;
+
+  it.each(REPORT_TYPES)('shows the Amendments card in the %s report', (reportType) => {
+    expect(renderAmended(reportType)).toContain(
+      [
+        '<div class="panel amendments">',
+        '<h3>Amendments</h3>',
+        '<p class="lead">8 of 26 requirements have an amendment in force, each counted below by its most recent one.</p>',
+        '<ul class="stats">',
+        neutralStat('1', 'Attestation'),
+        neutralStat('2', 'False positive'),
+        neutralStat('2', 'Inherited'),
+        neutralStat('2', 'POA&amp;M'),
+        neutralStat('1', 'Waiver'),
+        neutralStat('0', 'Expired, not applied'),
+        neutralStat('0', 'Expiring within 30 days'),
+        '</ul>',
+        '</div>',
+      ].join('\n'),
+    );
+  });
+
+  it('breaks each status down by the amendment that put requirements there', () => {
+    const out = renderAmended('executive');
+    for (const want of [
+      '<span class="lbl">Passed</span><span class="sub">0 individual checks passed</span>' +
+        '<span class="sub">1 by attestation, 2 by inherited, 1 by waiver</span></li>',
+      '<span class="lbl">Failed</span><span class="sub">0 individual checks passed, 6 failed out of 26 total checks</span>' +
+        '<span class="sub">2 by POA&amp;M</span></li>',
+      '<span class="lbl">Not Applicable</span><span class="sub">2 by false positive</span></li>',
+      '<span class="lbl">Not Reviewed</span></li>',
+    ]) {
+      expect(out).toContain(want);
+    }
+  });
+
+  it('shows raw compliance beneath the gauge', () => {
+    const out = renderAmended('executive');
+    expect(out).toContain('<span class="pct">16.67%</span>');
+    expect(out).toContain('<p class="level">Low compliance</p>\n<p class="raw">Raw, without amendments: 0.00%</p>');
+  });
+
+  // The status table ends at raw compliance; the amendment types get their own
+  // table below it, so neither is wider than a desktop page.
+  it('counts amendment types in a table of their own', () => {
+    const out = renderAmended('executive');
+    expect(out).toContain(
+      '<th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>',
+    );
+    const cells = ['4', '6', '14', '2', '0', '26', '16.67%', '0.00%'];
+    expect(out).toContain(summaryRow('tensorflow/tensorflow:latest', ...cells));
+    expect(out).toContain(summaryRow('All baselines', ...cells));
+
+    const table = summaryTable(out, 'Amendments by baseline');
+    expect(table).toContain(
+      '<thead><tr><th scope="col">Baseline</th><th scope="col">Attestation</th><th scope="col">False positive</th>' +
+        '<th scope="col">Inherited</th><th scope="col">POA&amp;M</th><th scope="col">Waiver</th></tr></thead>',
+    );
+    const types = ['1', '2', '2', '2', '1'];
+    expect(table).toContain(summaryRow('tensorflow/tensorflow:latest', ...types));
+    expect(table).toContain(summaryRow('All baselines', ...types));
+    expect(out).toContain('<summary><h3>Amendments by baseline</h3><span class="count">1</span></summary>');
+  });
+
+  it.each(['Status by baseline', 'Amendments by baseline'])('gives the %s table the same columns in every report', (label) => {
+    const head = new RegExp(`<table class="summary" aria-label="${label}">\\n(<thead>.*</thead>)`);
+    const want = head.exec(renderAmended('executive'))?.[1];
+    expect(want).toBeDefined();
+    for (const reportType of REPORT_TYPES) expect(head.exec(renderAmended(reportType))?.[1], reportType).toBe(want);
+  });
+
+  it('leads a requirement with its effective status and states the raw one', () => {
+    const out = renderAmended('manager');
+    expect(out).toContain(
+      `<summary>${stateCell('passed', 'Passed', 'by waiver · raw: Failed')}<span class="req-id">Grype/CVE-2019-1010204</span>`,
+    );
+    expect(out).toContain(
+      `<summary>${stateCell('not-applicable', 'Not Applicable', 'by false positive · raw: Failed')}` +
+        '<span class="req-id">Grype/CVE-2024-4032</span>',
+    );
+    // The contested requirement: a POA&M applied after its waiver governs it.
+    expect(out).toContain(
+      `<summary>${stateCell('failed', 'Failed', 'by POA&amp;M · raw: Failed')}<span class="req-id">Grype/CVE-2020-13844</span>`,
+    );
+    expect(out).toContain(`<summary>${badge('failed', 'Failed')}<span class="req-id">`);
+  });
+
+  // Mirrors TestRequirement_DispositionFollowsTheExporters.
+  it('takes the disposition every exporter writes; the credit and the filter still see the POA&M', () => {
+    const planned = testhdf.req('V-2', { title: 'Planned fix', impact: 0.7, status: 'failed' }) as unknown as Doc;
+    planned.poams = [
+      {
+        type: 'remediation',
+        explanation: 'Upgrade scheduled',
+        appliedBy: { type: 'email', identifier: 'issm@example.gov' },
+        appliedAt: '2019-06-01T00:00:00Z',
+        expiresAt: FAR_FUTURE,
+      },
+    ];
+    const unbacked = testhdf.req('V-3', { impact: 0.5, status: 'failed' }) as unknown as Doc;
+    unbacked.disposition = 'falsePositive';
+    const doc = testhdf.results(planned as never, unbacked as never) as unknown as Doc;
+    doc.timestamp = '2020-01-01T00:00:00Z';
+
+    const out = render(doc, 'manager');
+    expect(out).not.toContain(detail('Disposition', 'poam'));
+    expect(out).toContain(detail('Disposition', 'falsePositive'));
+    expect(out).toContain('<span class="amended">by POA&amp;M · raw: Failed</span>');
+    expect(count(out, 'data-amended="poam"')).toBe(1);
+    expect(count(out, 'data-amended='), 'the stored field alone amends nothing').toBe(1);
+    expect(out).toContain('<p class="lead">1 of 2 requirements have an amendment in force, each counted below by its most recent one.</p>');
+  });
+
+  // Judged at the assessment time (2020-01-01): one waiver lapses 2020-01-15 and
+  // is expiring, another lapsed 2019-12-31 and is not applied.
+  it('counts expiring and expired amendments at the assessment time', () => {
+    const baselineOf = (d: Doc) => (d.baselines as Doc[])[0]!;
+    const expiring = (baselineOf(waived('2020-01-15T00:00:00Z')).requirements as Doc[])[0]!;
+    const lapsed = (baselineOf(waived('2019-12-31T00:00:00Z')).requirements as Doc[])[0]!;
+    lapsed.id = 'V-9';
+    const doc = testhdf.results(expiring as never, lapsed as never) as unknown as Doc;
+    doc.timestamp = '2020-01-01T00:00:00Z';
+
+    const out = render(doc, 'executive');
+    expect(out).toContain(
+      [neutralStat('1', 'Waiver'), neutralStat('1', 'Expired, not applied'), neutralStat('1', 'Expiring within 30 days')].join('\n'),
+    );
+    expect(out).toContain('<p class="lead">1 of 2 requirements have an amendment in force, each counted below by its most recent one.</p>');
+  });
+
+  it('says so when no amendment governs anything', () => {
+    const out = render(testhdf.results(testhdf.req('V-1', { impact: 0.5, status: 'failed' })), 'executive');
+    expect(out).toContain(
+      '<h3>Amendments</h3>\n<p class="empty">No requirement has an amendment in force.</p>\n<ul class="stats">\n' +
+        `${neutralStat('0', 'Expired, not applied')}\n${neutralStat('0', 'Expiring within 30 days')}`,
+    );
+    expect(out).not.toContain('<span class="amended">');
+    expect(out).toContain('<th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>');
+    expect(out, 'nothing to break down, so no table').not.toContain('Amendments by baseline');
+  });
+
+  // The same waiver is in force for the document assessed in 2020 and lapsed for
+  // the one assessed in 2021.
+  it('judges each source at its own assessment time', () => {
+    const lapsed = waived('2020-06-01T00:00:00Z');
+    lapsed.timestamp = '2021-01-01T00:00:00Z';
+    const out = convertHdfDocumentsToHtml(
+      [
+        { name: '2020.json', content: JSON.stringify(waived('2020-06-01T00:00:00Z')) },
+        { name: '2021.json', content: JSON.stringify(lapsed) },
+      ],
+      { reportType: 'executive' },
+    );
+    expect(out).toContain('<p class="lead">1 of 2 requirements have an amendment in force, each counted below by its most recent one.</p>');
+    expect(out).toContain(`${neutralStat('1', 'Waiver')}\n${neutralStat('1', 'Expired, not applied')}`);
+    expect(out).toContain(summaryRow('<a href="#source-1">2020.json</a>', '1', '0', '0', '0', '0', '1', '100.00%', '0.00%'));
+    expect(out).toContain(summaryRow('<a href="#source-2">2021.json</a>', '0', '1', '0', '0', '0', '1', '0.00%', '0.00%'));
+    expect(out).toContain(summaryRow('All sources', '1', '1', '0', '0', '0', '2', '50.00%', '0.00%'));
+    expect(out).toContain(
+      '<table class="summary" aria-label="Amendments by source">\n' +
+        '<thead><tr><th scope="col">Source</th><th scope="col">Waiver</th></tr></thead>\n<tbody>\n' +
+        `${summaryRow('<a href="#source-1">2020.json</a>', '1')}\n${summaryRow('<a href="#source-2">2021.json</a>', '0')}\n` +
+        `</tbody>\n<tfoot>\n${summaryRow('All sources', '1')}`,
+    );
+  });
+
+  // BRAKE0105's false positive makes it Not Applicable; a POA&M applied a day
+  // later sets no status. The false positive is credited with its status and is
+  // its Disposition; the POA&M, which governs, marks it for the Amended filter.
+  it('credits the override that set the status', () => {
+    const out = convertHdfToHtml(loadFixture('input', 'finding-detail.json'));
+    expect(out).toContain(
+      `<summary>${stateCell('not-applicable', 'Not Applicable', 'by false positive · raw: Failed')}<span class="req-id">BRAKE0105</span>`,
+    );
+    expect(out).toContain('<span class="lbl">Not Applicable</span><span class="sub">1 by false positive</span></li>');
+    expect(out).toContain('<tr><th scope="row">Disposition</th><td>falsePositive</td></tr>');
+    expect(out).toContain('data-status="not-applicable" data-amended="poam"');
+    expect(out).not.toContain('by POA&amp;M');
+    expect(out).toContain('<p class="lead">1 of 1 requirement has an amendment in force, each counted below by its most recent one.</p>');
+  });
+
+  it.each(['manager', 'administrator'])('offers an Amended filter after Failed in the %s report', (reportType) => {
+    const buttons = [
+      ['all', 'All'],
+      ['passed', 'Passed'],
+      ['failed', 'Failed'],
+      ['amended', 'Amended'],
+      ['not-applicable', 'Not Applicable'],
+      ['not-reviewed', 'Not Reviewed'],
+      ['error', 'Error'],
+    ].map(
+      ([key, label]) =>
+        `<button type="button" class="filter" data-status="${key}" aria-pressed="${key === 'all'}">${label}</button>`,
+    );
+    expect(renderAmended(reportType)).toContain(
+      `<div class="filters" role="group" aria-label="Filter by status">\n${buttons.join('\n')}\n</div>`,
+    );
+  });
+
+  it('marks each amended requirement with its type for the filter', () => {
+    const out = renderAmended('manager');
+    expect(count(out, ' data-amended="')).toBe(8);
+    expect(count(out, '<article class="requirement ')).toBe(26);
+    for (const want of [
+      'data-status="passed" data-amended="waiver"',
+      'data-status="not-applicable" data-amended="falsePositive"',
+      'data-status="failed" data-amended="poam"',
+      'data-status="passed" data-amended="attestation"',
+      'data-status="passed" data-amended="inherited"',
+    ]) {
+      expect(out).toContain(want);
+    }
+  });
+
+  it.each(REPORT_TYPES)('emits the Go golden for amended.json as %s', (reportType) => {
+    expectValidResults(JSON.parse(amended));
+    const out = renderAmended(reportType);
+    expectSelfContained(out, true);
+    expect(out).toBe(loadFixture('expected', `amended.${reportType}.html`));
   });
 });

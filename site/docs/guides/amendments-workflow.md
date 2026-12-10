@@ -178,7 +178,7 @@ Amendments:   2 applied
 
 The waived requirement now reads `effectiveStatus: notApplicable` with `disposition: waiver`, and compliance rollups and threshold checks — which count by effective status — exclude it. The raw scanner result underneath is untouched, and the override records exactly who accepted the risk and until when.
 
-The summary says how much of the posture the amendments account for: each status line names the amendments governing requirements in it, the POA&M under `failed` included, and the Amendments block counts them by type, along with any that have lapsed and any that lapse within `--expiring-within` days (30 by default). `hdf list --json` carries the same numbers in an `amendments` object, and each per-type count equals `hdf query --disposition <type> --count` on the same file.
+The summary says how much of the posture the amendments account for: each status line names the amendment that set each requirement's status, or the one governing it where none did, so the POA&M under `failed` is included. The Amendments block counts requirements by governing amendment type, along with any that have lapsed and any that lapse within `--expiring-within` days (30 by default). `hdf list --json` carries the same numbers in an `amendments` object, and each per-type count equals `hdf query --disposition <type> --count` on the same file.
 
 ## Scaffolding at scale
 

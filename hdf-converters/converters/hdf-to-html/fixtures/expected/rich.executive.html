@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-8niHkNd3MWeaLiFb0O47hR5NXEwDnmbycK+zHXeWXN0='" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-rjVBzuNC8vhv5NUQ+MpkCU9cAc77ukUSB+04bJQCN8Y='" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="light dark" />
 <title>HDF Assessment Report</title>
@@ -256,6 +256,11 @@ details.fold > summary > .count { flex: none; margin-left: auto; }
 .stat-total { background: none; color: var(--pico-color); border: var(--pico-border-width) dashed var(--pico-form-element-border-color); border-left: 6px solid var(--pico-s-unknown); }
 .bar { display: flex; gap: 2px; height: 0.8rem; border-radius: 5rem; overflow: hidden; background: var(--pico-progress-background-color); margin-top: auto; }
 .stats + .bar { margin-top: 1rem; }
+/* Amendment counts are neither a status nor a severity, so they carry no status
+   colour; the panel spans the dashboard beneath the three it qualifies. */
+.dashboard .amendments { grid-column: 1 / -1; }
+.amendments > .lead { margin: 0 0 0.7rem; }
+.stat-neutral { background: none; color: var(--pico-color); border: var(--pico-border-width) solid var(--pico-muted-border-color); border-left: 6px solid var(--pico-muted-color); }
 .seg { flex: var(--n) 0 0; background: var(--c); }
 
 .compliance { text-align: center; align-items: center; }
@@ -264,6 +269,7 @@ details.fold > summary > .count { flex: none; margin-left: auto; }
 .compliance > h3 { align-self: flex-start; margin-bottom: 0; }
 .compliance > p { margin: 0; }
 .compliance > .level { margin-bottom: 0.45rem; }
+.compliance > .raw { font-size: 0.88rem; font-weight: 600; }
 /* The ring: the percentage swept out of the track, with the same number printed
    inside it, and the engine's 60/90 bands as its colour. The auto block margins
    centre it in whatever height the row settles on. */
@@ -311,6 +317,10 @@ article.requirement > details { margin: 0; }
 article.requirement summary { line-height: inherit; padding: 0.7rem 2.6rem 0.7rem 0.95rem; position: relative; }
 article.requirement summary::after { position: absolute; right: 1.1rem; top: calc(50% - 0.5rem); margin-inline-start: 0; }
 article.requirement summary:hover { background: var(--pico-card-sectioning-background-color); }
+/* An amended requirement's status cell: the effective badge, with the amendment
+   that decides it and the raw status beneath it, in the same grid column. */
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+.amended { font-size: 0.78rem; color: var(--pico-muted-color); }
 article.requirement details[open] > summary { border-bottom: var(--pico-border-width) solid var(--pico-muted-border-color); background: var(--pico-card-sectioning-background-color); }
 article.requirement details[open] > summary { position: sticky; top: 3.4rem; z-index: 5; }
 .req-body { padding: 0.9rem 1.1rem 1.1rem; }
@@ -387,7 +397,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <div class="panel">
 <h3>Requirements</h3>
 <ul class="stats">
-<li class="stat c-passed"><span class="num">1</span><span class="lbl">Passed</span><span class="sub">0 individual checks passed</span></li>
+<li class="stat c-passed"><span class="num">1</span><span class="lbl">Passed</span><span class="sub">0 individual checks passed</span><span class="sub">1 by waiver</span></li>
 <li class="stat c-failed"><span class="num">3</span><span class="lbl">Failed</span><span class="sub">0 individual checks passed, 23 failed out of 43 total checks</span></li>
 <li class="stat c-not-applicable"><span class="num">0</span><span class="lbl">Not Applicable</span></li>
 <li class="stat c-not-reviewed"><span class="num">0</span><span class="lbl">Not Reviewed</span></li>
@@ -411,7 +421,17 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <h3 id="compliance-heading">Compliance</h3>
 <div class="gauge" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="25.00" aria-labelledby="compliance-heading" style="--pct:25.00"><span class="pct">25.00%</span></div>
 <p class="level">Low compliance</p>
+<p class="raw">Raw, without amendments: 0.00%</p>
 <p class="formula">Passed / (Passed + Failed + Not Reviewed + Error) × 100</p>
+</div>
+<div class="panel amendments">
+<h3>Amendments</h3>
+<p class="lead">1 of 4 requirements have an amendment in force, each counted below by its most recent one.</p>
+<ul class="stats">
+<li class="stat stat-neutral"><span class="num">1</span><span class="lbl">Waiver</span></li>
+<li class="stat stat-neutral"><span class="num">0</span><span class="lbl">Expired, not applied</span></li>
+<li class="stat stat-neutral"><span class="num">0</span><span class="lbl">Expiring within 30 days</span></li>
+</ul>
 </div>
 </div>
 <details class="fold" id="block-1" open="open">
@@ -419,13 +439,30 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <div class="fold-body">
 <div class="table-wrap">
 <table class="summary" aria-label="Status by baseline">
-<thead><tr><th scope="col">Baseline</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Not Reviewed</th><th scope="col">Not Applicable</th><th scope="col">Error</th><th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>
+<thead><tr><th scope="col">Baseline</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Not Reviewed</th><th scope="col">Not Applicable</th><th scope="col">Error</th><th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>
 <tbody>
-<tr><th scope="row">OWASP ZAP Scan of http://code.jquery.com</th><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0.00%</td></tr>
-<tr><th scope="row">OWASP ZAP Scan of http://mymac.com:8191</th><td>1</td><td>2</td><td>0</td><td>0</td><td>0</td><td>3</td><td>33.33%</td></tr>
+<tr><th scope="row">OWASP ZAP Scan of http://code.jquery.com</th><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0.00%</td><td>0.00%</td></tr>
+<tr><th scope="row">OWASP ZAP Scan of http://mymac.com:8191</th><td>1</td><td>2</td><td>0</td><td>0</td><td>0</td><td>3</td><td>33.33%</td><td>0.00%</td></tr>
 </tbody>
 <tfoot>
-<tr><th scope="row">All baselines</th><td>1</td><td>3</td><td>0</td><td>0</td><td>0</td><td>4</td><td>25.00%</td></tr>
+<tr><th scope="row">All baselines</th><td>1</td><td>3</td><td>0</td><td>0</td><td>0</td><td>4</td><td>25.00%</td><td>0.00%</td></tr>
+</tfoot>
+</table>
+</div>
+</div>
+</details>
+<details class="fold" id="block-2" open="open">
+<summary><h3>Amendments by baseline</h3><span class="count">2</span></summary>
+<div class="fold-body">
+<div class="table-wrap">
+<table class="summary" aria-label="Amendments by baseline">
+<thead><tr><th scope="col">Baseline</th><th scope="col">Waiver</th></tr></thead>
+<tbody>
+<tr><th scope="row">OWASP ZAP Scan of http://code.jquery.com</th><td>0</td></tr>
+<tr><th scope="row">OWASP ZAP Scan of http://mymac.com:8191</th><td>1</td></tr>
+</tbody>
+<tfoot>
+<tr><th scope="row">All baselines</th><td>1</td></tr>
 </tfoot>
 </table>
 </div>
@@ -435,7 +472,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <section id="assessment" class="card" aria-labelledby="assessment-heading">
 <h2 id="assessment-heading">Assessment</h2>
 <div class="facts">
-<details class="fold" id="block-2">
+<details class="fold" id="block-3">
 <summary><h3>Document</h3><span class="count">4</span></summary>
 <div class="fold-body">
 <dl>
@@ -444,10 +481,10 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <dt>Assessed</dt><dd>2018-12-06T10:53:11Z</dd>
 <dt>System reference</dt><dd>systems/portal.hdf-system.json</dd>
 </dl>
-<p class="to-top"><a href="#block-2">Back to the top of the document facts</a></p>
+<p class="to-top"><a href="#block-3">Back to the top of the document facts</a></p>
 </div>
 </details>
-<details class="fold" id="block-3">
+<details class="fold" id="block-4">
 <summary><h3>Runner</h3><span class="count">4</span></summary>
 <div class="fold-body">
 <dl>
@@ -456,7 +493,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <dt>Architecture</dt><dd>x86_64</dd>
 <dt>Release</dt><dd>22.04</dd>
 </dl>
-<p class="to-top"><a href="#block-3">Back to the top of the runner facts</a></p>
+<p class="to-top"><a href="#block-4">Back to the top of the runner facts</a></p>
 </div>
 </details>
 </div>
@@ -464,7 +501,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <section id="components" class="card" aria-labelledby="components-heading">
 <h2 id="components-heading">Components (2)</h2>
 <div class="components">
-<details class="fold component" id="block-4">
+<details class="fold component" id="block-5">
 <summary><h3>code.jquery.com <span class="type">application</span></h3><span class="count">5</span></summary>
 <div class="fold-body">
 <dl>
@@ -480,10 +517,10 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <ul class="chips">
 <li><span class="k">cmdb</span><span class="v">CI0067890</span></li>
 </ul>
-<p class="to-top"><a href="#block-4">Back to the top of code.jquery.com</a></p>
+<p class="to-top"><a href="#block-5">Back to the top of code.jquery.com</a></p>
 </div>
 </details>
-<details class="fold component" id="block-5">
+<details class="fold component" id="block-6">
 <summary><h3>mymac.com <span class="type">application</span></h3><span class="count">6</span></summary>
 <div class="fold-body">
 <dl>
@@ -500,7 +537,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <li><span class="k">cmdb</span><span class="v">CI0012345</span></li>
 <li><span class="k">emass</span><span class="v">1234</span></li>
 </ul>
-<p class="to-top"><a href="#block-5">Back to the top of mymac.com</a></p>
+<p class="to-top"><a href="#block-6">Back to the top of mymac.com</a></p>
 </div>
 </details>
 </div>
@@ -526,7 +563,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
   }
 
   function currentTheme() {
-    var chosen = root.getAttribute('data-theme');
+    var chosen = root.dataset.theme;
     if (chosen === 'dark' || chosen === 'light') {
       return chosen;
     }
@@ -557,11 +594,11 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 
   var saved = recall();
   if (saved === 'dark' || saved === 'light') {
-    root.setAttribute('data-theme', saved);
+    root.dataset.theme = saved;
   }
   toggle.addEventListener('click', function () {
     var next = currentTheme() === 'dark' ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
+    root.dataset.theme = next;
     remember(next);
     showTheme();
   });
@@ -570,17 +607,17 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
   // Print the whole report, in the light palette, whatever is open on screen.
   var beforePrint = null;
   window.addEventListener('beforeprint', function () {
-    beforePrint = root.getAttribute('data-theme');
-    root.setAttribute('data-theme', 'light');
+    beforePrint = 'theme' in root.dataset ? root.dataset.theme : null;
+    root.dataset.theme = 'light';
     all('details').forEach(function (d) {
       d.open = true;
     });
   });
   window.addEventListener('afterprint', function () {
     if (beforePrint === null) {
-      root.removeAttribute('data-theme');
+      delete root.dataset.theme;
     } else {
-      root.setAttribute('data-theme', beforePrint);
+      root.dataset.theme = beforePrint;
     }
   });
 
@@ -604,8 +641,13 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
   }
 
   function matches(d, query) {
-    if (status !== 'all') {
-      if (d.getAttribute('data-status') !== status) {
+    // Amended selects every requirement with an amendment in force, whatever its status.
+    if (status === 'amended') {
+      if (!('amended' in d.dataset)) {
+        return false;
+      }
+    } else if (status !== 'all') {
+      if (d.dataset.status !== status) {
         return false;
       }
     }
@@ -652,7 +694,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 
   buttons.forEach(function (b) {
     b.addEventListener('click', function () {
-      status = b.getAttribute('data-status');
+      status = b.dataset.status;
       buttons.forEach(function (other) {
         other.setAttribute('aria-pressed', other === b ? 'true' : 'false');
       });
