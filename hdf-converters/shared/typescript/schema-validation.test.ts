@@ -118,13 +118,16 @@ describe('every vendored schema', () => {
   // registered under its own $id, which is exactly the URL such a $ref uses.
   const companionsFor = (path: string): Record<string, string> => {
     const dir = dirname(path);
+    const idOf = (p: string): string | undefined => (JSON.parse(readFileSync(p, 'utf-8')) as { $id?: string }).$id;
+    const own = idOf(path);
     const map: Record<string, string> = {};
     for (const f of readdirSync(dir).filter((n) => n.endsWith('.json') && n !== 'provenance.json')) {
       const full = join(dir, f);
       if (full === path) continue;
       try {
-        const id = (JSON.parse(readFileSync(full, 'utf-8')) as { $id?: string }).$id;
-        if (id) map[id] = full;
+        const id = idOf(full);
+        // A sibling with the schema's own $id is another version of it, not a reference.
+        if (id && id !== own) map[id] = full;
       } catch {
         /* not a schema; skip */
       }
