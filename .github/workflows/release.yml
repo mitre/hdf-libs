@@ -601,6 +601,8 @@ jobs:
     if: ${{ !contains(github.ref_name, '-rc') }}
     permissions:
       contents: read
+      # Capped by this grant, so the called job's own artifact read needs it here too.
+      actions: read
       pages: write
       id-token: write
     uses: $/.github/workflows/deploy-schemas.yml
