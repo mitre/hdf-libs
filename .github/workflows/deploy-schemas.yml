@@ -27,6 +27,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      # Lets the artifact wait below read this run's artifact list; deploy-pages
+      # does not need it, reading artifacts with the Actions runtime token.
+      actions: read
       # Only this job deploys, so the Pages write and the OIDC token it exchanges
       # for it stay here rather than being inherited by a job added later.
       pages: write
@@ -63,9 +66,28 @@ jobs:
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/.vitepress/dist
+
+      # deploy-pages reads this run's artifact list once and never retries, and the
+      # list has reported a fresh artifact missing a second after its upload finalized.
+      - name: Wait for the uploaded artifact to be listable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          for _ in $(seq 30); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              --jq '.artifacts[].id' | grep -qx "$ARTIFACT_ID"; then
+              echo "artifact $ARTIFACT_ID is listable"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "artifact $ARTIFACT_ID was not listable within 60s" >&2
+          exit 1
 
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
