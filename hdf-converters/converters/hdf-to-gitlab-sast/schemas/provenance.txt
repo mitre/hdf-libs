@@ -1,0 +1,22 @@
+# GitLab SAST report schemas — provenance
+
+The official JSON Schemas for GitLab's SAST report artifact, the documents this
+exporter writes. One file per schema version the exporter can target.
+
+- **Source:** gitlab-org/security-products/security-report-schemas,
+  `dist/sast-report-format.json` at each version's tag.
+
+  - `sast-report-format-15.0.7.json`: tag `v15.0.7`, commit `12d0c70e8b5667054cd0224af0c5f3a1e21d9155`,
+    sha256 `38e5d41cea595af2abf67aeb0edaba1668c5f6ecad6ffa76a85ce3b9eb874332`
+  - `sast-report-format-15.1.4.json`: tag `v15.1.4`, commit `2338bb3425aac1af974bb2b12649ecfecdfa7358`,
+    sha256 `2d488750975f48c816dffb81a0a582c0579843f9b52b86b61791d8c0c157304c`
+  - `sast-report-format-15.2.5.json`: tag `v15.2.5`, commit `94999aa479bd7607fb28e28701754021fe3a6723`,
+    sha256 `1d2d2717fe7bd7bc5f3428bcfc4c3f2b7d60dbe27482602f99041da57afc33d8`
+
+- **Retrieved:** 2026-12-09, byte-identical to the tag; no local edits.
+- **JSON Schema draft:** draft-07. Self-contained: no external `$ref`s.
+- **Why these three:** GitLab validates a report against the version it declares, and
+  accepts 15.0.0 through 15.2.5 (the `supported_versions` file of
+  gitlab-org/ruby/gems/gitlab-security_report_schemas, tag
+  `v0.2.1.min15.0.0.max15.2.5`, read 2026-12-09). These are the newest patch of each
+  supported minor. ADR-0027 records which one the exporter targets by default.
