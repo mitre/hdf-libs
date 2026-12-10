@@ -1605,7 +1605,8 @@ function summaryHead(first: string): string {
 
 /** Counts the requirements each type in `types` governs; `name` is already HTML. */
 function amendmentRow(name: string, a: AmendmentCounts, types: readonly string[]): string {
-  return `<tr><th scope="row">${name}</th>${types.map((kind) => `<td>${a.byType[kind] ?? 0}</td>`).join('')}</tr>`;
+  const cells = types.map((kind) => `<td>${a.byType[kind] ?? 0}</td>`).join('');
+  return `<tr><th scope="row">${name}</th>${cells}</tr>`;
 }
 
 function amendmentHead(first: string, types: readonly string[]): string {

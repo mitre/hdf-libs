@@ -139,26 +139,33 @@ function addGroup(out: AmendmentCounts, group: AmendmentGroup, days: number): vo
   const ref = referenceInstant(group.now);
   const refIso = ref.toISOString();
   const windowEnd = ref.getTime() + days * DAY_MS;
-
   for (const baseline of group.baselines) {
     for (const req of baseline.requirements ?? []) {
-      const status = group.statusOf ? group.statusOf(req) : '';
-      const bucket = (out.byEffectiveStatus[status] ??= { total: 0, byType: {} });
-      bucket.total++;
-
-      const entries = amendmentEntries(req);
-      out.expired += entries.filter((e) => overrideExpired(e, refIso)).length;
-      const governing = governingAmendment(req, entries, refIso);
-      if (governing) {
-        out.applied++;
-        out.byType[governing.kind] = (out.byType[governing.kind] ?? 0) + 1;
-        const credited = statusCredit(req, entries, refIso, governing.kind);
-        bucket.byType[credited] = (bucket.byType[credited] ?? 0) + 1;
-        // A governing entry has not lapsed, so only the window's far edge needs
-        // checking; the edge itself is inside the window.
-        const expires = governing.entry.expiresAt ? parseTimestamp(governing.entry.expiresAt) : null;
-        if (expires && expires.getTime() <= windowEnd) out.expiringWithin.count++;
-      }
+      addRequirement(out, req, group.statusOf ? group.statusOf(req) : '', refIso, windowEnd);
     }
   }
+}
+
+function addRequirement(
+  out: AmendmentCounts,
+  req: EvaluatedRequirement,
+  status: string,
+  refIso: string,
+  windowEnd: number
+): void {
+  const bucket = (out.byEffectiveStatus[status] ??= { total: 0, byType: {} });
+  bucket.total++;
+
+  const entries = amendmentEntries(req);
+  out.expired += entries.filter((e) => overrideExpired(e, refIso)).length;
+  const governing = governingAmendment(req, entries, refIso);
+  if (!governing) return;
+  out.applied++;
+  out.byType[governing.kind] = (out.byType[governing.kind] ?? 0) + 1;
+  const credited = statusCredit(req, entries, refIso, governing.kind);
+  bucket.byType[credited] = (bucket.byType[credited] ?? 0) + 1;
+  // A governing entry has not lapsed, so only the window's far edge needs
+  // checking; the edge itself is inside the window.
+  const expires = governing.entry.expiresAt ? parseTimestamp(governing.entry.expiresAt) : null;
+  if (expires && expires.getTime() <= windowEnd) out.expiringWithin.count++;
 }

@@ -135,30 +135,37 @@ func (out *AmendmentCounts) addGroup(g AmendmentGroup, expiringDays int) {
 			if g.StatusOf != nil {
 				status = g.StatusOf(req)
 			}
-			bucket := out.ByEffectiveStatus[status]
-			if bucket.ByType == nil {
-				bucket.ByType = map[string]int{}
-			}
-			bucket.Total++
-
-			entries := amendmentEntries(req)
-			for _, e := range entries {
-				if hdfutil.OverrideExpired(e, ref) {
-					out.Expired++
-				}
-			}
-			if kind, governing, ok := governingAmendment(req, entries, ref); ok {
-				out.Applied++
-				out.ByType[kind]++
-				bucket.ByType[statusCredit(req, entries, ref, kind)]++
-				// A governing entry has not lapsed, so only the window's far edge
-				// needs checking; the edge itself is inside the window.
-				if !governing.ExpiresAt.IsZero() && withinDays(governing.ExpiresAt, ref, expiringDays) {
-					out.ExpiringWithin.Count++
-				}
-			}
-			out.ByEffectiveStatus[status] = bucket
+			out.addRequirement(req, status, ref, expiringDays)
 		}
+	}
+}
+
+func (out *AmendmentCounts) addRequirement(req hdf.EvaluatedRequirement, status string, ref time.Time, expiringDays int) {
+	bucket := out.ByEffectiveStatus[status]
+	if bucket.ByType == nil {
+		bucket.ByType = map[string]int{}
+	}
+	bucket.Total++
+	// ByType is a map, so the credit below still lands in the stored bucket.
+	out.ByEffectiveStatus[status] = bucket
+
+	entries := amendmentEntries(req)
+	for _, e := range entries {
+		if hdfutil.OverrideExpired(e, ref) {
+			out.Expired++
+		}
+	}
+	kind, governing, ok := governingAmendment(req, entries, ref)
+	if !ok {
+		return
+	}
+	out.Applied++
+	out.ByType[kind]++
+	bucket.ByType[statusCredit(req, entries, ref, kind)]++
+	// A governing entry has not lapsed, so only the window's far edge
+	// needs checking; the edge itself is inside the window.
+	if !governing.ExpiresAt.IsZero() && withinDays(governing.ExpiresAt, ref, expiringDays) {
+		out.ExpiringWithin.Count++
 	}
 }
 

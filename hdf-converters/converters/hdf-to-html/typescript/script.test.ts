@@ -10,6 +10,9 @@ import { SCRIPT } from './assets.js';
 
 type Listener = () => void;
 
+/** The attribute a dataset key names: amendedBy → data-amended-by. */
+const dataAttribute = (key: string): string => `data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
 class El {
   attrs = new Map<string, string>();
   classes = new Set<string>();
@@ -25,6 +28,23 @@ class El {
   summary: { textContent: string } | null = null;
 
   classList = { add: (name: string) => void this.classes.add(name) };
+
+  /** A browser's dataset: a live view of the data-* attributes, as in the DOM spec. */
+  dataset: Record<string, string | undefined> = new Proxy(
+    {},
+    {
+      get: (_, key) => (typeof key === 'string' ? this.attrs.get(dataAttribute(key)) : undefined),
+      has: (_, key) => typeof key === 'string' && this.attrs.has(dataAttribute(key)),
+      set: (_, key, value) => {
+        if (typeof key === 'string') this.attrs.set(dataAttribute(key), String(value));
+        return true;
+      },
+      deleteProperty: (_, key) => {
+        if (typeof key === 'string') this.attrs.delete(dataAttribute(key));
+        return true;
+      },
+    }
+  );
 
   getAttribute(name: string): string | null {
     return this.attrs.get(name) ?? null;

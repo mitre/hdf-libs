@@ -1496,7 +1496,7 @@ func TestConvertHDFToHTML_ThemeSwitchInEveryReportType(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(html, "<script>"))
 		assert.Contains(t, html, "<html lang=\"en\">\n", "the document states no theme; the reader's choice is applied when it is opened")
 	}
-	for _, want := range []string{"theme-toggle", "data-theme", "localStorage", "prefers-color-scheme", "beforeprint"} {
+	for _, want := range []string{"theme-toggle", "dataset.theme", "localStorage", "prefers-color-scheme", "beforeprint"} {
 		assert.Contains(t, script, want)
 	}
 	// The report layer declares its palette under the same three scopes the

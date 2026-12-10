@@ -51,6 +51,7 @@ const (
 	closeSpan    = "</span>"
 	closeSection = "</section>"
 	closeList    = "</ul>"
+	closeItem    = "</span></li>"
 	rowOpen      = "<tr><td>"
 	cell         = "</td><td>"
 	textCell     = `</td><td class="text">`
@@ -664,7 +665,7 @@ func (r *renderer) chips(heading string, m map[string]string) {
 	r.line("<h4>" + heading + "</h4>")
 	r.line(`<ul class="chips">`)
 	for _, k := range keys {
-		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(m[k]) + "</span></li>")
+		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(m[k]) + closeItem)
 	}
 	r.line(closeList)
 }
@@ -970,7 +971,7 @@ func (r *renderer) amendmentPanel(t *statusTally) {
 
 // neutralStat is a count with no status or severity colour; label is HTML.
 func neutralStat(n int, label string) string {
-	return `<li class="stat stat-neutral"><span class="num">` + strconv.Itoa(n) + `</span><span class="lbl">` + label + "</span></li>"
+	return `<li class="stat stat-neutral"><span class="num">` + strconv.Itoa(n) + `</span><span class="lbl">` + label + closeItem
 }
 
 // complianceLevel bands the engine's compliance percentage at 90 and 60.
@@ -1691,7 +1692,7 @@ func (r *renderer) tagChips(tags map[string]interface{}) {
 	f := r.openFold("", "", r.detailHeading(), "Tags", "the tags", len(keys))
 	r.line(`<ul class="chips">`)
 	for _, k := range keys {
-		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(values[k]) + "</span></li>")
+		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(values[k]) + closeItem)
 	}
 	r.line(closeList)
 	r.closeFold(f)
