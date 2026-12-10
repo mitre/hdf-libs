@@ -52,7 +52,7 @@ export function loadProblemDocs(file = join(HERE, 'problems.yaml')): Record<stri
       );
     }
     if (entry.code !== undefined && (typeof entry.code !== 'string' || !/^[A-Z][A-Z_]*$/.test(entry.code))) {
-      throw new Error(`problems.yaml: ${type} has code ${String(entry.code)}, which is not an mcperr code`);
+      throw new Error(`problems.yaml: ${type} has code ${JSON.stringify(entry.code)}, which is not an mcperr code`);
     }
     if (typeof entry.status !== 'number' || entry.status < 400 || entry.status > 599) {
       throw new Error(`problems.yaml: ${type} has status ${String(entry.status)}, not a 4xx or 5xx`);

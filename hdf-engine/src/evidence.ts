@@ -7,7 +7,7 @@
 
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { generateHash, type HashAlgorithm } from '@mitre/hdf-utilities';
+import { compareCodePoint, generateHash, type HashAlgorithm } from '@mitre/hdf-utilities';
 import { agentOverrideCount } from './compliance.js';
 import type { HDFResults } from '@mitre/hdf-schema';
 
@@ -299,7 +299,7 @@ function forEachResultsDocument(
  * outcome is deterministic across languages and runs. */
 export function completeness(planned: string[], covered: string[]): CompletenessResult {
   const coveredSet = new Set(covered);
-  const missing = planned.filter((p) => !coveredSet.has(p)).sort();
+  const missing = planned.filter((p) => !coveredSet.has(p)).sort(compareCodePoint);
   return { planned, covered, missing, complete: missing.length === 0 };
 }
 

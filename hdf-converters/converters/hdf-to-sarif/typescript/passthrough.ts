@@ -2,6 +2,7 @@
  * Carriage of SARIF property bags through HDF, and of the HDF data SARIF has no
  * field for. The Go peer is ../go/passthrough.go.
  */
+import { compareCodePoint } from '@mitre/hdf-utilities';
 import { type Obj, asArr, asMap, getStr } from '../../../shared/typescript/exportmap.js';
 
 /**
@@ -128,7 +129,7 @@ function mergeTags(own: unknown, carried: unknown): string[] {
   for (const side of [own, carried]) {
     for (const raw of asArr(side) ?? []) if (typeof raw === 'string') tags.add(raw);
   }
-  return [...tags].sort();
+  return [...tags].sort(compareCodePoint);
 }
 
 /**

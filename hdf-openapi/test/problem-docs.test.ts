@@ -57,6 +57,7 @@ describe('the problem-type table refuses a malformed entry', () => {
     ['a status outside 4xx/5xx', 'x:\n  title: T\n  status: 204\n  owner: taxonomy\n  cause: c\n  remedy: r\n', 'not a 4xx or 5xx'],
     ['an unknown owner', 'x:\n  title: T\n  status: 404\n  owner: nobody\n  cause: c\n  remedy: r\n', 'has owner nobody'],
     ['empty prose', 'x:\n  title: T\n  status: 404\n  owner: taxonomy\n  cause: "  "\n  remedy: r\n', 'has no cause'],
+    ['a code that is a mapping', 'x:\n  title: T\n  status: 404\n  owner: taxonomy\n  cause: c\n  remedy: r\n  code:\n    nested: 1\n', 'has code \\{"nested":1\\}, which'],
     ['a list instead of a mapping', '- one\n- two\n', 'did not parse to a mapping'],
     ['an entry that is not a mapping', 'x: 3\n', 'x is not a mapping'],
     // The key becomes a path segment in the site generator, so its SHAPE is as

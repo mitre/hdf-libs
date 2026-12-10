@@ -690,7 +690,7 @@ function packageFromSarifProperties(props: SarifResult['properties']): ReturnTyp
 // while Go's strconv.ParseFloat accepts hex-float literals ("0x1p3"), so each
 // language would otherwise take a value the other rejects. Neither form is a CVSS
 // score, so both languages reject both. Mirrors Go's decimalScore.
-const DECIMAL_SCORE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const DECIMAL_SCORE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 // Reads the rule's security-severity property — a GitHub Code Scanning convention
 // for carrying a CVSS base score, absent from the OASIS SARIF 2.1.0 specification

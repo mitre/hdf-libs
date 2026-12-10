@@ -135,7 +135,7 @@ jobs:
         run: |
           mkdir -p scan-artifacts
           tmp=$(mktemp -d)
-          curl -fsSL -o "$tmp/zizmor.tar.gz" \
+          curl --proto '=https' -fsSL -o "$tmp/zizmor.tar.gz" \
             "https://github.com/zizmorcore/zizmor/releases/download/v$ZIZMOR_VERSION/zizmor-x86_64-unknown-linux-gnu.tar.gz"
           echo "$ZIZMOR_SHA256  $tmp/zizmor.tar.gz" | sha256sum -c -
           tar xzf "$tmp/zizmor.tar.gz" -C "$tmp" zizmor

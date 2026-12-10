@@ -293,6 +293,7 @@ func TestConvertVeracodeToHDF_AllFlawsAccountedFor(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 194, cweResultCount, "CWE controls should have 194 total flaw results")
+	assert.Equal(t, 235, totalResults, "194 static flaws + 41 SCA vulnerabilities")
 }
 
 func TestConvertVeracodeToHDF_EntityExpansion(t *testing.T) {

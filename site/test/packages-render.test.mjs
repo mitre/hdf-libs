@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
 import path from 'path';
@@ -18,7 +18,7 @@ const PAGES_DIR = path.resolve(__dirname, '../docs/packages');
 // What that leaves these checks catching is a GENERATOR fault — a package it
 // silently skips, an index entry it omits, a link it fails to rewrite — not a
 // forgotten regeneration, which the build already makes impossible.
-test('generate the package pages', () => {
+before(() => {
   // Into an empty directory: a page left by an earlier run would otherwise
   // stand in for one this run failed to produce, and the checks below would
   // pass on stale output. Verified by mutation — skipping a package in the
