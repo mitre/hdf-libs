@@ -4,14 +4,6 @@ import (
 	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/exportmap"
 )
 
-// regionIntFields are the SARIF region members HDF can carry through the
-// sarif-region tag. They are integers in SARIF; a carried value that is not a
-// whole number is dropped rather than coerced.
-var regionIntFields = []string{
-	"startLine", "startColumn", "endLine", "endColumn",
-	"charOffset", "charLength", "byteOffset", "byteLength",
-}
-
 // buildLocations maps a requirement's location onto SARIF locations.
 //
 // HDF Source_Location is {ref, line} and closed, so column and end positions
@@ -29,13 +21,7 @@ func buildLocations(
 	// REQUIREMENT, so without this every result of a rule reports at the first
 	// one's location — a rule with ten findings in ten places came back claiming
 	// all ten were at the first.
-	source, _ := exportmap.AsMap(req["sourceLocation"])
-	perRegion := map[string]interface{}{}
-	if per := carriedResultLocation(req, ordinal); len(per) > 0 {
-		source = per
-		perRegion, _ = exportmap.AsMap(per["region"])
-	}
-	region := buildRegion(req, source, perRegion)
+	source, region := exportmap.ResultLocation(req, ordinal)
 	uri := exportmap.GetStr(source, "ref")
 	bag := carried.find(address{On: onLocation, Baseline: baselineName, RuleID: ruleID})
 
@@ -60,55 +46,6 @@ func buildLocations(
 		return nil
 	}
 	return []interface{}{location}
-}
-
-// buildRegion assembles a SARIF region, in precedence order: the per-result
-// carried region, then the requirement-level sarif-region tag, then
-// sourceLocation.line for startLine. The per-result region is most specific —
-// it is the one the tool reported for THIS finding — so it wins.
-func buildRegion(req, source, perResult map[string]interface{}) map[string]interface{} {
-	tags, _ := exportmap.AsMap(req["tags"])
-	carried, _ := exportmap.AsMap(tags[regionTag])
-
-	region := map[string]interface{}{}
-	for _, field := range regionIntFields {
-		if v, ok := wholeNumber(perResult[field]); ok {
-			region[field] = v
-			continue
-		}
-		if v, ok := wholeNumber(carried[field]); ok {
-			region[field] = v
-		}
-	}
-	if _, ok := region["startLine"]; !ok {
-		if v, ok := wholeNumber(source["line"]); ok {
-			region["startLine"] = v
-		}
-	}
-	exportmap.SetIf(region, "sourceLanguage", exportmap.GetStr(carried, "sourceLanguage"))
-	// Per-result snippet first, then the requirement-level sarif-region tag.
-	for _, src := range []map[string]interface{}{perResult, carried} {
-		snippet, ok := exportmap.AsMap(src["snippet"])
-		if !ok {
-			continue
-		}
-		if text := exportmap.GetStr(snippet, "text"); text != "" {
-			region["snippet"] = map[string]interface{}{"text": text}
-			break
-		}
-	}
-	return region
-}
-
-// wholeNumber reports a JSON number that is a positive whole value, which is
-// what every SARIF region position is. A fractional or non-positive value is not
-// a line or column, so it is dropped rather than truncated into a wrong one.
-func wholeNumber(v interface{}) (float64, bool) {
-	f, ok := v.(float64)
-	if !ok || f <= 0 || f != float64(int64(f)) {
-		return 0, false
-	}
-	return f, true
 }
 
 // buildSuppressions maps HDF overrides onto SARIF suppressions.
@@ -177,26 +114,3 @@ func carriedSuppressions(req map[string]interface{}) []interface{} {
 
 // suppressionStatuses is the SARIF review-status enum.
 var suppressionStatuses = map[string]bool{"accepted": true, "underReview": true, "rejected": true}
-
-// carriedResultLocation reads the location sarif-to-hdf carried for the result at
-// this ordinal, shaped like a Source_Location so it drops straight into the
-// requirement-level path: {ref, region}. Returns nil when nothing was carried.
-func carriedResultLocation(req map[string]interface{}, ordinal int) map[string]interface{} {
-	tags, ok := exportmap.AsMap(req["tags"])
-	if !ok {
-		return nil
-	}
-	entries, ok := exportmap.AsSlice(tags["sarif-results"])
-	if !ok || ordinal < 0 || ordinal >= len(entries) {
-		return nil
-	}
-	entry, ok := exportmap.AsMap(entries[ordinal])
-	if !ok {
-		return nil
-	}
-	loc, ok := exportmap.AsMap(entry["location"])
-	if !ok || len(loc) == 0 {
-		return nil
-	}
-	return loc
-}

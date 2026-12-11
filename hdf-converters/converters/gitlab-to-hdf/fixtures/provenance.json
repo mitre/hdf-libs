@@ -11,6 +11,12 @@
       "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.1.0/dist/dast-report-format.json",
       "sha256": "cec7d3049393f147d327f11326974b6b727fb5165c51668b5cef8cd5cf9710c6",
       "retrieved": "2026-09-20"
+    },
+    {
+      "file": "dependency_scanning-report-format-15.0.0.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.0.0/dist/dependency-scanning-report-format.json",
+      "sha256": "4dc7f51ecf4c930fa855b1c3857c1809749fd3ccc2614e86f12b0c5417c9178a",
+      "retrieved": "2026-12-09"
     }
   ]
 }

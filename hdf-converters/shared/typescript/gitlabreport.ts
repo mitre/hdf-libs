@@ -1,0 +1,545 @@
+/**
+ * Builds GitLab security reports — the SAST and Dependency Scanning artifacts —
+ * from HDF results, as ADR-0027 decides. Mirrors shared/go/gitlabreport: both
+ * work on generically parsed JSON and encode with sorted keys, so they write the
+ * same bytes.
+ */
+import { impactToSeverity, parsePurl, sha256 } from '@mitre/hdf-utilities';
+import { emitConverterWarning, parseHdf, requireHdfResults } from './converterutil.js';
+import {
+  type Obj,
+  asArr,
+  asMap,
+  canonicalize,
+  defaultDescription,
+  getStr,
+  impactOverrideInForce,
+  resultLocation,
+  setIf,
+  statusOf,
+  stringSlice,
+  stringifyDocument,
+  stringifyLine,
+} from './exportmap.js';
+import { compileSchema, schemaErrors } from './schema-compile.js';
+import { UNRATED_SEVERITY_TAG, UNRATED_SEVERITY_VALUE } from './unrated.js';
+
+/** The report type, GitLab's scan.type. */
+export type Kind = 'sast' | 'dependency_scanning';
+
+/** The schema version a bare --to target writes (ADR-0027 §7). */
+export const DEFAULT_VERSION = '15.0.7';
+
+/** The schema versions offered: the newest patch of each minor GitLab supports. */
+export const VERSIONS: readonly string[] = ['15.0.7', '15.1.4', '15.2.5'];
+
+/** Reasons a failed requirement produced no finding (ADR-0027 §2). */
+export const SKIP_NO_FILE = 'no file';
+export const SKIP_NO_PACKAGE = 'no package';
+
+/** What one conversion writes. */
+export interface Options {
+  /** Schema version; empty means DEFAULT_VERSION. */
+  version?: string;
+  /** The one baseline to export; empty means all of them. */
+  baseline?: string;
+}
+
+/** A built report and the findings that could not be written. */
+export interface Report {
+  document: Obj;
+  skipped: Record<string, number>;
+}
+
+/** Vendored schemas by version. */
+export type Schemas = Readonly<Record<string, object>>;
+
+/** Builds, validates and encodes a report. Mirrors Go's Export. */
+export async function exportReport(
+  input: string,
+  kind: Kind,
+  converterName: string,
+  converterVersion: string,
+  options: Options,
+  schemas: Schemas
+): Promise<string> {
+  const version = versionOf(options);
+  if (!VERSIONS.includes(version)) {
+    throw new Error(
+      `${converterName}: unsupported GitLab report schema version "${version}"; supported: ${VERSIONS.join(', ')}`
+    );
+  }
+  const schema = schemas[version];
+  if (!schema) throw new Error(`${converterName}: no vendored schema for ${version}`);
+  const report = await buildReport(input, kind, converterName, converterVersion, options, schema);
+  const errors = schemaErrors(compileSchema(schema), report.document);
+  if (errors !== null) {
+    throw new Error(`${converterName}: the report does not validate against GitLab schema ${version}:\n${errors}`);
+  }
+  warnSkipped(converterName, report.skipped);
+  return `${stringifyDocument(canonicalize(report.document))}\n`;
+}
+
+function warnSkipped(converterName: string, skipped: Record<string, number>): void {
+  const reasons = Object.keys(skipped).sort();
+  if (reasons.length === 0) return;
+  const total = reasons.reduce((n, r) => n + skipped[r]!, 0);
+  const parts = reasons.map((r) => `${skipped[r]} with ${r}`);
+  emitConverterWarning(`${converterName}: ${total} failed finding(s) not written: ${parts.join(', ')}`);
+}
+
+function versionOf(options: Options): string {
+  return options.version || DEFAULT_VERSION;
+}
+
+/** Assembles a report without validating it. Mirrors Go's Build. */
+export async function buildReport(
+  input: string,
+  kind: Kind,
+  converterName: string,
+  converterVersion: string,
+  options: Options,
+  schema: object
+): Promise<Report> {
+  const version = versionOf(options);
+  let vectors: VectorPattern[];
+  try {
+    vectors = vectorPatterns(schema);
+  } catch (e) {
+    throw new Error(
+      `${converterName}: reading the cvss_vectors patterns of schema ${version}: ${e instanceof Error ? e.message : String(e)}`
+    );
+  }
+  const { doc, items } = requireHdfResults(input, converterName);
+  const selected = selectBaselines(items, options.baseline ?? '', converterName);
+  const skipped: Record<string, number> = {};
+  const vulnerabilities: Obj[] = [];
+  for (const baseline of selected) {
+    const name = getStr(baseline, 'name');
+    for (const raw of asArr(baseline.requirements) ?? []) {
+      const req = asMap(raw);
+      if (!req || statusOf(req).rollup !== 'failed') continue;
+      const { found, skips } = await findings(req, name, kind, vectors);
+      vulnerabilities.push(...found);
+      for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
+    }
+  }
+  const scan = buildScan(doc, selected, kind, converterName, converterVersion);
+  const document: Obj = { version, scan, vulnerabilities };
+  if (kind === 'dependency_scanning' && version === '15.0.7') {
+    document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
+  }
+  return { document, skipped };
+}
+
+/** extensions.passthrough.gitlab, which gitlab-to-hdf writes. */
+function carriedBlock(doc: Obj): Obj | undefined {
+  return asMap(asMap(asMap(doc.extensions)?.passthrough)?.gitlab);
+}
+
+function selectBaselines(baselines: unknown[], want: string, converterName: string): Obj[] {
+  const selected: Obj[] = [];
+  const names: string[] = [];
+  for (const raw of baselines) {
+    const b = asMap(raw);
+    if (!b) continue;
+    const name = getStr(b, 'name');
+    names.push(name);
+    if (want === '' || name === want) selected.push(b);
+  }
+  if (want !== '' && selected.length === 0) {
+    throw new Error(`${converterName}: no baseline named "${want}"; the document has: ${names.join(', ')}`);
+  }
+  return selected;
+}
+
+/** One failed requirement's vulnerabilities, and each location not written, by reason. */
+async function findings(
+  req: Obj,
+  baseline: string,
+  kind: Kind,
+  vectors: VectorPattern[]
+): Promise<{ found: Obj[]; skips: Record<string, number> }> {
+  const origin = originVulnerability(req, kind);
+  if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {} };
+  const found: Obj[] = [];
+  const skips: Record<string, number> = {};
+  const skip = (reason: string): void => {
+    skips[reason] = (skips[reason] ?? 0) + 1;
+  };
+  for (const loc of locations(req)) {
+    if (loc.file === '') {
+      skip(SKIP_NO_FILE);
+      continue;
+    }
+    if (kind === 'sast') {
+      found.push(await vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors));
+      continue;
+    }
+    const pkgs = packages(req);
+    if (pkgs.length === 0) {
+      skip(SKIP_NO_PACKAGE);
+      continue;
+    }
+    for (const p of pkgs) {
+      found.push(await vulnerability(req, idName(baseline, req, loc, p), dependencyLocation(loc, p), undefined, vectors));
+    }
+  }
+  return { found, skips };
+}
+
+/** One finding. Mirrors Go's vulnerability. */
+async function vulnerability(
+  req: Obj,
+  name: string,
+  location: Obj | undefined,
+  origin: Obj | undefined,
+  vectors: VectorPattern[]
+): Promise<Obj> {
+  const vuln: Obj = {
+    id: await nameBasedUuid(name),
+    name: capped(title(req), MAX_NAME),
+    identifiers: identifiers(req),
+    location,
+    severity: severity(req, origin),
+    details: details(req),
+  };
+  setIf(vuln, 'description', defaultDescription(req));
+  setIf(vuln, 'solution', capped(labelled(req, 'fix'), MAX_SOLUTION));
+  const vectorsFound = cvssVectors(req, vectors);
+  if (vectorsFound.length > 0) vuln.cvss_vectors = vectorsFound;
+  return vuln;
+}
+
+interface Pkg {
+  name: string;
+  version: string;
+}
+
+/** The affectedPackages GitLab can name. Mirrors Go's packages. */
+function packages(req: Obj): Pkg[] {
+  const out: Pkg[] = [];
+  for (const raw of asArr(req.affectedPackages) ?? []) {
+    const p = asMap(raw);
+    if (!p) continue;
+    let name = getStr(p, 'name');
+    let version = getStr(p, 'version');
+    const parsed = parsePurl(getStr(p, 'purl'));
+    if (parsed) {
+      name = parsed.namespace ? `${parsed.namespace}/${parsed.name}` : parsed.name;
+      if (parsed.version !== null) version = parsed.version;
+    }
+    if (name !== '' && version !== '') out.push({ name, version });
+  }
+  return out;
+}
+
+function dependencyLocation(loc: Location, p: Pkg): Obj {
+  return { file: loc.file, dependency: { package: { name: p.name }, version: p.version } };
+}
+
+interface Location {
+  file: string;
+  start: number;
+  end: number;
+}
+
+/** Where the requirement failed, without repeats. Mirrors Go's locations. */
+function locations(req: Obj): Location[] {
+  const ordinals: number[] = [];
+  (asArr(req.results) ?? []).forEach((raw, i) => {
+    if (getStr(asMap(raw), 'status') === 'failed') ordinals.push(i);
+  });
+  if (ordinals.length === 0) ordinals.push(-1);
+  const out: Location[] = [];
+  for (const ordinal of ordinals) {
+    const { source, region } = resultLocation(req, ordinal);
+    const loc: Location = {
+      file: getStr(source, 'ref'),
+      start: typeof region.startLine === 'number' ? region.startLine : 0,
+      end: typeof region.endLine === 'number' ? region.endLine : 0,
+    };
+    if (!out.some((o) => o.file === loc.file && o.start === loc.start && o.end === loc.end)) out.push(loc);
+  }
+  return out;
+}
+
+function sastLocation(loc: Location): Obj {
+  const out: Obj = { file: loc.file };
+  if (loc.start > 0) out.start_line = loc.start;
+  if (loc.end > 0) out.end_line = loc.end;
+  return out;
+}
+
+const ID_PREFIX = 'https://mitre.github.io/hdf-libs/gitlab-report-id/';
+const MAX_NAME = 255;
+const MAX_SOLUTION = 7000;
+
+function idName(baseline: string, req: Obj, loc: Location, p?: Pkg): string {
+  const parts = [baseline, getStr(req, 'id'), loc.file, loc.start > 0 ? String(Math.trunc(loc.start)) : ''];
+  if (p) parts.push(p.name, p.version);
+  return ID_PREFIX + parts.join('\u0000');
+}
+
+const URL_NAMESPACE = Uint8Array.from([
+  0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8,
+]);
+
+/**
+ * RFC 9562 Appendix B.2: a UUIDv8 from SHA-256 over the URL namespace and the
+ * name. Mirrors Go's nameBasedUUID.
+ */
+async function nameBasedUuid(name: string): Promise<string> {
+  const encoded = new TextEncoder().encode(name);
+  const bytes = new Uint8Array(URL_NAMESPACE.length + encoded.length);
+  bytes.set(URL_NAMESPACE);
+  bytes.set(encoded, URL_NAMESPACE.length);
+  const h = (await sha256(bytes)).slice(0, 32).split('');
+  h[12] = '8';
+  h[16] = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
+  const s = h.join('');
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
+}
+
+function labelled(req: Obj, label: string): string {
+  for (const raw of asArr(req.descriptions) ?? []) {
+    const d = asMap(raw);
+    if (getStr(d, 'label') === label) return getStr(d, 'data');
+  }
+  return '';
+}
+
+/** Cuts s to at most limit code points, ending in an ellipsis when cut. */
+function capped(s: string, limit: number): string {
+  const points = Array.from(s);
+  return points.length <= limit ? s : `${points.slice(0, limit - 1).join('')}…`;
+}
+
+/** The whole requirement, so gitlab-to-hdf restores it unchanged. */
+function details(req: Obj): Obj {
+  return { hdf: { name: 'HDF requirement', type: 'code', lang: 'json', value: stringifyLine(canonicalize(req)) } };
+}
+
+function identifiers(req: Obj): Obj[] {
+  const id = getStr(req, 'id');
+  const out: Obj[] = [{ type: 'hdf_requirement', name: id, value: id }];
+  for (const cwe of stringSlice(req.cwe)) {
+    out.push({ type: 'cwe', name: cwe, value: cwe.replace(/^CWE-/, '') });
+  }
+  const seen = new Set<string>();
+  for (const c of cvssEntries(req)) {
+    const cve = getStr(c, 'source');
+    if (cve.slice(0, 4).toUpperCase() === 'CVE-' && !seen.has(cve)) {
+      seen.add(cve);
+      out.push({ type: 'cve', name: cve, value: cve });
+    }
+  }
+  return out;
+}
+
+function cvssEntries(req: Obj): Obj[] {
+  return (asArr(req.cvss) ?? []).flatMap((raw) => {
+    const c = asMap(raw);
+    return c ? [c] : [];
+  });
+}
+
+const MAX_CVSS = 10;
+
+function cvssVectors(req: Obj, forms: VectorPattern[]): Obj[] {
+  const out: Obj[] = [];
+  for (const c of cvssEntries(req)) {
+    const vector = getStr(c, 'baseVector');
+    const n = Array.from(vector).length;
+    if (forms.some((f) => n >= f.min && n <= f.max && f.re.test(vector)) && out.length < MAX_CVSS) {
+      out.push({ vendor: 'unknown', vector });
+    }
+  }
+  return out;
+}
+
+async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Promise<Obj> {
+  const vuln = await vulnerability(req, '', asMap(origin.location), origin, vectors);
+  vuln.id = origin.id;
+  vuln.identifiers = origin.identifiers;
+  return vuln;
+}
+
+/** The GitLab vulnerability gitlab-to-hdf kept in requirement.code. */
+function originVulnerability(req: Obj, kind: Kind): Obj | undefined {
+  // asMap rejects anything that is not one JSON object; parseHdf throws on non-JSON.
+  let v: Obj | undefined;
+  try {
+    v = asMap(parseHdf<unknown>(getStr(req, 'code')));
+  } catch {
+    return undefined;
+  }
+  const loc = asMap(v?.location);
+  if (!v || getStr(v, 'id') === '' || (asArr(v.identifiers) ?? []).length === 0 || getStr(loc, 'file') === '') {
+    return undefined;
+  }
+  if (kind === 'dependency_scanning') {
+    const dep = asMap(loc?.dependency);
+    if (getStr(asMap(dep?.package), 'name') === '' || getStr(dep, 'version') === '') return undefined;
+  }
+  return v;
+}
+
+// A Map: an origin severity is untrusted, and "constructor" must find nothing.
+const GITLAB_SEVERITIES: ReadonlyMap<string, string> = new Map([
+  ['critical', 'Critical'],
+  ['high', 'High'],
+  ['medium', 'Medium'],
+  ['low', 'Low'],
+  ['informational', 'Info'],
+  ['info', 'Info'],
+  ['unknown', 'Unknown'],
+]);
+
+/** ADR-0027 §6. Mirrors Go's severity. */
+function severity(req: Obj, origin: Obj | undefined): string {
+  const reScored = impactOverrideInForce(req);
+  if (reScored !== undefined) return GITLAB_SEVERITIES.get(impactToSeverity(reScored))!;
+  for (const s of [getStr(origin, 'severity'), getStr(req, 'severity')]) {
+    const v = GITLAB_SEVERITIES.get(s.toLowerCase());
+    if (v) return v;
+  }
+  if (getStr(asMap(req.tags), UNRATED_SEVERITY_TAG) === UNRATED_SEVERITY_VALUE) return 'Unknown';
+  const impact = typeof req.impact === 'number' ? req.impact : 0;
+  return GITLAB_SEVERITIES.get(impactToSeverity(impact))!;
+}
+
+function title(req: Obj): string {
+  return getStr(req, 'title') || getStr(req, 'id');
+}
+
+function buildScan(doc: Obj, baselines: Obj[], kind: Kind, converterName: string, converterVersion: string): Obj {
+  const carried = asMap(carriedBlock(doc)?.scan);
+  if (carried) {
+    const restored: Obj = { ...carried, type: kind };
+    // The HDF parser rewrote GitLab's zone-less times to canonical UTC.
+    for (const key of ['start_time', 'end_time']) {
+      const t = rfc3339(getStr(carried, key));
+      if (t !== undefined) restored[key] = gitlabTime(t);
+    }
+    return restored;
+  }
+  // With no time recorded anywhere, the zero time is HDF's own "not recorded".
+  const times = scanTimes(doc, baselines) ?? { start: ZERO_TIME, end: ZERO_TIME };
+  return {
+    type: kind,
+    status: 'success',
+    start_time: gitlabTime(times.start),
+    end_time: gitlabTime(times.end),
+    scanner: scanner(doc),
+    analyzer: { id: 'hdf', name: converterName, version: converterVersion || 'unknown', vendor: { name: 'MITRE' } },
+  };
+}
+
+// RFC 3339 §5.6 date-time, either case of T and Z: the grammar the Go twin reads.
+const RFC3339 =
+  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[Tt]([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.(\d+))?(?:[Zz]|([+-])([01]\d|2[0-3]):([0-5]\d))$/;
+const NS_PER_SECOND = 1_000_000_000n;
+const MAX_INT64 = 2n ** 63n - 1n;
+const MIN_INT64 = -(2n ** 63n);
+
+/**
+ * Nanoseconds since the epoch of an RFC 3339 date-time, as Go's time.Parse reads
+ * it: nanosecond precision, fraction digits past nine dropped, impossible days refused.
+ */
+export function rfc3339(value: string): bigint | undefined {
+  const m = RFC3339.exec(value);
+  if (!m) return undefined;
+  const part = (i: number): number => Number(m[i] ?? '0');
+  const day = new Date(0);
+  day.setUTCFullYear(part(1), part(2) - 1, part(3));
+  if (day.getUTCMonth() !== part(2) - 1) return undefined;
+  const offset = m[8] ? (m[8] === '-' ? -1 : 1) * (part(9) * 3600 + part(10) * 60) : 0;
+  const seconds = day.getTime() / 1000 + part(4) * 3600 + part(5) * 60 + part(6) - offset;
+  return BigInt(seconds) * NS_PER_SECOND + BigInt((m[7] ?? '').slice(0, 9).padEnd(9, '0'));
+}
+
+/** Go's time.Duration of a float run time: truncated toward zero, saturating. */
+export function runDuration(seconds: number): bigint {
+  const ns = seconds * 1e9;
+  if (Number.isNaN(ns)) return 0n;
+  if (ns >= 2 ** 63) return MAX_INT64;
+  if (ns <= -(2 ** 63)) return MIN_INT64;
+  return BigInt(Math.trunc(ns));
+}
+
+const ZERO_TIME = rfc3339('0001-01-01T00:00:00Z') ?? 0n;
+
+/** GitLab's scan time: UTC with no zone and no fraction. */
+function gitlabTime(ns: bigint): string {
+  const floored = ns < 0n && ns % NS_PER_SECOND !== 0n ? ns / NS_PER_SECOND - 1n : ns / NS_PER_SECOND;
+  return new Date(Number(floored) * 1000).toISOString().slice(0, 19);
+}
+
+/** The document's tool, or the HDF generator when it names none. */
+function scanner(doc: Obj): Obj {
+  const tool = asMap(doc.tool);
+  let name = getStr(tool, 'name');
+  let version = getStr(tool, 'version');
+  if (name === '') {
+    const generator = asMap(doc.generator);
+    name = getStr(generator, 'name');
+    version = getStr(generator, 'version');
+  }
+  return { id: slug(name), name, version: version || 'unknown', vendor: { name: 'MITRE' } };
+}
+
+/** Earliest result start to latest result end, else the timestamp. Mirrors Go. */
+function scanTimes(doc: Obj, baselines: Obj[]): { start: bigint; end: bigint } | undefined {
+  let start: bigint | undefined;
+  let end: bigint | undefined;
+  for (const b of baselines) {
+    for (const rawReq of asArr(b.requirements) ?? []) {
+      for (const rawRes of asArr(asMap(rawReq)?.results) ?? []) {
+        const res = asMap(rawRes);
+        const s = rfc3339(getStr(res, 'startTime'));
+        if (s === undefined || s === ZERO_TIME) continue;
+        const e = s + runDuration(typeof res?.runTime === 'number' ? res.runTime : 0);
+        if (start === undefined || s < start) start = s;
+        if (end === undefined || e > end) end = e;
+      }
+    }
+  }
+  if (start !== undefined && end !== undefined) return { start, end };
+  const ts = rfc3339(getStr(doc, 'timestamp'));
+  return ts === undefined || ts === ZERO_TIME ? undefined : { start: ts, end: ts };
+}
+
+interface VectorPattern {
+  re: RegExp;
+  min: number;
+  max: number;
+}
+
+/** cvss_vectors' forms, read from the vendored schema. Mirrors Go's vectorPatterns. */
+function vectorPatterns(schema: object): VectorPattern[] {
+  let node: unknown = schema;
+  for (const key of ['properties', 'vulnerabilities', 'items', 'properties', 'cvss_vectors', 'items', 'oneOf']) {
+    node = asMap(node)?.[key];
+  }
+  const out = (asArr(node) ?? []).map((raw): VectorPattern => {
+    const vector = asMap(asMap(asMap(raw)?.properties)?.vector);
+    return {
+      re: new RegExp(getStr(vector, 'pattern'), 'u'),
+      min: typeof vector?.minLength === 'number' ? vector.minLength : 0,
+      max: typeof vector?.maxLength === 'number' ? vector.maxLength : 0,
+    };
+  });
+  if (out.length === 0) throw new Error('no cvss_vectors forms found');
+  return out;
+}
+
+/** Exported for tests. */
+export function slug(name: string): string {
+  return (
+    name
+      .replace(/[^A-Za-z0-9]+/g, '-')
+      .toLowerCase()
+      .replace(/^-+|-+$/g, '') || name
+  );
+}

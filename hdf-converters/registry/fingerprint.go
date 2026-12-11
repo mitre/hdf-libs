@@ -215,3 +215,19 @@ func DetectFamily(input []byte) InputFamily {
 		return FamilyText
 	}
 }
+
+// HDFResultsInput is the fingerprint every HDF Results exporter shares: an
+// object with a baselines array. Exporters are not detection targets, so the
+// confidence is low (0.5).
+func HDFResultsInput(input any) float64 {
+	obj, ok := input.(map[string]any)
+	if !ok {
+		return 0
+	}
+	if baselines, exists := obj["baselines"]; exists {
+		if _, isArr := baselines.([]any); isArr {
+			return 0.5
+		}
+	}
+	return 0
+}

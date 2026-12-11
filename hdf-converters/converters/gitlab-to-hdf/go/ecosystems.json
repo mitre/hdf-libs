@@ -1,0 +1,41 @@
+{
+  "$comment": "How gitlab-to-hdf names the ecosystem of a Dependency Scanning finding's package (ADR-0027). packageManagers maps a report's dependency_files[].package_manager; manifests maps a manifest's file name, used when the report lists no package manager for that file. A file matched by neither gets no affectedPackages entry. Read by converter.go (embedded) and typescript/converter.ts (imported).",
+  "packageManagers": {
+    "yarn": "npm",
+    "npm": "npm",
+    "pnpm": "npm",
+    "bundler": "gem",
+    "pip": "pypi",
+    "pipenv": "pypi",
+    "poetry": "pypi",
+    "setuptools": "pypi",
+    "go": "go",
+    "maven": "maven",
+    "gradle": "maven",
+    "sbt": "maven",
+    "nuget": "nuget",
+    "cargo": "cargo"
+  },
+  "manifests": {
+    "package.json": "npm",
+    "package-lock.json": "npm",
+    "npm-shrinkwrap.json": "npm",
+    "yarn.lock": "npm",
+    "pnpm-lock.yaml": "npm",
+    "Gemfile.lock": "gem",
+    "gems.locked": "gem",
+    "requirements.txt": "pypi",
+    "Pipfile.lock": "pypi",
+    "poetry.lock": "pypi",
+    "setup.py": "pypi",
+    "go.mod": "go",
+    "go.sum": "go",
+    "pom.xml": "maven",
+    "build.gradle": "maven",
+    "build.gradle.kts": "maven",
+    "build.sbt": "maven",
+    "gradle.lockfile": "maven",
+    "packages.lock.json": "nuget",
+    "Cargo.lock": "cargo"
+  }
+}

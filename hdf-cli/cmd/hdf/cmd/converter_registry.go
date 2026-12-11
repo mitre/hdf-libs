@@ -20,6 +20,7 @@ type (
 	Converter                = convreg.Converter
 	VersionedConverter       = convreg.VersionedConverter
 	OutputVersionSetter      = convreg.OutputVersionSetter
+	BaselineSetter           = convreg.BaselineSetter
 	ReportTypeSetter         = convreg.ReportTypeSetter
 	MultiInputConverter      = convreg.MultiInputConverter
 	NamedInput               = convreg.NamedInput

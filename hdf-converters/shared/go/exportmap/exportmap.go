@@ -608,3 +608,29 @@ func BuildJSONRawSourceRecordFromValue(v interface{}, pointer string, layout Rec
 		Pointer:   &pointer,
 	}
 }
+
+// ImpactOverrideInForce is the impact the governing impact override sets now,
+// and whether one governs: the most recently applied non-expired override that
+// carries an impact (hdfutil.GoverningImpactOverrideIndex).
+func ImpactOverrideInForce(req map[string]interface{}) (float64, bool) {
+	overrides, _ := AsSlice(req["statusOverrides"])
+	inputs := make([]hdfutil.StatusOverrideInput, 0, len(overrides))
+	for _, oRaw := range overrides {
+		o, _ := AsMap(oRaw)
+		in := hdfutil.StatusOverrideInput{
+			Status:    GetStr(o, "status"),
+			AppliedAt: hdfutil.ParseTimestamp(GetStr(o, "appliedAt")),
+			ExpiresAt: hdfutil.ParseTimestamp(GetStr(o, "expiresAt")),
+		}
+		if override, ok := AsMap(o["impact"]); ok {
+			if value, ok := override["value"].(float64); ok {
+				in.Impact = &value
+			}
+		}
+		inputs = append(inputs, in)
+	}
+	if i := hdfutil.GoverningImpactOverrideIndex(inputs, time.Time{}); i >= 0 {
+		return *inputs[i].Impact, true
+	}
+	return 0, false
+}
