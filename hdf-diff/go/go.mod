@@ -1,6 +1,6 @@
 module github.com/mitre/hdf-libs/hdf-diff/go/v3
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/mitre/hdf-libs/hdf-fixtures/v3 v3.9.0
