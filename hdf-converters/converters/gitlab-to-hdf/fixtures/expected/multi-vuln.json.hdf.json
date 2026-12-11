@@ -159,6 +159,34 @@
       "type": "repository"
     }
   ],
+  "extensions": {
+    "passthrough": {
+      "gitlab": {
+        "scan": {
+          "analyzer": {
+            "id": "semgrep",
+            "name": "Semgrep",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "1.0.0"
+          },
+          "end_time": "2024-03-10T08:05:00",
+          "scanner": {
+            "id": "semgrep",
+            "name": "Semgrep",
+            "vendor": {
+              "name": "Semgrep"
+            },
+            "version": "1.34.0"
+          },
+          "start_time": "2024-03-10T08:00:00",
+          "status": "success",
+          "type": "sast"
+        }
+      }
+    }
+  },
   "generator": {
     "name": "gitlab-to-hdf",
     "version": "1.0.0"

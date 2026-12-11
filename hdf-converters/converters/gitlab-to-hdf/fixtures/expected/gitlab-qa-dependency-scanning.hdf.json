@@ -1,0 +1,343 @@
+{
+  "baselines": [
+    {
+      "requirements": [
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "npm",
+              "name": "mixin-deep",
+              "version": "1.3.1"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: package.json | Package: mixin-deep@1.3.1",
+              "startTime": "2022-11-20T04:06:05Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "package.json"
+          },
+          "id": "756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc1",
+          "impact": 0.7,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2019-10746"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "code": "{\n  \"id\": \"756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc1\",\n  \"category\": \"dependency_scanning\",\n  \"name\": \"Prototype pollution attack in mixin-deep\",\n  \"cve\": \"package.json:mixin-deep:cve:CVE-2019-10746\",\n  \"severity\": \"High\",\n  \"scanner\": {\n    \"id\": \"gemnasium\",\n    \"name\": \"gemnasium\"\n  },\n  \"location\": {\n    \"file\": \"package.json\",\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"mixin-deep\"\n      },\n      \"version\": \"1.3.1\"\n    }\n  },\n  \"identifiers\": [\n    {\n      \"type\": \"cve\",\n      \"name\": \"CVE-2019-10746\",\n      \"value\": \"CVE-2019-10746\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-10746\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://snyk.io/vuln/SNYK-JS-MIXINDEEP-450212\"\n    }\n  ]\n}",
+          "refs": [
+            {
+              "url": "https://snyk.io/vuln/SNYK-JS-MIXINDEEP-450212"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-10746"
+            }
+          ],
+          "title": "Prototype pollution attack in mixin-deep",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: node_modules/webpack-dev-server/client/live.bundle.js | Package: jquery@3.3.1",
+              "startTime": "2022-11-20T04:06:05Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "node_modules/webpack-dev-server/client/live.bundle.js"
+          },
+          "id": "756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc2",
+          "impact": 0.3,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2019-11358"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "code": "{\n  \"id\": \"756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc2\",\n  \"category\": \"dependency_scanning\",\n  \"name\": \"jQuery before 3.4.0, as used in Drupal, Backdrop CMS, and other products, mishandles jQuery.extend(true, {}, ...) because of Object.prototype pollution\",\n  \"message\": \"jQuery before 3.4.0, as used in Drupal, Backdrop CMS, and other products, mishandles jQuery.extend(true, {}, ...) because of Object.prototype pollution in jquery\",\n  \"cve\": \"node_modules/webpack-dev-server/client/live.bundle.js:jquery:cve:CVE-2019-11358\",\n  \"severity\": \"Low\",\n  \"scanner\": {\n    \"id\": \"gemnasium\",\n    \"name\": \"gemnasium\"\n  },\n  \"location\": {\n    \"file\": \"node_modules/webpack-dev-server/client/live.bundle.js\",\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"jquery\"\n      },\n      \"version\": \"3.3.1\"\n    }\n  },\n  \"identifiers\": [\n    {\n      \"type\": \"cve\",\n      \"name\": \"CVE-2019-11358\",\n      \"value\": \"CVE-2019-11358\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-11358\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://blog.jquery.com/2019/04/10/jquery-3-4-0-released/\"\n    },\n    {\n      \"url\": \"https://nvd.nist.gov/vuln/detail/CVE-2019-11358\"\n    },\n    {\n      \"url\": \"https://github.com/jquery/jquery/commit/753d591aea698e57d6db58c9f722cd0808619b1b\"\n    }\n  ]\n}",
+          "refs": [
+            {
+              "url": "https://blog.jquery.com/2019/04/10/jquery-3-4-0-released/"
+            },
+            {
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-11358"
+            },
+            {
+              "url": "https://github.com/jquery/jquery/commit/753d591aea698e57d6db58c9f722cd0808619b1b"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-11358"
+            }
+          ],
+          "title": "jQuery before 3.4.0, as used in Drupal, Backdrop CMS, and other products, mishandles jQuery.extend(true, {}, ...) because of Object.prototype pollution",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "npm",
+              "name": "debug",
+              "version": "1.0.5"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "The debug module is vulnerable to regular expression denial of service when untrusted user input is passed into the `o` formatter. It takes around 50k characters to block for 2 seconds making this a low severity issue.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to latest versions.",
+              "label": "check"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: yarn.lock | Package: debug@1.0.5",
+              "startTime": "2022-11-20T04:06:05Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "yarn.lock"
+          },
+          "id": "756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc3",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "gemnasium": [
+              "37283ed4-0380-40d7-ada7-2d994afcc62a"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ],
+            "severity_rating": "unrated"
+          },
+          "code": "{\n  \"id\": \"756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc3\",\n  \"category\": \"dependency_scanning\",\n  \"name\": \"Regular Expression Denial of Service in debug\",\n  \"description\": \"The debug module is vulnerable to regular expression denial of service when untrusted user input is passed into the `o` formatter. It takes around 50k characters to block for 2 seconds making this a low severity issue.\",\n  \"cve\": \"yarn.lock:debug:gemnasium:37283ed4-0380-40d7-ada7-2d994afcc62a\",\n  \"severity\": \"Unknown\",\n  \"solution\": \"Upgrade to latest versions.\",\n  \"scanner\": {\n    \"id\": \"gemnasium\",\n    \"name\": \"Gemnasium\"\n  },\n  \"location\": {\n    \"file\": \"yarn.lock\",\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"debug\"\n      },\n      \"version\": \"1.0.5\"\n    }\n  },\n  \"identifiers\": [\n    {\n      \"type\": \"gemnasium\",\n      \"name\": \"Gemnasium-37283ed4-0380-40d7-ada7-2d994afcc62a\",\n      \"value\": \"37283ed4-0380-40d7-ada7-2d994afcc62a\",\n      \"url\": \"https://deps.sec.gitlab.com/packages/npm/debug/versions/1.0.5/advisories\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/visionmedia/debug/issues/501\"\n    },\n    {\n      \"url\": \"https://github.com/visionmedia/debug/pull/504\"\n    },\n    {\n      \"url\": \"https://nodesecurity.io/advisories/534\"\n    }\n  ]\n}",
+          "refs": [
+            {
+              "url": "https://github.com/visionmedia/debug/issues/501"
+            },
+            {
+              "url": "https://github.com/visionmedia/debug/pull/504"
+            },
+            {
+              "url": "https://nodesecurity.io/advisories/534"
+            },
+            {
+              "url": "https://deps.sec.gitlab.com/packages/npm/debug/versions/1.0.5/advisories"
+            }
+          ],
+          "title": "Regular Expression Denial of Service in debug",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "npm",
+              "name": "saml2-js",
+              "version": "1.8.1"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "Some XML DOM traversal and canonicalization APIs may be inconsistent in handling of comments within XML nodes. Incorrect use of these APIs by some SAML libraries results in incorrect parsing of the inner text of XML nodes such that any inner text after the comment is lost prior to cryptographically signing the SAML message. Text after the comment therefore has no impact on the signature on the SAML message.\r\n\r\nA remote attacker can modify SAML content for a SAML service provider without invalidating the cryptographic signature, which may allow attackers to bypass primary authentication for the affected SAML service provider.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to fixed version.\r\n",
+              "label": "check"
+            },
+            {
+              "data": "Upgrade saml2-js",
+              "label": "remediation"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: yarn.lock | Package: saml2-js@1.8.1",
+              "startTime": "2022-11-20T04:06:05Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "yarn.lock"
+          },
+          "id": "756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc4",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2017-11429"
+            ],
+            "gemnasium": [
+              "9952e574-7b5b-46fa-a270-aeb694198a98"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ],
+            "severity_rating": "unrated"
+          },
+          "code": "{\n  \"id\": \"756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc4\",\n  \"category\": \"dependency_scanning\",\n  \"name\": \"Authentication bypass via incorrect DOM traversal and canonicalization\",\n  \"message\": \"Authentication bypass via incorrect DOM traversal and canonicalization in saml2-js\",\n  \"description\": \"Some XML DOM traversal and canonicalization APIs may be inconsistent in handling of comments within XML nodes. Incorrect use of these APIs by some SAML libraries results in incorrect parsing of the inner text of XML nodes such that any inner text after the comment is lost prior to cryptographically signing the SAML message. Text after the comment therefore has no impact on the signature on the SAML message.\\r\\n\\r\\nA remote attacker can modify SAML content for a SAML service provider without invalidating the cryptographic signature, which may allow attackers to bypass primary authentication for the affected SAML service provider.\",\n  \"cve\": \"yarn.lock:saml2-js:gemnasium:9952e574-7b5b-46fa-a270-aeb694198a98\",\n  \"severity\": \"Unknown\",\n  \"solution\": \"Upgrade to fixed version.\\r\\n\",\n  \"scanner\": {\n    \"id\": \"gemnasium\",\n    \"name\": \"Gemnasium\"\n  },\n  \"location\": {\n    \"file\": \"yarn.lock\",\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"saml2-js\"\n      },\n      \"version\": \"1.8.1\"\n    }\n  },\n  \"identifiers\": [\n    {\n      \"type\": \"gemnasium\",\n      \"name\": \"Gemnasium-9952e574-7b5b-46fa-a270-aeb694198a98\",\n      \"value\": \"9952e574-7b5b-46fa-a270-aeb694198a98\",\n      \"url\": \"https://deps.sec.gitlab.com/packages/npm/saml2-js/versions/1.8.1/advisories\"\n    },\n    {\n      \"type\": \"cve\",\n      \"name\": \"CVE-2017-11429\",\n      \"value\": \"CVE-2017-11429\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2017-11429\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/Clever/saml2/commit/3546cb61fd541f219abda364c5b919633609ef3d#diff-af730f9f738de1c9ad87596df3f6de84R279\"\n    },\n    {\n      \"url\": \"https://github.com/Clever/saml2/issues/127\"\n    },\n    {\n      \"url\": \"https://www.kb.cert.org/vuls/id/475445\"\n    }\n  ]\n}",
+          "refs": [
+            {
+              "url": "https://github.com/Clever/saml2/commit/3546cb61fd541f219abda364c5b919633609ef3d#diff-af730f9f738de1c9ad87596df3f6de84R279"
+            },
+            {
+              "url": "https://github.com/Clever/saml2/issues/127"
+            },
+            {
+              "url": "https://www.kb.cert.org/vuls/id/475445"
+            },
+            {
+              "url": "https://deps.sec.gitlab.com/packages/npm/saml2-js/versions/1.8.1/advisories"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2017-11429"
+            }
+          ],
+          "title": "Authentication bypass via incorrect DOM traversal and canonicalization",
+          "verificationMethod": "automated"
+        }
+      ],
+      "resultsChecksum": {
+        "algorithm": "sha256",
+        "value": "5bfac67ef4919b84b4c3b8d5fdd96e4629c8c3a0270c3302cfe0651f67078966"
+      },
+      "name": "GitLab Security Scan",
+      "summary": "Scanner: gemnasium v3.10.7",
+      "title": "GitLab Dependency Scanning Security Scan"
+    }
+  ],
+  "components": [
+    {
+      "name": "gemnasium",
+      "type": "repository"
+    }
+  ],
+  "extensions": {
+    "passthrough": {
+      "gitlab": {
+        "dependency_files": [
+          {
+            "dependencies": [
+              {
+                "package": {
+                  "name": "@babel/code-frame"
+                },
+                "version": "7.0.0"
+              },
+              {
+                "package": {
+                  "name": "debug"
+                },
+                "version": "1.0.5"
+              },
+              {
+                "package": {
+                  "name": "debug"
+                },
+                "version": "2.6.9"
+              },
+              {
+                "package": {
+                  "name": "debug"
+                },
+                "version": "3.2.6"
+              },
+              {
+                "package": {
+                  "name": "debug"
+                },
+                "version": "4.1.1"
+              },
+              {
+                "package": {
+                  "name": "mixin-deep"
+                },
+                "version": "1.3.1"
+              },
+              {
+                "package": {
+                  "name": "saml2-js"
+                },
+                "version": "1.8.1"
+              }
+            ],
+            "package_manager": "yarn",
+            "path": "yarn.lock"
+          }
+        ],
+        "scan": {
+          "analyzer": {
+            "id": "gemnasium",
+            "name": "gemnasium",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "3.10.7"
+          },
+          "end_time": "2022-11-20T04:06:06",
+          "scanner": {
+            "id": "gemnasium",
+            "name": "gemnasium",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "3.10.7"
+          },
+          "start_time": "2022-11-20T04:06:05",
+          "status": "success",
+          "type": "dependency_scanning"
+        }
+      }
+    }
+  },
+  "generator": {
+    "name": "gitlab-to-hdf",
+    "version": "1.0.0"
+  },
+  "timestamp": "2022-11-20T04:06:06Z",
+  "tool": {
+    "name": "gemnasium",
+    "version": "3.10.7"
+  }
+}

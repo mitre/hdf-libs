@@ -35,7 +35,7 @@ func TestExpectedRequirementCount_MatchesConversionForEveryFixture(t *testing.T)
 		if convErr != nil {
 			continue
 		}
-		require.Equal(t, "GitLab vulnerabilities", unit)
+		require.Equal(t, "GitLab vulnerabilities, a requirement several carry counted once", unit)
 		require.Equal(t, produced, expected, "relation broken for %s", filepath.Base(path))
 	}
 }

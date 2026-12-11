@@ -11,14 +11,6 @@ import { type Obj, asArr, asMap, getStr } from '../../../shared/typescript/expor
  */
 export const HDF_BAG_KEY = 'hdf';
 
-/**
- * The requirement tag carrying SARIF region precision
- * (startColumn/endLine/endColumn/offsets/snippet). HDF's Source_Location is
- * {ref, line} and closed, so the rest of a region lives in this documented tag
- * convention rather than in a schema field.
- */
-export const REGION_TAG = 'sarif-region';
-
 /** The version of the extensions.passthrough.sarif carriage block this reads. */
 export const PASSTHROUGH_SCHEMA_VERSION = 1;
 

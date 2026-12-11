@@ -71,7 +71,7 @@ Archive naming: `hdf_<version>_<os>_<arch>.tar.gz` (e.g., `hdf_3.7.2_darwin_arm6
 
 ### Build from source
 
-**Requirements:** Go 1.27.4+, pnpm
+**Requirements:** Go 1.27.5+, pnpm
 
 ```bash
 # From the hdf-libs monorepo root
@@ -524,6 +524,8 @@ FLAGS
       --labels strings        Labels applied to all targets, --to hdf only (key=value, e.g. --labels system=Portal,env=prod)
       --nist-rev int          NIST 800-53 revision for emitted control tags (4 or 5; default 5)
       --report-type string    Detail level for --to html: executive, manager or administrator (default administrator)
+      --baseline string       Export only the baseline with this name, for targets that write one report per scan such
+                              as --to gitlab-sast (default: every baseline)
       --nist-strict           Fail if input references rules mapped only at a different NIST revision
       --no-validate           Skip schema validation of converter output before writing
   -f, --force                 Allow overwriting the input file with output
@@ -546,6 +548,7 @@ EXAMPLES
   hdf convert --from hdf --to xml results.json -o controls.xml
   hdf convert results.json --to html -o report.html
   hdf convert results.json --to html --report-type manager -o report.html
+  hdf convert results.json --to gitlab-sast -o gl-sast-report.json
   hdf convert scan1.json scan2.json --to html -o report.html     # one combined report
   hdf convert scans/ --to html -o report.html                    # every results document under scans/
   cat scan.json | hdf convert --from sarif - -o output.json
@@ -1456,13 +1459,15 @@ Auto-detection: `hdf convert <file>` identifies the input format automatically. 
 | `hdf` | `cklb` | Export to DISA STIG Viewer 3.x checklist (`.cklb` JSON) |
 | `hdf` | `oscal-sar` | Export to OSCAL Assessment Results |
 | `hdf` | `sarif` | Export findings as SARIF 2.1.0 |
+| `hdf` | `gitlab-sast` | Export failed findings as a GitLab SAST report (`gl-sast-report.json`), validated against GitLab's schema before it is written |
+| `hdf` | `gitlab-dependency-scanning` | Export failed dependency findings as a GitLab Dependency Scanning report (`gl-dependency-scanning-report.json`), one per affected package |
 | `hdf` | `hdf@2` | Export to the legacy Heimdall HDF schema (InSpec exec-json shape; loads in Heimdall2) |
 | `hdf-amendments` | `csaf-vex` | Export HDF Amendments as CSAF VEX advisory (partial-fidelity round-trip) |
 | `hdf-amendments` | `openvex` | Export HDF Amendments as OpenVEX statements (partial-fidelity round-trip) |
 | `hdf-amendments` | `cyclonedx-vex` | Export HDF Amendments as CycloneDX BOM with VEX analysis (partial-fidelity round-trip) |
 | `hdf-amendments` | `oscal-poam` | Export to OSCAL Plan of Action and Milestones |
 
-Both `--from` and `--to` accept `format@version` when a format has more than one schema version: `--to hdf@2` writes the legacy Heimdall schema, `--to hdf@3` (the default) writes the modern one, and `--from hdf@2` reads a legacy document back. Note that `hdf@1` is not a distinct schema — for raw InSpec output use `--from inspec`.
+Both `--from` and `--to` accept `format@version` when a format has more than one schema version: `--to hdf@2` writes the legacy Heimdall schema, `--to hdf@3` (the default) writes the modern one, and `--from hdf@2` reads a legacy document back. Note that `hdf@1` is not a distinct schema — for raw InSpec output use `--from inspec`. The GitLab targets take GitLab's report schema version the same way: `--to gitlab-sast@15.2.5`; a bare `--to gitlab-sast` writes 15.0.7, the version every supported GitLab accepts, and 15.1.4 is also offered.
 
 ## Credential Handling
 

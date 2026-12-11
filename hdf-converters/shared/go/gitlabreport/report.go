@@ -1,0 +1,672 @@
+// Package gitlabreport builds GitLab security reports — the SAST and Dependency
+// Scanning artifacts — from HDF results, as ADR-0027 decides. It works on
+// generically parsed JSON and encodes with sorted keys, so the TypeScript peer
+// (shared/typescript/gitlabreport.ts) produces the same bytes.
+package gitlabreport
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"log"
+	"math"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
+	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/exportmap"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
+	"github.com/xeipuuv/gojsonschema"
+)
+
+// Kind is the report type, GitLab's scan.type.
+type Kind string
+
+const (
+	SAST               Kind = "sast"
+	DependencyScanning Kind = "dependency_scanning"
+)
+
+// DefaultVersion is the schema version a bare --to target writes: the oldest
+// GitLab supports, so every supported installation accepts it (ADR-0027 §7).
+const DefaultVersion = "15.0.7"
+
+// Versions are the schema versions offered: the newest patch of each minor
+// GitLab supports, each vendored beside its exporter.
+var Versions = []string{"15.0.7", "15.1.4", "15.2.5"}
+
+// Reasons a failed requirement produced no finding (ADR-0027 §2).
+const (
+	SkipNoFile    = "no file"
+	SkipNoPackage = "no package"
+)
+
+// Options select what one conversion writes.
+type Options struct {
+	// Version is the schema version; empty means DefaultVersion.
+	Version string
+	// Baseline names the one baseline to export; empty means all of them.
+	Baseline string
+}
+
+// Report is a built report and the findings that could not be written.
+type Report struct {
+	Document map[string]interface{}
+	Skipped  map[string]int
+}
+
+// Export builds, validates and encodes a report. schemaFor returns the vendored
+// schema for a version; an invalid report is an error, never output.
+func Export(input []byte, kind Kind, converterName, converterVersion string, opts Options, schemaFor func(string) ([]byte, error)) ([]byte, error) {
+	version := versionOf(opts)
+	if !slices.Contains(Versions, version) {
+		return nil, fmt.Errorf("%s: unsupported GitLab report schema version %q; supported: %s", converterName, version, strings.Join(Versions, ", "))
+	}
+	raw, err := schemaFor(version)
+	if err != nil {
+		return nil, fmt.Errorf("%s: no vendored schema for %s: %w", converterName, version, err)
+	}
+	report, err := Build(input, kind, converterName, converterVersion, opts, raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := Validate(report.Document, raw); err != nil {
+		return nil, fmt.Errorf("%s: the report does not validate against GitLab schema %s: %w", converterName, version, err)
+	}
+	warnSkipped(converterName, report.Skipped)
+	return exportmap.EncodeDocument(report.Document)
+}
+
+func warnSkipped(converterName string, skipped map[string]int) {
+	if len(skipped) == 0 {
+		return
+	}
+	reasons := make([]string, 0, len(skipped))
+	for reason := range skipped {
+		reasons = append(reasons, reason)
+	}
+	sort.Strings(reasons)
+	total := 0
+	parts := make([]string, 0, len(reasons))
+	for _, reason := range reasons {
+		total += skipped[reason]
+		parts = append(parts, fmt.Sprintf("%d with %s", skipped[reason], reason))
+	}
+	log.Printf("WARNING: %s: %d failed finding(s) not written: %s", converterName, total, strings.Join(parts, ", "))
+}
+
+func versionOf(opts Options) string {
+	if opts.Version == "" {
+		return DefaultVersion
+	}
+	return opts.Version
+}
+
+// Build assembles a report without validating it. schema is the vendored schema
+// for opts' version, which says which CVSS vectors that version admits.
+func Build(input []byte, kind Kind, converterName, converterVersion string, opts Options, schema []byte) (Report, error) {
+	vectors, err := vectorPatterns(schema)
+	if err != nil {
+		return Report{}, fmt.Errorf("%s: reading the cvss_vectors patterns of schema %s: %w", converterName, versionOf(opts), err)
+	}
+	doc, baselines, err := shared.RequireHDFResults(input, converterName)
+	if err != nil {
+		return Report{}, err
+	}
+	selected, err := selectBaselines(baselines, opts.Baseline, converterName)
+	if err != nil {
+		return Report{}, err
+	}
+	vulns := []interface{}{}
+	skipped := map[string]int{}
+	for _, baseline := range selected {
+		reqs, _ := exportmap.AsSlice(baseline["requirements"])
+		for _, rawReq := range reqs {
+			req, ok := exportmap.AsMap(rawReq)
+			if !ok || exportmap.StatusOf(req).Rollup != "failed" {
+				continue
+			}
+			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors)
+			vulns = append(vulns, found...)
+			for reason, n := range skips {
+				skipped[reason] += n
+			}
+		}
+	}
+	version := versionOf(opts)
+	document := map[string]interface{}{
+		"version":         version,
+		"scan":            buildScan(doc, selected, kind, converterName, converterVersion),
+		"vulnerabilities": vulns,
+	}
+	if kind == DependencyScanning && version == "15.0.7" {
+		files, ok := exportmap.AsSlice(carriedBlock(doc)["dependency_files"])
+		if !ok {
+			files = []interface{}{}
+		}
+		document["dependency_files"] = files
+	}
+	return Report{Document: document, Skipped: skipped}, nil
+}
+
+// findings maps one failed requirement onto its vulnerabilities, one per
+// location, and counts by reason each location that could not be written.
+func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern) ([]interface{}, map[string]int) {
+	if origin := originVulnerability(req, kind); origin != nil {
+		return []interface{}{fromOrigin(req, origin, vectors)}, nil
+	}
+	var out []interface{}
+	skipped := map[string]int{}
+	for _, loc := range locations(req) {
+		if loc.file == "" {
+			skipped[SkipNoFile]++
+			continue
+		}
+		if kind == SAST {
+			out = append(out, vulnerability(req, idName(baseline, req, loc, nil), sastLocation(loc), nil, vectors))
+			continue
+		}
+		pkgs := packages(req)
+		if len(pkgs) == 0 {
+			skipped[SkipNoPackage]++
+			continue
+		}
+		for _, pkg := range pkgs {
+			out = append(out, vulnerability(req, idName(baseline, req, loc, &pkg), dependencyLocation(loc, pkg), nil, vectors))
+		}
+	}
+	return out, skipped
+}
+
+type location struct {
+	file       string
+	start, end float64
+}
+
+// locations are where the requirement failed: each failed result's own carried
+// location, or the requirement's sourceLocation, without repeats.
+func locations(req map[string]interface{}) []location {
+	results, _ := exportmap.AsSlice(req["results"])
+	var ordinals []int
+	for i, raw := range results {
+		if r, ok := exportmap.AsMap(raw); ok && exportmap.GetStr(r, "status") == "failed" {
+			ordinals = append(ordinals, i)
+		}
+	}
+	if len(ordinals) == 0 {
+		ordinals = []int{-1}
+	}
+	var out []location
+	for _, ordinal := range ordinals {
+		source, region := exportmap.ResultLocation(req, ordinal)
+		loc := location{file: exportmap.GetStr(source, "ref")}
+		loc.start, _ = region["startLine"].(float64)
+		loc.end, _ = region["endLine"].(float64)
+		if !slices.Contains(out, loc) {
+			out = append(out, loc)
+		}
+	}
+	return out
+}
+
+func sastLocation(loc location) map[string]interface{} {
+	out := map[string]interface{}{"file": loc.file}
+	if loc.start > 0 {
+		out["start_line"] = loc.start
+	}
+	if loc.end > 0 {
+		out["end_line"] = loc.end
+	}
+	return out
+}
+
+const idPrefix = "https://mitre.github.io/hdf-libs/gitlab-report-id/"
+
+type pkg struct{ name, version string }
+
+// packages are the requirement's affectedPackages GitLab can name: a purl's
+// namespace and name, else name and version.
+func packages(req map[string]interface{}) []pkg {
+	list, _ := exportmap.AsSlice(req["affectedPackages"])
+	var out []pkg
+	for _, raw := range list {
+		p, ok := exportmap.AsMap(raw)
+		if !ok {
+			continue
+		}
+		name, version := exportmap.GetStr(p, "name"), exportmap.GetStr(p, "version")
+		if parsed := hdfutil.ParsePurl(exportmap.GetStr(p, "purl")); parsed != nil {
+			name = parsed.Name
+			if parsed.Namespace != nil && *parsed.Namespace != "" {
+				name = *parsed.Namespace + "/" + parsed.Name
+			}
+			if parsed.Version != nil {
+				version = *parsed.Version
+			}
+		}
+		if name != "" && version != "" {
+			out = append(out, pkg{name, version})
+		}
+	}
+	return out
+}
+
+func dependencyLocation(loc location, p pkg) map[string]interface{} {
+	return map[string]interface{}{
+		"file": loc.file,
+		"dependency": map[string]interface{}{
+			"package": map[string]interface{}{"name": p.name},
+			"version": p.version,
+		},
+	}
+}
+
+func idName(baseline string, req map[string]interface{}, loc location, p *pkg) string {
+	parts := []string{baseline, exportmap.GetStr(req, "id"), loc.file, ""}
+	if loc.start > 0 {
+		parts[3] = strconv.FormatInt(int64(loc.start), 10)
+	}
+	if p != nil {
+		parts = append(parts, p.name, p.version)
+	}
+	return idPrefix + strings.Join(parts, "\x00")
+}
+
+// nameBasedUUID is RFC 9562 Appendix B.2: a UUIDv8 from SHA-256 over the URL
+// namespace and the name. UUIDv5 would need SHA-1, a hash the gosec gate rejects.
+func nameBasedUUID(name string) string {
+	urlNamespace := []byte{0x6b, 0xa7, 0xb8, 0x11, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8}
+	sum := sha256.Sum256(append(urlNamespace, name...))
+	b := sum[:16]
+	b[6] = (b[6] & 0x0f) | 0x80
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// vulnerability is one finding. origin, when set, supplies id, identifiers,
+// location and severity (ADR-0027 §5).
+func vulnerability(req map[string]interface{}, name string, loc, origin map[string]interface{}, vectors []vectorPattern) map[string]interface{} {
+	vuln := map[string]interface{}{
+		"id":          nameBasedUUID(name),
+		"identifiers": identifiers(req),
+		"location":    loc,
+		"name":        capped(title(req), maxName),
+		"severity":    severity(req, origin),
+		"details":     details(req),
+	}
+	exportmap.SetIf(vuln, "description", exportmap.DefaultDescription(req))
+	exportmap.SetIf(vuln, "solution", capped(labelled(req, "fix"), maxSolution))
+	if found := cvssVectors(req, vectors); len(found) > 0 {
+		vuln["cvss_vectors"] = found
+	}
+	return vuln
+}
+
+// carriedBlock is extensions.passthrough.gitlab, which gitlab-to-hdf writes so a
+// GitLab report's scan and dependency_files survive a trip through HDF.
+func carriedBlock(doc map[string]interface{}) map[string]interface{} {
+	ext, _ := exportmap.AsMap(doc["extensions"])
+	pass, _ := exportmap.AsMap(ext["passthrough"])
+	block, _ := exportmap.AsMap(pass["gitlab"])
+	return block
+}
+
+func selectBaselines(baselines []interface{}, want, converterName string) ([]map[string]interface{}, error) {
+	var selected []map[string]interface{}
+	var names []string
+	for _, raw := range baselines {
+		b, ok := exportmap.AsMap(raw)
+		if !ok {
+			continue
+		}
+		name := exportmap.GetStr(b, "name")
+		names = append(names, name)
+		if want == "" || name == want {
+			selected = append(selected, b)
+		}
+	}
+	if want != "" && len(selected) == 0 {
+		return nil, fmt.Errorf("%s: no baseline named %q; the document has: %s", converterName, want, strings.Join(names, ", "))
+	}
+	return selected, nil
+}
+
+const (
+	vendorName = "MITRE"
+	analyzerID = "hdf"
+	unknown    = "unknown"
+	timeLayout = "2006-01-02T15:04:05"
+)
+
+func buildScan(doc map[string]interface{}, baselines []map[string]interface{}, kind Kind, converterName, converterVersion string) map[string]interface{} {
+	if scan, ok := exportmap.AsMap(carriedBlock(doc)["scan"]); ok {
+		restored := make(map[string]interface{}, len(scan))
+		for k, v := range scan {
+			restored[k] = v
+		}
+		restored["type"] = string(kind)
+		// The HDF decoder rewrote GitLab's zone-less times to canonical UTC.
+		for _, key := range []string{"start_time", "end_time"} {
+			if t, ok := rfc3339(exportmap.GetStr(scan, key)); ok {
+				restored[key] = t.UTC().Format(timeLayout)
+			}
+		}
+		return restored
+	}
+	// With no time recorded anywhere, the zero time is HDF's own "not recorded".
+	start, end, _ := scanTimes(doc, baselines)
+	return map[string]interface{}{
+		"type":       string(kind),
+		"status":     "success",
+		"start_time": start.UTC().Format(timeLayout),
+		"end_time":   end.UTC().Format(timeLayout),
+		"scanner":    scanner(doc),
+		"analyzer": map[string]interface{}{
+			"id":      analyzerID,
+			"name":    converterName,
+			"version": orUnknown(converterVersion),
+			"vendor":  map[string]interface{}{"name": vendorName},
+		},
+	}
+}
+
+// scanTimes are the earliest result start and the latest result end across the
+// exported baselines, else the document timestamp for both.
+func scanTimes(doc map[string]interface{}, baselines []map[string]interface{}) (start, end time.Time, ok bool) {
+	for _, b := range baselines {
+		reqs, _ := exportmap.AsSlice(b["requirements"])
+		for _, rawReq := range reqs {
+			req, _ := exportmap.AsMap(rawReq)
+			results, _ := exportmap.AsSlice(req["results"])
+			for _, rawRes := range results {
+				res, _ := exportmap.AsMap(rawRes)
+				s, parsed := rfc3339(exportmap.GetStr(res, "startTime"))
+				if !parsed || s.IsZero() {
+					continue
+				}
+				runTime, _ := res["runTime"].(float64)
+				e := s.Add(runDuration(runTime))
+				if !ok || s.Before(start) {
+					start = s
+				}
+				if !ok || e.After(end) {
+					end = e
+				}
+				ok = true
+			}
+		}
+	}
+	if ok {
+		return start, end, true
+	}
+	ts, parsed := rfc3339(exportmap.GetStr(doc, "timestamp"))
+	return ts, ts, parsed && !ts.IsZero()
+}
+
+// rfc3339Pattern is RFC 3339 §5.6 date-time, either case of T and Z. Reading
+// only this grammar keeps Go and TypeScript agreeing on which strings are times.
+var rfc3339Pattern = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[Tt]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?([Zz]|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
+
+func rfc3339(s string) (time.Time, bool) {
+	if !rfc3339Pattern.MatchString(s) {
+		return time.Time{}, false
+	}
+	// The pattern requires a zone, so no host-local reading. timestamp-guard:allow
+	t, err := time.Parse(time.RFC3339Nano, strings.ToUpper(s))
+	return t, err == nil
+}
+
+// runDuration truncates toward zero and saturates, as the TypeScript twin does.
+func runDuration(seconds float64) time.Duration {
+	ns := seconds * float64(time.Second)
+	switch {
+	case ns >= math.MaxInt64:
+		return math.MaxInt64
+	case ns <= math.MinInt64:
+		return math.MinInt64
+	case ns != ns:
+		return 0
+	}
+	return time.Duration(ns)
+}
+
+func identifiers(req map[string]interface{}) []interface{} {
+	id := exportmap.GetStr(req, "id")
+	out := []interface{}{map[string]interface{}{"type": "hdf_requirement", "name": id, "value": id}}
+	for _, cwe := range exportmap.StringSlice(req["cwe"]) {
+		out = append(out, map[string]interface{}{"type": "cwe", "name": cwe, "value": strings.TrimPrefix(cwe, "CWE-")})
+	}
+	seen := map[string]bool{}
+	for _, c := range cvssEntries(req) {
+		cve := exportmap.GetStr(c, "source")
+		if len(cve) >= 4 && strings.EqualFold(cve[:4], "CVE-") && !seen[cve] {
+			seen[cve] = true
+			out = append(out, map[string]interface{}{"type": "cve", "name": cve, "value": cve})
+		}
+	}
+	return out
+}
+
+func cvssEntries(req map[string]interface{}) []map[string]interface{} {
+	list, _ := exportmap.AsSlice(req["cvss"])
+	var out []map[string]interface{}
+	for _, raw := range list {
+		if c, ok := exportmap.AsMap(raw); ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+const maxCVSS = 10
+
+func cvssVectors(req map[string]interface{}, forms []vectorPattern) []interface{} {
+	var out []interface{}
+	for _, c := range cvssEntries(req) {
+		vector := exportmap.GetStr(c, "baseVector")
+		admitted := slices.ContainsFunc(forms, func(f vectorPattern) bool {
+			n := utf8.RuneCountInString(vector)
+			return n >= f.min && n <= f.max && f.re.MatchString(vector)
+		})
+		if admitted && len(out) < maxCVSS {
+			out = append(out, map[string]interface{}{"vendor": unknown, "vector": vector})
+		}
+	}
+	return out
+}
+
+func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map[string]interface{} {
+	loc, _ := exportmap.AsMap(origin["location"])
+	vuln := vulnerability(req, "", loc, origin, vectors)
+	vuln["id"] = origin["id"]
+	vuln["identifiers"] = origin["identifiers"]
+	return vuln
+}
+
+// originVulnerability is the GitLab vulnerability gitlab-to-hdf kept in
+// requirement.code, when there is one this report type can restore.
+func originVulnerability(req map[string]interface{}, kind Kind) map[string]interface{} {
+	// Decoding into a map rejects anything that is not one JSON object.
+	var v map[string]interface{}
+	if err := shared.DecodeHDF([]byte(exportmap.GetStr(req, "code")), &v); err != nil {
+		return nil
+	}
+	ids, _ := exportmap.AsSlice(v["identifiers"])
+	loc, _ := exportmap.AsMap(v["location"])
+	if exportmap.GetStr(v, "id") == "" || len(ids) == 0 || exportmap.GetStr(loc, "file") == "" {
+		return nil
+	}
+	if kind == DependencyScanning {
+		dep, _ := exportmap.AsMap(loc["dependency"])
+		p, _ := exportmap.AsMap(dep["package"])
+		if exportmap.GetStr(p, "name") == "" || exportmap.GetStr(dep, "version") == "" {
+			return nil
+		}
+	}
+	return v
+}
+
+var gitlabSeverities = map[string]string{
+	"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low",
+	"informational": "Info", "info": "Info", "unknown": "Unknown",
+}
+
+// severity is ADR-0027 §6: an impact override in force, then the GitLab-origin
+// severity, then a structured severity, then the unrated marker, then impact.
+func severity(req, origin map[string]interface{}) string {
+	if impact, ok := exportmap.ImpactOverrideInForce(req); ok {
+		return gitlabSeverities[hdfutil.ImpactToSeverity(impact)]
+	}
+	for _, s := range []string{exportmap.GetStr(origin, "severity"), exportmap.GetStr(req, "severity")} {
+		if v, ok := gitlabSeverities[strings.ToLower(s)]; ok {
+			return v
+		}
+	}
+	if tags, _ := exportmap.AsMap(req["tags"]); exportmap.GetStr(tags, shared.UnratedSeverityTag) == shared.UnratedSeverityValue {
+		return "Unknown"
+	}
+	impact, _ := req["impact"].(float64)
+	return gitlabSeverities[hdfutil.ImpactToSeverity(impact)]
+}
+
+const (
+	maxName     = 255
+	maxSolution = 7000
+	detailsKey  = "hdf"
+	detailsName = "HDF requirement"
+)
+
+func labelled(req map[string]interface{}, label string) string {
+	descs, _ := exportmap.AsSlice(req["descriptions"])
+	for _, raw := range descs {
+		if d, ok := exportmap.AsMap(raw); ok && exportmap.GetStr(d, "label") == label {
+			return exportmap.GetStr(d, "data")
+		}
+	}
+	return ""
+}
+
+// capped cuts s to at most limit characters, ending in an ellipsis when cut.
+// JSON Schema's maxLength counts code points, as this does.
+func capped(s string, limit int) string {
+	if utf8.RuneCountInString(s) <= limit {
+		return s
+	}
+	return string([]rune(s)[:limit-1]) + "…"
+}
+
+// details carries the whole requirement, so gitlab-to-hdf restores it unchanged.
+func details(req map[string]interface{}) map[string]interface{} {
+	line, err := exportmap.EncodeLine(req)
+	if err != nil {
+		line = []byte("{}\n")
+	}
+	return map[string]interface{}{detailsKey: map[string]interface{}{
+		"name":  detailsName,
+		"type":  "code",
+		"lang":  "json",
+		"value": strings.TrimSuffix(string(line), "\n"),
+	}}
+}
+
+func title(req map[string]interface{}) string {
+	if t := exportmap.GetStr(req, "title"); t != "" {
+		return t
+	}
+	return exportmap.GetStr(req, "id")
+}
+
+// scanner is the document's tool, or the HDF generator when it names none.
+func scanner(doc map[string]interface{}) map[string]interface{} {
+	tool, _ := exportmap.AsMap(doc["tool"])
+	name, version := exportmap.GetStr(tool, "name"), exportmap.GetStr(tool, "version")
+	if name == "" {
+		generator, _ := exportmap.AsMap(doc["generator"])
+		name, version = exportmap.GetStr(generator, "name"), exportmap.GetStr(generator, "version")
+	}
+	return map[string]interface{}{
+		"id":      slug(name),
+		"name":    name,
+		"version": orUnknown(version),
+		"vendor":  map[string]interface{}{"name": vendorName},
+	}
+}
+
+// ASCII only: Go and JS lowercase "İ" differently, so Unicode would split them.
+var nonSlug = regexp.MustCompile(`[^A-Za-z0-9]+`)
+
+func slug(name string) string {
+	if s := strings.Trim(strings.ToLower(nonSlug.ReplaceAllString(name, "-")), "-"); s != "" {
+		return s
+	}
+	return name
+}
+
+func orUnknown(s string) string {
+	if s == "" {
+		return unknown
+	}
+	return s
+}
+
+// Validate checks a report against a GitLab schema.
+func Validate(document map[string]interface{}, schema []byte) error {
+	compiled, err := shared.CompileDraft07(schema, nil)
+	if err != nil {
+		return err
+	}
+	result, err := compiled.Validate(gojsonschema.NewGoLoader(document))
+	if err != nil {
+		return err
+	}
+	if result.Valid() {
+		return nil
+	}
+	msgs := make([]string, 0, len(result.Errors()))
+	for _, e := range result.Errors() {
+		msgs = append(msgs, e.String())
+	}
+	return fmt.Errorf("%s", strings.Join(msgs, "; "))
+}
+
+// vectorPattern is one CVSS vector form a schema version admits.
+type vectorPattern struct {
+	re       *regexp.Regexp
+	min, max int
+}
+
+// vectorPatterns reads cvss_vectors' forms from the vendored schema itself, so
+// each version admits exactly what GitLab's does: v2 and v3.x, and from 15.2.0 v4.0.
+func vectorPatterns(schema []byte) ([]vectorPattern, error) {
+	var doc map[string]interface{}
+	if err := shared.DecodeHDF(schema, &doc); err != nil {
+		return nil, err
+	}
+	node := interface{}(doc)
+	for _, key := range []string{"properties", "vulnerabilities", "items", "properties", "cvss_vectors", "items", "oneOf"} {
+		m, _ := exportmap.AsMap(node)
+		node = m[key]
+	}
+	forms, _ := exportmap.AsSlice(node)
+	out := make([]vectorPattern, 0, len(forms))
+	for _, raw := range forms {
+		form, _ := exportmap.AsMap(raw)
+		props, _ := exportmap.AsMap(form["properties"])
+		vector, _ := exportmap.AsMap(props["vector"])
+		re, err := regexp.Compile(exportmap.GetStr(vector, "pattern"))
+		if err != nil {
+			return nil, err
+		}
+		minLen, _ := vector["minLength"].(float64)
+		maxLen, _ := vector["maxLength"].(float64)
+		out = append(out, vectorPattern{re: re, min: int(minLen), max: int(maxLen)})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no cvss_vectors forms found")
+	}
+	return out, nil
+}

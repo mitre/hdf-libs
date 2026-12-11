@@ -276,6 +276,13 @@ func TestConvert_RegistryPredicates(t *testing.T) {
 	if !HandlesOutputVersionInternally(vc) {
 		t.Error("the hdf->hdf converter handles output version internally")
 	}
+	gl, err := GetConverter("hdf", "gitlab-sast")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HandlesOutputVersionInternally(gl) {
+		t.Error("an exporter taking --to <target>@<version> handles its version itself")
+	}
 
 	// Post-processor passthrough (no target version → unchanged).
 	out, err := PostProcessToVersion([]byte(`{"x":1}`), "")
