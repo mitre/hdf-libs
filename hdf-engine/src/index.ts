@@ -25,6 +25,13 @@ export { filter, type FilterOptions, type Match } from './query.js';
 
 // Amendments-layer resolution (peer of EffectiveImpactOf in go/filter.go).
 export { effectiveImpactOf, overrideInputs } from './effective.js';
+export {
+  countAmendments,
+  countBaselineAmendments,
+  type AmendmentCounts,
+  type AmendmentStatusCounts,
+  type ExpiringCount,
+} from './amendments.js';
 
 // Threshold rules: a filter predicate plus a bound, for the policies the fixed
 // status x severity grid cannot express.

@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/spf13/cobra"
 
@@ -15,9 +18,13 @@ import (
 
 // Global flag variables for list command (used by runList).
 var (
-	statusFilter string
-	showAll      bool
+	statusFilter       string
+	showAll            bool
+	listExpiringWithin int
 )
+
+// defaultExpiringWithinDays is the summary's "expiring soon" window.
+const defaultExpiringWithinDays = 30
 
 // NewListCmd creates a new list command with fresh state.
 func NewListCmd() *cobra.Command {
@@ -25,6 +32,7 @@ func NewListCmd() *cobra.Command {
 		localStatusFilter string
 		localShowAll      bool
 		detailSection     string
+		localExpiring     int
 	)
 
 	cmd := &cobra.Command{
@@ -38,6 +46,11 @@ info and hdf evidence info.
 Multiple files and glob patterns are supported:
   hdf list file1.json file2.json
   hdf list "scans/*.json"
+
+The results summary also shows compliance beside compliance on raw scan
+statuses, and, when amendments govern any requirement, how many of each type,
+how many requirements in each status are governed by each type, how many have
+lapsed, and how many lapse within --expiring-within days.
 
 Use --detail to expand a specific section to item-level detail.
 
@@ -63,6 +76,10 @@ Examples:
 			if err := ValidateStatusFilter(localStatusFilter); err != nil {
 				return err
 			}
+			if localExpiring < 0 {
+				return fmt.Errorf("--expiring-within must be zero or more days, got %d", localExpiring)
+			}
+			listExpiringWithin = localExpiring
 			statusFilter = localStatusFilter
 			showAll = localShowAll
 			return runListBulk(cmd, args, detailSection)
@@ -74,6 +91,8 @@ Examples:
 		"Filter by status: "+FilterHelpVocabulary("status"))
 	cmd.Flags().BoolVarP(&localShowAll, "all", "a", false,
 		"With --detail requirements, print a flat ID/Status/Title table instead of grouping by status")
+	cmd.Flags().IntVar(&localExpiring, "expiring-within", defaultExpiringWithinDays,
+		"Summary: count governing amendments that lapse within this many days")
 
 	return cmd
 }
@@ -235,24 +254,39 @@ func listSystemDataFlows(doc map[string]interface{}) error {
 }
 
 func listSummary(results hdf.HDFResults) error {
+	// One instant for every figure, so a deadline passing mid-run cannot split them.
+	ref := time.Now()
+	statusOf := func(r hdf.EvaluatedRequirement) string {
+		return hdfutil.ComputeEffectiveStatus(shared.RequirementStatusInput(r), ref)
+	}
+	displayStatus := func(r hdf.EvaluatedRequirement) string {
+		return SchemaStatusToDisplay(hdf.ResultStatus(statusOf(r)))
+	}
+	amendments := hdfengine.CountAmendments(results, statusOf, ref, listExpiringWithin)
+	compliance := hdfengine.CalculateCompliance(hdfengine.CountControlsByStatusAt(results, statusOf, ref))
+
 	if jsonOutput {
 		summary := struct {
-			Baselines     int `json:"baselines"`
-			Requirements  int `json:"requirements"`
-			Components    int `json:"components"`
-			Passed        int `json:"passed"`
-			Failed        int `json:"failed"`
-			Error         int `json:"error"`
-			NotApplicable int `json:"not_applicable"`
-			NotReviewed   int `json:"not_reviewed"`
+			Baselines     int                       `json:"baselines"`
+			Requirements  int                       `json:"requirements"`
+			Components    int                       `json:"components"`
+			Passed        int                       `json:"passed"`
+			Failed        int                       `json:"failed"`
+			Error         int                       `json:"error"`
+			NotApplicable int                       `json:"not_applicable"`
+			NotReviewed   int                       `json:"not_reviewed"`
+			Compliance    float64                   `json:"compliance"`
+			Amendments    hdfengine.AmendmentCounts `json:"amendments"`
 		}{
 			Baselines:  len(results.Baselines),
 			Components: len(results.Components),
+			Compliance: compliance,
+			Amendments: amendments,
 		}
 		for _, b := range results.Baselines {
 			summary.Requirements += len(b.Requirements)
 			for _, r := range b.Requirements {
-				switch determineControlStatus(r) {
+				switch displayStatus(r) {
 				case StatusPassed:
 					summary.Passed++
 				case StatusFailed:
@@ -276,9 +310,10 @@ func listSummary(results hdf.HDFResults) error {
 	for _, b := range results.Baselines {
 		totalReqs += len(b.Requirements)
 		for _, r := range b.Requirements {
-			counts[determineControlStatus(r)]++
+			counts[displayStatus(r)]++
 		}
 	}
+	byAmendment := amendmentsByDisplayStatus(amendments.ByEffectiveStatus)
 
 	fmt.Printf("Baselines:    %d\n", len(results.Baselines))
 	fmt.Printf("Requirements: %d\n", totalReqs)
@@ -287,11 +322,77 @@ func listSummary(results hdf.HDFResults) error {
 
 	for _, status := range []string{StatusPassed, StatusFailed, StatusError, StatusNotApplicable, StatusNotReviewed} {
 		if c := counts[status]; c > 0 {
-			fmt.Printf("  %s %-15s %d\n", statusToSymbol(status), status, c)
+			line := fmt.Sprintf("  %s %-15s %d", statusToSymbol(status), status, c)
+			if breakdown := formatAmendmentBreakdown(byAmendment[status]); breakdown != "" {
+				line += "  (" + breakdown + ")"
+			}
+			fmt.Println(line)
+		}
+	}
+
+	fmt.Println()
+	fmt.Printf("Compliance:   %s%% (raw %s%%)\n", hdfutil.FormatFixed(compliance, 2), hdfutil.FormatFixed(amendments.RawCompliance, 2))
+
+	if amendments.Applied > 0 || amendments.Expired > 0 {
+		fmt.Println()
+		for _, line := range amendmentBlockLines(amendments) {
+			fmt.Println(line)
 		}
 	}
 
 	return nil
+}
+
+// amendmentsByDisplayStatus keys the per-status amendment counts by display status.
+func amendmentsByDisplayStatus(byStatus map[string]hdfengine.AmendmentStatusCounts) map[string]map[string]int {
+	out := make(map[string]map[string]int, len(byStatus))
+	for status, bucket := range byStatus {
+		// Unrecognized statuses all display as not_reviewed, so their counts add up.
+		display := SchemaStatusToDisplay(hdf.ResultStatus(status))
+		if out[display] == nil {
+			out[display] = map[string]int{}
+		}
+		for kind, n := range bucket.ByType {
+			out[display][kind] += n
+		}
+	}
+	return out
+}
+
+// amendmentBlockLines renders the Amendments block: one line per type, then the
+// lapsed and expiring counts, in a column wide enough for the longest label.
+func amendmentBlockLines(a hdfengine.AmendmentCounts) []string {
+	type row struct {
+		label string
+		count int
+	}
+	rows := make([]row, 0, len(a.ByType)+2)
+	for _, kind := range sortedKeys(a.ByType) {
+		rows = append(rows, row{kind, a.ByType[kind]})
+	}
+	rows = append(rows,
+		row{"expired", a.Expired},
+		row{fmt.Sprintf("expiring ≤%dd", a.ExpiringWithin.Days), a.ExpiringWithin.Count})
+
+	width := 15
+	for _, r := range rows {
+		width = max(width, utf8.RuneCountInString(r.label))
+	}
+	lines := []string{fmt.Sprintf("Amendments:   %d applied", a.Applied)}
+	for _, r := range rows {
+		lines = append(lines, fmt.Sprintf("  %-*s %d", width, r.label, r.count))
+	}
+	return lines
+}
+
+// formatAmendmentBreakdown renders "1 by attestation, 2 by inherited" in type
+// order, or "" when no amendment reached the status.
+func formatAmendmentBreakdown(byType map[string]int) string {
+	parts := make([]string, 0, len(byType))
+	for _, kind := range sortedKeys(byType) {
+		parts = append(parts, fmt.Sprintf("%d by %s", byType[kind], kind))
+	}
+	return strings.Join(parts, ", ")
 }
 
 type controlInfo struct {

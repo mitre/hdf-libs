@@ -3,7 +3,7 @@
 // the Go implementation (see test/compliance.test.ts, which runs both over the
 // same fixture). Violation message formats match the Go fmt.Sprintf output.
 
-import type { HDFResults, EvaluatedRequirement, RequirementResult, Severity } from '@mitre/hdf-schema';
+import type { HDFResults, EvaluatedBaseline, EvaluatedRequirement, RequirementResult, Severity } from '@mitre/hdf-schema';
 import { worstStatus, impactToSeverity } from '@mitre/hdf-utilities';
 import { effectiveImpactOf } from './effective.js';
 import type { ThresholdRule } from './rules.js';
@@ -260,8 +260,13 @@ function statusToThresholdKey(status: string): string {
  * no-override-awareness twin of countControlsByStatus, which is its purpose.
  */
 export function countControlsByStatusSeverity(results: HDFResults): StatusCounts {
+  return countBaselinesByStatusSeverity(results.baselines ?? []);
+}
+
+/** countControlsByStatusSeverity over baselines, for counting part of a document. */
+export function countBaselinesByStatusSeverity(baselines: readonly EvaluatedBaseline[]): StatusCounts {
   const counts = newStatusCounts();
-  for (const baseline of results.baselines ?? []) {
+  for (const baseline of baselines) {
     for (const req of baseline.requirements ?? []) {
       addCount(counts, overallStatus(req.results ?? []), deriveSeverity(req.impact, reqSeverity(req)));
     }

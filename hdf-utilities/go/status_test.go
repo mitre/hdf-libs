@@ -436,3 +436,35 @@ func TestComputeEffectiveStatus_ImpactNeverReachesStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestOverrideExpired(t *testing.T) {
+	cases := []struct {
+		name    string
+		expires time.Time
+		want    bool
+	}{
+		{"no expiry never lapses", time.Time{}, false},
+		{"deadline before the reference has lapsed", longAgo, true},
+		{"deadline exactly at the reference has lapsed", statusRef, true},
+		{"deadline after the reference is still in force", farFuture, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := StatusOverrideInput{AppliedAt: appliedOld, ExpiresAt: tc.expires}
+			if got := OverrideExpired(o, statusRef); got != tc.want {
+				t.Fatalf("OverrideExpired = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A zero reference means now; the deadlines here are far enough on either side of
+// any run that the answer cannot depend on the day.
+func TestOverrideExpired_ZeroReferenceMeansNow(t *testing.T) {
+	if !OverrideExpired(StatusOverrideInput{ExpiresAt: longAgo}, time.Time{}) {
+		t.Fatal("a 2020 deadline must read as lapsed now")
+	}
+	if OverrideExpired(StatusOverrideInput{ExpiresAt: farFuture}, time.Time{}) {
+		t.Fatal("a 2099 deadline must read as in force now")
+	}
+}
