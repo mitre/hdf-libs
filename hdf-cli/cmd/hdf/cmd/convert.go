@@ -67,6 +67,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().String(convertComponentIDFlag, "", "Set componentId (a UUID) on all components in the output, --to hdf only")
 	cmd.Flags().Int("nist-rev", 0, "NIST 800-53 revision for emitted control tags (4 or 5; default 5)")
 	cmd.Flags().String("report-type", "", "Detail level for --to html: executive, manager or administrator (default administrator)")
+	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
 
@@ -147,6 +148,23 @@ func applyReportType(cmd *cobra.Command, converter Converter, toFormat string) e
 	if err := setter.SetReportType(reportType); err != nil {
 		return fmt.Errorf("invalid --report-type: %w", err)
 	}
+	return nil
+}
+
+// applyBaseline hands --baseline to a converter that can export one baseline. As
+// with applyReportType it is always called for such a converter, so an earlier
+// conversion's choice does not carry over, and for any other target the flag is
+// a mistake rather than a no-op.
+func applyBaseline(cmd *cobra.Command, converter Converter, toFormat string) error {
+	name, _ := cmd.Flags().GetString("baseline")
+	setter, ok := converter.(BaselineSetter)
+	if !ok {
+		if name != "" {
+			return fmt.Errorf("--baseline does not apply to --to %s", toFormat)
+		}
+		return nil
+	}
+	setter.SetBaseline(name)
 	return nil
 }
 
@@ -380,6 +398,9 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 	printDebug("Using converter: %s", converter.Name())
 
 	if err := applyReportType(cmd, converter, toFormat); err != nil {
+		return err
+	}
+	if err := applyBaseline(cmd, converter, toFormat); err != nil {
 		return err
 	}
 
@@ -643,11 +664,10 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		}
 	}
 
-	// Pass output version to converters that support it (e.g. hdf→hdf)
-	if toVersion != "" {
-		if ovs, ok := converter.(OutputVersionSetter); ok {
-			ovs.SetOutputVersion(toVersion)
-		}
+	// Pass the output version to converters that offer versions, empty
+	// included, so an earlier conversion's choice does not carry over.
+	if ovs, ok := converter.(OutputVersionSetter); ok {
+		ovs.SetOutputVersion(toVersion)
 	}
 
 	// Convert

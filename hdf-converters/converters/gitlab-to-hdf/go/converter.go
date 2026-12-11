@@ -51,6 +51,7 @@ type GitLabVulnerability struct {
 	Identifiers []GitLabIdentifier `json:"identifiers,omitempty"`
 	Location    *GitLabLocation    `json:"location,omitempty"`
 	Links       []GitLabLink       `json:"links,omitempty"`
+	Details     carriedDetails     `json:"details,omitempty"`
 
 	// raw is the vulnerability exactly as GitLab emitted it. GitLab carries no
 	// literal source snippet, so requirement.code is the whole vulnerability
@@ -389,16 +390,27 @@ func parseInput(input []byte) (*GitLabReport, error) {
 }
 
 // ExpectedRequirementCount states how many requirements the input must convert
-// to: one per vulnerabilities[] entry within the size limit, or one
-// no-findings requirement when the array is empty or absent.
+// to: one per vulnerabilities[] entry within the size limit, except that the
+// entries carrying one valid details["hdf"] requirement count once (ADR-0027
+// §5); or one no-findings requirement when the array is empty or absent.
 func ExpectedRequirementCount(input []byte) (int, string, error) {
-	const unit = "GitLab vulnerabilities"
+	const unit = "GitLab vulnerabilities, a requirement several carry counted once"
 	report, err := parseInput(input)
 	if err != nil {
 		return 0, unit, err
 	}
 	limited, _ := hdfutil.LimitSlice(report.Vulnerabilities, 0)
-	count := len(limited)
+	count := 0
+	carried := map[string]bool{}
+	for _, vuln := range limited {
+		if req, key, _ := decodeCarried(vuln); req != nil {
+			if carried[key] {
+				continue
+			}
+			carried[key] = true
+		}
+		count++
+	}
 	if count == 0 {
 		count = 1
 	}
@@ -435,10 +447,19 @@ func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults,
 	limitedVulns := shared.LimitSliceWithWarning(report.Vulnerabilities, 0, "vulnerability")
 
 	remediationMap := buildRemediationMap(report.Remediations)
+	carriage := readCarriage(input)
 
 	var requirements []hdf.EvaluatedRequirement
+	restored := map[string]bool{}
 
 	for _, vuln := range limitedVulns {
+		if req, key := carriedRequirement(vuln); req != nil {
+			if !restored[key] {
+				restored[key] = true
+				requirements = append(requirements, *req)
+			}
+			continue
+		}
 		identifiers := vuln.Identifiers
 
 		// Build NIST tags
@@ -513,6 +534,7 @@ func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults,
 			ControlType:        shared.DeriveControlTypeFromTags(nistTags),
 			VerificationMethod: hdfutil.Ptr(hdf.VerificationMethodEnumAutomated),
 			SourceLocation:     buildSourceLocation(vuln.Location),
+			AffectedPackages:   carriage.affectedPackages(vuln.Location),
 		}
 
 		requirements = append(requirements, req)
@@ -575,6 +597,7 @@ func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults,
 		Components:       targets,
 		Timestamp:        timestamp,
 	})
+	hdfResult.Extensions = carriage.passthrough()
 
 	return hdfResult, nil
 }

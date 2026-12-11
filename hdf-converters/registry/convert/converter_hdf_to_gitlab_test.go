@@ -1,0 +1,67 @@
+package convert
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+const gitlabWrapperInput = `{"generator":{"name":"t","version":"1"},"baselines":[
+{"name":"a","requirements":[{"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
+"sourceLocation":{"ref":"package.json","line":2},"affectedPackages":[{"purl":"pkg:npm/x@1"}],
+"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]},
+{"name":"b","requirements":[{"id":"B","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
+"sourceLocation":{"ref":"yarn.lock","line":3},"affectedPackages":[{"purl":"pkg:npm/y@2"}],
+"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
+
+// The wrappers pass --to <target>@<version> and --baseline through, an empty
+// value restoring the default, and name their converter in a failure.
+func TestGitLabWrappers_VersionBaselineAndErrors(t *testing.T) {
+	for _, target := range []string{"gitlab-sast", "gitlab-dependency-scanning"} {
+		t.Run(target, func(t *testing.T) {
+			c, err := GetConverter("hdf", target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(c.Name(), "GitLab") {
+				t.Errorf("name %q", c.Name())
+			}
+			c.(OutputVersionSetter).SetOutputVersion("15.2.5")
+			c.(BaselineSetter).SetBaseline("b")
+			got := convertReport(t, c)
+			if got.Version != "15.2.5" || got.Count != 1 {
+				t.Errorf("with version and baseline: %+v", got)
+			}
+			c.(OutputVersionSetter).SetOutputVersion("")
+			c.(BaselineSetter).SetBaseline("")
+			got = convertReport(t, c)
+			if got.Version != "15.0.7" || got.Count != 2 {
+				t.Errorf("defaults restored: %+v", got)
+			}
+			if _, err := c.Convert([]byte(`not json`)); err == nil || !strings.Contains(err.Error(), "hdf-to-"+target+" conversion failed") {
+				t.Errorf("error %v", err)
+			}
+		})
+	}
+}
+
+type reportSummary struct {
+	Version string
+	Count   int
+}
+
+func convertReport(t *testing.T, c Converter) reportSummary {
+	t.Helper()
+	out, err := c.Convert([]byte(gitlabWrapperInput))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		Version         string `json:"version"`
+		Vulnerabilities []any  `json:"vulnerabilities"`
+	}
+	if err := json.Unmarshal(out, &r); err != nil {
+		t.Fatal(err)
+	}
+	return reportSummary{r.Version, len(r.Vulnerabilities)}
+}

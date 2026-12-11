@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/exportmap"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	testhdf "github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
@@ -426,7 +427,7 @@ func TestConvertHDFToSARIF_LocationFromSourceLocation(t *testing.T) {
 // The documented tag convention is where region precision lives: Source_Location
 // is {ref, line} and closed, so column and end positions have no schema field.
 func TestConvertHDFToSARIF_RegionTagSuppliesTheColumns(t *testing.T) {
-	doc := testhdf.Results(testhdf.Req("V-1", testhdf.Tag(regionTag, map[string]interface{}{
+	doc := testhdf.Results(testhdf.Req("V-1", testhdf.Tag(exportmap.RegionTag, map[string]interface{}{
 		"startLine":      36,
 		"startColumn":    2,
 		"endColumn":      10,
@@ -456,7 +457,7 @@ func TestConvertHDFToSARIF_RegionTagSuppliesTheColumns(t *testing.T) {
 }
 
 func TestConvertHDFToSARIF_RegionTagRejectsValuesThatAreNotPositions(t *testing.T) {
-	doc := testhdf.Results(testhdf.Req("V-1", testhdf.Tag(regionTag, map[string]interface{}{
+	doc := testhdf.Results(testhdf.Req("V-1", testhdf.Tag(exportmap.RegionTag, map[string]interface{}{
 		"startLine":   0,
 		"startColumn": 2.5,
 		"endLine":     -3,

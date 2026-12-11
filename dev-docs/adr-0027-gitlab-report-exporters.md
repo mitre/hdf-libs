@@ -13,7 +13,7 @@ GitLab shows scan results in the merge request widget, the pipeline Security tab
 
 - **SAST and Dependency Scanning share one security-report format**, published per version as JSON Schema (draft-07) in `gitlab-org/security-products/security-report-schemas`, one file per report type. A report names its version in `version`, and GitLab validates it against that version.
 - **GitLab accepts 15.0.0 through 15.2.5.** That is the `supported_versions` list of the `gitlab-security_report_schemas` gem GitLab validates with (tag `v0.2.1.min15.0.0.max15.2.5`). A report on an unsupported version is not ingested. GitLab's own tracker records that a 15.1.0 report was refused by a GitLab 16 installation, which accepted only 15.0.x.
-- **The required shape is the same in 15.0.7, 15.1.4 and 15.2.5:** a vulnerability needs `id`, `identifiers` and `location`; `scan` needs `analyzer`, `scanner`, `type`, `status`, `start_time` and `end_time`; and a Dependency Scanning location needs `file` (the manifest) and `dependency.package.name` plus `dependency.version`. `scan.start_time` and `end_time` match `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$`, with no zone. `severity` is one of `Info`, `Unknown`, `Low`, `Medium`, `High`, `Critical`.
+- **The required shape is the same in 15.0.7, 15.1.4 and 15.2.5, with one exception:** a vulnerability needs `id`, `identifiers` and `location`; `scan` needs `analyzer`, `scanner`, `type`, `status`, `start_time` and `end_time`, and both `scanner` and `analyzer` need a non-empty `id`, `name`, `version` and `vendor.name`; and a Dependency Scanning location needs `file` (the manifest) and `dependency.package.name` plus `dependency.version`. The exception: Dependency Scanning 15.0.7 also requires a top-level `dependency_files` array (`path`, `package_manager`, `dependencies`), which 15.1.0 dropped. `scan.start_time` and `end_time` match `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$`, with no zone. `severity` is one of `Info`, `Unknown`, `Low`, `Medium`, `High`, `Critical`.
 - **There is no property bag, but there is `details`:** an object of named, typed fields (`text`, `code`, `value`, `named-list`, …) that GitLab renders on the vulnerability page.
 - **Code Quality has no published schema.** GitLab's documentation gives a table of five required fields (`description`, `check_name`, `fingerprint`, `location.path`, `location.lines.begin` or `location.positions.begin.line`) and the `severity` vocabulary `info`, `minor`, `major`, `critical`, `blocker`, as a reduced form of the CodeClimate format, which has no schema either. The file is a single JSON array.
 
@@ -53,23 +53,24 @@ This replaces #678's "one report per baseline", which would need one output file
 
 | GitLab field | From HDF |
 |---|---|
-| `id` | the `id` in `requirement.code` when it holds a GitLab vulnerability; otherwise a UUIDv5, in the URL namespace, of `https://mitre.github.io/hdf-libs/gitlab-report-id/` followed by baseline name, requirement id, file and line |
-| `name`, `description`, `solution` | requirement `title`; the `default` description; the `fix` description |
+| `id` | the `id` in `requirement.code` when it holds a GitLab vulnerability; otherwise a name-based UUIDv8 (RFC 9562 Appendix B.2: SHA-256 over the URL namespace, since UUIDv5's SHA-1 is a weak hash the repo's gosec gate rejects) of `https://mitre.github.io/hdf-libs/gitlab-report-id/` followed by the baseline name, requirement id, file and line and, for Dependency Scanning, the package name and version, joined by NUL, so two packages at one manifest line do not share an id |
+| `name`, `description`, `solution` | requirement `title` (else its id); the `default` description; the `fix` description. GitLab caps `name` at 255 characters and `solution` at 7,000, so a longer value is cut there and ends in `…`; the full text survives in `details["hdf"]` |
 | `severity` | Decision 6 |
-| `identifiers[]` | the GitLab-origin identifiers when `requirement.code` holds them; otherwise the requirement id first (type `hdf_requirement`, since GitLab treats the first identifier as primary), then each `cwe[]` entry and each CVE the requirement names |
-| `cvss_vectors[]` | `cvss[]` entries that carry a `baseVector`, with `source` as the vendor |
+| `identifiers[]` | the GitLab-origin identifiers when `requirement.code` holds them; otherwise the requirement id first (type `hdf_requirement`, since GitLab treats the first identifier as primary), then each `cwe[]` entry (type `cwe`, value without the `CWE-` prefix) and each CVE id in `cvss[].source` (type `cve`) |
+| `cvss_vectors[]` | each `cvss[].baseVector` the target version's pattern admits, read from the vendored schema itself (CVSS v2 and v3.x in every version, and v4.0 from 15.2.0), at most 10, with vendor `unknown`, the schema's own default: `cvss[].source` holds the CVE id the score belongs to, not who issued it |
 | `location.file`, `start_line`, `end_line` | the location's file and line; `end_line` from the carried region's `endLine` (`sarif-results` or `sarif-region`), omitted otherwise |
 | `location.dependency` (Dependency Scanning) | `affectedPackages[]`, one finding per package: `purl`, else `name`, `version` and `ecosystem` |
 | `details["hdf"]` | Decision 5 |
 | `scan.type` | the target |
-| `scan.scanner` | the document's `tool`, its provenance for the tool that produced the findings: `name`, `version`, and a lowercase-hyphenated `name` as `id`; `vendor.name` `MITRE`. With no `tool.name`, the HDF `generator` stands in, since it is the only producer the document names. |
-| `scan.analyzer` | the HDF `generator`: its `name` and `version`, `id` `hdf`, `vendor.name` `MITRE` |
-| `scan.start_time`, `end_time` | the earliest result `startTime` and the latest `startTime` plus `runTime`, in UTC without a zone, falling back to the document `timestamp`; never the wall clock |
+| `scan.scanner` | the document's `tool`, its provenance for the tool that produced the findings: `name`, `version`, and a lowercase-hyphenated `name` as `id`; `vendor.name` `MITRE`. With no `tool.name`, the HDF `generator` stands in, since it is the only producer the document names. With no `tool.version`, the version is the literal `unknown`, by the owner's choice: GitLab requires one, and `unknown` says HDF recorded none rather than inventing it. |
+| `dependency_files` (Dependency Scanning at 15.0.7 only) | the original list when `gitlab-to-hdf` carried it (Decision 5), otherwise `[]`, by the owner's choice: HDF does not record the package manager, which a purl cannot settle (yarn and npm share `pkg:npm`), and the schema admits an empty list. Omitted at 15.1.4 and 15.2.5. |
+| `scan.analyzer` | the exporter, named the way HDF's own `generator` field names the converter that wrote a document: `id` `hdf`, `name` the exporter (`hdf-to-gitlab-sast` or `hdf-to-gitlab-dependency-scanning`), `version` the hdf-libs version (`unknown` if none is set), `vendor.name` `MITRE` |
+| `scan.start_time`, `end_time` | the earliest result `startTime` and the latest `startTime` plus `runTime`, in UTC without a zone, falling back to the document `timestamp`, and to HDF's own zero time (`0001-01-01T00:00:00`, what importers write when the source recorded none) when the document has neither, by the owner's choice; never the wall clock |
 
 ### 5. Round trip: GitLab fields first, HDF data in `details`, by the owner's choice
 
-- **GitLab → HDF → GitLab.** `gitlab-to-hdf` already keeps each vulnerability in `requirement.code`, and the exporter restores `id`, `identifiers`, `location` and `severity` from it. The reader will also carry `scan.scanner` and `scan.analyzer` (id, name, version and vendor) in `extensions.passthrough`, so they are restored rather than replaced by Decision 4's values.
-- **HDF → GitLab → HDF.** HDF data with no GitLab field goes in one `details` entry, key `hdf`, of type `code` with `lang` `json`. Its value is the requirement's canonical JSON, minus the fields the finding already carries and minus `code` (which, for a GitLab-origin requirement, is the vulnerability itself). `gitlab-to-hdf` learns to read it back. A report is untrusted input, so the reader validates the entry against `Evaluated_Requirement` first, and ignores it with a warning if it does not validate.
+- **GitLab → HDF → GitLab.** `gitlab-to-hdf` already keeps each vulnerability in `requirement.code`, and the exporter restores `id`, `identifiers`, `location` and `severity` from it. The reader will also carry the report's `scan` object (scanner and analyzer with their vendors, start and end times, status) and its `dependency_files` in `extensions.passthrough.gitlab`, so they are restored rather than replaced by Decision 4's values; `scan.type` is always the target's.
+- **HDF → GitLab → HDF.** HDF data with no GitLab field goes in one `details` entry, key `hdf`, of type `code` with `lang` `json` and `name` `HDF requirement`. Its value is the whole requirement as canonical JSON (keys sorted, compact), `code` included. The whole requirement rather than only the fields GitLab lacks, because several GitLab fields hold a lossy form of an HDF one (`severity` of `impact`, a `name` capped at 255 characters of `title`), and because a GitLab-origin requirement's `code` holds the vulnerability with its original key order, which the exporter's sorted output cannot reproduce. The reader restores the requirement from it unchanged, and several findings carrying the same requirement restore it once. `gitlab-to-hdf` learns to read it back. A report is untrusted input, so the reader validates the entry against `Evaluated_Requirement` first, and ignores it with a warning if it does not validate.
 - **Code Quality is lossy.** It has no `details`, and the ADR does not invent a field for it.
 
 ### 6. Severity
@@ -77,16 +78,18 @@ This replaces #678's "one report per baseline", which would need one output file
 The first that applies:
 
 1. **An impact override in force:** the band of the effective impact.
-2. **A GitLab-origin requirement:** the original severity, which keeps `Info` and `Unknown`, two values impact cannot tell apart.
+2. **A GitLab-origin requirement:** the original severity.
 3. **A structured `severity`:** that value.
-4. **An impact:** the bands of `ImpactToSeverity` (≥0.9 `Critical`, ≥0.7 `High`, ≥0.4 `Medium`, >0 `Low`, 0 `Info`).
-5. **No impact:** `Unknown`, by the owner's choice, so that nothing failed is dropped.
+4. **An unrated requirement** (`tags.severity_rating` = `unrated`, the marker importers set when the source gave no rating, with impact 0.5 as a placeholder): `Unknown`, by the owner's choice, so that nothing failed is dropped. `impact` itself is required, so this marker is how HDF says a requirement has none.
+5. **Otherwise:** the bands of the shared `ImpactToSeverity` (≥0.9 `Critical`, ≥0.7 `High`, ≥0.4 `Medium`, >0 `Low`, 0 `Info`).
+
+`gitlab-to-hdf` reads `Critical` 0.9, `High` 0.7, `Medium` 0.5, `Low` 0.3, `Info` 0.0, and `Unknown` 0.5 plus the unrated marker, so steps 4 and 5 invert it exactly for all six values.
 
 For Code Quality the same five levels map one step down the scale: `Critical` → `blocker`, `High` → `critical`, `Medium` → `major`, `Low` → `minor`, and `Info` and `Unknown` → `info`.
 
 ### 7. Target schema version
 
-`--gitlab-schema-version 15.0.7 | 15.1.4 | 15.2.5`, default **15.0.7**, the newest patch of each minor GitLab supports. The default is the oldest because every supported GitLab accepts it, while 15.1.x was refused by a GitLab 16 installation, and the fields this exporter writes exist unchanged in all three. Output is validated against the selected vendored schema before it is written.
+The version is chosen the way the CLI already chooses an output schema version, with `format@version` (as `--to hdf@2` does), which reaches the converter through `OutputVersionSetter`: `--to gitlab-sast@15.2.5`, `--to gitlab-dependency-scanning@15.1.4`. The versions offered are 15.0.7, 15.1.4 and 15.2.5, the newest patch of each minor GitLab supports, and a bare `--to gitlab-sast` means **15.0.7**. The default is the oldest because every supported GitLab accepts it, while 15.1.x was refused by a GitLab 16 installation, and the fields this exporter writes exist unchanged in all three. Any other version is refused, naming the supported ones, before anything is written. Output is validated against the selected vendored schema before it is written.
 
 ### 8. Code Quality
 
@@ -146,6 +149,8 @@ Simpler, and it was the recommendation. **Rejected by the owner** in favour of a
 **Easier:** HDF results from any importer reach GitLab's MR widget and Vulnerability Report through a standard CI artifact, and a GitLab report survives a trip through HDF.
 
 **Harder:** three exporters and a shared package in two languages; `gitlab-to-hdf` changes so that it fills `affectedPackages`, carries the scanner identity, and reads `details["hdf"]` back.
+
+`affectedPackages` needs an `ecosystem` alongside name and version, and GitLab's `location.dependency` carries none. By the owner's choice the reader takes it from the report's `dependency_files[].package_manager` for that file when the report lists one (15.0.x): `yarn`, `npm` and `pnpm` → `npm`; `bundler` → `gem`; `pip`, `pipenv`, `poetry` and `setuptools` → `pypi`; `go` → `go`; `maven`, `gradle` and `sbt` → `maven`; `nuget` → `nuget`; `cargo` → `cargo`. Otherwise it uses a fixed table of well-known manifest names (`package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` → `npm`; `Gemfile.lock`, `gems.locked` → `gem`; `requirements.txt`, `Pipfile.lock`, `poetry.lock`, `setup.py` → `pypi`; `go.mod`, `go.sum` → `go`; `pom.xml`, `build.gradle`, `build.gradle.kts`, `build.sbt`, `gradle.lockfile` → `maven`; `packages.lock.json` → `nuget`; `Cargo.lock` → `cargo`). Anything else, a bundled `.js` file or a `composer` or `conan` project, gets no `affectedPackages` entry rather than a guessed `generic`.
 
 **Reversible?** Yes. Everything is additive, and no schema change is made.
 

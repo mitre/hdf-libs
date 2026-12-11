@@ -59,6 +59,41 @@
       "type": "application"
     }
   ],
+  "extensions": {
+    "passthrough": {
+      "gitlab": {
+        "scan": {
+          "analyzer": {
+            "id": "dast",
+            "name": "DAST",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "3.0.0"
+          },
+          "end_time": "2024-02-20T14:15:00",
+          "scanned_resources": [
+            {
+              "method": "GET",
+              "type": "url",
+              "url": "https://app.example.com/search"
+            }
+          ],
+          "scanner": {
+            "id": "zaproxy",
+            "name": "ZAProxy",
+            "vendor": {
+              "name": "OWASP"
+            },
+            "version": "2.14.0"
+          },
+          "start_time": "2024-02-20T14:00:00",
+          "status": "success",
+          "type": "dast"
+        }
+      }
+    }
+  },
   "generator": {
     "name": "gitlab-to-hdf",
     "version": "1.0.0"

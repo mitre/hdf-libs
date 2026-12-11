@@ -1,0 +1,138 @@
+package gitlab_to_hdf
+
+import (
+	_ "embed"
+	"encoding/json"
+	"log"
+	"path"
+
+	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
+	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
+	hdfvalidators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
+)
+
+// What ADR-0027 §5 carries so a GitLab report survives a trip through HDF and
+// back: the package as affectedPackages, the report's scan and dependency_files
+// in extensions.passthrough.gitlab, and a requirement hdf-to-gitlab-* carried in
+// details["hdf"].
+
+// The table sits beside this package because go:embed cannot reach a parent
+// directory; typescript/converter.ts imports the same file.
+//
+//go:embed ecosystems.json
+var ecosystemsJSON []byte
+
+var ecosystems = func() struct {
+	PackageManagers map[string]hdf.Ecosystem `json:"packageManagers"`
+	Manifests       map[string]hdf.Ecosystem `json:"manifests"`
+} {
+	var t struct {
+		PackageManagers map[string]hdf.Ecosystem `json:"packageManagers"`
+		Manifests       map[string]hdf.Ecosystem `json:"manifests"`
+	}
+	if err := json.Unmarshal(ecosystemsJSON, &t); err != nil {
+		panic("gitlab-to-hdf: ecosystems.json: " + err.Error())
+	}
+	return t
+}()
+
+// reportCarriage is what one report carries beyond its vulnerabilities.
+type reportCarriage struct {
+	scan            interface{}
+	dependencyFiles interface{}
+	// packageManagers maps a dependency file's path to its package manager.
+	packageManagers map[string]string
+}
+
+func readCarriage(input []byte) reportCarriage {
+	var top struct {
+		Scan            interface{} `json:"scan"`
+		DependencyFiles interface{} `json:"dependency_files"`
+	}
+	_ = json.Unmarshal(input, &top) // the input already decoded as a report
+	c := reportCarriage{scan: top.Scan, dependencyFiles: top.DependencyFiles, packageManagers: map[string]string{}}
+	files, _ := top.DependencyFiles.([]interface{})
+	for _, raw := range files {
+		f, _ := raw.(map[string]interface{})
+		p, _ := f["path"].(string)
+		pm, _ := f["package_manager"].(string)
+		if p != "" && pm != "" {
+			c.packageManagers[p] = pm
+		}
+	}
+	return c
+}
+
+// passthrough is extensions.passthrough.gitlab, or nil when the report carried
+// neither a scan nor dependency_files.
+func (c reportCarriage) passthrough() *hdf.Extensions {
+	block := map[string]interface{}{}
+	if c.scan != nil {
+		block["scan"] = c.scan
+	}
+	if c.dependencyFiles != nil {
+		block["dependency_files"] = c.dependencyFiles
+	}
+	if len(block) == 0 {
+		return nil
+	}
+	return &hdf.Extensions{Passthrough: map[string]interface{}{"gitlab": block}}
+}
+
+// affectedPackages names the package a Dependency Scanning finding is about, when
+// its ecosystem can be named without guessing.
+func (c reportCarriage) affectedPackages(loc *GitLabLocation) []hdf.AffectedPackage {
+	if loc == nil || loc.Dependency == nil || loc.Dependency.Package == nil {
+		return nil
+	}
+	name, version := loc.Dependency.Package.Name, loc.Dependency.Version
+	if name == "" || version == "" {
+		return nil
+	}
+	eco, ok := ecosystems.PackageManagers[c.packageManagers[loc.File]]
+	if !ok {
+		eco, ok = ecosystems.Manifests[path.Base(loc.File)]
+	}
+	if !ok {
+		return nil
+	}
+	return []hdf.AffectedPackage{{Name: &name, Version: &version, Ecosystem: &eco}}
+}
+
+// carriedDetails is details["hdf"] as hdf-to-gitlab-* writes it.
+type carriedDetails struct {
+	HDF *struct {
+		Type  string `json:"type"`
+		Lang  string `json:"lang"`
+		Value string `json:"value"`
+	} `json:"hdf"`
+}
+
+// carriedRequirement is the requirement a vulnerability carries in
+// details["hdf"], with its canonical text, when it is valid HDF. A report is
+// untrusted input, so anything else is ignored with a warning.
+func carriedRequirement(vuln GitLabVulnerability) (*hdf.EvaluatedRequirement, string) {
+	req, key, present := decodeCarried(vuln)
+	if present && req == nil {
+		log.Printf("WARNING: gitlab-to-hdf: vulnerability %q carries a details[\"hdf\"] requirement that is not valid HDF; mapped from the report instead", vuln.ID)
+	}
+	return req, key
+}
+
+// decodeCarried reads details["hdf"]: whether the vulnerability carries one, and
+// the requirement and its canonical text when that is valid HDF. It is silent,
+// so ExpectedRequirementCount can count what the conversion will produce.
+func decodeCarried(vuln GitLabVulnerability) (*hdf.EvaluatedRequirement, string, bool) {
+	if vuln.Details.HDF == nil || vuln.Details.HDF.Type != "code" || vuln.Details.HDF.Lang != "json" {
+		return nil, "", false
+	}
+	value := vuln.Details.HDF.Value
+	wrapped := []byte(`{"baselines":[{"name":"gitlab","requirements":[` + value + `]}]}`)
+	var req hdf.EvaluatedRequirement
+	if !json.Valid([]byte(value)) || !hdfvalidators.ValidateResults(hdfutil.NormalizeHDFTimestamps(wrapped)).Valid ||
+		shared.DecodeHDF([]byte(value), &req) != nil {
+		return nil, "", true
+	}
+	return &req, value, true
+}

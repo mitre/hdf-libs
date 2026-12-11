@@ -182,6 +182,18 @@
     },
     {
       "source": "hdf",
+      "dest": "gitlab-dependency-scanning",
+      "name": "HDF Results to GitLab Dependency Scanning",
+      "acceptsEmpty": false
+    },
+    {
+      "source": "hdf",
+      "dest": "gitlab-sast",
+      "name": "HDF Results to GitLab SAST",
+      "acceptsEmpty": false
+    },
+    {
+      "source": "hdf",
       "dest": "hdf",
       "name": "HDF vauto to HDF v3",
       "acceptsEmpty": false
