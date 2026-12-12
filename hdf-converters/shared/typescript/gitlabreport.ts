@@ -644,7 +644,7 @@ export async function exportCodeQuality(input: string, converterName: string, op
 export async function buildCodeQuality(input: string, converterName: string, baseline: string): Promise<CodeQualityReport> {
   const { failed } = selection(input, converterName, baseline);
   const report: CodeQualityReport = { issues: [], skipped: {} };
-  const seen = new Set<string>();
+  const candidates: { baseline: string; id: string; path: string; place: Place; description: string; level: string }[] = [];
   for (const f of failed) {
     const level = CODE_QUALITY_SEVERITIES.get(severity(f.req, originVulnerability(f.req, 'sast'))) ?? '';
     for (const p of places(f.req)) {
@@ -657,16 +657,24 @@ export async function buildCodeQuality(input: string, converterName: string, bas
         report.skipped[SKIP_NO_LINE] = (report.skipped[SKIP_NO_LINE] ?? 0) + 1;
         continue;
       }
-      const description = p.message || title(f.req);
-      const id = getStr(f.req, 'id');
-      const line = String(p.start);
-      const fingerprint = await sha256(new TextEncoder().encode([f.baseline, id, path, line, description].join('\0')));
-      if (seen.has(fingerprint)) continue;
-      seen.add(fingerprint);
-      const lines: Obj = { begin: p.start };
-      if (isLine(p.end)) lines.end = p.end;
-      report.issues.push({ description, check_name: id, fingerprint, severity: level, location: { path, lines } });
+      candidates.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: p, description: p.message || title(f.req), level });
     }
+  }
+  const hashed = await Promise.all(
+    candidates.map(async (c) => ({
+      ...c,
+      fingerprint: await sha256(
+        new TextEncoder().encode([c.baseline, c.id, c.path, String(c.place.start), c.description].join('\0'))
+      ),
+    }))
+  );
+  const seen = new Set<string>();
+  for (const c of hashed) {
+    if (seen.has(c.fingerprint)) continue;
+    seen.add(c.fingerprint);
+    const lines: Obj = { begin: c.place.start };
+    if (isLine(c.place.end)) lines.end = c.place.end;
+    report.issues.push({ description: c.description, check_name: c.id, fingerprint: c.fingerprint, severity: c.level, location: { path: c.path, lines } });
   }
   return report;
 }
