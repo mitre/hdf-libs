@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -53,6 +54,12 @@ func baselineNames(r hdf.HDFResults) []string {
 		out = append(out, b.Name)
 	}
 	return out
+}
+
+func TestMergeGosecFixture_CarriesNoContributorHomeDirectory(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "testdata", "merge-gosec.json"))
+	require.NoError(t, err)
+	assert.Empty(t, regexp.MustCompile(`C:(\\)+Users(\\)+|/Users/|/home/`).FindString(string(data)))
 }
 
 // TestMerge_OneBaselinePerInputPrefixedByTool is js1nv.3's first failing test:
