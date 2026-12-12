@@ -15,10 +15,10 @@ describe('registerAllFingerprints', () => {
     expect(sarif!.outputType).toBe('results');
   });
 
-  it('registers all 61 fingerprints (46 ingest + 7 OSCAL sub-types + 8 export)', () => {
+  it('registers all 62 fingerprints (46 ingest + 7 OSCAL sub-types + 9 export)', () => {
     registerAllFingerprints();
-    // 46 single ingest + 7 OSCAL + 8 export = 61 total
-    expect(getFingerprints()).toHaveLength(61);
+    // 46 single ingest + 7 OSCAL + 9 export = 62 total
+    expect(getFingerprints()).toHaveLength(62);
   });
 
   it('is idempotent — calling twice does not duplicate', () => {

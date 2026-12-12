@@ -1,0 +1,171 @@
+package gitlabreport
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/exportmap"
+)
+
+// SkipNoLine is why a Code Quality finding with a file but no line is skipped:
+// GitLab requires location.lines.begin.
+const SkipNoLine = "no line"
+
+// codeQualitySeverities is ADR-0027 §6's scale moved one step down.
+var codeQualitySeverities = map[string]string{
+	"Critical": "blocker", "High": "critical", "Medium": "major", "Low": "minor", "Info": "info", "Unknown": "info",
+}
+
+// codeQualityLevels is the severity vocabulary of GitLab's field table, in order.
+var codeQualityLevels = []string{"info", "minor", "major", "critical", "blocker"}
+
+// CodeQualityReport is a built Code Quality report and the findings not written.
+type CodeQualityReport struct {
+	Issues  []interface{}
+	Skipped map[string]int
+}
+
+// ExportCodeQuality builds a GitLab Code Quality report (ADR-0027 §8), checks it
+// against GitLab's documented field table, and encodes it. A report that fails
+// the check is an error, never output.
+func ExportCodeQuality(input []byte, converterName string, opts Options) ([]byte, error) {
+	if opts.Version != "" {
+		return nil, fmt.Errorf("%s: GitLab Code Quality has no schema versions; drop %q", converterName, "@"+opts.Version)
+	}
+	report, err := BuildCodeQuality(input, converterName, opts.Baseline)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckCodeQuality(report.Issues); err != nil {
+		return nil, fmt.Errorf("%s: the report does not meet GitLab's Code Quality field table: %w", converterName, err)
+	}
+	warnSkipped(converterName, report.Skipped)
+	return exportmap.EncodeDocument(report.Issues)
+}
+
+// BuildCodeQuality assembles a Code Quality report without checking it: one
+// issue per place a requirement failed, written once per fingerprint.
+func BuildCodeQuality(input []byte, converterName, baseline string) (CodeQualityReport, error) {
+	_, _, failed, err := selection(input, converterName, baseline)
+	if err != nil {
+		return CodeQualityReport{}, err
+	}
+	report := CodeQualityReport{Issues: []interface{}{}, Skipped: map[string]int{}}
+	seen := map[string]bool{}
+	for _, f := range failed {
+		level := codeQualitySeverities[severity(f.req, originVulnerability(f.req, SAST))]
+		for _, p := range places(f.req) {
+			path := repoPath(p.file)
+			switch {
+			case path == "":
+				report.Skipped[SkipNoFile]++
+				continue
+			case !isLine(p.start):
+				report.Skipped[SkipNoLine]++
+				continue
+			}
+			description := p.message
+			if description == "" {
+				description = title(f.req)
+			}
+			id := exportmap.GetStr(f.req, "id")
+			fingerprint := codeQualityFingerprint(f.baseline, id, path, strconv.FormatInt(int64(p.start), 10), description)
+			if seen[fingerprint] {
+				continue
+			}
+			seen[fingerprint] = true
+			lines := map[string]interface{}{"begin": p.start}
+			if isLine(p.end) {
+				lines["end"] = p.end
+			}
+			report.Issues = append(report.Issues, map[string]interface{}{
+				"description": description,
+				"check_name":  id,
+				"fingerprint": fingerprint,
+				"severity":    level,
+				"location":    map[string]interface{}{"path": path, "lines": lines},
+			})
+		}
+	}
+	return report, nil
+}
+
+// repoPath drops the leading "./" GitLab's field table forbids and keeps every
+// other path as carried, by the owner's choice.
+func repoPath(file string) string {
+	for strings.HasPrefix(file, "./") {
+		file = file[2:]
+	}
+	return file
+}
+
+// maxLine is 2^53-1, the largest whole number Go and JavaScript both hold exactly.
+const maxLine = 1<<53 - 1
+
+// isLine is a line both languages read the same: a whole number from 1 to maxLine.
+func isLine(v float64) bool {
+	return v >= 1 && v <= maxLine && v == math.Trunc(v)
+}
+
+func codeQualityFingerprint(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// CheckCodeQuality asserts GitLab's documented Code Quality field table, which
+// stands in for the schema GitLab does not publish (ADR-0027 §8).
+func CheckCodeQuality(issues []interface{}) error {
+	for i, raw := range issues {
+		issue, ok := exportmap.AsMap(raw)
+		if !ok {
+			return fmt.Errorf("issue %d is not an object", i)
+		}
+		if err := checkIssue(issue); err != nil {
+			return fmt.Errorf("issue %d: %w", i, err)
+		}
+	}
+	return nil
+}
+
+func checkIssue(issue map[string]interface{}) error {
+	for _, key := range []string{"description", "check_name", "fingerprint"} {
+		if s, ok := issue[key].(string); !ok || s == "" {
+			return fmt.Errorf("%s must be a non-empty string", key)
+		}
+	}
+	if s, _ := issue["severity"].(string); !slices.Contains(codeQualityLevels, s) {
+		return fmt.Errorf("severity %q is not one of %s", s, strings.Join(codeQualityLevels, ", "))
+	}
+	loc, ok := exportmap.AsMap(issue["location"])
+	if !ok {
+		return fmt.Errorf("location must be an object")
+	}
+	path, ok := loc["path"].(string)
+	if !ok || path == "" {
+		return fmt.Errorf("location.path must be a non-empty string")
+	}
+	if strings.HasPrefix(path, "./") {
+		return fmt.Errorf("location.path %q must not start with ./", path)
+	}
+	lines, ok := exportmap.AsMap(loc["lines"])
+	if !ok {
+		return fmt.Errorf("location.lines must be an object")
+	}
+	if !isInteger(lines["begin"]) {
+		return fmt.Errorf("location.lines.begin must be an integer")
+	}
+	if end, present := lines["end"]; present && !isInteger(end) {
+		return fmt.Errorf("location.lines.end must be an integer")
+	}
+	return nil
+}
+
+func isInteger(v interface{}) bool {
+	f, ok := v.(float64)
+	return ok && !math.IsInf(f, 0) && f == math.Trunc(f)
+}

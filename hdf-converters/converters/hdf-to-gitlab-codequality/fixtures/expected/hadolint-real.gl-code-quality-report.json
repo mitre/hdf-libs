@@ -1,0 +1,38 @@
+[
+  {
+    "check_name": "DL3002",
+    "description": "Last USER should not be root",
+    "fingerprint": "52ab27b1d4a3ea6638a0cb273848df2126fa61ff64e18a7c8824378c93f2218e",
+    "location": {
+      "lines": {
+        "begin": 11
+      },
+      "path": "Dockerfile"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "DL3041",
+    "description": "Specify version with `dnf install -y <package>-<version>`.",
+    "fingerprint": "8b79aa53e5d712e55b1c83f0aa6c06800c3f1b1d289b0cca55d77f73e91bfb2e",
+    "location": {
+      "lines": {
+        "begin": 15
+      },
+      "path": "Dockerfile"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "DL3059",
+    "description": "Multiple consecutive `RUN` instructions. Consider consolidation.",
+    "fingerprint": "eca08715cbd37b51614922b66f007165fc735d95ff5bb2f246c94bd3001706b9",
+    "location": {
+      "lines": {
+        "begin": 26
+      },
+      "path": "Dockerfile"
+    },
+    "severity": "minor"
+  }
+]

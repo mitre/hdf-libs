@@ -63,3 +63,43 @@ func convertReport(t *testing.T, c Converter) reportSummary {
 	}
 	return reportSummary{r.Version, len(r.Vulnerabilities)}
 }
+
+// The Code Quality wrapper passes --baseline through, refuses any @version (the
+// format has none) and names its converter in a failure.
+func TestGitLabCodeQualityWrapper(t *testing.T) {
+	c, err := GetConverter("hdf", "gitlab-codequality")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name() != "HDF Results to GitLab Code Quality" {
+		t.Errorf("name %q", c.Name())
+	}
+	count := func() int {
+		t.Helper()
+		out, err := c.Convert([]byte(gitlabWrapperInput))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var issues []any
+		if err := json.Unmarshal(out, &issues); err != nil {
+			t.Fatal(err)
+		}
+		return len(issues)
+	}
+	c.(BaselineSetter).SetBaseline("b")
+	if got := count(); got != 1 {
+		t.Errorf("with --baseline b: %d issues", got)
+	}
+	c.(BaselineSetter).SetBaseline("")
+	if got := count(); got != 2 {
+		t.Errorf("every baseline: %d issues", got)
+	}
+	c.(OutputVersionSetter).SetOutputVersion("1")
+	if _, err := c.Convert([]byte(gitlabWrapperInput)); err == nil || !strings.Contains(err.Error(), `has no schema versions; drop "@1"`) {
+		t.Errorf("version error %v", err)
+	}
+	c.(OutputVersionSetter).SetOutputVersion("")
+	if _, err := c.Convert([]byte(`not json`)); err == nil || !strings.Contains(err.Error(), "hdf-to-gitlab-codequality conversion failed") {
+		t.Errorf("error %v", err)
+	}
+}

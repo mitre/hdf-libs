@@ -182,6 +182,12 @@
     },
     {
       "source": "hdf",
+      "dest": "gitlab-codequality",
+      "name": "HDF Results to GitLab Code Quality",
+      "acceptsEmpty": false
+    },
+    {
+      "source": "hdf",
       "dest": "gitlab-dependency-scanning",
       "name": "HDF Results to GitLab Dependency Scanning",
       "acceptsEmpty": false

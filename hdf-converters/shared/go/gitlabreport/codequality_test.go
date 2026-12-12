@@ -1,0 +1,321 @@
+package gitlabreport
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	testhdf "github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func issues(t *testing.T, doc any, opts Options) []map[string]any {
+	t.Helper()
+	out, err := ExportCodeQuality(marshal(t, doc), testConverter, opts)
+	require.NoError(t, err)
+	var list []map[string]any
+	require.NoError(t, json.Unmarshal(out, &list))
+	return list
+}
+
+func fingerprintOf(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+func failedWith(msgs ...string) testhdf.ReqOption {
+	return func(r *hdf.EvaluatedRequirement) {
+		r.Results = nil
+		for _, m := range msgs {
+			r.Results = append(r.Results, hdf.RequirementResult{Status: hdf.Failed, CodeDesc: m, Message: ptr(m), StartTime: testhdf.DefaultStartTime})
+		}
+	}
+}
+
+// carriedAt puts one sarif-results location per failed result.
+func carriedAt(locs ...map[string]any) testhdf.ReqOption {
+	return func(r *hdf.EvaluatedRequirement) {
+		tags := make([]any, 0, len(locs))
+		for _, l := range locs {
+			tags = append(tags, map[string]any{"location": l})
+		}
+		r.Tags["sarif-results"] = tags
+	}
+}
+
+func TestCodeQuality_StableFingerprint(t *testing.T) {
+	doc := testhdf.Results(failed("R", failedWith("buffer overflow")))
+	first, second := issues(t, doc, Options{}), issues(t, doc, Options{})
+	require.Len(t, first, 1)
+	assert.Equal(t, fingerprintOf("test", "R", "src/app.py", "1", "buffer overflow"), first[0]["fingerprint"])
+	assert.Equal(t, first[0]["fingerprint"], second[0]["fingerprint"])
+
+	changed := issues(t, testhdf.Results(failed("R", failedWith("buffer overrun"))), Options{})
+	assert.NotEqual(t, first[0]["fingerprint"], changed[0]["fingerprint"], "changing only the message changes the fingerprint")
+}
+
+func TestCodeQuality_FieldsFromTheRequirement(t *testing.T) {
+	got := issues(t, testhdf.Results(failed("RULE-1", testhdf.Title("Unchecked buffer"), failedWith("strcpy into a fixed buffer"),
+		carriedAt(map[string]any{"ref": "src/copy.c", "region": map[string]any{"startLine": 12, "endLine": 14}}))), Options{})
+	assert.Equal(t, []map[string]any{{
+		"description": "strcpy into a fixed buffer",
+		"check_name":  "RULE-1",
+		"fingerprint": fingerprintOf("test", "RULE-1", "src/copy.c", "12", "strcpy into a fixed buffer"),
+		"severity":    "info",
+		"location":    map[string]any{"path": "src/copy.c", "lines": map[string]any{"begin": float64(12), "end": float64(14)}},
+	}}, got)
+}
+
+func TestCodeQuality_DescriptionFallsBackToTitleThenId(t *testing.T) {
+	titled := issues(t, testhdf.Results(failed("R", testhdf.Title("Hard-coded password"))), Options{})
+	assert.Equal(t, "Hard-coded password", titled[0]["description"])
+	bare := issues(t, testhdf.Results(failed("R")), Options{})
+	assert.Equal(t, "R", bare[0]["description"])
+	assert.NotContains(t, bare[0]["location"].(map[string]any)["lines"], "end", "no carried endLine, no end")
+}
+
+func TestCodeQuality_OneIssuePerPlaceAndMessage(t *testing.T) {
+	r := failed("R", failedWith("a", "a", "b", "a"),
+		carriedAt(map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 1}},
+			map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 1}},
+			map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 1}},
+			map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 2}}))
+	got := issues(t, testhdf.Results(r), Options{})
+	var keys []string
+	for _, i := range got {
+		keys = append(keys, i["description"].(string)+"@"+strings.TrimSuffix(strings.TrimPrefix(
+			string(mustJSON(t, i["location"].(map[string]any)["lines"])), `{"begin":`), "}"))
+	}
+	assert.Equal(t, []string{"a@1", "b@1", "a@2"}, keys, "a repeat of the same fingerprint is written once")
+}
+
+// The fingerprint leaves out the end line, so a second end line at the same
+// place would be a second issue GitLab shows as one: it is written once.
+func TestCodeQuality_SameFingerprintDifferentEndWrittenOnce(t *testing.T) {
+	r := failed("R", failedWith("a", "a"),
+		carriedAt(map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 3, "endLine": 4}},
+			map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 3, "endLine": 9}}))
+	got := issues(t, testhdf.Results(r), Options{})
+	require.Len(t, got, 1)
+	assert.Equal(t, map[string]any{"begin": float64(3), "end": float64(4)}, got[0]["location"].(map[string]any)["lines"])
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	require.NoError(t, err)
+	return b
+}
+
+func TestCodeQuality_OnlyEffectivelyFailed(t *testing.T) {
+	waived := failed("WAIVED", func(r *hdf.EvaluatedRequirement) {
+		r.StatusOverrides = []hdf.StatusOverride{{
+			Type: hdf.OverrideTypeWaiver, Status: ptr(hdf.Passed), Reason: "accepted",
+			AppliedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2099, 12, 31, 0, 0, 0, 0, time.UTC),
+			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
+		}}
+	})
+	notReviewed := testhdf.Req("NR", at("a.py", 1))
+	got := issues(t, testhdf.Results(failed("R"), waived, notReviewed), Options{})
+	require.Len(t, got, 1)
+	assert.Equal(t, "R", got[0]["check_name"])
+}
+
+func TestCodeQuality_SkipsNoFileAndNoLineWithOneWarning(t *testing.T) {
+	logs := captureLog(t)
+	noFile := failed("NOFILE", func(r *hdf.EvaluatedRequirement) { r.SourceLocation = nil })
+	noLine := failed("NOLINE", func(r *hdf.EvaluatedRequirement) { r.SourceLocation = &hdf.SourceLocation{Ref: ptr("pom.xml")} })
+	got := issues(t, testhdf.Results(failed("R"), noFile, noLine), Options{})
+	require.Len(t, got, 1)
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no line\n", logs.String())
+}
+
+func TestCodeQuality_PathDropsALeadingDotSlashOnly(t *testing.T) {
+	for in, want := range map[string]string{
+		"./src/a.py":         "src/a.py",
+		"././src/a.py":       "src/a.py",
+		"src/./a.py":         "src/./a.py",
+		"/main.tf":           "/main.tf",
+		"file:///w/pnpm.yml": "file:///w/pnpm.yml",
+		"../up.py":           "../up.py",
+	} {
+		got := issues(t, testhdf.Results(failed("R", at(in, 5))), Options{})
+		require.Len(t, got, 1, in)
+		assert.Equal(t, want, got[0]["location"].(map[string]any)["path"], in)
+		assert.Equal(t, fingerprintOf("test", "R", want, "5", "R"), got[0]["fingerprint"], "the fingerprint hashes the written path")
+	}
+}
+
+func TestCodeQuality_SeverityIsTheADRLadderOneStepDown(t *testing.T) {
+	farFuture := time.Date(2099, 12, 31, 0, 0, 0, 0, time.UTC)
+	reScored := func(r *hdf.EvaluatedRequirement) {
+		r.StatusOverrides = []hdf.StatusOverride{{
+			Type: hdf.RiskAdjustment, Impact: &hdf.ImpactOverride{Value: 0.95}, Reason: "re-scored",
+			AppliedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), ExpiresAt: farFuture,
+			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
+		}}
+	}
+	origin := `{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}`
+	cases := []struct {
+		name string
+		opts []testhdf.ReqOption
+		want string
+	}{
+		{"impact override in force wins", []testhdf.ReqOption{testhdf.Impact(0.3), reScored}, "blocker"},
+		{"GitLab-origin severity next", []testhdf.ReqOption{testhdf.Impact(0.9), testhdf.Code(origin)}, "minor"},
+		{"structured severity next", []testhdf.ReqOption{testhdf.Impact(0.3), testhdf.Severity("high")}, "critical"},
+		{"unrated marker is info", []testhdf.ReqOption{testhdf.Impact(0.5), testhdf.Tag("severity_rating", "unrated")}, "info"},
+		{"impact 1 is blocker", []testhdf.ReqOption{testhdf.Impact(1)}, "blocker"},
+		{"impact 0.9 is blocker", []testhdf.ReqOption{testhdf.Impact(0.9)}, "blocker"},
+		{"impact 0.8999 is critical", []testhdf.ReqOption{testhdf.Impact(0.8999)}, "critical"},
+		{"impact 0.7 is critical", []testhdf.ReqOption{testhdf.Impact(0.7)}, "critical"},
+		{"impact 0.6999 is major", []testhdf.ReqOption{testhdf.Impact(0.6999)}, "major"},
+		{"impact 0.4 is major", []testhdf.ReqOption{testhdf.Impact(0.4)}, "major"},
+		{"impact 0.3999 is minor", []testhdf.ReqOption{testhdf.Impact(0.3999)}, "minor"},
+		{"impact 0.0001 is minor", []testhdf.ReqOption{testhdf.Impact(0.0001)}, "minor"},
+		{"impact 0 is info", []testhdf.ReqOption{testhdf.Impact(0)}, "info"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := issues(t, testhdf.Results(failed("R", c.opts...)), Options{})
+			require.Len(t, got, 1)
+			assert.Equal(t, c.want, got[0]["severity"])
+		})
+	}
+}
+
+func TestCodeQuality_BaselineOption(t *testing.T) {
+	doc := testhdf.Doc(testhdf.Baseline("site-a", failed("A")), testhdf.Baseline("site-b", failed("B")))
+	assert.Len(t, issues(t, doc, Options{}), 2)
+	one := issues(t, doc, Options{Baseline: "site-b"})
+	require.Len(t, one, 1)
+	assert.Equal(t, fingerprintOf("site-b", "B", "src/app.py", "1", "B"), one[0]["fingerprint"])
+
+	_, err := ExportCodeQuality(marshal(t, doc), testConverter, Options{Baseline: "site-c"})
+	assert.EqualError(t, err, `hdf-to-gitlab-test: no baseline named "site-c"; the document has: site-a, site-b`)
+}
+
+func TestCodeQuality_HasNoSchemaVersions(t *testing.T) {
+	_, err := ExportCodeQuality(marshal(t, testhdf.Results(failed("R"))), testConverter, Options{Version: "15.0.7"})
+	assert.EqualError(t, err, `hdf-to-gitlab-test: GitLab Code Quality has no schema versions; drop "@15.0.7"`)
+}
+
+func TestCodeQuality_EmptyReportIsAnEmptyArray(t *testing.T) {
+	out, err := ExportCodeQuality(marshal(t, testhdf.Results(testhdf.Req("NR"))), testConverter, Options{})
+	require.NoError(t, err)
+	assert.Equal(t, "[]\n", string(out))
+}
+
+func TestCodeQuality_EncodedAsSortedIndentedJSON(t *testing.T) {
+	out, err := ExportCodeQuality(marshal(t, testhdf.Results(failed("R"))), testConverter, Options{})
+	require.NoError(t, err)
+	assert.Equal(t, `[
+  {
+    "check_name": "R",
+    "description": "R",
+    "fingerprint": "`+fingerprintOf("test", "R", "src/app.py", "1", "R")+`",
+    "location": {
+      "lines": {
+        "begin": 1
+      },
+      "path": "src/app.py"
+    },
+    "severity": "info"
+  }
+]
+`, string(out))
+}
+
+func TestCodeQuality_RejectsInvalidInput(t *testing.T) {
+	_, err := ExportCodeQuality([]byte(`{"baselines":"x"}`), testConverter, Options{})
+	assert.Error(t, err)
+}
+
+func validIssue() map[string]any {
+	return map[string]any{
+		"description": "d", "check_name": "c", "fingerprint": "f", "severity": "major",
+		"location": map[string]any{"path": "a.py", "lines": map[string]any{"begin": float64(3)}},
+	}
+}
+
+func TestCheckCodeQuality_DocumentedFieldTable(t *testing.T) {
+	require.NoError(t, CheckCodeQuality([]any{validIssue()}))
+	require.NoError(t, CheckCodeQuality([]any{}))
+	withEnd := validIssue()
+	withEnd["location"].(map[string]any)["lines"].(map[string]any)["end"] = float64(5)
+	require.NoError(t, CheckCodeQuality([]any{withEnd}))
+
+	cases := map[string]func(map[string]any) any{
+		"issue 0 is not an object":                                                      func(map[string]any) any { return "x" },
+		"issue 0: description must be a non-empty string":                               func(i map[string]any) any { i["description"] = ""; return i },
+		"issue 0: check_name must be a non-empty string":                                func(i map[string]any) any { delete(i, "check_name"); return i },
+		"issue 0: fingerprint must be a non-empty string":                               func(i map[string]any) any { i["fingerprint"] = float64(1); return i },
+		`issue 0: severity "Major" is not one of info, minor, major, critical, blocker`: func(i map[string]any) any { i["severity"] = "Major"; return i },
+		"issue 0: location must be an object":                                           func(i map[string]any) any { i["location"] = "a.py"; return i },
+		"issue 0: location.path must be a non-empty string": func(i map[string]any) any {
+			delete(i["location"].(map[string]any), "path")
+			return i
+		},
+		`issue 0: location.path "./a.py" must not start with ./`: func(i map[string]any) any {
+			i["location"].(map[string]any)["path"] = "./a.py"
+			return i
+		},
+		"issue 0: location.lines must be an object": func(i map[string]any) any {
+			delete(i["location"].(map[string]any), "lines")
+			return i
+		},
+		"issue 0: location.lines.begin must be an integer": func(i map[string]any) any {
+			i["location"].(map[string]any)["lines"] = map[string]any{"begin": 1.5}
+			return i
+		},
+		"issue 0: location.lines.end must be an integer": func(i map[string]any) any {
+			i["location"].(map[string]any)["lines"] = map[string]any{"begin": float64(1), "end": "2"}
+			return i
+		},
+	}
+	for want, mutate := range cases {
+		err := CheckCodeQuality([]any{mutate(validIssue())})
+		assert.EqualError(t, err, want)
+	}
+}
+
+func atLines(start, end any) testhdf.ReqOption {
+	region := map[string]any{"startLine": start}
+	if end != nil {
+		region["endLine"] = end
+	}
+	return carriedAt(map[string]any{"ref": "a.go", "region": region})
+}
+
+// A line is a whole number from 1 to 2^53-1, which Go and JavaScript both hold
+// exactly; anything else is no line, so the two languages cannot disagree.
+func TestCodeQuality_LineIsAWholeNumberBothLanguagesHold(t *testing.T) {
+	for _, start := range []any{1.5, 0, -3, 9007199254740992.0, 1e21, math.Pow(2, 63)} {
+		logs := captureLog(t)
+		assert.Empty(t, issues(t, testhdf.Results(failed("R", atLines(start, nil))), Options{}), start)
+		assert.Contains(t, logs.String(), "1 with no line", start)
+	}
+	got := issues(t, testhdf.Results(failed("R", atLines(9007199254740991.0, nil))), Options{})
+	require.Len(t, got, 1)
+	assert.Equal(t, fingerprintOf("test", "R", "a.go", "9007199254740991", "R"), got[0]["fingerprint"])
+}
+
+func TestCodeQuality_EndLineOnlyWhenWhole(t *testing.T) {
+	for _, end := range []any{4.5, 0, 9007199254740992.0} {
+		got := issues(t, testhdf.Results(failed("R", atLines(3.0, end))), Options{})
+		require.Len(t, got, 1, end)
+		assert.Equal(t, map[string]any{"begin": 3.0}, got[0]["location"].(map[string]any)["lines"], end)
+	}
+}
+
+// A report that fails GitLab's field table is an error, never output.
+func TestCodeQuality_FailingTheFieldTableIsNeverWritten(t *testing.T) {
+	_, err := ExportCodeQuality(marshal(t, testhdf.Results(failed(""))), testConverter, Options{})
+	assert.EqualError(t, err, "hdf-to-gitlab-test: the report does not meet GitLab's Code Quality field table: issue 0: description must be a non-empty string")
+}

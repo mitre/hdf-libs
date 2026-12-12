@@ -116,28 +116,17 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if err != nil {
 		return Report{}, fmt.Errorf("%s: reading the cvss_vectors patterns of schema %s: %w", converterName, versionOf(opts), err)
 	}
-	doc, baselines, err := shared.RequireHDFResults(input, converterName)
-	if err != nil {
-		return Report{}, err
-	}
-	selected, err := selectBaselines(baselines, opts.Baseline, converterName)
+	doc, selected, failed, err := selection(input, converterName, opts.Baseline)
 	if err != nil {
 		return Report{}, err
 	}
 	vulns := []interface{}{}
 	skipped := map[string]int{}
-	for _, baseline := range selected {
-		reqs, _ := exportmap.AsSlice(baseline["requirements"])
-		for _, rawReq := range reqs {
-			req, ok := exportmap.AsMap(rawReq)
-			if !ok || exportmap.StatusOf(req).Rollup != "failed" {
-				continue
-			}
-			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors)
-			vulns = append(vulns, found...)
-			for reason, n := range skips {
-				skipped[reason] += n
-			}
+	for _, f := range failed {
+		found, skips := findings(f.req, f.baseline, kind, vectors)
+		vulns = append(vulns, found...)
+		for reason, n := range skips {
+			skipped[reason] += n
 		}
 	}
 	version := versionOf(opts)
@@ -190,9 +179,15 @@ type location struct {
 	start, end float64
 }
 
-// locations are where the requirement failed: each failed result's own carried
-// location, or the requirement's sourceLocation, without repeats.
-func locations(req map[string]interface{}) []location {
+// place is one failed result's location and message.
+type place struct {
+	location
+	message string
+}
+
+// places are where the requirement failed, without repeats: each failed result's
+// own carried location and message, or the requirement's sourceLocation.
+func places(req map[string]interface{}) []place {
 	results, _ := exportmap.AsSlice(req["results"])
 	var ordinals []int
 	for i, raw := range results {
@@ -203,14 +198,29 @@ func locations(req map[string]interface{}) []location {
 	if len(ordinals) == 0 {
 		ordinals = []int{-1}
 	}
-	var out []location
+	var out []place
 	for _, ordinal := range ordinals {
 		source, region := exportmap.ResultLocation(req, ordinal)
-		loc := location{file: exportmap.GetStr(source, "ref")}
-		loc.start, _ = region["startLine"].(float64)
-		loc.end, _ = region["endLine"].(float64)
-		if !slices.Contains(out, loc) {
-			out = append(out, loc)
+		p := place{location: location{file: exportmap.GetStr(source, "ref")}}
+		p.start, _ = region["startLine"].(float64)
+		p.end, _ = region["endLine"].(float64)
+		if ordinal >= 0 {
+			result, _ := exportmap.AsMap(results[ordinal])
+			p.message = exportmap.GetStr(result, "message")
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// locations are the requirement's places without their messages, without repeats.
+func locations(req map[string]interface{}) []location {
+	var out []location
+	for _, p := range places(req) {
+		if !slices.Contains(out, p.location) {
+			out = append(out, p.location)
 		}
 	}
 	return out
@@ -316,6 +326,34 @@ func carriedBlock(doc map[string]interface{}) map[string]interface{} {
 	pass, _ := exportmap.AsMap(ext["passthrough"])
 	block, _ := exportmap.AsMap(pass["gitlab"])
 	return block
+}
+
+type failedRequirement struct {
+	baseline string
+	req      map[string]interface{}
+}
+
+// selection is the document, the baselines chosen for export, and their
+// effectively failed requirements (ADR-0027 §2 and §3).
+func selection(input []byte, converterName, want string) (map[string]interface{}, []map[string]interface{}, []failedRequirement, error) {
+	doc, baselines, err := shared.RequireHDFResults(input, converterName)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	selected, err := selectBaselines(baselines, want, converterName)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var failed []failedRequirement
+	for _, baseline := range selected {
+		reqs, _ := exportmap.AsSlice(baseline["requirements"])
+		for _, rawReq := range reqs {
+			if req, ok := exportmap.AsMap(rawReq); ok && exportmap.StatusOf(req).Rollup == "failed" {
+				failed = append(failed, failedRequirement{exportmap.GetStr(baseline, "name"), req})
+			}
+		}
+	}
+	return doc, selected, failed, nil
 }
 
 func selectBaselines(baselines []interface{}, want, converterName string) ([]map[string]interface{}, error) {

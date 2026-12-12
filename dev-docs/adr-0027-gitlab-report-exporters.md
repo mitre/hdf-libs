@@ -41,7 +41,7 @@ The requirement also carries `cwe[]`, `cvss[]` (`baseVector` and `source` per en
 
 A requirement produces findings when its effective status (`shared.RequirementEffectiveStatus`) is `failed`, so an override in force that changed the status, such as a waiver or a false positive, keeps it out of the report. A report with no findings is still written and still valid.
 
-One finding is written per location. The locations are the per-result ones the document carries (`sarif-results`), else the requirement's `sourceLocation`. A SAST or Code Quality finding with no file, or a Dependency Scanning finding with no manifest file or no package, is skipped. The skipped findings are counted by reason in one warning on stderr, and never written with an invalid location.
+One finding is written per location. The locations are the per-result ones the document carries (`sarif-results`), else the requirement's `sourceLocation`. A SAST or Code Quality finding with no file, a Code Quality finding with no line (GitLab requires `lines.begin`; skipped by the owner's choice rather than pinned to a line HDF does not record), or a Dependency Scanning finding with no manifest file or no package, is skipped. The skipped findings are counted by reason in one warning on stderr, and never written with an invalid location.
 
 ### 3. All baselines in one report by default, `--baseline` to pick one
 
@@ -99,7 +99,9 @@ The version is chosen the way the CLI already chooses an output schema version, 
 | `check_name` | the requirement id |
 | `fingerprint` | SHA-256, lowercase hex, of baseline name, requirement id, path, line and description, separated by NUL |
 | `severity` | Decision 6 |
-| `location.path`, `lines.begin`, `lines.end` | file, line, and the carried `endLine` when present |
+| `location.path`, `lines.begin`, `lines.end` | file, line, and the carried `endLine` when present; a leading `./` is dropped, as GitLab's table asks, and any other path (absolute, or a URI) is written as carried, by the owner's choice |
+
+An issue whose fingerprint was already written is not written again, since GitLab shows issues with one fingerprint as one. The format has no versions, so `--to gitlab-codequality@<version>` is refused.
 
 With no published schema, output is checked against GitLab's documented field table, by the owner's choice: the five required fields, their types, the severity vocabulary and the single-array shape are asserted in code. No schema is written or vendored for it. The table was read from `doc/ci/testing/code_quality.md` at `gitlab-org/gitlab` commit `068a2f32905f215c0dfbaed6d94f706a1e92173d`, the last to change it as of 2026-12-09. Part 3's fixtures record that GitLab publishes no schema, citing that page and commit.
 
