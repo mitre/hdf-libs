@@ -69,7 +69,7 @@ export function carriedRequirement(
   details: CarriedDetails | undefined
 ): { req: EvaluatedRequirement; key: string } | undefined {
   const entry = details?.hdf;
-  if (!entry || entry.type !== 'code' || entry.lang !== 'json') return undefined;
+  if (entry?.type !== 'code' || entry.lang !== 'json') return undefined;
   const value = entry.value ?? '';
   try {
     const req = parseHdf<EvaluatedRequirement>(value);

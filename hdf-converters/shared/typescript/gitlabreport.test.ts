@@ -716,6 +716,7 @@ describe('pinned after the end-to-end run of review #8', () => {
   it('builds the scanner id from ASCII alone', () => {
     expect(slug('İstanbul Scanner')).toBe('stanbul-scanner');
     expect(slug('my_tool')).toBe('my-tool');
+    expect(slug('--a b!!')).toBe('a-b');
   });
 
   it('starts the span at the earliest start, even when that result ends later', async () => {
@@ -739,7 +740,8 @@ describe('pinned after the end-to-end run of review #8', () => {
     expect(iso('0000-01-01T00:00:00Z')).toBe('0000-01-01T00:00:00.000000000');
     for (const s of ['', '2024-03-01', '2024-03-01T10:00:00', '2024-03-01 10:00:00Z', '2024-03-01T10:00:00+0000', '2024-03-01T10:00:00+24:00',
       '2024-03-01T10:00:00+23:60', '2023-02-29T10:00:00Z', '2024-04-31T10:00:00Z', '2024-03-01T23:59:60Z', '2024-03-01T24:00:00Z',
-      '2024-13-01T00:00:00Z', 'Fri, 01 Mar 2024 10:00:00 GMT', ' 2024-03-01T10:00:00Z']) {
+      '2024-13-01T00:00:00Z', '2024-00-01T00:00:00Z', '2024-03-00T00:00:00Z',
+      '2024-03-32T00:00:00Z', '2024-03-01T10:60:00Z', 'Fri, 01 Mar 2024 10:00:00 GMT', ' 2024-03-01T10:00:00Z']) {
       expect(rfc3339(s), s).toBeUndefined();
     }
   });

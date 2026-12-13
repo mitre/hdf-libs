@@ -821,6 +821,7 @@ func TestOrigin_CarriedZeroTimeIsKept(t *testing.T) {
 // two languages disagree: "İ" is not an ASCII letter and becomes a separator.
 func TestSlug_ASCIIOnly(t *testing.T) {
 	assert.Equal(t, "stanbul-scanner", slug("İstanbul Scanner"))
+	assert.Equal(t, "a-b", slug("--a b!!"))
 	assert.Equal(t, "my-tool", slug("my_tool"))
 }
 
@@ -872,7 +873,8 @@ func TestRFC3339_Grammar(t *testing.T) {
 	}
 	for _, in := range []string{"", "2024-03-01", "2024-03-01T10:00:00", "2024-03-01 10:00:00Z", "2024-03-01T10:00:00+0000",
 		"2024-03-01T10:00:00+24:00", "2024-03-01T10:00:00+23:60", "2023-02-29T10:00:00Z", "2024-04-31T10:00:00Z",
-		"2024-03-01T23:59:60Z", "2024-03-01T24:00:00Z", "2024-13-01T00:00:00Z", "Fri, 01 Mar 2024 10:00:00 GMT", " 2024-03-01T10:00:00Z"} {
+		"2024-03-01T23:59:60Z", "2024-03-01T24:00:00Z", "2024-13-01T00:00:00Z", "2024-00-01T00:00:00Z", "2024-03-00T00:00:00Z",
+		"2024-03-32T00:00:00Z", "2024-03-01T10:60:00Z", "Fri, 01 Mar 2024 10:00:00 GMT", " 2024-03-01T10:00:00Z"} {
 		_, ok := rfc3339(in)
 		assert.False(t, ok, in)
 	}

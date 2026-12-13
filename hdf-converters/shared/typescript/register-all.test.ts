@@ -18,7 +18,7 @@ describe('registerAllFingerprints', () => {
   it('registers all 61 fingerprints (46 ingest + 7 OSCAL sub-types + 8 export)', () => {
     registerAllFingerprints();
     // 46 single ingest + 7 OSCAL + 8 export = 61 total
-    expect(getFingerprints().length).toBe(61);
+    expect(getFingerprints()).toHaveLength(61);
   });
 
   it('is idempotent — calling twice does not duplicate', () => {

@@ -37,7 +37,10 @@ const DefaultVersion = "15.0.7"
 
 // Versions are the schema versions offered: the newest patch of each minor
 // GitLab supports, each vendored beside its exporter.
-var Versions = []string{"15.0.7", "15.1.4", "15.2.5"}
+var Versions = []string{DefaultVersion, "15.1.4", "15.2.5"}
+
+// dependencyFilesVersion is the one schema version that requires dependency_files.
+const dependencyFilesVersion = "15.0.7"
 
 // Reasons a failed requirement produced no finding (ADR-0027 §2).
 const (
@@ -143,7 +146,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 		"scan":            buildScan(doc, selected, kind, converterName, converterVersion),
 		"vulnerabilities": vulns,
 	}
-	if kind == DependencyScanning && version == "15.0.7" {
+	if kind == DependencyScanning && version == dependencyFilesVersion {
 		files, ok := exportmap.AsSlice(carriedBlock(doc)["dependency_files"])
 		if !ok {
 			files = []interface{}{}
@@ -377,6 +380,28 @@ func buildScan(doc map[string]interface{}, baselines []map[string]interface{}, k
 // scanTimes are the earliest result start and the latest result end across the
 // exported baselines, else the document timestamp for both.
 func scanTimes(doc map[string]interface{}, baselines []map[string]interface{}) (start, end time.Time, ok bool) {
+	for _, res := range exportedResults(baselines) {
+		s, e, timed := resultSpan(res)
+		if !timed {
+			continue
+		}
+		if !ok || s.Before(start) {
+			start = s
+		}
+		if !ok || e.After(end) {
+			end = e
+		}
+		ok = true
+	}
+	if ok {
+		return start, end, true
+	}
+	ts, parsed := rfc3339(exportmap.GetStr(doc, "timestamp"))
+	return ts, ts, parsed && !ts.IsZero()
+}
+
+func exportedResults(baselines []map[string]interface{}) []map[string]interface{} {
+	var out []map[string]interface{}
 	for _, b := range baselines {
 		reqs, _ := exportmap.AsSlice(b["requirements"])
 		for _, rawReq := range reqs {
@@ -384,27 +409,21 @@ func scanTimes(doc map[string]interface{}, baselines []map[string]interface{}) (
 			results, _ := exportmap.AsSlice(req["results"])
 			for _, rawRes := range results {
 				res, _ := exportmap.AsMap(rawRes)
-				s, parsed := rfc3339(exportmap.GetStr(res, "startTime"))
-				if !parsed || s.IsZero() {
-					continue
-				}
-				runTime, _ := res["runTime"].(float64)
-				e := s.Add(runDuration(runTime))
-				if !ok || s.Before(start) {
-					start = s
-				}
-				if !ok || e.After(end) {
-					end = e
-				}
-				ok = true
+				out = append(out, res)
 			}
 		}
 	}
-	if ok {
-		return start, end, true
+	return out
+}
+
+// resultSpan is a result's start and start plus run time, when it has a start.
+func resultSpan(res map[string]interface{}) (start, end time.Time, ok bool) {
+	start, parsed := rfc3339(exportmap.GetStr(res, "startTime"))
+	if !parsed || start.IsZero() {
+		return time.Time{}, time.Time{}, false
 	}
-	ts, parsed := rfc3339(exportmap.GetStr(doc, "timestamp"))
-	return ts, ts, parsed && !ts.IsZero()
+	runTime, _ := res["runTime"].(float64)
+	return start, start.Add(runDuration(runTime)), true
 }
 
 // rfc3339Pattern is RFC 3339 §5.6 date-time, either case of T and Z. Reading
@@ -428,7 +447,7 @@ func runDuration(seconds float64) time.Duration {
 		return math.MaxInt64
 	case ns <= math.MinInt64:
 		return math.MinInt64
-	case ns != ns:
+	case math.IsNaN(ns):
 		return 0
 	}
 	return time.Duration(ns)

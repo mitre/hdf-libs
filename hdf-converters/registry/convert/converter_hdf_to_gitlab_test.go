@@ -28,15 +28,13 @@ func TestGitLabWrappers_VersionBaselineAndErrors(t *testing.T) {
 			}
 			c.(OutputVersionSetter).SetOutputVersion("15.2.5")
 			c.(BaselineSetter).SetBaseline("b")
-			got := convertReport(t, c)
-			if got.Version != "15.2.5" || got.Count != 1 {
-				t.Errorf("with version and baseline: %+v", got)
+			if got, want := convertReport(t, c), (reportSummary{"15.2.5", 1}); got != want {
+				t.Errorf("with version and baseline: %+v, want %+v", got, want)
 			}
 			c.(OutputVersionSetter).SetOutputVersion("")
 			c.(BaselineSetter).SetBaseline("")
-			got = convertReport(t, c)
-			if got.Version != "15.0.7" || got.Count != 2 {
-				t.Errorf("defaults restored: %+v", got)
+			if got, want := convertReport(t, c), (reportSummary{"15.0.7", 2}); got != want {
+				t.Errorf("defaults restored: %+v, want %+v", got, want)
 			}
 			if _, err := c.Convert([]byte(`not json`)); err == nil || !strings.Contains(err.Error(), "hdf-to-"+target+" conversion failed") {
 				t.Errorf("error %v", err)

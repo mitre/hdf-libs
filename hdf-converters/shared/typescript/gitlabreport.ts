@@ -4,7 +4,7 @@
  * work on generically parsed JSON and encode with sorted keys, so they write the
  * same bytes.
  */
-import { impactToSeverity, parsePurl, sha256 } from '@mitre/hdf-utilities';
+import { compareCodePoint, impactToSeverity, parsePurl, sha256 } from '@mitre/hdf-utilities';
 import { emitConverterWarning, parseHdf, requireHdfResults } from './converterutil.js';
 import {
   type Obj,
@@ -31,7 +31,10 @@ export type Kind = 'sast' | 'dependency_scanning';
 export const DEFAULT_VERSION = '15.0.7';
 
 /** The schema versions offered: the newest patch of each minor GitLab supports. */
-export const VERSIONS: readonly string[] = ['15.0.7', '15.1.4', '15.2.5'];
+export const VERSIONS: readonly string[] = [DEFAULT_VERSION, '15.1.4', '15.2.5'];
+
+/** The one schema version that requires dependency_files. */
+const DEPENDENCY_FILES_VERSION = '15.0.7';
 
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
@@ -81,7 +84,7 @@ export async function exportReport(
 }
 
 function warnSkipped(converterName: string, skipped: Record<string, number>): void {
-  const reasons = Object.keys(skipped).sort();
+  const reasons = Object.keys(skipped).sort(compareCodePoint);
   if (reasons.length === 0) return;
   const total = reasons.reduce((n, r) => n + skipped[r]!, 0);
   const parts = reasons.map((r) => `${skipped[r]} with ${r}`);
@@ -114,19 +117,21 @@ export async function buildReport(
   const selected = selectBaselines(items, options.baseline ?? '', converterName);
   const skipped: Record<string, number> = {};
   const vulnerabilities: Obj[] = [];
+  const pending: Promise<{ found: Obj[]; skips: Record<string, number> }>[] = [];
   for (const baseline of selected) {
     const name = getStr(baseline, 'name');
     for (const raw of asArr(baseline.requirements) ?? []) {
       const req = asMap(raw);
-      if (!req || statusOf(req).rollup !== 'failed') continue;
-      const { found, skips } = await findings(req, name, kind, vectors);
-      vulnerabilities.push(...found);
-      for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
+      if (req && statusOf(req).rollup === 'failed') pending.push(findings(req, name, kind, vectors));
     }
+  }
+  for (const { found, skips } of await Promise.all(pending)) {
+    vulnerabilities.push(...found);
+    for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
   }
   const scan = buildScan(doc, selected, kind, converterName, converterVersion);
   const document: Obj = { version, scan, vulnerabilities };
-  if (kind === 'dependency_scanning' && version === '15.0.7') {
+  if (kind === 'dependency_scanning' && version === DEPENDENCY_FILES_VERSION) {
     document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
   }
   return { document, skipped };
@@ -162,7 +167,7 @@ async function findings(
 ): Promise<{ found: Obj[]; skips: Record<string, number> }> {
   const origin = originVulnerability(req, kind);
   if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {} };
-  const found: Obj[] = [];
+  const pending: Promise<Obj>[] = [];
   const skips: Record<string, number> = {};
   const skip = (reason: string): void => {
     skips[reason] = (skips[reason] ?? 0) + 1;
@@ -173,7 +178,7 @@ async function findings(
       continue;
     }
     if (kind === 'sast') {
-      found.push(await vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors));
+      pending.push(vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors));
       continue;
     }
     const pkgs = packages(req);
@@ -182,10 +187,10 @@ async function findings(
       continue;
     }
     for (const p of pkgs) {
-      found.push(await vulnerability(req, idName(baseline, req, loc, p), dependencyLocation(loc, p), undefined, vectors));
+      pending.push(vulnerability(req, idName(baseline, req, loc, p), dependencyLocation(loc, p), undefined, vectors));
     }
   }
-  return { found, skips };
+  return { found: await Promise.all(pending), skips };
 }
 
 /** One finding. Mirrors Go's vulnerability. */
@@ -296,7 +301,7 @@ async function nameBasedUuid(name: string): Promise<string> {
   bytes.set(encoded, URL_NAMESPACE.length);
   const h = (await sha256(bytes)).slice(0, 32).split('');
   h[12] = '8';
-  h[16] = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
+  h[16] = ((Number.parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
   const s = h.join('');
   return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
 }
@@ -437,8 +442,16 @@ function buildScan(doc: Obj, baselines: Obj[], kind: Kind, converterName: string
 }
 
 // RFC 3339 §5.6 date-time, either case of T and Z: the grammar the Go twin reads.
-const RFC3339 =
-  /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[Tt]([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.(\d+))?(?:[Zz]|([+-])([01]\d|2[0-3]):([0-5]\d))$/;
+// Field ranges are checked after the match, keeping the pattern simple.
+const RFC3339 = /^(\d{4})-(\d\d)-(\d\d)[Tt](\d\d):(\d\d):(\d\d)(?:\.(\d+))?(?:[Zz]|([+-])(\d\d):(\d\d))$/;
+// Group and maximum of hour, minute, second, zone hour and zone minute.
+const FIELD_MAX: readonly (readonly [number, number])[] = [
+  [4, 23],
+  [5, 59],
+  [6, 59],
+  [9, 23],
+  [10, 59],
+];
 const NS_PER_SECOND = 1_000_000_000n;
 const MAX_INT64 = 2n ** 63n - 1n;
 const MIN_INT64 = -(2n ** 63n);
@@ -451,12 +464,18 @@ export function rfc3339(value: string): bigint | undefined {
   const m = RFC3339.exec(value);
   if (!m) return undefined;
   const part = (i: number): number => Number(m[i] ?? '0');
+  if (FIELD_MAX.some(([i, max]) => part(i) > max)) return undefined;
   const day = new Date(0);
   day.setUTCFullYear(part(1), part(2) - 1, part(3));
-  if (day.getUTCMonth() !== part(2) - 1) return undefined;
-  const offset = m[8] ? (m[8] === '-' ? -1 : 1) * (part(9) * 3600 + part(10) * 60) : 0;
+  if (day.getUTCMonth() !== part(2) - 1 || day.getUTCDate() !== part(3)) return undefined;
+  const offset = zoneOffset(m[8], part(9) * 3600 + part(10) * 60);
   const seconds = day.getTime() / 1000 + part(4) * 3600 + part(5) * 60 + part(6) - offset;
   return BigInt(seconds) * NS_PER_SECOND + BigInt((m[7] ?? '').slice(0, 9).padEnd(9, '0'));
+}
+
+function zoneOffset(sign: string | undefined, seconds: number): number {
+  if (!sign) return 0;
+  return sign === '-' ? -seconds : seconds;
 }
 
 /** Go's time.Duration of a float run time: truncated toward zero, saturating. */
@@ -493,21 +512,28 @@ function scanner(doc: Obj): Obj {
 function scanTimes(doc: Obj, baselines: Obj[]): { start: bigint; end: bigint } | undefined {
   let start: bigint | undefined;
   let end: bigint | undefined;
-  for (const b of baselines) {
-    for (const rawReq of asArr(b.requirements) ?? []) {
-      for (const rawRes of asArr(asMap(rawReq)?.results) ?? []) {
-        const res = asMap(rawRes);
-        const s = rfc3339(getStr(res, 'startTime'));
-        if (s === undefined || s === ZERO_TIME) continue;
-        const e = s + runDuration(typeof res?.runTime === 'number' ? res.runTime : 0);
-        if (start === undefined || s < start) start = s;
-        if (end === undefined || e > end) end = e;
-      }
-    }
+  for (const res of exportedResults(baselines)) {
+    const span = resultSpan(res);
+    if (!span) continue;
+    if (start === undefined || span.start < start) start = span.start;
+    if (end === undefined || span.end > end) end = span.end;
   }
   if (start !== undefined && end !== undefined) return { start, end };
   const ts = rfc3339(getStr(doc, 'timestamp'));
   return ts === undefined || ts === ZERO_TIME ? undefined : { start: ts, end: ts };
+}
+
+function exportedResults(baselines: Obj[]): (Obj | undefined)[] {
+  return baselines.flatMap((b) =>
+    (asArr(b.requirements) ?? []).flatMap((r) => (asArr(asMap(r)?.results) ?? []).map((res) => asMap(res)))
+  );
+}
+
+/** A result's start, and start plus run time, when it has one. Mirrors Go. */
+function resultSpan(res: Obj | undefined): { start: bigint; end: bigint } | undefined {
+  const start = rfc3339(getStr(res, 'startTime'));
+  if (start === undefined || start === ZERO_TIME) return undefined;
+  return { start, end: start + runDuration(typeof res?.runTime === 'number' ? res.runTime : 0) };
 }
 
 interface VectorPattern {
@@ -540,6 +566,6 @@ export function slug(name: string): string {
     name
       .replace(/[^A-Za-z0-9]+/g, '-')
       .toLowerCase()
-      .replace(/^-+|-+$/g, '') || name
+      .replace(/^-|-$/g, '') || name
   );
 }
