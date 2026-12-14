@@ -1,0 +1,1112 @@
+{
+  "$comment": "Shared by hdf-utilities' Go and TypeScript identity tests, so both derive byte-identical UUIDs. Every expected UUID was computed with CPython's uuid.uuid5 (RFC 9562 §5.5), an implementation independent of this repo; the identity keys are the specification. A key is <type>:<field>=<value>, fields joined by & in the order listed, each value with %, & and = percent-escaped. Normalization: hostnames, FQDNs, registries, engines, package managers, digests and container ids are lowercased and a trailing dot is stripped from host names; ipAddress and cidr are written in RFC 5952 / dotted-quad canonical form, cidr with host bits masked; a URL has its scheme and host lowercased, a default port dropped (http 80, https 443, ssh 22, git 9418) and a trailing slash dropped, and a repository URL also a trailing .git. A Docker Hub reference gets registry docker.io, library/ before a single-segment repository, and tag latest. A field that is absent, empty or not a string (port: an integer) does not count; a type whose fields are all missing has no key.",
+  "defaultNamespace": {
+    "namespace": "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
+    "input": "https://mitre.github.io/hdf-libs/hdf-cli",
+    "uuid": "d2bc4859-08fe-56ed-8e64-ab29ead9f28f"
+  },
+  "derive": [
+    {
+      "name": "URL namespace, mitre URL (the default seed)",
+      "namespace": "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
+      "input": "https://mitre.github.io/hdf-libs/hdf-cli",
+      "uuid": "d2bc4859-08fe-56ed-8e64-ab29ead9f28f"
+    },
+    {
+      "name": "DNS namespace, an issuer host",
+      "namespace": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      "input": "emass.usaf.gov",
+      "uuid": "d145e009-0f67-5dee-8aa0-c67174999819"
+    },
+    {
+      "name": "supplied v4 system UUID as namespace",
+      "namespace": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "input": "host:fqdn=web01.example.gov",
+      "uuid": "04df8b73-1f88-5c45-913d-3219b2fed902"
+    },
+    {
+      "name": "uppercase namespace is the same namespace",
+      "namespace": "6E0F2A3B-9C01-4D5E-8F7A-1B2C3D4E5F60",
+      "input": "host:fqdn=web01.example.gov",
+      "uuid": "04df8b73-1f88-5c45-913d-3219b2fed902"
+    },
+    {
+      "name": "v7 system UUID as namespace",
+      "namespace": "01890a5d-ac96-774b-bcce-b302099a8057",
+      "input": "repository:url=https://github.com/mitre/hdf-libs",
+      "uuid": "375e3429-b25a-5d92-8970-d4c9ef248cb6"
+    },
+    {
+      "name": "empty name",
+      "namespace": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "input": "",
+      "uuid": "68dc7239-ec33-5511-a075-2fd1f3d1fb38"
+    },
+    {
+      "name": "non-ASCII name is hashed as UTF-8",
+      "namespace": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "input": "host:hostname=café",
+      "uuid": "0e3ea81e-57ad-5518-9413-5033dd23c6a4"
+    }
+  ],
+  "supplied": [
+    {
+      "name": "lowercase v4",
+      "input": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "uuid": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "version": 4
+    },
+    {
+      "name": "uppercase v4 is lowercased",
+      "input": "6E0F2A3B-9C01-4D5E-8F7A-1B2C3D4E5F60",
+      "uuid": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "version": 4
+    },
+    {
+      "name": "urn:uuid: prefix is stripped",
+      "input": "urn:uuid:6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "uuid": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "version": 4
+    },
+    {
+      "name": "v1",
+      "input": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "uuid": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "version": 1
+    },
+    {
+      "name": "v3",
+      "input": "86c956d2-b61e-3b33-96d0-55bdba10906f",
+      "uuid": "86c956d2-b61e-3b33-96d0-55bdba10906f",
+      "version": 3
+    },
+    {
+      "name": "v5",
+      "input": "d6757783-594e-5ae4-8f70-fd36f9b81b6f",
+      "uuid": "d6757783-594e-5ae4-8f70-fd36f9b81b6f",
+      "version": 5
+    },
+    {
+      "name": "v6",
+      "input": "1ec9414c-232a-6b00-b3c8-9e6bdeced846",
+      "uuid": "1ec9414c-232a-6b00-b3c8-9e6bdeced846",
+      "version": 6
+    },
+    {
+      "name": "v7",
+      "input": "01890a5d-ac96-774b-bcce-b302099a8057",
+      "uuid": "01890a5d-ac96-774b-bcce-b302099a8057",
+      "version": 7
+    },
+    {
+      "name": "v8",
+      "input": "2489e9ad-2ee2-8e00-8ec9-32d5f69181c0",
+      "uuid": "2489e9ad-2ee2-8e00-8ec9-32d5f69181c0",
+      "version": 8
+    },
+    {
+      "name": "Nil UUID",
+      "input": "00000000-0000-0000-0000-000000000000",
+      "valid": false
+    },
+    {
+      "name": "Max UUID",
+      "input": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+      "valid": false
+    },
+    {
+      "name": "NCS variant (0xxx)",
+      "input": "6e0f2a3b-9c01-4d5e-0f7a-1b2c3d4e5f60",
+      "valid": false
+    },
+    {
+      "name": "Microsoft variant (110x)",
+      "input": "6e0f2a3b-9c01-4d5e-cf7a-1b2c3d4e5f60",
+      "valid": false
+    },
+    {
+      "name": "reserved variant (111x)",
+      "input": "6e0f2a3b-9c01-4d5e-ef7a-1b2c3d4e5f60",
+      "valid": false
+    },
+    {
+      "name": "version 0",
+      "input": "6e0f2a3b-9c01-0d5e-8f7a-1b2c3d4e5f60",
+      "valid": false
+    },
+    {
+      "name": "version 9",
+      "input": "6e0f2a3b-9c01-9d5e-8f7a-1b2c3d4e5f60",
+      "valid": false
+    },
+    {
+      "name": "no hyphens",
+      "input": "6e0f2a3b9c014d5e8f7a1b2c3d4e5f60",
+      "valid": false
+    },
+    {
+      "name": "braced GUID",
+      "input": "{6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60}",
+      "valid": false
+    },
+    {
+      "name": "surrounding whitespace",
+      "input": " 6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "valid": false
+    },
+    {
+      "name": "a URL",
+      "input": "https://grc.example.gov/systems/42",
+      "valid": false
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "valid": false
+    },
+    {
+      "name": "non-hex digit",
+      "input": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f6g",
+      "valid": false
+    }
+  ],
+  "issuer": [
+    {
+      "name": "bare host",
+      "input": "emass.usaf.gov",
+      "host": "emass.usaf.gov",
+      "namespace": "d145e009-0f67-5dee-8aa0-c67174999819"
+    },
+    {
+      "name": "https scheme stripped and host lowercased",
+      "input": "https://Emass.USAF.gov/",
+      "host": "emass.usaf.gov",
+      "namespace": "d145e009-0f67-5dee-8aa0-c67174999819"
+    },
+    {
+      "name": "http scheme stripped",
+      "input": "http://emass.usaf.gov",
+      "host": "emass.usaf.gov",
+      "namespace": "d145e009-0f67-5dee-8aa0-c67174999819"
+    },
+    {
+      "name": "trailing dot stripped",
+      "input": "emass.usaf.gov.",
+      "host": "emass.usaf.gov",
+      "namespace": "d145e009-0f67-5dee-8aa0-c67174999819"
+    },
+    {
+      "name": "uppercase scheme stripped",
+      "input": "HTTPS://some.grc.com",
+      "host": "some.grc.com",
+      "namespace": "da0f998b-9e7a-5229-bdd7-2641aad33a55"
+    },
+    {
+      "name": "single label",
+      "input": "grc",
+      "host": "grc",
+      "namespace": "2f75df8d-eea4-531a-ab42-51146150239e"
+    },
+    {
+      "name": "path",
+      "input": "some.grc.com/systems/42",
+      "valid": false
+    },
+    {
+      "name": "path after scheme",
+      "input": "https://some.grc.com/systems/42",
+      "valid": false
+    },
+    {
+      "name": "port",
+      "input": "some.grc.com:8443",
+      "valid": false
+    },
+    {
+      "name": "query",
+      "input": "https://some.grc.com?x=1",
+      "valid": false
+    },
+    {
+      "name": "fragment",
+      "input": "some.grc.com#x",
+      "valid": false
+    },
+    {
+      "name": "userinfo",
+      "input": "https://user@some.grc.com",
+      "valid": false
+    },
+    {
+      "name": "other scheme",
+      "input": "ftp://some.grc.com",
+      "valid": false
+    },
+    {
+      "name": "space",
+      "input": "some grc.com",
+      "valid": false
+    },
+    {
+      "name": "underscore label",
+      "input": "some_grc.com",
+      "valid": false
+    },
+    {
+      "name": "label starting with a hyphen",
+      "input": "-grc.com",
+      "valid": false
+    },
+    {
+      "name": "label over 63 characters",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "valid": false
+    },
+    {
+      "name": "empty label",
+      "input": "some..grc.com",
+      "valid": false
+    },
+    {
+      "name": "non-ASCII",
+      "input": "grc.exämple.gov",
+      "valid": false
+    },
+    {
+      "name": "empty",
+      "input": "",
+      "valid": false
+    },
+    {
+      "name": "scheme only",
+      "input": "https://",
+      "valid": false
+    }
+  ],
+  "identityKey": [
+    {
+      "name": "host by fqdn, lowercased, trailing dot stripped",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "fqdn": "Web01.Example.GOV.",
+        "hostname": "web01",
+        "ipAddress": "10.0.1.50"
+      },
+      "key": "host:fqdn=web01.example.gov"
+    },
+    {
+      "name": "host by hostname when there is no fqdn",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "hostname": "WEB01",
+        "ipAddress": "10.0.1.50"
+      },
+      "key": "host:hostname=web01"
+    },
+    {
+      "name": "host by IPv4 when there is no name",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "ipAddress": "10.0.1.50"
+      },
+      "key": "host:ipAddress=10.0.1.50"
+    },
+    {
+      "name": "host by IPv6, RFC 5952 canonical form",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "ipAddress": "2001:0DB8:0000:0000:0000:0000:0000:0001"
+      },
+      "key": "host:ipAddress=2001:db8::1"
+    },
+    {
+      "name": "host by IPv6, longest zero run compressed",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "ipAddress": "2001:db8:0:0:1:0:0:1"
+      },
+      "key": "host:ipAddress=2001:db8::1:0:0:1"
+    },
+    {
+      "name": "host by IPv6, single zero group not compressed",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "ipAddress": "2001:db8:0:1:1:1:1:1"
+      },
+      "key": "host:ipAddress=2001:db8:0:1:1:1:1:1"
+    },
+    {
+      "name": "host by IPv4-mapped IPv6",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "ipAddress": "::FFFF:192.0.2.1"
+      },
+      "key": "host:ipAddress=::ffff:192.0.2.1"
+    },
+    {
+      "name": "host with an empty fqdn falls through",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "fqdn": "",
+        "hostname": "web01"
+      },
+      "key": "host:hostname=web01"
+    },
+    {
+      "name": "host with only a name has no key",
+      "component": {
+        "type": "host",
+        "name": "web01"
+      },
+      "key": null
+    },
+    {
+      "name": "host with an unparseable ipAddress has no key",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "ipAddress": "10.0.1"
+      },
+      "key": null
+    },
+    {
+      "name": "containerImage by digest",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "imageId": "SHA256:ABCDEF0123",
+        "repository": "nginx",
+        "tag": "1.25"
+      },
+      "key": "containerImage:imageId=sha256:abcdef0123"
+    },
+    {
+      "name": "containerImage by reference, Docker Hub defaults",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "repository": "nginx"
+      },
+      "key": "containerImage:registry=docker.io&repository=library/nginx&tag=latest"
+    },
+    {
+      "name": "containerImage by reference, explicit registry and tag",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "registry": "GHCR.io",
+        "repository": "mitre/hdf",
+        "tag": "3.9.0"
+      },
+      "key": "containerImage:registry=ghcr.io&repository=mitre/hdf&tag=3.9.0"
+    },
+    {
+      "name": "containerImage on Docker Hub keeps a namespaced repository",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "registry": "docker.io",
+        "repository": "bitnami/redis",
+        "tag": "7"
+      },
+      "key": "containerImage:registry=docker.io&repository=bitnami/redis&tag=7"
+    },
+    {
+      "name": "containerImage with no digest or repository has no key",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "tag": "1.25"
+      },
+      "key": null
+    },
+    {
+      "name": "containerInstance by id, lowercased",
+      "component": {
+        "type": "containerInstance",
+        "name": "n",
+        "containerId": "ABC123"
+      },
+      "key": "containerInstance:containerId=abc123"
+    },
+    {
+      "name": "cloudAccount by provider and account",
+      "component": {
+        "type": "cloudAccount",
+        "name": "n",
+        "provider": "aws",
+        "accountId": "123456789012",
+        "region": "us-east-1"
+      },
+      "key": "cloudAccount:provider=aws&accountId=123456789012"
+    },
+    {
+      "name": "cloudAccount without an account has no key",
+      "component": {
+        "type": "cloudAccount",
+        "name": "n",
+        "provider": "aws"
+      },
+      "key": null
+    },
+    {
+      "name": "cloudResource by ARN",
+      "component": {
+        "type": "cloudResource",
+        "name": "n",
+        "arn": "arn:aws:s3:::my-bucket",
+        "provider": "aws",
+        "resourceId": "my-bucket"
+      },
+      "key": "cloudResource:arn=arn:aws:s3:::my-bucket"
+    },
+    {
+      "name": "cloudResource by provider and resource id",
+      "component": {
+        "type": "cloudResource",
+        "name": "n",
+        "provider": "azure",
+        "resourceId": "/subscriptions/x/resourceGroups/rg"
+      },
+      "key": "cloudResource:provider=azure&resourceId=/subscriptions/x/resourceGroups/rg"
+    },
+    {
+      "name": "repository URL: scheme and host lowercased, default port, trailing slash and .git dropped",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "HTTPS://GitHub.com:443/mitre/hdf-libs.git/"
+      },
+      "key": "repository:url=https://github.com/mitre/hdf-libs"
+    },
+    {
+      "name": "repository URL path case is kept",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "https://gitlab.example.gov/Group/Project"
+      },
+      "key": "repository:url=https://gitlab.example.gov/Group/Project"
+    },
+    {
+      "name": "repository URL with a non-default port keeps it",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "https://git.example.gov:8443/a/b"
+      },
+      "key": "repository:url=https://git.example.gov:8443/a/b"
+    },
+    {
+      "name": "repository scp-style address is kept as given",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "git@github.com:mitre/hdf-libs.git"
+      },
+      "key": "repository:url=git@github.com:mitre/hdf-libs.git"
+    },
+    {
+      "name": "application URL keeps .git-like suffixes",
+      "component": {
+        "type": "application",
+        "name": "n",
+        "url": "https://Portal.Example.gov/app.git"
+      },
+      "key": "application:url=https://portal.example.gov/app.git"
+    },
+    {
+      "name": "application URL with a query keeps it",
+      "component": {
+        "type": "application",
+        "name": "n",
+        "url": "https://portal.example.gov/?tenant=a&b=c"
+      },
+      "key": "application:url=https://portal.example.gov/?tenant%3Da%26b%3Dc"
+    },
+    {
+      "name": "artifact by manager, name and version",
+      "component": {
+        "type": "artifact",
+        "name": "n",
+        "packageManager": "NPM",
+        "packageName": "@mitre/hdf-utilities",
+        "version": "3.9.0"
+      },
+      "key": "artifact:packageManager=npm&packageName=@mitre/hdf-utilities&version=3.9.0"
+    },
+    {
+      "name": "artifact without a version has no key",
+      "component": {
+        "type": "artifact",
+        "name": "n",
+        "packageManager": "npm",
+        "packageName": "left-pad"
+      },
+      "key": null
+    },
+    {
+      "name": "database by host, port and engine",
+      "component": {
+        "type": "database",
+        "name": "n",
+        "host": "DB01.example.gov",
+        "port": 5432,
+        "engine": "PostgreSQL"
+      },
+      "key": "database:host=db01.example.gov&port=5432&engine=postgresql"
+    },
+    {
+      "name": "database without a port has no key",
+      "component": {
+        "type": "database",
+        "name": "n",
+        "host": "db01",
+        "engine": "postgresql"
+      },
+      "key": null
+    },
+    {
+      "name": "network by CIDR, host bits masked",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.0.1.50/24"
+      },
+      "key": "network:cidr=10.0.1.0/24"
+    },
+    {
+      "name": "network by IPv6 CIDR",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "2001:DB8:0:0:1::/48"
+      },
+      "key": "network:cidr=2001:db8::/48"
+    },
+    {
+      "name": "network with an invalid CIDR has no key",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.0.1.0/33"
+      },
+      "key": null
+    },
+    {
+      "name": "aiModel by id and version",
+      "component": {
+        "type": "aiModel",
+        "name": "n",
+        "modelId": "meta-llama/Llama-3-8B",
+        "version": "1"
+      },
+      "key": "aiModel:modelId=meta-llama/Llama-3-8B&version=1"
+    },
+    {
+      "name": "dataset by id and version",
+      "component": {
+        "type": "dataset",
+        "name": "n",
+        "datasetId": "mnist",
+        "version": "3.0.1"
+      },
+      "key": "dataset:datasetId=mnist&version=3.0.1"
+    },
+    {
+      "name": "containerPlatform by cluster and namespace",
+      "component": {
+        "type": "containerPlatform",
+        "name": "n",
+        "clusterName": "prod-east",
+        "namespace": "payments"
+      },
+      "key": "containerPlatform:clusterName=prod-east&namespace=payments"
+    },
+    {
+      "name": "a value holding %, & or = is escaped",
+      "component": {
+        "type": "containerPlatform",
+        "name": "n",
+        "clusterName": "a&b=c%d",
+        "namespace": "x"
+      },
+      "key": "containerPlatform:clusterName=a%26b%3Dc%25d&namespace=x"
+    },
+    {
+      "name": "host ipAddress ::1.2.3.4 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "::1.2.3.4"
+      },
+      "key": "host:ipAddress=::102:304"
+    },
+    {
+      "name": "host ipAddress 1:2:3:4:5:6:1.2.3.4 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:2:3:4:5:6:1.2.3.4"
+      },
+      "key": "host:ipAddress=1:2:3:4:5:6:102:304"
+    },
+    {
+      "name": "host ipAddress 0:0:0:0:0:0:0:0 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "0:0:0:0:0:0:0:0"
+      },
+      "key": "host:ipAddress=::"
+    },
+    {
+      "name": "host ipAddress 1:: (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1::"
+      },
+      "key": "host:ipAddress=1::"
+    },
+    {
+      "name": "host ipAddress 1:0:0:2:0:0:0:3 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:0:0:2:0:0:0:3"
+      },
+      "key": "host:ipAddress=1:0:0:2::3"
+    },
+    {
+      "name": "host ipAddress ::ffff:0:1.2.3.4 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "::ffff:0:1.2.3.4"
+      },
+      "key": "host:ipAddress=::ffff:0:102:304"
+    },
+    {
+      "name": "host ipAddress 001.2.3.4 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "001.2.3.4"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 00001:: (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "00001::"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress fe80::1%en0 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "fe80::1%en0"
+      },
+      "key": null
+    },
+    {
+      "name": "network cidr 10.0.0.0/024 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.0.0.0/024"
+      },
+      "key": null
+    },
+    {
+      "name": "network cidr 10.0.0.0/+8 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.0.0.0/+8"
+      },
+      "key": null
+    },
+    {
+      "name": "network cidr ::ffff:1.2.3.4/120 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "::ffff:1.2.3.4/120"
+      },
+      "key": "network:cidr=::ffff:1.2.3.0/120"
+    },
+    {
+      "name": "network cidr 1:2:3:4:5:6:7:8/64 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "1:2:3:4:5:6:7:8/64"
+      },
+      "key": "network:cidr=1:2:3:4::/64"
+    },
+    {
+      "name": "network cidr fe80::/10 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "fe80::/10"
+      },
+      "key": "network:cidr=fe80::/10"
+    },
+    {
+      "name": "host ipAddress 256.1.1.1 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "256.1.1.1"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 1.2.3.4.5 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1.2.3.4.5"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 1::2::3 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1::2::3"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 1:2:3:4:5:6:7:8 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:2:3:4:5:6:7:8"
+      },
+      "key": "host:ipAddress=1:2:3:4:5:6:7:8"
+    },
+    {
+      "name": "host ipAddress 1:2:3:4:5:6:7 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:2:3:4:5:6:7"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 1:2:3:4:5:6:7:8:9 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:2:3:4:5:6:7:8:9"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 1.2.3.4:: (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1.2.3.4::"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress ::1.2.3.256 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "::1.2.3.256"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 1:2:3:4:5:6:7::8 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:2:3:4:5:6:7::8"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress ::g (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "::g"
+      },
+      "key": null
+    },
+    {
+      "name": "host ipAddress 1:2:3:4:5:6:7:: (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:2:3:4:5:6:7::"
+      },
+      "key": "host:ipAddress=1:2:3:4:5:6:7:0"
+    },
+    {
+      "name": "host ipAddress 1:2:3:4:5:6:1.2.3.4:5 (Go net/netip form)",
+      "component": {
+        "type": "host",
+        "name": "h",
+        "ipAddress": "1:2:3:4:5:6:1.2.3.4:5"
+      },
+      "key": null
+    },
+    {
+      "name": "network cidr 10.0.0.0 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.0.0.0"
+      },
+      "key": null
+    },
+    {
+      "name": "network cidr 10.0.0.0/32 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.0.0.0/32"
+      },
+      "key": "network:cidr=10.0.0.0/32"
+    },
+    {
+      "name": "network cidr ::/129 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "::/129"
+      },
+      "key": null
+    },
+    {
+      "name": "network cidr 10.0.0.0/0 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.0.0.0/0"
+      },
+      "key": "network:cidr=0.0.0.0/0"
+    },
+    {
+      "name": "network cidr 10.1.2.3/12 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "10.1.2.3/12"
+      },
+      "key": "network:cidr=10.0.0.0/12"
+    },
+    {
+      "name": "network cidr 1.2.3.256/8 (Go net/netip form)",
+      "component": {
+        "type": "network",
+        "name": "n",
+        "cidr": "1.2.3.256/8"
+      },
+      "key": null
+    },
+    {
+      "name": "repository URL with a bracketed IPv6 host and default port",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "https://[2001:DB8::1]:443/x"
+      },
+      "key": "repository:url=https://[2001:db8::1]/x"
+    },
+    {
+      "name": "repository URL with a bracketed IPv6 host and another port",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "https://[::1]:8443/x"
+      },
+      "key": "repository:url=https://[::1]:8443/x"
+    },
+    {
+      "name": "repository URL with userinfo keeps it",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "ssh://git@Git.Example.gov:22/a/b.git"
+      },
+      "key": "repository:url=ssh://git@git.example.gov/a/b"
+    },
+    {
+      "name": "an unknown type has no key",
+      "component": {
+        "type": "printer",
+        "name": "n"
+      },
+      "key": null
+    },
+    {
+      "name": "a non-string identity field is ignored",
+      "component": {
+        "type": "host",
+        "name": "n",
+        "fqdn": 42,
+        "hostname": "web01"
+      },
+      "key": "host:hostname=web01"
+    }
+  ],
+  "componentId": [
+    {
+      "name": "host by fqdn, lowercased, trailing dot stripped under the supplied system UUID",
+      "seed": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "fqdn": "Web01.Example.GOV.",
+        "hostname": "web01",
+        "ipAddress": "10.0.1.50"
+      },
+      "componentId": "04df8b73-1f88-5c45-913d-3219b2fed902"
+    },
+    {
+      "name": "containerImage by reference, Docker Hub defaults under the supplied system UUID",
+      "seed": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "repository": "nginx"
+      },
+      "componentId": "e5b0ec0d-e49d-5890-a94f-6abecfaa004b"
+    },
+    {
+      "name": "cloudAccount by provider and account under the supplied system UUID",
+      "seed": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "component": {
+        "type": "cloudAccount",
+        "name": "n",
+        "provider": "aws",
+        "accountId": "123456789012",
+        "region": "us-east-1"
+      },
+      "componentId": "3a677330-e66e-507b-a723-f3905e268bd6"
+    },
+    {
+      "name": "repository URL: scheme and host lowercased, default port, trailing slash and .git dropped under the supplied system UUID",
+      "seed": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "HTTPS://GitHub.com:443/mitre/hdf-libs.git/"
+      },
+      "componentId": "32199dec-f74d-5c17-a616-4c8a9335e5de"
+    },
+    {
+      "name": "host by fqdn, lowercased, trailing dot stripped under the issuer emass.usaf.gov",
+      "seed": "d145e009-0f67-5dee-8aa0-c67174999819",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "fqdn": "Web01.Example.GOV.",
+        "hostname": "web01",
+        "ipAddress": "10.0.1.50"
+      },
+      "componentId": "0ad8ffad-f009-532a-92d7-ae277f3746a8"
+    },
+    {
+      "name": "containerImage by reference, Docker Hub defaults under the issuer emass.usaf.gov",
+      "seed": "d145e009-0f67-5dee-8aa0-c67174999819",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "repository": "nginx"
+      },
+      "componentId": "dfaf4ad0-261c-53b6-a0ea-381f5bdcf41e"
+    },
+    {
+      "name": "cloudAccount by provider and account under the issuer emass.usaf.gov",
+      "seed": "d145e009-0f67-5dee-8aa0-c67174999819",
+      "component": {
+        "type": "cloudAccount",
+        "name": "n",
+        "provider": "aws",
+        "accountId": "123456789012",
+        "region": "us-east-1"
+      },
+      "componentId": "dfcf5cc0-d127-54d5-9f6e-73e0b3454225"
+    },
+    {
+      "name": "repository URL: scheme and host lowercased, default port, trailing slash and .git dropped under the issuer emass.usaf.gov",
+      "seed": "d145e009-0f67-5dee-8aa0-c67174999819",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "HTTPS://GitHub.com:443/mitre/hdf-libs.git/"
+      },
+      "componentId": "507d62bc-ec0b-529c-af84-93b04224a0c5"
+    },
+    {
+      "name": "host by fqdn, lowercased, trailing dot stripped under the default hdf-cli namespace",
+      "seed": "d2bc4859-08fe-56ed-8e64-ab29ead9f28f",
+      "component": {
+        "type": "host",
+        "name": "web",
+        "fqdn": "Web01.Example.GOV.",
+        "hostname": "web01",
+        "ipAddress": "10.0.1.50"
+      },
+      "componentId": "115350e1-a875-5b0c-a871-9290787673d5"
+    },
+    {
+      "name": "containerImage by reference, Docker Hub defaults under the default hdf-cli namespace",
+      "seed": "d2bc4859-08fe-56ed-8e64-ab29ead9f28f",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "repository": "nginx"
+      },
+      "componentId": "ddfef074-e25d-5dee-b196-0abed022b599"
+    },
+    {
+      "name": "cloudAccount by provider and account under the default hdf-cli namespace",
+      "seed": "d2bc4859-08fe-56ed-8e64-ab29ead9f28f",
+      "component": {
+        "type": "cloudAccount",
+        "name": "n",
+        "provider": "aws",
+        "accountId": "123456789012",
+        "region": "us-east-1"
+      },
+      "componentId": "bb640e99-6e5e-515a-9003-b6e823c72b02"
+    },
+    {
+      "name": "repository URL: scheme and host lowercased, default port, trailing slash and .git dropped under the default hdf-cli namespace",
+      "seed": "d2bc4859-08fe-56ed-8e64-ab29ead9f28f",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "HTTPS://GitHub.com:443/mitre/hdf-libs.git/"
+      },
+      "componentId": "ecb6b89f-ca12-5887-b086-bf8f5273d2d5"
+    }
+  ]
+}
