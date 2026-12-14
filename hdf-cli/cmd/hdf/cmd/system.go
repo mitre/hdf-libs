@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/atomicfile"
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	"github.com/spf13/cobra"
 )
 
@@ -131,12 +132,20 @@ Examples:
   hdf system set system.json --owner "Platform Team" --description "Production portal"
   hdf system set system.json --unset owner
   hdf system set system.json --unset description --owner "new@agency.gov"
-  hdf system set system.json --name "New Name" --system-id "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+  hdf system set system.json --name "New Name" --system-id "919108f7-52d1-4320-9bac-f847db4148a8"
   hdf system set system.json --owner "team@agency.gov" -o updated.json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if owner == "" && description == "" && name == "" && systemID == "" && len(unsetFields) == 0 {
 				return fmt.Errorf("at least one field flag is required (--owner, --description, --name, --system-id, --unset)")
+			}
+			if systemID != "" {
+				id, version, err := hdfdoc.ParseIDFlag("--system-id", systemID)
+				if err != nil {
+					return err
+				}
+				printDebug("--system-id %s is a version %d UUID", id, version)
+				systemID = id
 			}
 			return runSystemSet(args[0], outputPath, owner, description, name, systemID, unsetFields)
 		},
@@ -145,7 +154,8 @@ Examples:
 	cmd.Flags().StringVar(&owner, "owner", "", "System owner (email or plain text name)")
 	cmd.Flags().StringVar(&description, "description", "", "System description")
 	cmd.Flags().StringVar(&name, "name", "", "System name")
-	cmd.Flags().StringVar(&systemID, "system-id", "", "System UUID")
+	cmd.Flags().StringVar(&systemID, "system-id", "",
+		"System UUID, any RFC 9562 version; seeds v5 componentIds for components without one")
 	cmd.Flags().StringArrayVar(&unsetFields, "unset", nil, "Remove a field (repeatable; e.g. --unset owner --unset description)")
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file (default: overwrite input)")
 
@@ -180,6 +190,14 @@ func runSystemSet(inputPath, outputPath, owner, description, name, systemID stri
 	}
 	if systemID != "" {
 		doc["systemId"] = systemID
+		list, _ := doc["components"].([]interface{})
+		components, err := hdfdoc.ComponentMaps(list)
+		if err != nil {
+			return err
+		}
+		if err := assignComponentIDs(components, hdfdoc.IDOptions{SystemID: systemID}); err != nil {
+			return err
+		}
 	}
 	if owner != "" {
 		ownerType := identityType(owner)

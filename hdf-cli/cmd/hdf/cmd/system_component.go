@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/google/uuid"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/atomicfile"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
@@ -23,7 +22,7 @@ func newSystemAddComponentCmd() *cobra.Command {
 		componentNamePrefix string
 		outputPath          string
 		embed               bool
-		generateComponentID bool
+		ids                 idFlags
 	)
 
 	cmd := &cobra.Command{
@@ -53,7 +52,11 @@ Examples:
   hdf system add-component ai.spdx.json --system system.json --from spdx-ai --component-name-prefix build42-`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runSystemAddComponent(systemFile, args, fromFormat, componentName, componentNamePrefix, outputPath, embed, generateComponentID)
+			idOpts, err := ids.options()
+			if err != nil {
+				return err
+			}
+			return runSystemAddComponent(systemFile, args, fromFormat, componentName, componentNamePrefix, outputPath, embed, idOpts)
 		},
 	}
 
@@ -63,7 +66,10 @@ Examples:
 	cmd.Flags().StringVar(&componentNamePrefix, "component-name-prefix", "", "Prefix prepended to each subject name for a multi-subject input")
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file (default: overwrite --system)")
 	cmd.Flags().BoolVar(&embed, "embed", false, "Embed referenced data (e.g. SBOM) inline instead of storing a reference")
-	cmd.Flags().BoolVar(&generateComponentID, "generate-component-id", false, "Auto-assign UUID componentId to each added component")
+	cmd.Flags().BoolVar(&ids.generate, "generate-component-id", false,
+		"Derive a v5 componentId for each added component from its identity fields, without a --system-id or --uuid-issuer seed")
+	cmd.Flags().StringVar(&ids.systemID, "system-id", "", "System UUID, any RFC 9562 version; seeds v5 componentIds for the added components")
+	ids.addSeedFlags(cmd)
 
 	_ = cmd.MarkFlagRequired("system")
 
@@ -77,6 +83,7 @@ func newSystemUpdateComponentCmd() *cobra.Command {
 		componentName string
 		outputPath    string
 		embed         bool
+		ids           idFlags
 	)
 
 	var addNew bool
@@ -109,7 +116,14 @@ Examples:
   hdf system update-component ai.spdx.json --system system.json --add-new`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runSystemUpdateComponent(systemFile, args[0], fromFormat, componentName, outputPath, embed, addNew)
+			idOpts, err := ids.options()
+			if err != nil {
+				return err
+			}
+			if idOpts.Requested() && (!addNew || componentName != "") {
+				return fmt.Errorf("--system-id, --uuid-issuer and --generate-component-id apply to the components --add-new appends in reconcile mode")
+			}
+			return runSystemUpdateComponent(systemFile, args[0], fromFormat, componentName, outputPath, embed, addNew, idOpts)
 		},
 	}
 
@@ -119,6 +133,10 @@ Examples:
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file (default: overwrite --system)")
 	cmd.Flags().BoolVar(&embed, "embed", false, "Embed referenced data (e.g. SBOM) inline instead of storing a reference")
 	cmd.Flags().BoolVar(&addNew, "add-new", false, "In reconcile mode, append subjects that match no existing component")
+	cmd.Flags().BoolVar(&ids.generate, "generate-component-id", false,
+		"Derive a v5 componentId for each appended component, without a --system-id or --uuid-issuer seed")
+	cmd.Flags().StringVar(&ids.systemID, "system-id", "", "System UUID, any RFC 9562 version; seeds v5 componentIds for the appended components")
+	ids.addSeedFlags(cmd)
 
 	_ = cmd.MarkFlagRequired("system")
 
@@ -146,7 +164,7 @@ func loadComponentBOM(fromFile, fromFormat string) (data []byte, doc map[string]
 	return data, doc, format, nil
 }
 
-func runSystemAddComponent(systemFile string, files []string, fromFormat, componentName, componentNamePrefix, outputPath string, embed, generateComponentID bool) error {
+func runSystemAddComponent(systemFile string, files []string, fromFormat, componentName, componentNamePrefix, outputPath string, embed bool, ids hdfdoc.IDOptions) error {
 	if err := requireOutputForStdin(systemFile, outputPath, "document"); err != nil {
 		return err
 	}
@@ -176,13 +194,10 @@ func runSystemAddComponent(systemFile string, files []string, fromFormat, compon
 
 	existing, _ := sysDoc["components"].([]interface{})
 	warnNameCollisions(existing, newComps)
-
+	if err := assignAddedComponentIDs(newComps, existing, ids); err != nil {
+		return err
+	}
 	for _, comp := range newComps {
-		if generateComponentID {
-			if _, ok := comp["componentId"]; !ok {
-				comp["componentId"] = uuid.New().String()
-			}
-		}
 		existing = append(existing, comp)
 	}
 	sysDoc["components"] = existing
@@ -274,7 +289,7 @@ func buildAddComponentsMultiFile(files []string, fromFormat, componentName, comp
 	return all, nil
 }
 
-func runSystemUpdateComponent(systemFile, fromFile, fromFormat, componentName, outputPath string, embed, addNew bool) error {
+func runSystemUpdateComponent(systemFile, fromFile, fromFormat, componentName, outputPath string, embed, addNew bool, ids hdfdoc.IDOptions) error {
 	if err := requireOutputForStdin(systemFile, outputPath, "document"); err != nil {
 		return err
 	}
@@ -296,7 +311,7 @@ func runSystemUpdateComponent(systemFile, fromFile, fromFormat, componentName, o
 		if bomDoc == nil {
 			return fmt.Errorf("--component-name is required for a URL input (a remote document cannot be reconciled by subject id)")
 		}
-		components, summary, err = updateComponentsReconcile(components, data, bomDoc, bomFormat, fromFile, embed, addNew)
+		components, summary, err = updateComponentsReconcile(components, data, bomDoc, bomFormat, fromFile, embed, addNew, ids)
 	}
 	if err != nil {
 		return err
@@ -370,7 +385,7 @@ func updateComponentTargeted(components []interface{}, data []byte, bomDoc map[s
 // component by boms[].uniqueId and refreshes that entry. Unmatched subjects are
 // skipped (or appended with --add-new); existing components absent from the BOM
 // are left unchanged with a warning.
-func updateComponentsReconcile(components []interface{}, data []byte, bomDoc map[string]interface{}, bomFormat, fromFile string, embed, addNew bool) ([]interface{}, string, error) {
+func updateComponentsReconcile(components []interface{}, data []byte, bomDoc map[string]interface{}, bomFormat, fromFile string, embed, addNew bool, ids hdfdoc.IDOptions) ([]interface{}, string, error) {
 	incoming, err := buildComponentsFromBOM(data, bomDoc, bomFormat, bomComponentBuildOpts{
 		fileRef: filepath.ToSlash(fromFile),
 		embed:   embed,
@@ -380,6 +395,8 @@ func updateComponentsReconcile(components []interface{}, data []byte, bomDoc map
 	}
 
 	matched, added, skipped := 0, 0, 0
+	existing := components
+	var appended []map[string]interface{}
 	matchedExisting := make(map[int]bool)
 	for _, nc := range incoming {
 		key := firstBOMUniqueID(nc)
@@ -403,7 +420,7 @@ func updateComponentsReconcile(components []interface{}, data []byte, bomDoc map
 			continue
 		}
 		if addNew {
-			components = append(components, nc)
+			appended = append(appended, nc)
 			added++
 			fmt.Fprintf(os.Stderr, "Added new subject %q (id %s)\n", name, key)
 			continue
@@ -425,6 +442,12 @@ func updateComponentsReconcile(components []interface{}, data []byte, bomDoc map
 
 	if matched == 0 && added == 0 {
 		return nil, "", fmt.Errorf("no incoming subject matched an existing component by uniqueId; pass --component-name to target one or --add-new to append")
+	}
+	if err := assignAddedComponentIDs(appended, existing, ids); err != nil {
+		return nil, "", err
+	}
+	for _, nc := range appended {
+		components = append(components, nc)
 	}
 	return components, fmt.Sprintf("Reconciled components (%d refreshed, %d added, %d skipped)", matched, added, skipped), nil
 }
