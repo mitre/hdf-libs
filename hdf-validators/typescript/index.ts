@@ -1,6 +1,9 @@
 import Ajv, { type ValidateFunction, type ErrorObject } from 'ajv';
 import addFormats from 'ajv-formats';
 import Ajv2020 from 'ajv/dist/2020.js';
+import { isUri, isUriReference } from './uri.js';
+
+export { isUri, isUriReference } from './uri.js';
 
 // Pinned HDF v2 (Heimdall/InSpec exec-json) schema — sourced from heimdall2
 // inspecjs (see ../go/legacy/PROVENANCE.md). One copy, which Go embeds from its
@@ -91,6 +94,8 @@ function createValidator(): Ajv2020 {
     type: 'string',
     validate: (v: string) => /^\d{4}-\d{2}-\d{2}[Tt]/.test(v) && registeredDateTime.validate(v),
   });
+  ajv.addFormat('uri', { type: 'string', validate: isUri });
+  ajv.addFormat('uri-reference', { type: 'string', validate: isUriReference });
 
   // Add all primitive schemas so they can be referenced via $ref
   ajv.addSchema(commonSchema);

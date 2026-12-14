@@ -167,20 +167,29 @@ func TestEvidenceSet_OutputPathLeavesTheInputUntouched(t *testing.T) {
 func TestEvidenceSet_RelativeReferenceIsRecordedAsGiven(t *testing.T) {
 	pkg := writeTestEvidence(t)
 	dir := filepath.Dir(pkg)
+	out := filepath.Join(dir, "set-out.json")
 
-	for _, given := range []string{"my scans/sys.json", "my%20scans/sys.json"} {
-		out := filepath.Join(dir, "set-out.json")
-		_, _, err := executeCommand("evidence", "set", pkg, "--system-ref", given, "-o", out)
-		require.NoError(t, err)
-
-		raw, err := os.ReadFile(out)
-		require.NoError(t, err)
-		var doc struct {
-			SystemRef string `json:"systemRef"`
-		}
-		require.NoError(t, json.Unmarshal(raw, &doc))
-		assert.Equal(t, given, doc.SystemRef,
-			"a relative value is a reference already and is recorded unchanged — encoding it "+
-				"would turn the correct escaped spelling into a double-encoded one")
+	_, _, err := executeCommand("evidence", "set", pkg, "--system-ref", "my%20scans/sys.json", "-o", out)
+	require.NoError(t, err)
+	raw, err := os.ReadFile(out)
+	require.NoError(t, err)
+	var doc struct {
+		SystemRef string `json:"systemRef"`
 	}
+	require.NoError(t, json.Unmarshal(raw, &doc))
+	assert.Equal(t, "my%20scans/sys.json", doc.SystemRef,
+		"a relative value is a reference already and is recorded unchanged — encoding it "+
+			"would turn the correct escaped spelling into a double-encoded one")
+}
+
+// A raw space is not an RFC 3986 reference (§2), so it is refused before anything is
+// written rather than recorded as a value no validator accepts.
+func TestEvidenceSet_RefusesAValueThatIsNotAReference(t *testing.T) {
+	pkg := writeTestEvidence(t)
+	out := filepath.Join(filepath.Dir(pkg), "set-out.json")
+
+	_, _, err := executeCommand("evidence", "set", pkg, "--system-ref", "my scans/sys.json", "-o", out)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "'my scans/sys.json' is not valid uri-reference")
+	assert.NoFileExists(t, out, "nothing is written")
 }

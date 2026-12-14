@@ -4,17 +4,12 @@
   "tsAnnotationOnly": ["iri", "iri-reference", "idn-email"],
   "divergences": [
     {
-      "format": "uri-reference",
-      "summary": "Go's libraries accept characters RFC 3986 excludes; ajv rejects them.",
-      "detail": "santhosh-tekuri (2020-12) and gojsonschema (draft-07) both accept a space, '<', '|', '^' and backtick inside a uri-reference. ajv-formats rejects all five. Neither side is RFC 3986-exact: ajv accepts a double quote, which the RFC also excludes, and rejects malformed percent-encoding that a character-level check would pass. Matching one library to the other would import its idiosyncrasies rather than make either correct, so the divergence is recorded and tested instead — if a library upgrade changes either verdict, these cases fail and the next contributor sees this note. The seven other formats agree exactly, including uuid and date-time, the two that actually produced a false-green test."
-    },
-    {
       "formats": ["iri", "iri-reference", "idn-email"],
       "summary": "ajv-formats does not implement them; TypeScript registers them as annotation-only and asserts nothing, so only the Go harness can catch a violation.",
       "detail": "ajv-formats 3.x ships no iri, iri-reference, idn-email or idn-hostname and points at the ajv-formats-draft2019 plugin, last published in 2022 on top of uri-js, the URI library ajv itself replaced with fast-uri — not a maintained implementation. Nor is Go's check RFC 3987: santhosh-tekuri aliases iri to its uri validator and iri-reference to uri-reference (net/url plus an IPv6-host check) and has no idn-email at all, so its 2020-12 path is as blind to idn-email as ajv; gojsonschema aliases iri and iri-reference to its URI checkers and idn-email to net/mail. Aliasing iri to ajv's own uri would reject the non-ASCII IRIs Go accepts (ajv's uri regex is ASCII-only), so the two harnesses would disagree while claiming to check the same thing. The gap is recorded instead: tsAnnotationOnly[] names the set, schema-validation.ts registers exactly that set as always-valid, and any other format ajv-formats lacks fails schema compilation until it is added here deliberately. A converter whose schema uses one of these — hdf-to-openvex (iri on every @id), hdf-to-cyclonedx-vex (iri-reference on url fields, idn-email on contacts) — says so in its TypeScript schema test: that suite's green proves nothing about IRI shape or address syntax."
     }
   ],
-  "$resolved": "gojsonschema's built-in uuid and date-time checkers were wrong four ways — rejecting an uppercase uuid and a lowercase RFC 3339 t, rejecting a legal leap second, and accepting a bare date as a date-time. hdf-validators now replaces both at gojsonschema's process-global registry, so this harness's draft-07 path inherits the corrected behaviour whenever hdf-validators is linked (its own test binary imports it). The `goDraft07` field remains supported for a future case that needs it.",
+  "$resolved": "gojsonschema's built-in uuid and date-time checkers were wrong four ways — rejecting an uppercase uuid and a lowercase RFC 3339 t, rejecting a legal leap second, and accepting a bare date as a date-time. hdf-validators now replaces both at gojsonschema's process-global registry, so this harness's draft-07 path inherits the corrected behaviour whenever hdf-validators is linked (its own test binary imports it). hdf-validators also replaces uri and uri-reference with one RFC 3986 grammar on both Go paths and in TypeScript (neither gojsonschema, santhosh-tekuri nor ajv-formats is RFC-exact), which closed the uri-reference divergence. The `goDraft07` field remains supported for a future case that needs it.",
   "cases": [
     { "format": "uuid", "valid": true, "value": "3f2504e0-4f89-11d3-9a0c-0305e82c3301" },
     { "format": "uuid", "valid": true, "value": "3F2504E0-4F89-11D3-9A0C-0305E82C3301", "why": "RFC 4122 §3: readers accept either case. gojsonschema's built-in checker rejected this until hdf-validators replaced it" },
@@ -43,12 +38,12 @@
     { "format": "uri-reference", "valid": true, "value": "../sibling/doc.json" },
     { "format": "uri-reference", "valid": true, "value": "https://example.com/a" },
     { "format": "uri-reference", "valid": true, "value": "a%20b", "why": "a percent-encoded space is the correct spelling of the divergent case below" },
-    { "format": "uri-reference", "go": true, "ts": false, "value": "has space" },
-    { "format": "uri-reference", "go": true, "ts": false, "value": "<tag>" },
-    { "format": "uri-reference", "go": true, "ts": false, "value": "a|b" },
-    { "format": "uri-reference", "go": true, "ts": false, "value": "a^b" },
-    { "format": "uri-reference", "go": true, "ts": false, "value": "a`b" },
-    { "format": "uri-reference", "valid": true, "value": "x\"y", "why": "both accept a double quote, which RFC 3986 excludes — recorded so the shared lenience is visible, not just the divergent one" },
+    { "format": "uri-reference", "valid": false, "value": "has space", "why": "RFC 3986 §2: a space is not a URI character. Every path checks uri and uri-reference with hdf-validators' RFC 3986 grammar, so no library's lenience decides these rows" },
+    { "format": "uri-reference", "valid": false, "value": "<tag>", "why": "RFC 3986 §2: '<' and '>' are excluded delimiters" },
+    { "format": "uri-reference", "valid": false, "value": "a|b", "why": "RFC 3986 §2: '|' is neither reserved nor unreserved" },
+    { "format": "uri-reference", "valid": false, "value": "a^b", "why": "RFC 3986 §2: '^' is neither reserved nor unreserved" },
+    { "format": "uri-reference", "valid": false, "value": "a`b", "why": "RFC 3986 §2: '`' is neither reserved nor unreserved" },
+    { "format": "uri-reference", "valid": false, "value": "x\"y", "why": "RFC 3986 §2: '\"' is excluded; ajv-formats accepts it, which is why its check is replaced rather than matched" },
 
     { "format": "hostname", "valid": true, "value": "host.example.com" },
     { "format": "hostname", "valid": false, "value": "-leading-hyphen.example.com" },
