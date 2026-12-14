@@ -170,7 +170,7 @@ EXAMPLES
 
 ### list
 
-Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown, compliance beside compliance on raw scan statuses, and the amendments governing the requirements in each status — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
+Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts, with components by type, and, for results, the status breakdown, compliance beside compliance on raw scan statuses, and the amendments governing the requirements in each status — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
 
 ```
 USAGE
@@ -209,12 +209,22 @@ Example output, from the shared fixture `hdf-fixtures/results/inspec-multilayere
 ```console
 $ hdf list hdf-fixtures/results/inspec-multilayered.json
 Baselines:    5
-Requirements: 1603
-Components:   1
 
+Requirements: 1603
+
+Components:   1
+  host              1
+
+Statuses:
   ✓ passed          134
   ✗ failed          273
+  ! error           0
+  ○ not_applicable  0
   ? not_reviewed    1196
+
+Amendments:   0 applied
+  expired           0
+  expiring ≤30d     0
 
 Compliance:   8.36% (raw 8.36%)
 
@@ -229,29 +239,34 @@ V-242387   failed  The Kubernetes Kubelet must have the read-only port flag ...
 V-242391   failed  The Kubernetes Kubelet must have anonymous authentication...
 ```
 
-When amendments govern any requirement, each status line names them and an Amendments block counts them. This is `hdf-fixtures/results/merge-grype.json` after `hdf amend apply` with `hdf-cli/cmd/hdf/cmd/testdata/threshold-smoke-amendments.json`:
+Each status line names the amendments governing its requirements, and the Amendments block counts them. This is `hdf-fixtures/results/merge-grype.json` after `hdf amend apply` with `hdf-cli/cmd/hdf/cmd/testdata/threshold-smoke-amendments.json`:
 
 ```console
 $ hdf list amended.json
 Baselines:    1
-Requirements: 26
-Components:   1
 
+Requirements: 26
+
+Components:   1
+  containerImage    1
+
+Statuses:
   ✓ passed          4  (1 by attestation, 2 by inherited, 1 by waiver)
   ✗ failed          6  (2 by poam)
+  ! error           0
   ○ not_applicable  2  (2 by falsePositive)
   ? not_reviewed    14
 
-Compliance:   16.67% (raw 0.00%)
-
 Amendments:   8 applied
-  attestation     1
-  falsePositive   2
-  inherited       2
-  poam            2
-  waiver          1
-  expired         0
-  expiring ≤30d   0
+  attestation       1
+  falsePositive     2
+  inherited         2
+  poam              2
+  waiver            1
+  expired           0
+  expiring ≤30d     0
+
+Compliance:   16.67% (raw 0.00%)
 ```
 
 A requirement is counted under the amendment that governs it (the rule `hdf query --disposition` uses), whether or not that amendment changed its status, so a POA&M appears under `failed`. `expired` counts amendments present but lapsed, so no longer applied. `--json` adds the effective compliance as `compliance` (16.67 here) and the remaining numbers as an `amendments` object:

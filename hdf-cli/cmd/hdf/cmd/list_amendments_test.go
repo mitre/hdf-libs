@@ -71,39 +71,47 @@ func TestListSummary_AmendmentTypesMatchQuery(t *testing.T) {
 	}
 }
 
+// The whole summary, so its layout is pinned: a blank line between categories,
+// none between a category and its rows, every status even at zero, and one count
+// column shared by every block.
 func TestListSummary_AmendmentsText(t *testing.T) {
 	stdout, _, err := executeCommand("list", smokeAmended(t))
 	require.NoError(t, err)
+	assert.Equal(t, `Baselines:    1
 
-	for _, line := range []string{
-		"✓ passed          4  (1 by attestation, 2 by inherited, 1 by waiver)",
-		"✗ failed          6  (2 by poam)",
-		"○ not_applicable  2  (2 by falsePositive)",
-		"? not_reviewed    14",
-		"Compliance:   16.67% (raw 0.00%)",
-		"Amendments:   8 applied",
-		"  attestation     1",
-		"  falsePositive   2",
-		"  inherited       2",
-		"  poam            2",
-		"  waiver          1",
-		"  expired         0",
-		"  expiring ≤30d   0",
-	} {
-		assert.Contains(t, stdout, line)
-	}
-	// A status no amendment reached carries no breakdown.
-	assert.NotContains(t, stdout, "14  (")
+Requirements: 26
+
+Components:   1
+  containerImage    1
+
+Statuses:
+  ✓ passed          4  (1 by attestation, 2 by inherited, 1 by waiver)
+  ✗ failed          6  (2 by poam)
+  ! error           0
+  ○ not_applicable  2  (2 by falsePositive)
+  ? not_reviewed    14
+
+Amendments:   8 applied
+  attestation       1
+  falsePositive     2
+  inherited         2
+  poam              2
+  waiver            1
+  expired           0
+  expiring ≤30d     0
+
+Compliance:   16.67% (raw 0.00%)
+`, stdout)
 }
 
+// With no amendment the block still shows, at zero, as every category does.
 func TestListSummary_NoAmendments(t *testing.T) {
 	fixture := writeRichFixture(t)
 
 	stdout, _, err := executeCommand("list", fixture)
 	require.NoError(t, err)
-	assert.NotContains(t, stdout, "Amendments:")
+	assert.Contains(t, stdout, "Amendments:   0 applied\n  expired           0\n  expiring ≤30d     0\n")
 	assert.NotContains(t, stdout, " by ")
-	assert.Contains(t, stdout, "Compliance:")
 
 	// The JSON block is always present, so a dashboard reads one shape.
 	var block struct {
@@ -129,7 +137,7 @@ func TestListSummary_ExpiringWithinFlag(t *testing.T) {
 
 		stdout, _, err := executeCommand("list", amended, "--expiring-within", "7")
 		require.NoError(t, err)
-		assert.Contains(t, stdout, "  expiring ≤7d    0")
+		assert.Contains(t, stdout, "  expiring ≤7d      0")
 	})
 
 	// Every smoke deadline is 2099-12-31T23:59:59Z, so a 40000-day window holds all
@@ -170,22 +178,26 @@ func atoiTrim(t *testing.T, s string) int {
 	return n
 }
 
-// Labels wider than the default column (operationalRequirement, a 5-digit window)
-// widen the column for the whole block, so every count still lines up.
-func TestAmendmentBlockLines_AlignsWideLabels(t *testing.T) {
-	lines := amendmentBlockLines(hdfengine.AmendmentCounts{
-		Applied:        2,
-		ByType:         map[string]int{"operationalRequirement": 1, "waiver": 1},
-		Expired:        0,
-		ExpiringWithin: hdfengine.ExpiringCount{Days: 40000, Count: 2},
+// A label wider than the default column (operationalRequirement, a 5-digit
+// window) widens the count column for every block, so the counts still line up.
+func TestSummaryLines_ShareOneCountColumn(t *testing.T) {
+	got := summaryLines([]summaryBlock{
+		{header: "Statuses:", rows: []summaryRow{{mark: "✓", label: "passed", count: 3, note: "1 by waiver"}}},
+		{header: "Amendments:   2 applied", rows: []summaryRow{
+			{label: "operationalRequirement", count: 1},
+			{label: "expiring ≤40000d", count: 2},
+		}},
+		{header: "Compliance:   50.00% (raw 50.00%)"},
 	})
-	assert.Equal(t, []string{
-		"Amendments:   2 applied",
-		"  operationalRequirement 1",
-		"  waiver                 1",
-		"  expired                0",
-		"  expiring ≤40000d       2",
-	}, lines)
+	assert.Equal(t, `Statuses:
+  ✓ passed               3  (1 by waiver)
+
+Amendments:   2 applied
+  operationalRequirement 1
+  expiring ≤40000d       2
+
+Compliance:   50.00% (raw 50.00%)
+`, got)
 }
 
 // Every status the display does not recognize folds into not_reviewed, so its
