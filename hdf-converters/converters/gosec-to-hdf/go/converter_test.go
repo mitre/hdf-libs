@@ -707,7 +707,7 @@ func TestConvertGosecToHDF_SourceLocation(t *testing.T) {
 		if req.ID == "G304" {
 			require.NotNil(t, req.SourceLocation, "G304 should carry a sourceLocation")
 			require.NotNil(t, req.SourceLocation.Ref)
-			assert.Equal(t, `C:\Users\chu\Downloads\go-ethereum-master\core\state\pruner\bloom.go`, *req.SourceLocation.Ref)
+			assert.Equal(t, `C:\redacted\go-ethereum-master\core\state\pruner\bloom.go`, *req.SourceLocation.Ref)
 			require.NotNil(t, req.SourceLocation.Line)
 			assert.InDelta(t, 86.0, *req.SourceLocation.Line, 0.001)
 		}
