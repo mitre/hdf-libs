@@ -161,9 +161,9 @@ func TestEvidenceSet_OutputPathLeavesTheInputUntouched(t *testing.T) {
 // %, which 52n0c.31 forbids. An ABSOLUTE value is a path and IS encoded; that branch is
 // covered by TestEvidenceRecording_EveryCommandEncodesTheReferenceItWrites.
 //
-// Maintainer decision 2026-10-13, after measuring that all three shapes resolve: the cost
-// accepted is that a relative value may be recorded in a spelling uri-reference does not
-// admit, and the operator owns that because they supplied a reference rather than a path.
+// A relative value uri-reference does not admit is refused before write now that both
+// validators enforce RFC 3986 (TestEvidenceSet_RefusesAValueThatIsNotAReference). That
+// replaces the 2026-10-13 decision to record it, which held only while Go was lenient.
 func TestEvidenceSet_RelativeReferenceIsRecordedAsGiven(t *testing.T) {
 	pkg := writeTestEvidence(t)
 	dir := filepath.Dir(pkg)

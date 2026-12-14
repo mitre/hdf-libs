@@ -37,7 +37,7 @@
     { "format": "uri-reference", "valid": true, "value": "/relative/only" },
     { "format": "uri-reference", "valid": true, "value": "../sibling/doc.json" },
     { "format": "uri-reference", "valid": true, "value": "https://example.com/a" },
-    { "format": "uri-reference", "valid": true, "value": "a%20b", "why": "a percent-encoded space is the correct spelling of the divergent case below" },
+    { "format": "uri-reference", "valid": true, "value": "a%20b", "why": "a percent-encoded space is the correct spelling of the has-space case below" },
     { "format": "uri-reference", "valid": false, "value": "has space", "why": "RFC 3986 §2: a space is not a URI character. Every path checks uri and uri-reference with hdf-validators' RFC 3986 grammar, so no library's lenience decides these rows" },
     { "format": "uri-reference", "valid": false, "value": "<tag>", "why": "RFC 3986 §2: '<' and '>' are excluded delimiters" },
     { "format": "uri-reference", "valid": false, "value": "a|b", "why": "RFC 3986 §2: '|' is neither reserved nor unreserved" },
