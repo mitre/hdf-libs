@@ -60,7 +60,7 @@
   "hdf-cli/internal/mcp/tools/compliance_test.go": 1,
   "hdf-cli/internal/mcp/tools/compliance.go": 3,
   "hdf-cli/internal/mcp/tools/consistency_test.go": 1,
-  "hdf-cli/internal/mcp/tools/convert.go": 2,
+  "hdf-cli/internal/mcp/tools/convert.go": 1,
   "hdf-cli/internal/mcp/tools/diff_test.go": 1,
   "hdf-cli/internal/mcp/tools/diff.go": 1,
   "hdf-cli/internal/mcp/tools/enums_test.go": 10,

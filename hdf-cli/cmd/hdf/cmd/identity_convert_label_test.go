@@ -281,3 +281,65 @@ func TestConvert_BulkComponentIDRefusalsComeBeforeConverting(t *testing.T) {
 		assert.NoDirExists(t, outDir)
 	}
 }
+
+// recordedNessusResults is the real nessus HDF with a cmdb id and then
+// --system-id recorded on it by label set, as a user would.
+func recordedNessusResults(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "results.json")
+	_, _, err := executeCommand("convert", converterFixturePath(t, "nessus-to-hdf", "input/sample.nessus"), "-o", path)
+	require.NoError(t, err)
+	_, _, err = executeCommand("label", "set", path, "--external-id", "cmdb=CI0012345")
+	require.NoError(t, err)
+	_, _, err = executeCommand("label", "set", path, "--system-id", cidSystem, "--uuid-issuer", "emass.usaf.gov")
+	require.NoError(t, err)
+	return path
+}
+
+func TestLabelSet_RecordedIdentityMergesWithExistingExternalIDs(t *testing.T) {
+	doc := readSystemDoc(t, recordedNessusResults(t))
+	assert.Equal(t, nessusUnderSystem, componentIDs(doc))
+	for _, c := range componentsOf(doc) {
+		assert.Equal(t, map[string]any{"cmdb": "CI0012345", "systemUUID": cidSystem, "uuidIssuer": "emass.usaf.gov"}, c["externalIds"], c["name"])
+	}
+}
+
+func TestLabelSet_RerunningTheSameIdentityChangesNothing(t *testing.T) {
+	path := recordedNessusResults(t)
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+	_, _, err = executeCommand("label", "set", path, "--system-id", cidSystem, "--uuid-issuer", "emass.usaf.gov")
+	require.NoError(t, err)
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after))
+}
+
+func TestLabel_NeverOverwritesARecordedIdentity(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		want string
+	}{
+		"a different --system-id": {[]string{"set", "--system-id", idSystem},
+			"already records externalIds.systemUUID " + cidSystem + ", not " + idSystem},
+		"a different --uuid-issuer": {[]string{"set", "--system-id", cidSystem, "--uuid-issuer", "cmdb.example.gov"},
+			"already records externalIds.uuidIssuer emass.usaf.gov, not cmdb.example.gov"},
+		"--external-id systemUUID":    {[]string{"set", "--external-id", "systemUUID=" + idSystem}, "use --system-id"},
+		"--external-id uuidIssuer":    {[]string{"set", "--external-id", "uuidIssuer=cmdb.example.gov"}, "use --uuid-issuer"},
+		"removing systemUUID":         {[]string{"remove", "--external-id", "systemUUID"}, "externalIds.systemUUID"},
+		"removing uuidIssuer":         {[]string{"remove", "--external-id", "uuidIssuer"}, "externalIds.uuidIssuer"},
+		"systemUUID on one component": {[]string{"set", "--external-id", "systemUUID=" + idSystem, "--component-name", "10.0.0.1"}, "use --system-id"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := recordedNessusResults(t)
+			before, err := os.ReadFile(path)
+			require.NoError(t, err)
+			_, _, err = executeCommand(append([]string{"label", tc.args[0], path}, tc.args[1:]...)...)
+			require.ErrorContains(t, err, tc.want)
+			after, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, string(before), string(after), "a refused label command writes nothing")
+		})
+	}
+}

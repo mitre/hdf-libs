@@ -19,6 +19,19 @@ import (
 // to warn instead of failing.
 var ErrNoComponents = errors.New("document has no components")
 
+// ErrRecordedIdentityScheme refuses an external-id write to a scheme only the
+// identity options record, since their value must match the componentIds derived from it.
+var ErrRecordedIdentityScheme = errors.New("reserved externalIds scheme")
+
+func refuseRecordedIdentityScheme(scheme string) error {
+	option, ok := map[string]string{ExternalIDSystemUUID: CLIIDNames.SystemID, ExternalIDUUIDIssuer: CLIIDNames.Issuer}[scheme]
+	if !ok {
+		return nil
+	}
+	return fmt.Errorf("%w: externalIds.%s records the seed the componentIds were derived from, so an external id cannot set or remove it; use %s",
+		ErrRecordedIdentityScheme, scheme, option)
+}
+
 // ApplyLabels merges the given labels into the "labels" field of every component
 // in the HDF JSON document. With no labels, or no components array, the input is
 // returned unchanged (not an error). Input is not schema-validated here — callers
@@ -63,6 +76,11 @@ func ApplyExternalIDs(data []byte, ids map[string]string, componentName string) 
 	if len(ids) == 0 {
 		return data, nil
 	}
+	for scheme := range ids {
+		if err := refuseRecordedIdentityScheme(scheme); err != nil {
+			return nil, err
+		}
+	}
 
 	doc, components, err := parseComponents(data)
 	if err != nil {
@@ -96,6 +114,11 @@ func ApplyExternalIDs(data []byte, ids map[string]string, componentName string) 
 func RemoveExternalIDs(data []byte, schemes []string, componentName string) ([]byte, error) {
 	if len(schemes) == 0 {
 		return data, nil
+	}
+	for _, scheme := range schemes {
+		if err := refuseRecordedIdentityScheme(scheme); err != nil {
+			return nil, err
+		}
 	}
 
 	doc, components, err := parseComponents(data)

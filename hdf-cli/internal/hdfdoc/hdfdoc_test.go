@@ -350,3 +350,18 @@ func TestExternalIDs_AmbiguousComponentNameIsAnError(t *testing.T) {
 		assert.Contains(t, err.Error(), `component name "web" matches 2 components`)
 	})
 }
+
+func TestExternalIDs_RefuseTheRecordedIdentitySchemes(t *testing.T) {
+	for _, scheme := range []string{ExternalIDSystemUUID, ExternalIDUUIDIssuer} {
+		t.Run(scheme, func(t *testing.T) {
+			out, err := ApplyExternalIDs([]byte(twoComponentsWithIDs), map[string]string{"cmdb": "X", scheme: "v"}, "")
+			require.ErrorIs(t, err, ErrRecordedIdentityScheme)
+			assert.Nil(t, out)
+			assert.Contains(t, err.Error(), "externalIds."+scheme)
+
+			out, err = RemoveExternalIDs([]byte(twoComponentsWithIDs), []string{scheme}, "")
+			require.ErrorIs(t, err, ErrRecordedIdentityScheme)
+			assert.Nil(t, out)
+		})
+	}
+}

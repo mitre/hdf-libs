@@ -69,13 +69,15 @@ other schemes are left as they are. The value is carried verbatim, so it may be
 any non-empty string. By default every target gets the identifier; pass
 --component-name to write it on one target only. The command fails, and writes
 nothing, when the document has no target to carry the identifier, or when
---component-name matches no target or more than one.
+--component-name matches no target or more than one. The systemUUID and
+uuidIssuer schemes are refused: --system-id and --uuid-issuer record them.
 
 --system-id or --uuid-issuer derives each component's componentId as a v5 UUID
 from that seed and the component's identity fields, and records the seed in its
-externalIds; --generate-component-id derives it without a seed. --component-id
-is stored verbatim on a document with one component; with several, it salts
-each one's v5 id instead. An existing componentId is never replaced, and a
+externalIds, refusing a component that records a different one;
+--generate-component-id derives it without a seed. --component-id is stored
+verbatim on a document with one component; with several, it salts each one's
+v5 id instead. An existing componentId is never replaced, and a
 component with no identity field gets none. Each fails, writing nothing, on a
 document with no component.
 
@@ -119,7 +121,8 @@ Missing keys are silently ignored. The file is modified in-place unless
 Repeat the flag for several schemes; pass --component-name to remove it from
 one target only. The name must match exactly one component: a name is not
 identity, so a document may carry two components with the same one, and an
-ambiguous name is rejected before anything is written.
+ambiguous name is rejected before anything is written. The systemUUID and
+uuidIssuer schemes are refused, since componentIds were derived from them.
 
 Examples:
   hdf label remove results.json system
