@@ -63,9 +63,9 @@ func TestParseID_NormalizesAndReportsVersion(t *testing.T) {
 
 func TestParseID_RefusalsNameTheFlagAndTheFinding(t *testing.T) {
 	cases := map[string]string{
-		"00000000-0000-0000-0000-000000000000": "Nil or Max",
-		"ffffffff-ffff-ffff-ffff-ffffffffffff": "Nil or Max",
-		"919108f7-52d1-4320-0bac-f847db4148a8": "variant",
+		"00000000-0000-0000-0000-000000000000": "is the Nil UUID",
+		"ffffffff-ffff-ffff-ffff-ffffffffffff": "is the Max UUID",
+		"919108f7-52d1-4320-0bac-f847db4148a8": "carries the NCS variant (0xxx)",
 		"919108f7-52d1-0320-9bac-f847db4148a8": "version 0",
 		"not-a-uuid":                           "not a UUID",
 	}

@@ -32,6 +32,7 @@ type identityCases struct {
 		UUID    string `json:"uuid"`
 		Version int    `json:"version"`
 		Valid   *bool  `json:"valid"`
+		Error   string `json:"error"`
 	} `json:"supplied"`
 	Issuer []struct {
 		Name      string `json:"name"`
@@ -39,6 +40,7 @@ type identityCases struct {
 		Host      string `json:"host"`
 		Namespace string `json:"namespace"`
 		Valid     *bool  `json:"valid"`
+		Error     string `json:"error"`
 	} `json:"issuer"`
 	IdentityKey []struct {
 		Name      string         `json:"name"`
@@ -91,12 +93,13 @@ func TestDeriveUUIDv5_RefusesANamespaceThatIsNotAUUID(t *testing.T) {
 
 func TestParseUUID_AcceptsEveryRFC9562VersionAndRefusesTheRest(t *testing.T) {
 	cases := loadIdentityCases(t).Supplied
-	require.Len(t, cases, 22)
+	require.Len(t, cases, 23)
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			got, version, err := ParseUUID(tc.Input)
 			if tc.Valid != nil && !*tc.Valid {
-				assert.Error(t, err)
+				require.NotEmpty(t, tc.Error, "every refusal names its reason")
+				assert.ErrorContains(t, err, tc.Error)
 				assert.Empty(t, got)
 				return
 			}
@@ -115,8 +118,9 @@ func TestIssuerNamespace_CanonicalizesTheHostAndRefusesAnythingElse(t *testing.T
 			host, hostErr := CanonicalIssuer(tc.Input)
 			ns, nsErr := IssuerNamespace(tc.Input)
 			if tc.Valid != nil && !*tc.Valid {
-				assert.Error(t, hostErr)
-				assert.Error(t, nsErr)
+				require.NotEmpty(t, tc.Error, "every refusal names its reason")
+				assert.ErrorContains(t, hostErr, tc.Error)
+				assert.ErrorContains(t, nsErr, tc.Error)
 				return
 			}
 			require.NoError(t, hostErr)
@@ -129,7 +133,7 @@ func TestIssuerNamespace_CanonicalizesTheHostAndRefusesAnythingElse(t *testing.T
 
 func TestComponentIdentityKey_FollowsTheSpecifiedFieldsPerType(t *testing.T) {
 	cases := loadIdentityCases(t).IdentityKey
-	require.Len(t, cases, 80)
+	require.Len(t, cases, 82)
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			key, ok := ComponentIdentityKey(tc.Component)

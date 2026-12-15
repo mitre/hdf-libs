@@ -36,17 +36,32 @@ func ParseUUID(s string) (string, int, error) {
 	}
 	v = strings.ToLower(v)
 	switch v {
-	case "00000000-0000-0000-0000-000000000000", "ffffffff-ffff-ffff-ffff-ffffffffffff":
-		return "", 0, fmt.Errorf("%q is the Nil or Max UUID, which identifies nothing", s)
+	case "00000000-0000-0000-0000-000000000000":
+		return "", 0, fmt.Errorf("%q is the Nil UUID, which identifies nothing", s)
+	case "ffffffff-ffff-ffff-ffff-ffffffffffff":
+		return "", 0, fmt.Errorf("%q is the Max UUID, which identifies nothing", s)
 	}
-	if variant := hexDigit(v[19]); variant&0xC != 0x8 {
-		return "", 0, fmt.Errorf("%q does not carry the RFC 9562 variant (10xx)", s)
+	if variant := variantName(hexDigit(v[19])); variant != "" {
+		return "", 0, fmt.Errorf("%q carries the %s, not the RFC 9562 variant (10xx)", s, variant)
 	}
 	version := int(hexDigit(v[14]))
 	if version < 1 || version > 8 {
 		return "", 0, fmt.Errorf("%q has version %d, which RFC 9562 does not define", s, version)
 	}
 	return v, version, nil
+}
+
+// variantName names the variant whose leading bits d carries, or "" for RFC 9562's 10xx.
+func variantName(d byte) string {
+	switch {
+	case d&0x8 == 0:
+		return "NCS variant (0xxx)"
+	case d&0xC == 0x8:
+		return ""
+	case d&0xE == 0xC:
+		return "Microsoft variant (110x)"
+	}
+	return "reserved variant (111x)"
 }
 
 func hexDigit(c byte) byte {
@@ -269,9 +284,9 @@ func canonicalURL(s string, repository bool) string {
 		return s
 	}
 	scheme, authority, rest := strings.ToLower(m[1]), m[2], m[3]
-	userinfo, hostport := "", authority
+	hostport := authority
 	if i := strings.LastIndex(authority, "@"); i >= 0 {
-		userinfo, hostport = authority[:i+1], authority[i+1:]
+		hostport = authority[i+1:]
 	}
 	host, p := hostport, ""
 	if strings.HasPrefix(hostport, "[") {
@@ -292,7 +307,7 @@ func canonicalURL(s string, repository bool) string {
 			rest = strings.TrimSuffix(rest, ".git")
 		}
 	}
-	return scheme + "://" + userinfo + host + rest
+	return scheme + "://" + host + rest
 }
 
 var identityEscaper = strings.NewReplacer("%", "%25", "&", "%26", "=", "%3D")

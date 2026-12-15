@@ -30,17 +30,29 @@ export function parseUuid(s: string): { uuid: string; version: number } {
     throw new Error(`${JSON.stringify(s)} is not a UUID (8-4-4-4-12 hexadecimal digits)`);
   }
   const uuid = v.toLowerCase();
-  if (uuid === '00000000-0000-0000-0000-000000000000' || uuid === 'ffffffff-ffff-ffff-ffff-ffffffffffff') {
-    throw new Error(`${JSON.stringify(s)} is the Nil or Max UUID, which identifies nothing`);
+  if (uuid === '00000000-0000-0000-0000-000000000000') {
+    throw new Error(`${JSON.stringify(s)} is the Nil UUID, which identifies nothing`);
   }
-  if ((Number.parseInt(uuid[19]!, 16) & 0xc) !== 0x8) {
-    throw new Error(`${JSON.stringify(s)} does not carry the RFC 9562 variant (10xx)`);
+  if (uuid === 'ffffffff-ffff-ffff-ffff-ffffffffffff') {
+    throw new Error(`${JSON.stringify(s)} is the Max UUID, which identifies nothing`);
+  }
+  const variant = variantName(Number.parseInt(uuid.charAt(19), 16));
+  if (variant !== undefined) {
+    throw new Error(`${JSON.stringify(s)} carries the ${variant}, not the RFC 9562 variant (10xx)`);
   }
   const version = Number.parseInt(uuid[14]!, 16);
   if (version < 1 || version > 8) {
     throw new Error(`${JSON.stringify(s)} has version ${version}, which RFC 9562 does not define`);
   }
   return { uuid, version };
+}
+
+/** Names the variant whose leading bits d carries, or undefined for RFC 9562's 10xx. */
+function variantName(d: number): string | undefined {
+  if ((d & 0x8) === 0) return 'NCS variant (0xxx)';
+  if ((d & 0xc) === 0x8) return undefined;
+  if ((d & 0xe) === 0xc) return 'Microsoft variant (110x)';
+  return 'reserved variant (111x)';
 }
 
 /** RFC 9562 §5.5: v5 of name (its UTF-8 bytes) under namespace. */
@@ -175,9 +187,7 @@ function canonicalUrl(s: string, repository: boolean): string {
   const scheme = m[1]!.toLowerCase();
   const authority = m[2]!;
   let rest = m[3]!;
-  const at = authority.lastIndexOf('@');
-  const userinfo = at >= 0 ? authority.slice(0, at + 1) : '';
-  const hostport = at >= 0 ? authority.slice(at + 1) : authority;
+  const hostport = authority.slice(authority.lastIndexOf('@') + 1);
   let host = hostport;
   let p = '';
   if (hostport.startsWith('[')) {
@@ -196,7 +206,7 @@ function canonicalUrl(s: string, repository: boolean): string {
     if (rest.endsWith('/')) rest = rest.slice(0, -1);
     if (repository && rest.endsWith('.git')) rest = rest.slice(0, -4);
   }
-  return `${scheme}://${userinfo}${host}${rest}`;
+  return `${scheme}://${host}${rest}`;
 }
 
 /** Per component type, the ways to identify it, most specific first. */

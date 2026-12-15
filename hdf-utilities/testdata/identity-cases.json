@@ -1,5 +1,5 @@
 {
-  "$comment": "Shared by hdf-utilities' Go and TypeScript identity tests, so both derive byte-identical UUIDs. Every expected UUID was computed with CPython's uuid.uuid5 (RFC 9562 §5.5), an implementation independent of this repo; the identity keys are the specification. A key is <type>:<field>=<value>, fields joined by & in the order listed, each value with %, & and = percent-escaped. Normalization: hostnames, FQDNs, registries, engines, package managers, digests and container ids are lowercased and a trailing dot is stripped from host names; ipAddress and cidr are written in RFC 5952 / dotted-quad canonical form, cidr with host bits masked; a URL has its scheme and host lowercased, a default port dropped (http 80, https 443, ssh 22, git 9418) and a trailing slash dropped, and a repository URL also a trailing .git. A Docker Hub reference gets registry docker.io, library/ before a single-segment repository, and tag latest. A containerImage with neither a digest nor a repository is keyed by its externalIds.purl, verbatim. A field that is absent, empty or not a string (port: an integer) does not count; a type whose fields are all missing has no key.",
+  "$comment": "Shared by hdf-utilities' Go and TypeScript identity tests, so both derive byte-identical UUIDs. Every expected UUID was computed with CPython's uuid.uuid5 (RFC 9562 §5.5), an implementation independent of this repo; the identity keys are the specification. A key is <type>:<field>=<value>, fields joined by & in the order listed, each value with %, & and = percent-escaped. Normalization: hostnames, FQDNs, registries, engines, package managers, digests and container ids are lowercased and a trailing dot is stripped from host names; ipAddress and cidr are written in RFC 5952 / dotted-quad canonical form, cidr with host bits masked; a URL has its userinfo dropped (a CI clone URL carries a job token), its scheme and host lowercased, a default port dropped (http 80, https 443, ssh 22, git 9418) and a trailing slash dropped, and a repository URL also a trailing .git. A Docker Hub reference gets registry docker.io, library/ before a single-segment repository, and tag latest. A containerImage with neither a digest nor a repository is keyed by its externalIds.purl, verbatim. A field that is absent, empty or not a string (port: an integer) does not count; a type whose fields are all missing has no key.",
   "defaultNamespace": {
     "namespace": "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
     "input": "https://mitre.github.io/hdf-libs/hdf-cli",
@@ -75,6 +75,12 @@
       "version": 1
     },
     {
+      "name": "v2 (DCE Security; built for this table, since RFC 9562 publishes no v2 example)",
+      "input": "000003e8-b0b1-21ef-8a00-0242ac120002",
+      "uuid": "000003e8-b0b1-21ef-8a00-0242ac120002",
+      "version": 2
+    },
+    {
       "name": "v3",
       "input": "86c956d2-b61e-3b33-96d0-55bdba10906f",
       "uuid": "86c956d2-b61e-3b33-96d0-55bdba10906f",
@@ -107,67 +113,80 @@
     {
       "name": "Nil UUID",
       "input": "00000000-0000-0000-0000-000000000000",
-      "valid": false
+      "valid": false,
+      "error": "is the Nil UUID, which identifies nothing"
     },
     {
       "name": "Max UUID",
       "input": "ffffffff-ffff-ffff-ffff-ffffffffffff",
-      "valid": false
+      "valid": false,
+      "error": "is the Max UUID, which identifies nothing"
     },
     {
       "name": "NCS variant (0xxx)",
       "input": "6e0f2a3b-9c01-4d5e-0f7a-1b2c3d4e5f60",
-      "valid": false
+      "valid": false,
+      "error": "carries the NCS variant (0xxx), not the RFC 9562 variant (10xx)"
     },
     {
       "name": "Microsoft variant (110x)",
       "input": "6e0f2a3b-9c01-4d5e-cf7a-1b2c3d4e5f60",
-      "valid": false
+      "valid": false,
+      "error": "carries the Microsoft variant (110x), not the RFC 9562 variant (10xx)"
     },
     {
       "name": "reserved variant (111x)",
       "input": "6e0f2a3b-9c01-4d5e-ef7a-1b2c3d4e5f60",
-      "valid": false
+      "valid": false,
+      "error": "carries the reserved variant (111x), not the RFC 9562 variant (10xx)"
     },
     {
       "name": "version 0",
       "input": "6e0f2a3b-9c01-0d5e-8f7a-1b2c3d4e5f60",
-      "valid": false
+      "valid": false,
+      "error": "has version 0, which RFC 9562 does not define"
     },
     {
       "name": "version 9",
       "input": "6e0f2a3b-9c01-9d5e-8f7a-1b2c3d4e5f60",
-      "valid": false
+      "valid": false,
+      "error": "has version 9, which RFC 9562 does not define"
     },
     {
       "name": "no hyphens",
       "input": "6e0f2a3b9c014d5e8f7a1b2c3d4e5f60",
-      "valid": false
+      "valid": false,
+      "error": "is not a UUID (8-4-4-4-12 hexadecimal digits)"
     },
     {
       "name": "braced GUID",
       "input": "{6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60}",
-      "valid": false
+      "valid": false,
+      "error": "is not a UUID (8-4-4-4-12 hexadecimal digits)"
     },
     {
       "name": "surrounding whitespace",
       "input": " 6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
-      "valid": false
+      "valid": false,
+      "error": "is not a UUID (8-4-4-4-12 hexadecimal digits)"
     },
     {
       "name": "a URL",
       "input": "https://grc.example.gov/systems/42",
-      "valid": false
+      "valid": false,
+      "error": "is not a UUID (8-4-4-4-12 hexadecimal digits)"
     },
     {
       "name": "empty",
       "input": "",
-      "valid": false
+      "valid": false,
+      "error": "is not a UUID (8-4-4-4-12 hexadecimal digits)"
     },
     {
       "name": "non-hex digit",
       "input": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f6g",
-      "valid": false
+      "valid": false,
+      "error": "is not a UUID (8-4-4-4-12 hexadecimal digits)"
     }
   ],
   "issuer": [
@@ -210,77 +229,92 @@
     {
       "name": "path",
       "input": "some.grc.com/systems/42",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "path after scheme",
       "input": "https://some.grc.com/systems/42",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "port",
       "input": "some.grc.com:8443",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "query",
       "input": "https://some.grc.com?x=1",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "fragment",
       "input": "some.grc.com#x",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "userinfo",
       "input": "https://user@some.grc.com",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "other scheme",
       "input": "ftp://some.grc.com",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "space",
       "input": "some grc.com",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "underscore label",
       "input": "some_grc.com",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "label starting with a hyphen",
       "input": "-grc.com",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "label over 63 characters",
       "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "empty label",
       "input": "some..grc.com",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "non-ASCII",
       "input": "grc.exämple.gov",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "empty",
       "input": "",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     },
     {
       "name": "scheme only",
       "input": "https://",
-      "valid": false
+      "valid": false,
+      "error": "is not a bare host"
     }
   ],
   "identityKey": [
@@ -1016,13 +1050,31 @@
       "key": "repository:url=https://[::1]:8443/x"
     },
     {
-      "name": "repository URL with userinfo keeps it",
+      "name": "repository URL drops its userinfo",
       "component": {
         "type": "repository",
         "name": "n",
         "url": "ssh://git@Git.Example.gov:22/a/b.git"
       },
-      "key": "repository:url=ssh://git@git.example.gov/a/b"
+      "key": "repository:url=ssh://git.example.gov/a/b"
+    },
+    {
+      "name": "repository URL drops a CI job token",
+      "component": {
+        "type": "repository",
+        "name": "n",
+        "url": "https://gitlab-ci-token:glcbt-64_abcdef@gitlab.example.com/group/project.git"
+      },
+      "key": "repository:url=https://gitlab.example.com/group/project"
+    },
+    {
+      "name": "application URL drops its userinfo",
+      "component": {
+        "type": "application",
+        "name": "n",
+        "url": "https://admin:secret@App.Example.gov/login"
+      },
+      "key": "application:url=https://app.example.gov/login"
     },
     {
       "name": "an unknown type has no key",

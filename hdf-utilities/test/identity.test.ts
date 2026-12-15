@@ -21,8 +21,8 @@ import {
 interface IdentityCases {
   defaultNamespace: { namespace: string; input: string; uuid: string };
   derive: { name: string; namespace: string; input: string; uuid: string }[];
-  supplied: { name: string; input: string; uuid?: string; version?: number; valid?: false }[];
-  issuer: { name: string; input: string; host?: string; namespace?: string; valid?: false }[];
+  supplied: { name: string; input: string; uuid?: string; version?: number; valid?: false; error?: string }[];
+  issuer: { name: string; input: string; host?: string; namespace?: string; valid?: false; error?: string }[];
   identityKey: { name: string; component: Record<string, unknown>; key: string | null }[];
   componentId: { name: string; seed: string; component: Record<string, unknown>; componentId: string }[];
 }
@@ -59,12 +59,13 @@ describe('deriveUuidV5', () => {
 
 describe('parseUuid', () => {
   it('covers every version and every refusal in the table', () => {
-    expect(cases.supplied).toHaveLength(22);
+    expect(cases.supplied).toHaveLength(23);
   });
 
   it.each(cases.supplied.map((c) => [c.name, c] as const))('%s', (_n, tc) => {
     if (tc.valid === false) {
-      expect(() => parseUuid(tc.input)).toThrow();
+      expect(tc.error).toBeTruthy();
+      expect(() => parseUuid(tc.input)).toThrow(tc.error);
       return;
     }
     expect(parseUuid(tc.input)).toEqual({ uuid: tc.uuid, version: tc.version });
@@ -78,8 +79,9 @@ describe('canonicalIssuer and issuerNamespace', () => {
 
   it.each(cases.issuer.map((c) => [c.name, c] as const))('%s', async (_n, tc) => {
     if (tc.valid === false) {
-      expect(() => canonicalIssuer(tc.input)).toThrow('not a bare host');
-      await expect(issuerNamespace(tc.input)).rejects.toThrow('not a bare host');
+      expect(tc.error).toBeTruthy();
+      expect(() => canonicalIssuer(tc.input)).toThrow(tc.error);
+      await expect(issuerNamespace(tc.input)).rejects.toThrow(tc.error);
       return;
     }
     expect(canonicalIssuer(tc.input)).toBe(tc.host);
@@ -89,7 +91,7 @@ describe('canonicalIssuer and issuerNamespace', () => {
 
 describe('componentIdentityKey', () => {
   it('covers every key in the table', () => {
-    expect(cases.identityKey).toHaveLength(80);
+    expect(cases.identityKey).toHaveLength(82);
   });
 
   it.each(cases.identityKey.map((c) => [c.name, c] as const))('%s', (_n, tc) => {

@@ -173,10 +173,10 @@ func TestSystemCreate_UnsuppliedSystemIDIsV5(t *testing.T) {
 
 func TestSystemCreate_RefusesABadIdentityBeforeWriting(t *testing.T) {
 	cases := map[string][]string{
-		"Nil or Max":    {"--system-id", "00000000-0000-0000-0000-000000000000"},
-		"--uuid-issuer": {"--system-id", "https://emass.usaf.gov"},
-		"variant":       {"--system-id", "3f2504e0-4f89-41d3-0a0c-0305e82c3301"},
-		"bare host":     {"--uuid-issuer", "emass.usaf.gov/path"},
+		"is the Nil UUID":                {"--system-id", "00000000-0000-0000-0000-000000000000"},
+		"--uuid-issuer":                  {"--system-id", "https://emass.usaf.gov"},
+		"carries the NCS variant (0xxx)": {"--system-id", "3f2504e0-4f89-41d3-0a0c-0305e82c3301"},
+		"bare host":                      {"--uuid-issuer", "emass.usaf.gov/path"},
 	}
 	for want, flags := range cases {
 		t.Run(want, func(t *testing.T) {
