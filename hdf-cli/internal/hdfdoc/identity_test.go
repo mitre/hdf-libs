@@ -47,21 +47,21 @@ func requireVersion(t *testing.T, id string, version uuid.Version) {
 	assert.Equal(t, uuid.RFC4122, u.Variant(), id)
 }
 
-func TestParseIDFlag_NormalizesAndReportsVersion(t *testing.T) {
+func TestParseID_NormalizesAndReportsVersion(t *testing.T) {
 	for version, in := range map[int]string{
 		1: "C232AB00-9414-11EC-B3C8-9F6BDECED846",
 		4: "urn:uuid:919108f7-52d1-4320-9bac-f847db4148a8",
 		5: "urn:UUID:2ED6657D-E927-568B-95E1-2665A8AEA6A2",
 		7: "017f22e2-79b0-7cc3-98c4-dc0c0c07398f",
 	} {
-		got, v, err := ParseIDFlag("--system-id", in)
+		got, v, err := CLIIDNames.ParseID("--system-id", in)
 		require.NoError(t, err, in)
 		assert.Equal(t, version, v, in)
 		assert.Regexp(t, `^[0-9a-f-]{36}$`, got)
 	}
 }
 
-func TestParseIDFlag_RefusalsNameTheFlagAndTheFinding(t *testing.T) {
+func TestParseID_RefusalsNameTheFlagAndTheFinding(t *testing.T) {
 	cases := map[string]string{
 		"00000000-0000-0000-0000-000000000000": "Nil or Max",
 		"ffffffff-ffff-ffff-ffff-ffffffffffff": "Nil or Max",
@@ -70,22 +70,26 @@ func TestParseIDFlag_RefusalsNameTheFlagAndTheFinding(t *testing.T) {
 		"not-a-uuid":                           "not a UUID",
 	}
 	for in, want := range cases {
-		_, _, err := ParseIDFlag("--component-id", in)
+		_, _, err := CLIIDNames.ParseID("--component-id", in)
 		require.Error(t, err, in)
 		assert.Contains(t, err.Error(), "--component-id", in)
 		assert.Contains(t, err.Error(), want, in)
 	}
 }
 
-func TestParseIDFlag_PointsAURLAtUUIDIssuer(t *testing.T) {
+func TestParseID_PointsAURLAtUUIDIssuer(t *testing.T) {
 	for _, in := range []string{"https://emass.usaf.gov", "emass.usaf.gov"} {
-		_, _, err := ParseIDFlag("--system-id", in)
+		_, _, err := CLIIDNames.ParseID("--system-id", in)
 		require.Error(t, err, in)
 		assert.Contains(t, err.Error(), "--uuid-issuer", in)
 	}
-	_, _, err := ParseIDFlag("--system-id", "not-a-uuid")
+	_, _, err := CLIIDNames.ParseID("--system-id", "not-a-uuid")
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "--uuid-issuer")
+	_, _, err = testNames.ParseID("systemId", "emass.usaf.gov")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid systemId:")
+	assert.Contains(t, err.Error(), "use uuidIssuer")
 }
 
 func TestAssignComponentIDs_SeedPrecedence(t *testing.T) {
@@ -308,20 +312,76 @@ var testNames = IDNames{SystemID: "systemId", ComponentID: "componentId", Issuer
 
 func TestForManyDocuments(t *testing.T) {
 	const cid = "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d"
-	seedOnly := IDOptions{SystemID: "919108f7-52d1-4320-9bac-f847db4148a8"}
-	got, err := seedOnly.ForManyDocuments(testNames, "a batch", "file")
+	seedOnly := IDOptions{SystemID: "919108f7-52d1-4320-9bac-f847db4148a8", Names: testNames}
+	got, err := seedOnly.ForManyDocuments("a batch", "file")
 	require.NoError(t, err)
 	assert.Equal(t, seedOnly, got, "without a componentId nothing changes")
 
-	got, err = IDOptions{ComponentID: cid}.ForManyDocuments(testNames, "a batch", "file")
+	got, err = IDOptions{ComponentID: cid}.ForManyDocuments("a batch", "file")
 	require.NoError(t, err)
 	assert.Equal(t, IDOptions{ComponentID: cid, ManyDocuments: true}, got)
 
 	for _, o := range []IDOptions{{ComponentID: cid, SystemID: seedOnly.SystemID}, {ComponentID: cid, Issuer: "emass.usaf.gov"}} {
-		_, err = o.ForManyDocuments(testNames, "a batch", "file")
+		o.Names = testNames
+		_, err = o.ForManyDocuments("a batch", "file")
 		require.EqualError(t, err, "componentId names one component, but a batch writes one document per file; "+
 			"their componentIds are derived from systemId or uuidIssuer, so drop componentId")
 	}
-	_, err = IDOptions{ComponentID: cid, RandomV4: true}.ForManyDocuments(testNames, "a batch", "file")
+	_, err = IDOptions{ComponentID: cid, RandomV4: true, Names: testNames}.ForManyDocuments("a batch", "file")
 	require.EqualError(t, err, "componentId would salt each file's componentIds, but uuidV4 asks for random ones; give one of them")
+	_, err = IDOptions{ComponentID: cid, RandomV4: true}.ForManyDocuments("a batch", "file")
+	require.EqualError(t, err, "--component-id would salt each file's componentIds, but --uuid-v4 asks for random ones; give one of them",
+		"options with no names use the CLI's")
+}
+
+func TestIDNamesOptions_NormalizesEachOption(t *testing.T) {
+	got, err := testNames.Options(IDInput{
+		SystemID: "URN:UUID:919108F7-52D1-4320-9BAC-F847DB4148A8", ComponentID: "9B2F6C3E-1A4D-4E8B-9C7F-2D5E8A1B3C4D",
+		Issuer: "https://Emass.USAF.gov/", Generate: true, RandomV4: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, IDOptions{
+		SystemID: "919108f7-52d1-4320-9bac-f847db4148a8", ComponentID: "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d",
+		Issuer: "emass.usaf.gov", Generate: true, RandomV4: true, Names: testNames,
+	}, got)
+}
+
+func TestIDNamesOptions_RefusalsNameTheOption(t *testing.T) {
+	for want, in := range map[string]IDInput{
+		"invalid systemId:":    {SystemID: "CI0012345"},
+		"invalid componentId:": {ComponentID: "CI0012345"},
+		"invalid uuidIssuer:":  {Issuer: "https://emass.usaf.gov/path"},
+	} {
+		_, err := testNames.Options(in)
+		require.Error(t, err, want)
+		assert.Contains(t, err.Error(), want)
+	}
+}
+
+func TestRefuseLoneRandomV4(t *testing.T) {
+	asks := []string{"systemId", "uuidIssuer", "componentId"}
+	require.EqualError(t, IDOptions{RandomV4: true, Names: testNames}.RefuseLoneRandomV4(asks),
+		"uuidV4 says how to create componentIds; also give one of systemId, uuidIssuer, componentId")
+	require.NoError(t, IDOptions{RandomV4: true, Issuer: "emass.usaf.gov"}.RefuseLoneRandomV4(asks))
+	require.NoError(t, IDOptions{}.RefuseLoneRandomV4(asks))
+}
+
+// Every refusal and warning the assignment makes names the options as the caller does.
+func TestAssignComponentIDs_MessagesUseTheCallersNames(t *testing.T) {
+	hosts := func() []map[string]any {
+		return []map[string]any{{"type": "host", "name": "a", "fqdn": "a.example.gov"}, {"type": "host", "name": "b", "fqdn": "b.example.gov"}}
+	}
+	const cid = "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d"
+	_, err := AssignComponentIDs(hosts(), IDOptions{ComponentID: cid, SystemID: "919108f7-52d1-4320-9bac-f847db4148a8", Names: testNames})
+	require.EqualError(t, err, "componentId names one component, but the output has 2 components; "+
+		"each one's id is derived from systemId or uuidIssuer, so drop componentId")
+	_, err = AssignComponentIDs(hosts(), IDOptions{ComponentID: cid, RandomV4: true, Names: testNames})
+	require.EqualError(t, err, "componentId would salt the ids of 2 components, but uuidV4 asks for random ones; give one of them")
+	warnings, err := AssignComponentIDs(hosts(), IDOptions{Generate: true, Names: testNames})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"componentIds were derived without systemId or uuidIssuer, " +
+		"so anyone else doing the same gets the same id for the same asset"}, warnings)
+	one := []map[string]any{{"type": "host", "name": "a", "componentId": "919108f7-52d1-4320-9bac-f847db4148a8"}}
+	_, err = AssignComponentIDs(one, IDOptions{ComponentID: cid, Names: testNames})
+	require.EqualError(t, err, "componentId "+cid+" would replace the component's existing componentId 919108f7-52d1-4320-9bac-f847db4148a8")
 }

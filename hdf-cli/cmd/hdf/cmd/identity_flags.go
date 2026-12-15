@@ -4,25 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
-
-// cliIDNames name the identity flags in refusals.
-var cliIDNames = hdfdoc.IDNames{SystemID: "--system-id", ComponentID: "--component-id", Issuer: "--uuid-issuer", RandomV4: "--uuid-v4"}
-
-// idFlags are the identity flags as typed; options() validates and normalizes them.
-type idFlags struct {
-	systemID    string
-	componentID string
-	issuer      string
-	generate    bool
-	randomV4    bool
-}
 
 func addSeedFlags(cmd *cobra.Command) { addSeedFlagSet(cmd.Flags()) }
 
@@ -32,63 +19,35 @@ func addSeedFlagSet(fs *pflag.FlagSet) {
 	fs.Bool("uuid-v4", false, "Create random v4 ids instead of deterministic v5 ones")
 }
 
-// idFlagsFrom reads the identity flags; one cmd does not define reads as unset.
-func idFlagsFrom(cmd *cobra.Command) idFlags {
+// idOptionsFrom reads and validates the identity flags; one cmd does not define
+// reads as unset.
+func idOptionsFrom(cmd *cobra.Command) (hdfdoc.IDOptions, error) {
 	str := func(name string) string { v, _ := cmd.Flags().GetString(name); return v }
 	flag := func(name string) bool { v, _ := cmd.Flags().GetBool(name); return v }
-	return idFlags{
-		systemID:    str("system-id"),
-		componentID: str("component-id"),
-		issuer:      str("uuid-issuer"),
-		generate:    flag("generate-component-id"),
-		randomV4:    flag("uuid-v4"),
+	opts, err := hdfdoc.CLIIDNames.Options(hdfdoc.IDInput{
+		SystemID:    str("system-id"),
+		ComponentID: str("component-id"),
+		Issuer:      str("uuid-issuer"),
+		Generate:    flag("generate-component-id"),
+		RandomV4:    flag("uuid-v4"),
+	})
+	if err == nil && opts.SystemID != "" {
+		_, version, _ := hdfutil.ParseUUID(opts.SystemID)
+		printDebug("--system-id %s is a version %d UUID", opts.SystemID, version)
 	}
-}
-
-func idOptionsFrom(cmd *cobra.Command) (hdfdoc.IDOptions, error) {
-	return idFlagsFrom(cmd).options()
-}
-
-func (f idFlags) options() (hdfdoc.IDOptions, error) {
-	opts := hdfdoc.IDOptions{Generate: f.generate, RandomV4: f.randomV4}
-	if f.systemID != "" {
-		id, version, err := hdfdoc.ParseIDFlag("--system-id", f.systemID)
-		if err != nil {
-			return opts, err
-		}
-		printDebug("--system-id %s is a version %d UUID", id, version)
-		opts.SystemID = id
-	}
-	if f.componentID != "" {
-		id, _, err := hdfdoc.ParseIDFlag("--component-id", f.componentID)
-		if err != nil {
-			return opts, err
-		}
-		opts.ComponentID = id
-	}
-	if f.issuer != "" {
-		host, err := hdfutil.CanonicalIssuer(f.issuer)
-		if err != nil {
-			return opts, fmt.Errorf("invalid --uuid-issuer: %w", err)
-		}
-		opts.Issuer = host
-	}
-	return opts, nil
+	return opts, err
 }
 
 // checkRandomV4 refuses --uuid-v4 on a command where it can only say how to
 // create ids and no other flag asks for any.
 func checkRandomV4(cmd *cobra.Command, opts hdfdoc.IDOptions) error {
-	if !opts.RandomV4 || opts.Requested() {
-		return nil
-	}
 	var asks []string
 	for _, name := range []string{"system-id", "uuid-issuer", "component-id", "generate-component-id"} {
 		if cmd.Flags().Lookup(name) != nil {
 			asks = append(asks, "--"+name)
 		}
 	}
-	return fmt.Errorf("--uuid-v4 says how to create componentIds; also give one of %s", strings.Join(asks, ", "))
+	return opts.RefuseLoneRandomV4(asks)
 }
 
 func assignComponentIDs(components []map[string]any, opts hdfdoc.IDOptions) error {

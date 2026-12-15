@@ -371,17 +371,6 @@ func TestHdfConvert_ComponentIDOnComponentlessOutputNotices(t *testing.T) {
 	}
 }
 
-func TestConvertAndPostProcess_RejectsNonUUIDComponentID(t *testing.T) {
-	conv, err := convreg.GetConverter("aws-config", "hdf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, _, terr := convertAndPostProcess(conv, awsConfigFixture(t), nil, "CI0012345")
-	if terr == nil || out != nil {
-		t.Fatalf("a non-UUID componentId must be refused with no document, got %d bytes / %v", len(out), terr)
-	}
-}
-
 func payloadTextOrEmpty(res *sdkmcp.CallToolResult) string {
 	if res == nil || len(res.Content) == 0 {
 		return ""

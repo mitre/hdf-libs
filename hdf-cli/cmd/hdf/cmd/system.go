@@ -140,7 +140,7 @@ Examples:
 				return fmt.Errorf("at least one field flag is required (--owner, --description, --name, --system-id, --unset)")
 			}
 			if systemID != "" {
-				id, version, err := hdfdoc.ParseIDFlag("--system-id", systemID)
+				id, version, err := hdfdoc.CLIIDNames.ParseID("--system-id", systemID)
 				if err != nil {
 					return err
 				}

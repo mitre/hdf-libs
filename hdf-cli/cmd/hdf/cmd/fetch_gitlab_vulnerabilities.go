@@ -260,7 +260,7 @@ func groupOutputTarget(outDir, fullPath string) (string, error) {
 }
 
 func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, format, outDir string, ids hdfdoc.IDOptions) error {
-	ids, err := ids.ForManyDocuments(cliIDNames, "--group", "project")
+	ids, err := ids.ForManyDocuments("--group", "project")
 	if err != nil {
 		return err
 	}

@@ -16,8 +16,8 @@ const (
 	ExternalIDUUIDIssuer = "uuidIssuer"
 )
 
-// IDOptions are the identity flags, each already normalized: SystemID and
-// ComponentID by ParseIDFlag, Issuer by hdfutil.CanonicalIssuer.
+// IDOptions are the identity options, each already normalized: SystemID and
+// ComponentID by IDNames.ParseID, Issuer by hdfutil.CanonicalIssuer.
 type IDOptions struct {
 	SystemID    string
 	ComponentID string
@@ -27,6 +27,8 @@ type IDOptions struct {
 	// ManyDocuments marks a run that writes several documents, so ComponentID
 	// never names just one component and always salts.
 	ManyDocuments bool
+	// Names name the options in refusals and warnings; unset means the CLI's.
+	Names IDNames
 }
 
 // IDNames are what a surface calls the identity options, so a refusal names the
@@ -35,12 +37,74 @@ type IDNames struct {
 	SystemID, ComponentID, Issuer, RandomV4 string
 }
 
+// CLIIDNames are the hdf CLI's identity flags.
+var CLIIDNames = IDNames{SystemID: "--system-id", ComponentID: "--component-id", Issuer: "--uuid-issuer", RandomV4: "--uuid-v4"}
+
+func (o IDOptions) names() IDNames {
+	if o.Names == (IDNames{}) {
+		return CLIIDNames
+	}
+	return o.Names
+}
+
+// IDInput is the identity options as a caller gave them, before validation.
+type IDInput struct {
+	SystemID, ComponentID, Issuer string
+	Generate, RandomV4            bool
+}
+
+// Options validates and normalizes in, naming each option as n does.
+func (n IDNames) Options(in IDInput) (IDOptions, error) {
+	opts := IDOptions{Generate: in.Generate, RandomV4: in.RandomV4, Names: n}
+	var err error
+	if in.SystemID != "" {
+		if opts.SystemID, _, err = n.ParseID(n.SystemID, in.SystemID); err != nil {
+			return opts, err
+		}
+	}
+	if in.ComponentID != "" {
+		if opts.ComponentID, _, err = n.ParseID(n.ComponentID, in.ComponentID); err != nil {
+			return opts, err
+		}
+	}
+	if in.Issuer != "" {
+		if opts.Issuer, err = hdfutil.CanonicalIssuer(in.Issuer); err != nil {
+			return opts, fmt.Errorf("invalid %s: %w", n.Issuer, err)
+		}
+	}
+	return opts, nil
+}
+
+// ParseID validates a UUID given as option name and returns it normalized with
+// its RFC 9562 version. A value that looks like a host or URL is pointed at the
+// issuer option, the one that takes one.
+func (n IDNames) ParseID(name, value string) (string, int, error) {
+	id, version, err := hdfutil.ParseUUID(value)
+	if err == nil {
+		return id, version, nil
+	}
+	if strings.Contains(value, "://") || strings.Contains(value, ".") {
+		return "", 0, fmt.Errorf("invalid %s: %w; to seed ids from an issuer such as emass.usaf.gov, use %s", name, err, n.Issuer)
+	}
+	return "", 0, fmt.Errorf("invalid %s: %w", name, err)
+}
+
+// RefuseLoneRandomV4 refuses RandomV4 when nothing asks for an id, since it only
+// says how to create them; asks names the options that would.
+func (o IDOptions) RefuseLoneRandomV4(asks []string) error {
+	if !o.RandomV4 || o.Requested() {
+		return nil
+	}
+	return fmt.Errorf("%s says how to create componentIds; also give one of %s", o.names().RandomV4, strings.Join(asks, ", "))
+}
+
 // ForManyDocuments marks a run that writes one document per unit, so ComponentID
 // salts every document's ids, and refuses what that rules out.
-func (o IDOptions) ForManyDocuments(n IDNames, run, unit string) (IDOptions, error) {
+func (o IDOptions) ForManyDocuments(run, unit string) (IDOptions, error) {
 	if o.ComponentID == "" {
 		return o, nil
 	}
+	n := o.names()
 	switch {
 	case o.SystemID != "" || o.Issuer != "":
 		return o, fmt.Errorf("%s names one component, but %s writes one document per %s; their componentIds are derived from %s or %s, so drop %s",
@@ -56,20 +120,6 @@ func (o IDOptions) ForManyDocuments(n IDNames, run, unit string) (IDOptions, err
 // Requested reports whether the options ask for any componentId at all.
 func (o IDOptions) Requested() bool {
 	return o.SystemID != "" || o.ComponentID != "" || o.Issuer != "" || o.Generate
-}
-
-// ParseIDFlag validates a UUID given on flag and returns it normalized with its
-// RFC 9562 version. A value that looks like a host or URL is pointed at
-// --uuid-issuer, the flag that takes one.
-func ParseIDFlag(flag, value string) (string, int, error) {
-	id, version, err := hdfutil.ParseUUID(value)
-	if err == nil {
-		return id, version, nil
-	}
-	if strings.Contains(value, "://") || strings.Contains(value, ".") {
-		return "", 0, fmt.Errorf("invalid %s: %w; to seed ids from an issuer such as emass.usaf.gov, use --uuid-issuer", flag, err)
-	}
-	return "", 0, fmt.Errorf("invalid %s: %w", flag, err)
 }
 
 // NewSystemID returns the supplied system id, else a fresh one: v4 under RandomV4,
@@ -154,7 +204,7 @@ func AssignAddedComponentIDs(components, existing []map[string]any, o IDOptions)
 func planComponentIDs(components, existing []map[string]any, o IDOptions) ([]string, []string, error) {
 	if o.ComponentID != "" && len(components) == 1 && !o.ManyDocuments {
 		if have, _ := components[0]["componentId"].(string); have != "" && have != o.ComponentID {
-			return nil, nil, fmt.Errorf("--component-id %s would replace the component's existing componentId %s", o.ComponentID, have)
+			return nil, nil, fmt.Errorf("%s %s would replace the component's existing componentId %s", o.names().ComponentID, o.ComponentID, have)
 		}
 		return []string{o.ComponentID}, nil, nil
 	}
@@ -191,12 +241,14 @@ func planComponentIDs(components, existing []map[string]any, o IDOptions) ([]str
 }
 
 func componentSeed(count int, o IDOptions) (string, []string, error) {
+	n := o.names()
 	switch {
 	case o.ComponentID != "" && (o.SystemID != "" || o.Issuer != ""):
-		return "", nil, fmt.Errorf("--component-id names one component, but the output has %d components; "+
-			"each one's id is derived from --system-id or --uuid-issuer, so drop --component-id", count)
+		return "", nil, fmt.Errorf("%s names one component, but the output has %d components; "+
+			"each one's id is derived from %s or %s, so drop %s", n.ComponentID, count, n.SystemID, n.Issuer, n.ComponentID)
 	case o.ComponentID != "" && o.RandomV4:
-		return "", nil, fmt.Errorf("--component-id would salt the ids of %d components, but --uuid-v4 asks for random ones; give one of them", count)
+		return "", nil, fmt.Errorf("%s would salt the ids of %d components, but %s asks for random ones; give one of them",
+			n.ComponentID, count, n.RandomV4)
 	case o.RandomV4:
 		return "", nil, nil
 	case o.ComponentID != "":
@@ -207,8 +259,8 @@ func componentSeed(count int, o IDOptions) (string, []string, error) {
 		ns, err := hdfutil.IssuerNamespace(o.Issuer)
 		return ns, nil, err
 	}
-	return hdfutil.DefaultIdentityNamespace, []string{"componentIds were derived without --system-id or --uuid-issuer, " +
-		"so anyone else doing the same gets the same id for the same asset"}, nil
+	return hdfutil.DefaultIdentityNamespace, []string{fmt.Sprintf("componentIds were derived without %s or %s, "+
+		"so anyone else doing the same gets the same id for the same asset", n.SystemID, n.Issuer)}, nil
 }
 
 func newComponentID(seed string, c map[string]any, randomV4 bool) (string, bool, error) {

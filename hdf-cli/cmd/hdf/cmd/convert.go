@@ -111,7 +111,7 @@ func dispatchConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, ou
 	// accident of how many scanners ran — so -o <dir> routes through
 	// the same directory logic at either arity.
 	if len(files) > 1 || isDirectoryOutput(outputPath) {
-		if idOpts, err = idOpts.ForManyDocuments(cliIDNames, "a bulk convert", "input"); err != nil {
+		if idOpts, err = idOpts.ForManyDocuments("a bulk convert", "input"); err != nil {
 			return err
 		}
 		return runConvertBulk(cmd, files, fromFormat, toFormat, outputPath, idOpts)
