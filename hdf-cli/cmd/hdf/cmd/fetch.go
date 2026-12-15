@@ -68,14 +68,11 @@ func fetchIDOptions(cmd *cobra.Command, format string) (hdfdoc.IDOptions, error)
 }
 
 // writeFetchedHDF assigns the requested componentIds to fetched HDF output and
-// writes it, schema-validated when validate is set.
-func writeFetchedHDF(cmd *cobra.Command, output []byte, path string, ids hdfdoc.IDOptions, validate bool) error {
+// writes it, schema-validated unless --no-validate is given.
+func writeFetchedHDF(cmd *cobra.Command, output []byte, path string, ids hdfdoc.IDOptions) error {
 	output, err := applyComponentIDs(output, ids)
 	if err != nil {
 		return err
-	}
-	if !validate {
-		return writeConvertOutput(output, path)
 	}
 	return writeValidatedHDFOutput(cmd, output, path)
 }

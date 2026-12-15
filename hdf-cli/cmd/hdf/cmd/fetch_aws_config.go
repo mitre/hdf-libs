@@ -96,7 +96,7 @@ Output defaults to stdout when no output path is given.`,
 			if err != nil {
 				return err
 			}
-			return writeFetchedHDF(cmd, output, outputPath, ids, true)
+			return writeFetchedHDF(cmd, output, outputPath, ids)
 		},
 	}
 

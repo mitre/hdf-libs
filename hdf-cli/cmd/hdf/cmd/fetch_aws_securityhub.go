@@ -124,7 +124,7 @@ Output defaults to stdout when no output path is given.`,
 				return fmt.Errorf("failed to serialize HDF output: %w", err)
 			}
 
-			return writeFetchedHDF(cmd, output, outputPath, ids, true)
+			return writeFetchedHDF(cmd, output, outputPath, ids)
 		},
 	}
 

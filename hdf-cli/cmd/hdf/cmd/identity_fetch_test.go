@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -148,24 +151,38 @@ func TestWriteFetchedHDF_RefusedAssignmentWritesNothing(t *testing.T) {
 	doc := []byte(`{"components":[{"name":"a","type":"host","fqdn":"web01.example.gov"},` +
 		`{"name":"b","type":"host","fqdn":"WEB01.example.gov"}]}`)
 	out := filepath.Join(t.TempDir(), "out.json")
-	err := writeFetchedHDF(NewFetchCmd(), doc, out, hdfdoc.IDOptions{SystemID: cidSystem}, true)
+	err := writeFetchedHDF(NewFetchCmd(), doc, out, hdfdoc.IDOptions{SystemID: cidSystem})
 	require.ErrorContains(t, err, `components "a" and "b" have the same identity`)
 	assert.NoFileExists(t, out)
 }
 
-// A component with none of its type's identity fields keeps no id, is named in a
-// warning, and the rest of the document is still written.
-func TestWriteFetchedHDF_ComponentWithoutIdentityIsWarnedAndWritten(t *testing.T) {
-	doc := []byte(`{"components":[{"name":"semgrep","type":"application"}]}`)
+// gitlab-to-hdf names a SAST report's target after its scanner, a repository with
+// no url, so it has none of its type's identity fields: it keeps no id and is
+// named in a warning, while the validated document is still written with the
+// system UUID recorded.
+func TestFetch_ComponentWithoutIdentityIsWarnedAndWritten(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, minimalGitLabReportJSON)
+	}))
+	defer srv.Close()
 	out := filepath.Join(t.TempDir(), "out.json")
+	cmd := NewFetchCmd()
+	cmd.SetArgs([]string{"gitlab", "--url", srv.URL, "--project", "my-project", "--job", "semgrep-sast", "-o", out, "--system-id", cidSystem})
 	var err error
-	stderr := captureStderr(t, func() {
-		err = writeFetchedHDF(NewFetchCmd(), doc, out, hdfdoc.IDOptions{SystemID: cidSystem}, false)
-	})
+	stderr := captureStderr(t, func() { err = cmd.Execute() })
 	require.NoError(t, err)
-	assert.Contains(t, stderr, `Warning: component "semgrep" (application) has none of its type's identity fields`)
-	written, readErr := os.ReadFile(out)
-	require.NoError(t, readErr)
-	assert.NotContains(t, string(written), "componentId")
-	assert.Contains(t, string(written), cidSystem, "the supplied system UUID is still recorded")
+	assert.Contains(t, stderr, `Warning: component "Semgrep" (repository) has none of its type's identity fields`)
+	doc := readFetchedDoc(t, out)
+	assert.Equal(t, []any{nil}, componentIDs(doc))
+	assert.Equal(t, cidSystem, componentsOf(doc)[0]["externalIds"].(map[string]any)["systemUUID"])
+}
+
+// Every source writes HDF through the schema check, so each one needs the flag
+// that skips it.
+func TestFetch_EverySourceTakesNoValidate(t *testing.T) {
+	for _, sub := range NewFetchCmd().Commands() {
+		assert.NotNil(t, sub.Flags().Lookup(noValidateFlag), "fetch %s --%s", sub.Name(), noValidateFlag)
+	}
 }

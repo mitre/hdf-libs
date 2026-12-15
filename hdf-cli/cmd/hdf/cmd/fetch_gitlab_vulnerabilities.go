@@ -170,7 +170,7 @@ Output defaults to stdout when no output path is given.`,
 			if format == fetchFormatRaw {
 				return writeConvertOutput(output, outputPath)
 			}
-			return writeFetchedHDF(cmd, output, outputPath, ids, true)
+			return writeFetchedHDF(cmd, output, outputPath, ids)
 		},
 	}
 
@@ -293,7 +293,7 @@ func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulne
 		if format == fetchFormatRaw {
 			return writeConvertOutput(output, target+".json")
 		}
-		return writeFetchedHDF(cmd, output, target+".hdf.json", ids, true)
+		return writeFetchedHDF(cmd, output, target+".hdf.json", ids)
 	})
 }
 
