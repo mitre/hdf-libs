@@ -24,7 +24,6 @@ func newSystemCreateCmd() *cobra.Command {
 		ownerEmail    string
 		description   string
 		embed         bool
-		ids           idFlags
 	)
 
 	cmd := &cobra.Command{
@@ -49,8 +48,8 @@ Examples:
   hdf system create model.cdx.json --from cyclonedx-mlbom -o system.json
   hdf system create results.json --owner team@agency.gov --description "Prod portal"`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			idOpts, err := ids.options()
+		RunE: func(cmd *cobra.Command, args []string) error {
+			idOpts, err := idOptionsFrom(cmd)
 			if err != nil {
 				return err
 			}
@@ -74,13 +73,13 @@ Examples:
 	cmd.Flags().StringVar(&systemName, "name", "", "System name (default: derived from input)")
 	cmd.Flags().StringVar(&componentName, "component-name", "", "Component name (for SBOM input)")
 	cmd.Flags().StringVar(&ownerEmail, "owner", "", "System owner (email or plain text name)")
-	cmd.Flags().StringVar(&ids.systemID, "system-id", "",
+	cmd.Flags().String("system-id", "",
 		"System UUID, any RFC 9562 version; seeds v5 componentIds (if omitted, a fresh v5, or v4 under --uuid-v4)")
 	cmd.Flags().StringVar(&description, "description", "", "System description")
 	cmd.Flags().BoolVar(&embed, "embed", false, "Embed referenced data (e.g. SBOM) inline instead of storing a reference")
-	cmd.Flags().BoolVar(&ids.generate, "generate-component-id", false,
+	cmd.Flags().Bool("generate-component-id", false,
 		"Derive a v5 componentId for each component from its identity fields, without a --system-id or --uuid-issuer seed")
-	ids.addSeedFlags(cmd)
+	addSeedFlags(cmd)
 
 	return cmd
 }

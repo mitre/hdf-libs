@@ -561,7 +561,7 @@ func TestConverterCoverage_ConvertWithComponentId(t *testing.T) {
 	cmd.SetArgs([]string{
 		"convert", "--from", "sarif", "--to", "hdf",
 		inputFile, "-o", outputFile,
-		"--component-id", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+		"--component-id", cidSupplied,
 	})
 
 	err := cmd.Execute()
@@ -574,7 +574,7 @@ func TestConverterCoverage_ConvertWithComponentId(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &doc))
 	if components, ok := doc["components"].([]interface{}); ok && len(components) > 0 {
 		comp := components[0].(map[string]interface{})
-		assert.Equal(t, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", comp["componentId"])
+		assert.Equal(t, cidSupplied, comp["componentId"])
 	}
 }
 

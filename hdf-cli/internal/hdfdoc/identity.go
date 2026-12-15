@@ -1,6 +1,7 @@
 package hdfdoc
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -70,6 +71,28 @@ func NewSystemID(o IDOptions) (string, error) {
 // It returns warnings for the caller to print.
 func AssignComponentIDs(components []map[string]any, o IDOptions) ([]string, error) {
 	return AssignAddedComponentIDs(components, nil, o)
+}
+
+// AssignDocumentComponentIDs is AssignComponentIDs on an HDF JSON document's
+// components. With nothing requested the input comes back unchanged; a document
+// with no component to assign to is ErrNoComponents.
+func AssignDocumentComponentIDs(data []byte, o IDOptions) ([]byte, []string, error) {
+	if !o.Requested() {
+		return data, nil, nil
+	}
+	doc, components, err := parseComponents(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(components) == 0 {
+		return nil, nil, fmt.Errorf("%w to set componentId on", ErrNoComponents)
+	}
+	warnings, err := AssignComponentIDs(components, o)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	return out, warnings, err
 }
 
 // AssignAddedComponentIDs is AssignComponentIDs for components being added to a

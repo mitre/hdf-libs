@@ -155,8 +155,8 @@ func refuseBadComponentID(componentID string) *sdkmcp.CallToolResult {
 	if componentID == "" {
 		return nil
 	}
-	if err := hdfdoc.ValidateComponentID(componentID); err != nil {
-		return argError(err.Error(), "pass componentId as an RFC 4122 UUID, or omit it")
+	if _, _, err := hdfdoc.ParseIDFlag("componentId", componentID); err != nil {
+		return argError(err.Error(), "pass componentId as an RFC 9562 UUID, or omit it")
 	}
 	return nil
 }
@@ -479,7 +479,15 @@ func convertAndPostProcess(conv convreg.Converter, data []byte, labels map[strin
 	if hdfBytes, err = hdfdoc.ApplyLabels(hdfBytes, labels); err != nil {
 		return nil, "", mcperr.New(mcperr.SchemaInvalid, "applying labels failed: "+err.Error(), nil)
 	}
-	stamped, err := hdfdoc.ApplyComponentID(hdfBytes, componentID, false)
+	var opts hdfdoc.IDOptions
+	if componentID != "" {
+		id, _, err := hdfdoc.ParseIDFlag("componentId", componentID)
+		if err != nil {
+			return nil, "", mcperr.New(mcperr.SchemaInvalid, "applying componentId failed: "+err.Error(), nil)
+		}
+		opts.ComponentID = id
+	}
+	assigned, warnings, err := hdfdoc.AssignDocumentComponentIDs(hdfBytes, opts)
 	switch {
 	// A converter whose source names no target legitimately produces no
 	// component, so the conversion stands and only the flag goes unapplied.
@@ -488,7 +496,7 @@ func convertAndPostProcess(conv convreg.Converter, data []byte, labels map[strin
 	case err != nil:
 		return nil, "", mcperr.New(mcperr.SchemaInvalid, "applying componentId failed: "+err.Error(), nil)
 	}
-	return stamped, "", nil
+	return assigned, strings.Join(warnings, "; "), nil
 }
 
 // rawInput returns the raw tool-output bytes from a {path} source or inline

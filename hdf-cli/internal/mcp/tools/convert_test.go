@@ -185,7 +185,7 @@ func TestHdfConvert_LabelsAndComponentIDThreaded(t *testing.T) {
 	t.Setenv("HDF_MCP_ENABLE_WRITES", "1")
 	_, out := callConvert(t, convertInput{
 		Content: string(awsConfigFixture(t)), From: "aws-config", Output: "out.json",
-		Labels: map[string]string{"system": "Portal"}, ComponentID: "11111111-1111-1111-1111-111111111111",
+		Labels: map[string]string{"system": "Portal"}, ComponentID: "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d",
 	})
 	if out.OutputPath != "out.json" {
 		t.Fatalf("write failed: %+v", out)
@@ -200,7 +200,7 @@ func TestHdfConvert_LabelsAndComponentIDThreaded(t *testing.T) {
 		t.Fatal("aws-config output must carry a component to thread labels onto")
 	}
 	c0 := comps[0].(map[string]any)
-	if c0["componentId"] != "11111111-1111-1111-1111-111111111111" {
+	if c0["componentId"] != "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d" {
 		t.Fatalf("componentId not threaded: %v", c0["componentId"])
 	}
 	labels, _ := c0["labels"].(map[string]any)
@@ -354,7 +354,7 @@ func TestHdfConvert_ComponentIDOnComponentlessOutputNotices(t *testing.T) {
 	t.Setenv("HDF_MCP_ENABLE_WRITES", "1")
 	res, out := callConvert(t, convertInput{
 		Content: string(gosecFixture(t)), From: "gosec", Output: "out.json",
-		ComponentID: "11111111-1111-1111-1111-111111111111",
+		ComponentID: "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d",
 	})
 	if res != nil && res.IsError {
 		t.Fatalf("an unapplied componentId must not fail the conversion: %s", payloadTextOrEmpty(res))
@@ -366,7 +366,7 @@ func TestHdfConvert_ComponentIDOnComponentlessOutputNotices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "11111111-1111-1111-1111-111111111111") {
+	if strings.Contains(string(data), "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d") {
 		t.Fatal("nothing was stamped, so the written document must not carry the id")
 	}
 }

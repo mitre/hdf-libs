@@ -346,14 +346,13 @@ func TestCheckOutputOverwritesInput(t *testing.T) {
 // the conversion still succeeds. `hdf label set` refuses the same case, because
 // there the document is the thing the user pointed at.
 func TestConvertComponentID_NoComponentsWarnsAndStillWrites(t *testing.T) {
-	const componentID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	const componentID = cidSupplied
 	input := converterFixturePath(t, "gosec-to-hdf", "input/real.json")
 	out := filepath.Join(t.TempDir(), "out.json")
 
 	_, stderr, err := executeCommand("convert", "--from", "gosec", input, "-o", out, "--component-id", componentID)
 	require.NoError(t, err, "a converter that produces no component must not fail the conversion")
-	assert.Contains(t, stderr, "no components")
-	assert.Contains(t, stderr, "--component-id")
+	assert.Contains(t, stderr, "Warning: no componentId was assigned: document has no components")
 
 	data, readErr := os.ReadFile(out)
 	require.NoError(t, readErr)
@@ -364,7 +363,7 @@ func TestConvertComponentID_NoComponentsWarnsAndStillWrites(t *testing.T) {
 func TestConvertCommand_HDFOnlyFlagsRejectedForOtherTargets(t *testing.T) {
 	input := converterFixturePath(t, "hdf-to-html", "input/rich.json")
 	second := converterFixturePath(t, "hdf-to-html", "input/finding-detail.json")
-	const componentID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	const componentID = cidSupplied
 
 	flagCases := []struct {
 		flag string
@@ -409,11 +408,11 @@ func TestConvertCommand_HDFOnlyFlagsRejectedForOtherTargets(t *testing.T) {
 	t.Run("an HDF target still takes them", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "out.json")
 		_, _, err := executeCommand("convert", input, "--to", "hdf", "-o", out,
-			"--labels", "env=prod", "--component-id", componentID)
+			"--labels", "env=prod", "--system-id", cidSystem)
 		require.NoError(t, err)
 		data, readErr := os.ReadFile(out)
 		require.NoError(t, readErr)
 		assert.Contains(t, string(data), `"env": "prod"`)
-		assert.Contains(t, string(data), componentID)
+		assert.Contains(t, string(data), `"systemUUID": "`+cidSystem+`"`)
 	})
 }

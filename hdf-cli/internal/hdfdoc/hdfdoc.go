@@ -10,9 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
-	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 )
 
 // ErrNoComponents reports a document with no component to write the requested
@@ -51,48 +48,6 @@ func ApplyLabels(data []byte, labels map[string]string) ([]byte, error) {
 			existing[k] = v
 		}
 		target["labels"] = existing
-	}
-
-	return json.MarshalIndent(doc, "", "  ")
-}
-
-// ValidateComponentID rejects an id the schema's `format: uuid` would reject.
-func ValidateComponentID(id string) error {
-	if !validators.IsUUID(id) {
-		return fmt.Errorf("componentId %q is not a valid UUID (RFC 4122, e.g. 3f2504e0-4f89-11d3-9a0c-0305e82c3301)", id)
-	}
-	return nil
-}
-
-// ApplyComponentID sets componentId on every component in the HDF JSON document:
-// a fresh UUID per component when generate is true, otherwise the fixedID (when
-// non-empty). A fixedID that is not a UUID is an error, and so is a document with
-// no component to stamp — returning the input unchanged would report an id as
-// attached when it was not. Asking for neither is a no-op on any document.
-func ApplyComponentID(data []byte, fixedID string, generate bool) ([]byte, error) {
-	if !generate && fixedID == "" {
-		return data, nil
-	}
-	if !generate {
-		if err := ValidateComponentID(fixedID); err != nil {
-			return nil, err
-		}
-	}
-
-	doc, components, err := parseComponents(data)
-	if err != nil {
-		return nil, err
-	}
-	if len(components) == 0 {
-		return nil, fmt.Errorf("%w to set componentId on", ErrNoComponents)
-	}
-
-	for _, comp := range components {
-		if generate {
-			comp["componentId"] = uuid.New().String()
-		} else {
-			comp["componentId"] = fixedID
-		}
 	}
 
 	return json.MarshalIndent(doc, "", "  ")

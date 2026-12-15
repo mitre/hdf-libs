@@ -2,7 +2,6 @@ package hdfdoc
 
 import (
 	"encoding/json"
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -108,64 +107,44 @@ func TestApplyLabels(t *testing.T) {
 	})
 }
 
-const testComponentID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+const (
+	docSystemID   = "919108f7-52d1-4320-9bac-f847db4148a8"
+	twoKeyedHosts = `{"components":[{"name":"web","type":"host","fqdn":"web-01.example.com"},{"name":"db","type":"host","fqdn":"db-01.example.com"}]}`
+)
 
-func TestApplyComponentID_Fixed(t *testing.T) {
-	out, err := ApplyComponentID([]byte(`{"components":[{"name":"h1"},{"name":"h2"}]}`), testComponentID, false)
+func TestAssignDocumentComponentIDs_DerivesFromSystemID(t *testing.T) {
+	out, warnings, err := AssignDocumentComponentIDs([]byte(twoKeyedHosts), IDOptions{SystemID: docSystemID})
 	require.NoError(t, err)
-	var doc map[string]any
-	require.NoError(t, json.Unmarshal(out, &doc))
-	for _, c := range doc["components"].([]any) {
-		assert.Equal(t, testComponentID, c.(map[string]any)["componentId"])
-	}
-}
-
-func TestApplyComponentID_RejectsNonUUID(t *testing.T) {
-	for _, id := range []string{"CI0012345", "fixed-123", " " + testComponentID, "aaaaaaaabbbb4ccc8dddeeeeeeeeeeee"} {
-		t.Run(id, func(t *testing.T) {
-			out, err := ApplyComponentID([]byte(`{"components":[{"name":"h1"}]}`), id, false)
-			require.Error(t, err)
-			assert.Nil(t, out, "a rejected id must hand back no document")
-			assert.Contains(t, err.Error(), fmt.Sprintf("%q", id), "the error names the offending value")
-			assert.Contains(t, err.Error(), "UUID")
-		})
-	}
-}
-
-// A bad id is a bad argument whether or not the document has anything to stamp.
-func TestApplyComponentID_RejectsNonUUIDWithoutComponents(t *testing.T) {
-	_, err := ApplyComponentID([]byte(`{"baselines":[]}`), "CI0012345", false)
-	require.Error(t, err)
-}
-
-func TestValidateComponentID(t *testing.T) {
-	require.NoError(t, ValidateComponentID(testComponentID))
-	require.NoError(t, ValidateComponentID("3F2504E0-4F89-11D3-9A0C-0305E82C3301"), "RFC 4122 input is case-insensitive")
-	require.Error(t, ValidateComponentID("CI0012345"))
-	require.Error(t, ValidateComponentID(""))
-}
-
-func TestApplyComponentID_Generate(t *testing.T) {
-	out, err := ApplyComponentID([]byte(`{"components":[{"name":"h1"},{"name":"h2"}]}`), "", true)
-	require.NoError(t, err)
+	assert.Empty(t, warnings)
 	var doc map[string]any
 	require.NoError(t, json.Unmarshal(out, &doc))
 	comps := doc["components"].([]any)
-	id0 := comps[0].(map[string]any)["componentId"].(string)
-	id1 := comps[1].(map[string]any)["componentId"].(string)
-	require.NoError(t, ValidateComponentID(id0))
-	assert.NotEqual(t, id0, id1, "generate must mint a distinct UUID per component")
+	// CPython: uuid5(UUID(docSystemID), "host:fqdn=web-01.example.com"), and for db-01.
+	assert.Equal(t, "e5a2ef2e-2bd6-5471-b099-30c59409721d", comps[0].(map[string]any)["componentId"])
+	assert.Equal(t, "d661f2fe-966e-5884-84aa-3f67d267f457", comps[1].(map[string]any)["componentId"])
+	assert.Equal(t, map[string]any{ExternalIDSystemUUID: docSystemID}, comps[0].(map[string]any)["externalIds"])
+}
+
+func TestAssignDocumentComponentIDs_ReturnsWarnings(t *testing.T) {
+	out, warnings, err := AssignDocumentComponentIDs([]byte(singleTargetJSON), IDOptions{SystemID: docSystemID})
+	require.NoError(t, err)
+	assert.Equal(t, []string{`component "h1" (host) has none of its type's identity fields; no componentId was derived`}, warnings)
+	assert.NotContains(t, string(out), `"componentId"`)
+}
+
+func TestAssignDocumentComponentIDs_RefusalHandsBackNoDocument(t *testing.T) {
+	dup := `{"components":[{"name":"a","type":"host","fqdn":"web-01.example.com"},{"name":"b","type":"host","fqdn":"WEB-01.example.com"}]}`
+	out, _, err := AssignDocumentComponentIDs([]byte(dup), IDOptions{SystemID: docSystemID})
+	require.ErrorContains(t, err, `components "a" and "b" have the same identity`)
+	assert.Nil(t, out)
 }
 
 // Stamping a document with nothing to stamp used to succeed and rewrite the file
 // with no componentId anywhere — success reported for work not done.
-func TestApplyComponentID_NoComponentsIsAnError(t *testing.T) {
-	requests := map[string]struct {
-		fixedID  string
-		generate bool
-	}{
-		"fixed id": {testComponentID, false},
-		"generate": {"", true},
+func TestAssignDocumentComponentIDs_NoComponentsIsAnError(t *testing.T) {
+	requests := map[string]IDOptions{
+		"system id": {SystemID: docSystemID},
+		"generate":  {Generate: true},
 	}
 	for docName, doc := range map[string]string{
 		"no components field": `{"baselines":[]}`,
@@ -173,11 +152,9 @@ func TestApplyComponentID_NoComponentsIsAnError(t *testing.T) {
 	} {
 		for reqName, req := range requests {
 			t.Run(docName+"/"+reqName, func(t *testing.T) {
-				out, err := ApplyComponentID([]byte(doc), req.fixedID, req.generate)
-				require.Error(t, err)
-				assert.Nil(t, out, "a refused stamp must hand back no document")
+				out, _, err := AssignDocumentComponentIDs([]byte(doc), req)
 				require.ErrorIs(t, err, ErrNoComponents)
-				assert.Contains(t, err.Error(), "no components")
+				assert.Nil(t, out, "a refused stamp must hand back no document")
 			})
 		}
 	}
@@ -186,7 +163,7 @@ func TestApplyComponentID_NoComponentsIsAnError(t *testing.T) {
 // The two no-components refusals are one sentence with one word changed, so a
 // user who has met either recognizes the other.
 func TestNoComponentsErrorsAgreeAcrossFields(t *testing.T) {
-	_, cidErr := ApplyComponentID([]byte(`{"components":[]}`), testComponentID, false)
+	_, _, cidErr := AssignDocumentComponentIDs([]byte(`{"components":[]}`), IDOptions{SystemID: docSystemID})
 	require.Error(t, cidErr)
 	assert.Equal(t, "document has no components to set componentId on", cidErr.Error())
 
@@ -196,25 +173,24 @@ func TestNoComponentsErrorsAgreeAcrossFields(t *testing.T) {
 	require.ErrorIs(t, extErr, ErrNoComponents)
 }
 
-func TestApplyComponentID_NothingRequested(t *testing.T) {
-	out, err := ApplyComponentID([]byte(`{"components":[{"name":"h1"}]}`), "", false)
-	require.NoError(t, err)
-	assert.NotContains(t, string(out), "componentId")
-
-	// Callers that thread an unset componentId unconditionally (the MCP convert
-	// tool) must not be refused for a document that was never asked to carry one.
-	in := []byte(`{"baselines":[]}`)
-	out, err = ApplyComponentID(in, "", false)
-	require.NoError(t, err)
-	assert.Equal(t, in, out)
+// Callers that thread unset id options unconditionally (the MCP convert tool)
+// must not be refused for a document that was never asked to carry one.
+func TestAssignDocumentComponentIDs_NothingRequested(t *testing.T) {
+	for _, in := range []string{singleTargetJSON, noTargetsJSON, "not json"} {
+		out, warnings, err := AssignDocumentComponentIDs([]byte(in), IDOptions{RandomV4: true})
+		require.NoError(t, err)
+		assert.Empty(t, warnings)
+		assert.Equal(t, in, string(out))
+	}
 }
 
-func TestApplyComponentID_Errors(t *testing.T) {
-	_, err := ApplyComponentID([]byte("not json"), testComponentID, false)
-	assert.Error(t, err)
-	_, err = ApplyComponentID([]byte(`{"components":"nope"}`), testComponentID, false)
-	assert.Error(t, err)
-	_, err = ApplyComponentID([]byte(`{"components":["nope"]}`), testComponentID, false)
+func TestAssignDocumentComponentIDs_Errors(t *testing.T) {
+	opts := IDOptions{SystemID: docSystemID}
+	_, _, err := AssignDocumentComponentIDs([]byte("not json"), opts)
+	require.ErrorContains(t, err, "failed to parse JSON")
+	_, _, err = AssignDocumentComponentIDs([]byte(`{"components":"nope"}`), opts)
+	require.ErrorContains(t, err, "not an array")
+	_, _, err = AssignDocumentComponentIDs([]byte(`{"components":["nope"]}`), opts)
 	assert.ErrorContains(t, err, "component at index 0 is not an object")
 }
 

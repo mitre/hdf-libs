@@ -22,7 +22,6 @@ func newSystemAddComponentCmd() *cobra.Command {
 		componentNamePrefix string
 		outputPath          string
 		embed               bool
-		ids                 idFlags
 	)
 
 	cmd := &cobra.Command{
@@ -51,8 +50,8 @@ Examples:
   hdf system add-component model.cdx.json --system system.json --from cyclonedx-mlbom
   hdf system add-component ai.spdx.json --system system.json --from spdx-ai --component-name-prefix build42-`,
 		Args: cobra.MinimumNArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			idOpts, err := ids.options()
+		RunE: func(cmd *cobra.Command, args []string) error {
+			idOpts, err := idOptionsFrom(cmd)
 			if err != nil {
 				return err
 			}
@@ -66,10 +65,10 @@ Examples:
 	cmd.Flags().StringVar(&componentNamePrefix, "component-name-prefix", "", "Prefix prepended to each subject name for a multi-subject input")
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file (default: overwrite --system)")
 	cmd.Flags().BoolVar(&embed, "embed", false, "Embed referenced data (e.g. SBOM) inline instead of storing a reference")
-	cmd.Flags().BoolVar(&ids.generate, "generate-component-id", false,
+	cmd.Flags().Bool("generate-component-id", false,
 		"Derive a v5 componentId for each added component from its identity fields, without a --system-id or --uuid-issuer seed")
-	cmd.Flags().StringVar(&ids.systemID, "system-id", "", "System UUID, any RFC 9562 version; seeds v5 componentIds for the added components")
-	ids.addSeedFlags(cmd)
+	cmd.Flags().String("system-id", "", "System UUID, any RFC 9562 version; seeds v5 componentIds for the added components")
+	addSeedFlags(cmd)
 
 	_ = cmd.MarkFlagRequired("system")
 
@@ -83,7 +82,6 @@ func newSystemUpdateComponentCmd() *cobra.Command {
 		componentName string
 		outputPath    string
 		embed         bool
-		ids           idFlags
 	)
 
 	var addNew bool
@@ -115,8 +113,8 @@ Examples:
   hdf system update-component sbom-new.cdx.json --system system.json --component-name WebTier
   hdf system update-component ai.spdx.json --system system.json --add-new`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			idOpts, err := ids.options()
+		RunE: func(cmd *cobra.Command, args []string) error {
+			idOpts, err := idOptionsFrom(cmd)
 			if err != nil {
 				return err
 			}
@@ -133,10 +131,10 @@ Examples:
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file (default: overwrite --system)")
 	cmd.Flags().BoolVar(&embed, "embed", false, "Embed referenced data (e.g. SBOM) inline instead of storing a reference")
 	cmd.Flags().BoolVar(&addNew, "add-new", false, "In reconcile mode, append subjects that match no existing component")
-	cmd.Flags().BoolVar(&ids.generate, "generate-component-id", false,
+	cmd.Flags().Bool("generate-component-id", false,
 		"Derive a v5 componentId for each appended component, without a --system-id or --uuid-issuer seed")
-	cmd.Flags().StringVar(&ids.systemID, "system-id", "", "System UUID, any RFC 9562 version; seeds v5 componentIds for the appended components")
-	ids.addSeedFlags(cmd)
+	cmd.Flags().String("system-id", "", "System UUID, any RFC 9562 version; seeds v5 componentIds for the appended components")
+	addSeedFlags(cmd)
 
 	_ = cmd.MarkFlagRequired("system")
 
