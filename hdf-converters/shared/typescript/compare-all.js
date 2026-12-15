@@ -58,11 +58,11 @@ function compareConverter(converterName) {
     }
 
     try {
-      // Use compare.ts for deep comparison. Argument array, not a shell
-      // string — paths never pass through shell parsing.
+      // Use compare.ts for deep comparison, run by this Node (it strips the
+      // types natively). Argument array: paths never pass through a shell.
       execFileSync(
-        'npx',
-        ['tsx', join(__dirname, 'compare.ts'), tsFile, goFile],
+        process.execPath,
+        [join(__dirname, 'compare.ts'), tsFile, goFile],
         { stdio: 'inherit' }
       );
       console.log(`  ✅ ${file}`);

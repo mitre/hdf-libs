@@ -429,6 +429,24 @@ describe('gosec to HDF converter', async () => {
       expect(ext?.gosec?.stats).toEqual({ files: 2, lines: 40, nosec: 0, found: 0 });
     });
 
+    it('should sort goErrors files in Go byte order, not UTF-16 order', async () => {
+      // Same input and expectation as Go TestConvertGosecToHDF_GoErrorsSortedByteOrder.
+      const input = JSON.stringify({
+        'Golang errors': {
+          '/app/\u{1F600}.go': [{ line: 1, column: 1, error: 'e2' }],
+          '/app/ａ.go': [{ line: 2, column: 1, error: 'e1' }],
+        },
+        Issues: [],
+        GosecVersion: '2.18.0',
+      });
+      const hdf = JSON.parse(await convertGosecToHdf(input)) as HDFResults;
+      const ext = hdf.baselines[0]!.extensions?.passthrough as { gosec?: { goErrors?: unknown } } | undefined;
+      expect(ext?.gosec?.goErrors).toEqual([
+        { file: '/app/ａ.go', line: 2, column: 1, error: 'e1' },
+        { file: '/app/\u{1F600}.go', line: 1, column: 1, error: 'e2' },
+      ]);
+    });
+
     it('should omit extensions entirely when neither Stats nor Golang errors is present', async () => {
       const input = JSON.stringify({
         Issues: [{

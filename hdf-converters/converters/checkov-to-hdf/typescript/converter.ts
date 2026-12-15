@@ -1,4 +1,4 @@
-import { parseJSON } from '@mitre/hdf-utilities';
+import { compareCodePoint, parseJSON } from '@mitre/hdf-utilities';
 import { DEFAULT_STATIC_ANALYSIS_NIST_TAGS, getCheckovCciNistMapping, nistToCci } from '@mitre/hdf-mappings';
 import { detectConverter } from '../../../shared/typescript/fingerprint.js';
 import { registerAllFingerprints } from '../../../shared/typescript/register-all.js';
@@ -153,7 +153,7 @@ function buildRequirement(checkId: string, group: CheckWithType[], scanTime: Dat
   const tags = buildNistCciTags(nist, cci);
   // The scan scope (which framework's report produced this finding) is
   // requirement-level data, not tool metadata. Mirrors the Go converter.
-  const checkTypes = [...new Set(group.map((c) => c.checkType).filter((t) => t !== ''))].sort();
+  const checkTypes = [...new Set(group.map((c) => c.checkType).filter((t) => t !== ''))].sort(compareCodePoint);
   if (checkTypes.length > 0) {
     tags['check_type'] = checkTypes;
   }

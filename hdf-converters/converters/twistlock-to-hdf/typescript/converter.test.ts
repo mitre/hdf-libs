@@ -509,6 +509,14 @@ describe('twistlock to HDF converter', async () => {
       expect(extractFixedInVersion({ id: 'X', severity: '', description: '' })).toBe('');
     });
 
+    it('extractFixedInVersion scans a long digit run in linear time', () => {
+      expect(extractFixedInVersion({ id: 'X', severity: '', description: '', status: 'fixed in v12.3-r1' })).toBe('12.3-r1');
+      const status = 'fixed in ' + '1'.repeat(50_000);
+      const start = performance.now();
+      expect(extractFixedInVersion({ id: 'X', severity: '', description: '', status })).toBe('');
+      expect(performance.now() - start).toBeLessThan(200);
+    });
+
     it('buildAffectedPackage returns undefined when name+version missing', () => {
       expect(buildAffectedPackage({ id: 'X', severity: '', description: '' }, new Map(), undefined)).toBeUndefined();
       expect(buildAffectedPackage({ id: 'X', severity: '', description: '', packageName: 'pkg' }, new Map(), undefined)).toBeUndefined();
