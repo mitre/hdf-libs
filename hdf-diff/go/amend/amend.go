@@ -275,8 +275,16 @@ func resolveEffectiveFields(req map[string]interface{}, referenceTimestamp strin
 func buildStatusOverride(override map[string]interface{}) map[string]interface{} {
 	so := make(map[string]interface{})
 
-	// Copy relevant fields from the standalone override into the inline format.
-	for _, key := range []string{"type", "status", "impact", "reason", "appliedAt", "appliedBy", "expiresAt", "evidence", "previousChecksum", "signature"} {
+	// Every field the inline Status_Override defines and the standalone override
+	// can carry. The two define these identically, so the value copies as-is;
+	// the inline type closes unevaluatedProperties, so a field it does not
+	// define (affectedPackages, baselineRef, componentRef, inheritedFrom,
+	// milestones, requirementId) must stay out or the document is invalid.
+	for _, key := range []string{
+		"type", "status", "impact", "reason", "appliedAt", "appliedBy", "expiresAt",
+		"evidence", "previousChecksum", "signature",
+		"justification", "cvss", "externalReferences",
+	} {
 		if v, ok := override[key]; ok {
 			so[key] = v
 		}
