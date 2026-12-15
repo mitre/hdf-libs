@@ -117,11 +117,9 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 	}
 
 	// Resolve the cached effective fields on every requirement before stamping,
-	// not just the amended ones. The stamp below covers the whole document, so a
+	// not just the amended ones: the stamp below covers the whole document, so a
 	// requirement nothing amended would otherwise keep a stale effectiveStatus
-	// beside a checksum hashing the recomputed one. Only that field can move:
-	// the ladder reads a stored effectiveImpact and disposition as a fallback
-	// when a requirement carries no overrides, so both echo back unchanged.
+	// beside a checksum hashing the recomputed one.
 	resolveCachedEffectiveFields(doc, reference)
 
 	// Re-stamp per-requirement effective checksums: overrides change the
@@ -314,8 +312,16 @@ func resolveCachedEffectiveFields(doc map[string]interface{}, referenceTimestamp
 func buildStatusOverride(override map[string]interface{}) map[string]interface{} {
 	so := make(map[string]interface{})
 
-	// Copy relevant fields from the standalone override into the inline format.
-	for _, key := range []string{"type", "status", "impact", "reason", "appliedAt", "appliedBy", "expiresAt", "evidence", "previousChecksum", "signature"} {
+	// Every field the inline Status_Override defines and the standalone override
+	// can carry. The two define these identically, so the value copies as-is;
+	// the inline type closes unevaluatedProperties, so a field it does not
+	// define (affectedPackages, baselineRef, componentRef, inheritedFrom,
+	// milestones, requirementId) must stay out or the document is invalid.
+	for _, key := range []string{
+		"type", "status", "impact", "reason", "appliedAt", "appliedBy", "expiresAt",
+		"evidence", "previousChecksum", "signature",
+		"justification", "cvss", "externalReferences",
+	} {
 		if v, ok := override[key]; ok {
 			so[key] = v
 		}

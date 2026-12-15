@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	diff "github.com/mitre/hdf-libs/hdf-diff/go/v3"
+	fixtures "github.com/mitre/hdf-libs/hdf-fixtures/v3"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -371,12 +373,10 @@ func TestMergeAmendments(t *testing.T) {
 		baselines := doc["baselines"].([]interface{})
 
 		// baseline-a AC-1 must receive no override — that is what baselineRef
-		// targeting means. It does gain resolved effective fields, because the
-		// merge resolves every requirement whose checksum it stamps, so the
-		// absence of effectiveStatus is no longer the signal. Assert the override
-		// is absent and the resolved status is the unoverridden roll-up: an
-		// override leaking across the baselineRef would make it "passed" and
-		// leave statusOverrides non-empty, failing both of these.
+		// targeting means. It does gain resolved effective fields now, so the
+		// absence of effectiveStatus is no longer the signal: assert the override
+		// is absent and the status is the unoverridden roll-up, both of which a
+		// leak across the baselineRef would break.
 		bA := baselines[0].(map[string]interface{})
 		reqA := bA["requirements"].([]interface{})[0].(map[string]interface{})
 		assert.Empty(t, reqA["statusOverrides"], "baseline-a AC-1 must not receive the baseline-b override")
@@ -1750,17 +1750,114 @@ func TestMergeAmendments_FailsWhenTheEffectiveFieldsCannotBeResolved(t *testing.
 	})
 }
 
-// A merge that applies an override anywhere in the document re-stamps the
-// effective checksum on EVERY requirement, so a requirement the amendment never
-// mentions must have its cached fields resolved from the same ladder call. The
-// defect this guards against left an unamended requirement carrying a stale
-// cached effectiveStatus next to a checksum that hashed the recomputed one, so
-// the document disagreed with itself about a requirement nothing had amended.
+// The inline Status_Override defines justification, cvss and externalReferences,
+// so an override carrying them must arrive with them: dropping them loses the
+// controlled-vocabulary reason a VEX not_affected statement was accepted, the
+// scoring behind a riskAdjustment, and the advisory it came from.
+func TestMergeAmendments_CarriesJustificationCvssAndExternalReferences(t *testing.T) {
+	// REQ-001 is the requirement the shared minimal results document carries. That
+	// document is used rather than the minimalResults const above because it is
+	// schema-valid, which the validation assertion below depends on.
+	const amendments = `{
+		"name": "vex-derived",
+		"overrides": [{
+			"type": "falsePositive",
+			"requirementId": "REQ-001",
+			"status": "passed",
+			"reason": "The vulnerable function is not reachable from any entry point",
+			"appliedBy": {"type": "email", "identifier": "assessor@example.com"},
+			"appliedAt": "2026-01-01T00:00:00Z",
+			"expiresAt": "2099-12-31T00:00:00Z",
+			"justification": "vulnerable_code_not_in_execute_path",
+			"cvss": {"version": "3.1", "baseScore": 10, "baseVector": "AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"},
+			"externalReferences": [{"sourceName": "CISA", "href": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"}]
+		}]
+	}`
+
+	merged, err := mergeBytes(fixtures.Results.Minimal, []byte(amendments))
+	require.NoError(t, err)
+
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal(merged, &doc))
+	req := doc["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})[0].(map[string]interface{})
+	overrides := req["statusOverrides"].([]interface{})
+	require.Len(t, overrides, 1)
+	so := overrides[0].(map[string]interface{})
+
+	assert.Equal(t, "vulnerable_code_not_in_execute_path", so["justification"])
+	assert.Equal(t, map[string]interface{}{
+		"version":    "3.1",
+		"baseScore":  float64(10),
+		"baseVector": "AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+	}, so["cvss"])
+	assert.Equal(t, []interface{}{map[string]interface{}{
+		"sourceName": "CISA",
+		"href":       "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+	}}, so["externalReferences"])
+
+	// The inline type closes unevaluatedProperties, so carrying a field it does
+	// not define would make the merged document invalid.
+	result := validators.ValidateResults(merged)
+	assert.True(t, result.Valid, "merged document must validate: %v", result.Errors)
+}
+
+// The inline Status_Override closes unevaluatedProperties, so a field only the
+// standalone override defines must not be copied: carrying one would emit a
+// document that fails its own schema.
+func TestMergeAmendments_LeavesStandaloneOnlyFieldsOutOfTheInlineOverride(t *testing.T) {
+	const amendments = `{
+		"name": "routing-fields",
+		"overrides": [{
+			"type": "waiver",
+			"requirementId": "REQ-001",
+			"baselineRef": "Minimal Baseline",
+			"status": "passed",
+			"reason": "Risk accepted pending remediation",
+			"appliedBy": {"type": "email", "identifier": "assessor@example.com"},
+			"appliedAt": "2026-01-01T00:00:00Z",
+			"expiresAt": "2099-12-31T00:00:00Z",
+			"componentRef": "11111111-2222-3333-4444-555555555555",
+			"inheritedFrom": "99999999-8888-7777-6666-555555555555",
+			"affectedPackages": [{"purl": "pkg:maven/org.example/thing@1.0.0"}],
+			"milestones": [{"description": "Upgrade the dependency", "estimatedCompletion": "2099-06-30T00:00:00Z", "status": "pending"}]
+		}]
+	}`
+
+	merged, err := mergeBytes(fixtures.Results.Minimal, []byte(amendments))
+	require.NoError(t, err)
+
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal(merged, &doc))
+	req := doc["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})[0].(map[string]interface{})
+	overrides := req["statusOverrides"].([]interface{})
+	require.Len(t, overrides, 1)
+	so := overrides[0].(map[string]interface{})
+
+	for _, standaloneOnly := range []string{
+		"requirementId", "baselineRef", "componentRef", "inheritedFrom", "affectedPackages", "milestones",
+	} {
+		assert.NotContains(t, so, standaloneOnly,
+			"the inline override does not define this field, so copying it would invalidate the document")
+	}
+
+	// Fields the override simply did not carry stay absent rather than arriving empty.
+	for _, notSupplied := range []string{"justification", "cvss", "externalReferences", "evidence", "signature"} {
+		assert.NotContains(t, so, notSupplied, "an unsupplied field must not be invented")
+	}
+
+	result := validators.ValidateResults(merged)
+	assert.True(t, result.Valid, "merged document must validate: %v", result.Errors)
+}
+
+// A merge that applies an override anywhere re-stamps the effective checksum on
+// EVERY requirement, so a requirement the amendment never mentions must have its
+// cached fields resolved from the same ladder call. The defect this guards
+// against left one carrying a stale effectiveStatus beside a checksum that
+// hashed the recomputed one, so the document disagreed with itself.
 //
-// Only effectiveStatus moves here. ComputeEffectiveImpact and ComputeDisposition
-// read a stored value as a documented fallback when a requirement carries no
-// overrides, so resolving echoes those two back unchanged; effectiveStatus is
-// never read and is always recomputed.
+// Only effectiveStatus moves: ComputeEffectiveImpact and ComputeDisposition read
+// a stored value as a documented fallback when a requirement carries no
+// overrides, so resolving echoes those back unchanged.
 func TestMergeAmendments_UnamendedRequirementCacheAgreesWithItsChecksum(t *testing.T) {
 	const staleCache = `"effectiveStatus": "passed", "effectiveImpact": 0.1, "disposition": "waiver"`
 
