@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
 import path from 'path';
@@ -14,7 +14,7 @@ const PAGES_DIR = path.resolve(__dirname, '../problems');
 
 const table = JSON.parse(fs.readFileSync(path.resolve(REPO_ROOT, PROBLEM_TABLE), 'utf-8'));
 
-test('generate the problem-type pages', () => {
+before(() => {
   generateProblemPages();
 });
 

@@ -1,4 +1,4 @@
-import { parseXmlWithArrays, parseTimestamp, severityToImpactWithAliases } from '@mitre/hdf-utilities';
+import { compareCodePoint, parseXmlWithArrays, parseTimestamp, severityToImpactWithAliases } from '@mitre/hdf-utilities';
 import {
   DEFAULT_STATIC_ANALYSIS_NIST_TAGS,
   nistToCci,
@@ -251,18 +251,25 @@ function scanTimestamp(f: Finding): Date | undefined {
   return undefined;
 }
 
+/** Encodes a string as Go's encoding/json does with SetEscapeHTML(false). */
+function goJsonString(s: string): string {
+  return JSON.stringify(s)
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 /**
  * Renders a finding's parsed row (column→value map) as the indented JSON blob
  * carried in requirement.code. DBProtect ships no literal check source, so the
- * row itself is the richest available representation. Keys are sorted so the
- * bytes match the Go twin, whose encoding/json emits map keys in sorted order.
+ * row itself is the richest available representation. Built by hand to match
+ * the Go twin's bytes: JSON.stringify puts integer-like keys first, Go sorts
+ * every map key by bytes.
  */
 function marshalFindingCode(f: Finding): string {
-  const sorted: Record<string, string> = {};
-  for (const key of Object.keys(f).sort()) {
-    sorted[key] = f[key]!;
-  }
-  return JSON.stringify(sorted, null, 2);
+  const keys = Object.keys(f).sort(compareCodePoint);
+  if (keys.length === 0) return '{}';
+  const lines = keys.map((key) => `  ${goJsonString(key)}: ${goJsonString(f[key]!)}`);
+  return `{\n${lines.join(',\n')}\n}`;
 }
 
 /**

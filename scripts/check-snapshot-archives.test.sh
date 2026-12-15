@@ -54,6 +54,7 @@ archive() {
     case "$entry" in
       symlink) ln -s index.js "$stage/package/link.js" ;;
       outside) mkdir -p "$stage/other" && printf 'x\n' > "$stage/other/file.js" ;;
+      *) echo "unknown entry $entry" >&2; exit 2 ;;
     esac
   done
   if [ -d "$stage/other" ]; then

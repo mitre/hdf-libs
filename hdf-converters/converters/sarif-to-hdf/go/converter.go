@@ -934,7 +934,7 @@ func packageFromSarifProperties(props map[string]interface{}) *hdf.AffectedPacka
 // accepts Go's hex-float literals ("0x1p3") while JavaScript's Number() accepts
 // "0x8" and "0b101", so each language would otherwise take a value the other
 // rejects. Neither form is a CVSS score, so both languages reject both.
-var decimalScore = regexp.MustCompile(`^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$`)
+var decimalScore = regexp.MustCompile(`^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$`)
 
 // securitySeverityImpact reads the rule's security-severity property — a GitHub Code
 // Scanning convention for carrying a CVSS base score, absent from the OASIS SARIF

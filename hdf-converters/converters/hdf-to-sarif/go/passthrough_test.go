@@ -133,6 +133,15 @@ func TestCarriedBags_TagsAreUnioned(t *testing.T) {
 	assert.Equal(t, []interface{}{"external/cwe/cwe-79", "security"}, props(t, rule0(t, log))["tags"])
 }
 
+// Byte order puts U+FF5E (EF BD 9E) before U+1F600 (F0 ...); TS asserts the same order.
+func TestCarriedBags_TagsSortInByteOrder(t *testing.T) {
+	log := carriedDoc(t, map[string]interface{}{
+		"on": "rule", "baseline": "run-one", "ruleId": "V-1",
+		"properties": map[string]interface{}{"tags": []interface{}{"😀", "～x"}},
+	})
+	assert.Equal(t, []interface{}{"～x", "😀"}, props(t, rule0(t, log))["tags"])
+}
+
 // An entry addressing an object this exporter does not emit is not re-emitted
 // anywhere, and never lands on the wrong object (ADR-0014 §3.4's rule).
 func TestCarriedBags_UnmatchedAddressIsNotReEmitted(t *testing.T) {

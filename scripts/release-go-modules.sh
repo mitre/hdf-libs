@@ -25,13 +25,13 @@ VERSION="${1:-}"
 DRY_RUN="${2:-}"
 
 if [ -z "$VERSION" ]; then
-  echo "Usage: $0 <version> [--dry-run]"
-  echo "Example: $0 v2.0.0"
+  echo "Usage: $0 <version> [--dry-run]" >&2
+  echo "Example: $0 v2.0.0" >&2
   exit 1
 fi
 
 if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-  echo "Error: version must start with 'v' (e.g. v2.0.0)"
+  echo "Error: version must start with 'v' (e.g. v2.0.0)" >&2
   exit 1
 fi
 

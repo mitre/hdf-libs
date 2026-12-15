@@ -201,7 +201,8 @@ export function resolveEcosystem(packageType: string | undefined, distro: string
   }
 }
 
-const FIX_VERSION_REGEX = /\d+(?:\.\d+)+[A-Za-z0-9._+\-]*/;
+// The lookbehind starts a match only at a digit run's head, keeping the scan linear.
+const FIX_VERSION_REGEX = /(?<!\d)\d+(?:\.\d+)+[A-Za-z0-9._+\-]*/;
 
 /**
  * Extracts the first version-looking token from fixedBy or a "fixed in X"

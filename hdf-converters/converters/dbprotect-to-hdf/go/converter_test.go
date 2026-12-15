@@ -433,6 +433,34 @@ func TestMarshalFindingCode_Empty(t *testing.T) {
 	assert.Equal(t, "{}", marshalFindingCode(finding{}))
 }
 
+// Numeric column names sort by bytes ("10" before "9"); "<" and "&" stay literal
+// and U+2028 is escaped. The TS test asserts this exact string.
+func TestConvertDbprotect_RequirementCodeByteOrder(t *testing.T) {
+	input := []byte(`<?xml version="1.0"?><dataset><metadata>` +
+		`<item name="Check ID" type="xs:string"/>` +
+		`<item name="Check" type="xs:string"/>` +
+		`<item name="Risk DV" type="xs:string"/>` +
+		`<item name="Details" type="xs:string"/>` +
+		`<item name="Date" type="xs:string"/>` +
+		`<item name="9" type="xs:string"/>` +
+		`<item name="10" type="xs:string"/>` +
+		`</metadata><data><row><value>CK1</value><value>Check</value><value>Low</value>` +
+		`<value>a&lt;b&amp;c&#x2028;d</value><value>Feb 18 2021 15:57</value>` +
+		`<value>nine</value><value>ten</value></row></data></dataset>`)
+	result, err := ConvertDbprotectToHDF(input, testVersion)
+	require.NoError(t, err)
+	require.NotNil(t, result.Baselines[0].Requirements[0].Code)
+	assert.Equal(t, `{
+  "10": "ten",
+  "9": "nine",
+  "Check": "Check",
+  "Check ID": "CK1",
+  "Date": "Feb 18 2021 15:57",
+  "Details": "a<b&c\u2028d",
+  "Risk DV": "Low"
+}`, *result.Baselines[0].Requirements[0].Code)
+}
+
 func TestConvertDbprotect_CheckResults_RequirementCode(t *testing.T) {
 	input := loadFixture(t, "input/sample-check-results.xml")
 	result, err := ConvertDbprotectToHDF(input, testVersion)
