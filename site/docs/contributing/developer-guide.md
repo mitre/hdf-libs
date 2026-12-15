@@ -639,6 +639,25 @@ inventing schema.
 
 ---
 
+## Docs-Site Links and the Base Path
+
+The site is served from `https://mitre.github.io/hdf-libs/`, so `.vitepress/config.mjs` sets `base: '/hdf-libs/'`. VitePress prepends that base to an absolute link written in **markdown**, but it does not touch raw HTML, and a Vue component resolves its own props through `withBase`. The same asset therefore needs a different prefix depending on how it is written, and getting it wrong produces a link that renders fine and 404s in production.
+
+### Rule
+
+- **Markdown link** — omit the base: `[Download JSON](/openapi/hdf-components.oas.json)`. Writing `/hdf-libs/openapi/...` here yields `/hdf-libs/hdf-libs/openapi/...`.
+- **Vue component prop** — omit the base: `<SchemaViewer src="/schemas/hdf-results.schema.json" />`. The component calls `withBase`.
+- **Literal HTML element** — include the base: `<a href="/hdf-libs/openapi/viewer-hdf-components.html">`. Nothing will add it.
+- **A page written into `public/`** — include the base. VitePress copies the file verbatim and never processes it.
+
+Prefer a relative markdown link between docs pages; it sidesteps the question entirely.
+
+### Enforcement
+
+`pnpm run lint:doc-links` generates the site pages and then checks every internal link in the markdown — the generated pages included — against the base rules and against the file each one names. It covers what the VitePress build does not: the build rejects a dead markdown-to-markdown link, but it checks neither public assets nor raw HTML, and a doubled base is a well-formed link to a file that does not exist. CI additionally runs `node scripts/check-doc-links.mjs --dist site/.vitepress/dist` after the real build, which crawls the rendered HTML and is the exhaustive pass.
+
+A generator that emits page markdown must keep the two prefixes separate; `site/generate-openapi-docs.mjs` holds them as `MD_ASSETS` and `RAW_HTML_ASSETS`, derived from one `SITE_BASE`, because a single shared constant is what shipped the doubled-base 404.
+
 ## Go Modules: Downgrades Drop Sibling Pins
 
 A `go get` that downgrades a dependency below what a sibling module requires removes that sibling's `require` line, and the next `go mod tidy` adds it back at the zero pseudo-version `v3.0.0-00010101000000-000000000000`, because the `replace` directive resolves the sibling from its local directory. Tidy calls that tidy, every local build passes, and the module is unpublishable: a consumer cannot fetch a version no tag provides. This happens in and out of workspace mode alike; `go mod tidy` ignores `go.work` entirely. After any `go get`, read its `go: removed ...` and `go: downgraded ...` lines and `git diff go.mod` before tidying, and restore a removed sibling pin by hand. CI's `check-go-guards` job runs `pnpm run lint:go-mod-tidy`, which fails if `go mod tidy -diff` would change any module or if any `github.com/mitre/hdf-libs/...` require sits at the zero pseudo-version, naming the module either way; the release workflow's `--check` is the last line, this one is the first. Tidiness also matters because the dependency scanner reads each `go.mod` as text, so a require that lags the resolved graph is what it judges.
