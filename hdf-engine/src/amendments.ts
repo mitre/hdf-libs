@@ -84,25 +84,33 @@ function count(
     rawCompliance: 0,
   };
   for (const baseline of baselines) {
-    for (const req of baseline.requirements ?? []) {
-      const status = statusOf ? statusOf(req) : '';
-      const bucket = (out.byEffectiveStatus[status] ??= { total: 0, byType: {} });
-      bucket.total++;
-
-      const entries = amendmentEntries(req);
-      out.expired += entries.filter((e) => overrideExpired(e, refIso)).length;
-      const governing = governingAmendment(req, entries, refIso);
-      if (governing) {
-        out.applied++;
-        out.byType[governing.kind] = (out.byType[governing.kind] ?? 0) + 1;
-        bucket.byType[governing.kind] = (bucket.byType[governing.kind] ?? 0) + 1;
-        // A governing entry has not lapsed, so only the window's far edge needs
-        // checking; the edge itself is inside the window.
-        const expires = governing.entry.expiresAt ? parseTimestamp(governing.entry.expiresAt) : null;
-        if (expires && expires.getTime() <= windowEnd) out.expiringWithin.count++;
-      }
-    }
+    for (const req of baseline.requirements ?? []) tally(out, req, statusOf, refIso, windowEnd);
   }
   out.rawCompliance = calculateCompliance(countBaselinesByStatusSeverity(baselines));
   return out;
+}
+
+/** Adds one requirement to `out`. */
+function tally(
+  out: AmendmentCounts,
+  req: EvaluatedRequirement,
+  statusOf: ((control: EvaluatedRequirement) => string) | undefined,
+  refIso: string,
+  windowEnd: number
+): void {
+  const status = statusOf ? statusOf(req) : '';
+  const bucket = (out.byEffectiveStatus[status] ??= { total: 0, byType: {} });
+  bucket.total++;
+
+  const entries = amendmentEntries(req);
+  out.expired += entries.filter((e) => overrideExpired(e, refIso)).length;
+  const governing = governingAmendment(req, entries, refIso);
+  if (!governing) return;
+  out.applied++;
+  out.byType[governing.kind] = (out.byType[governing.kind] ?? 0) + 1;
+  bucket.byType[governing.kind] = (bucket.byType[governing.kind] ?? 0) + 1;
+  // A governing entry has not lapsed, so only the window's far edge needs
+  // checking; the edge itself is inside the window.
+  const expires = governing.entry.expiresAt ? parseTimestamp(governing.entry.expiresAt) : null;
+  if (expires && expires.getTime() <= windowEnd) out.expiringWithin.count++;
 }

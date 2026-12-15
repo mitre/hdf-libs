@@ -70,38 +70,42 @@ func countAmendments(baselines []hdf.EvaluatedBaseline, statusOf func(hdf.Evalua
 	}
 	for _, baseline := range baselines {
 		for i := range baseline.Requirements {
-			req := baseline.Requirements[i]
-			status := ""
-			if statusOf != nil {
-				status = statusOf(req)
-			}
-			bucket := out.ByEffectiveStatus[status]
-			if bucket.ByType == nil {
-				bucket.ByType = map[string]int{}
-			}
-			bucket.Total++
-
-			entries := amendmentEntries(req)
-			for _, e := range entries {
-				if hdfutil.OverrideExpired(e, ref) {
-					out.Expired++
-				}
-			}
-			if kind, governing, ok := governingAmendment(req, entries, ref); ok {
-				out.Applied++
-				out.ByType[kind]++
-				bucket.ByType[kind]++
-				// A governing entry has not lapsed, so only the window's far edge
-				// needs checking; the edge itself is inside the window.
-				if !governing.ExpiresAt.IsZero() && withinDays(governing.ExpiresAt, ref, expiringDays) {
-					out.ExpiringWithin.Count++
-				}
-			}
-			out.ByEffectiveStatus[status] = bucket
+			tallyRequirement(&out, baseline.Requirements[i], statusOf, ref, expiringDays)
 		}
 	}
 	out.RawCompliance = CalculateCompliance(CountControlsByStatusSeverity(hdf.HDFResults{Baselines: baselines}))
 	return out
+}
+
+// tallyRequirement adds one requirement to out.
+func tallyRequirement(out *AmendmentCounts, req hdf.EvaluatedRequirement, statusOf func(hdf.EvaluatedRequirement) string, ref time.Time, expiringDays int) {
+	status := ""
+	if statusOf != nil {
+		status = statusOf(req)
+	}
+	bucket := out.ByEffectiveStatus[status]
+	if bucket.ByType == nil {
+		bucket.ByType = map[string]int{}
+	}
+	bucket.Total++
+
+	entries := amendmentEntries(req)
+	for _, e := range entries {
+		if hdfutil.OverrideExpired(e, ref) {
+			out.Expired++
+		}
+	}
+	if kind, governing, ok := governingAmendment(req, entries, ref); ok {
+		out.Applied++
+		out.ByType[kind]++
+		bucket.ByType[kind]++
+		// A governing entry has not lapsed, so only the window's far edge
+		// needs checking; the edge itself is inside the window.
+		if !governing.ExpiresAt.IsZero() && withinDays(governing.ExpiresAt, ref, expiringDays) {
+			out.ExpiringWithin.Count++
+		}
+	}
+	out.ByEffectiveStatus[status] = bucket
 }
 
 const secondsPerDay = 24 * 60 * 60
