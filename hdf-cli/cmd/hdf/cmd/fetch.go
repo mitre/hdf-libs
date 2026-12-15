@@ -95,7 +95,7 @@ TLS options (inherited by all subcommands):
   --ca-cert <path>   PEM CA certificate bundle for custom/corporate CAs
   --insecure         Skip TLS verification (dev/test only, prints warning)
 
-Component id options (inherited by all subcommands, --format hdf only):
+Component id options (inherited by all subcommands; refused with --format raw):
   --system-id <uuid>      Seed each component's v5 componentId from the system's UUID
   --uuid-issuer <host>    Seed them from the issuer's namespace instead
   --component-id <uuid>   The componentId of the one component; salts several
@@ -133,9 +133,9 @@ Examples:
 	cmd.PersistentFlags().String("ca-cert", "", "Path to PEM CA certificate bundle for custom/corporate CAs")
 	cmd.PersistentFlags().Bool("insecure", false, "Skip TLS certificate verification (prints warning)")
 	cmd.PersistentFlags().String("system-id", "",
-		"System UUID, any RFC 9562 version; seeds each component's v5 componentId and is recorded in externalIds, --format hdf only")
+		"System UUID, any RFC 9562 version; seeds each component's v5 componentId and is recorded in externalIds; refused with --format raw")
 	cmd.PersistentFlags().String("component-id", "",
-		"componentId (a UUID) for the one component in the output; with several, or with --group, salts each one's v5 id, --format hdf only")
+		"componentId (a UUID) for the one component in the output; with several, or one document per project, salts each one's v5 id; refused with --format raw")
 	addSeedFlagSet(cmd.PersistentFlags())
 
 	cmd.AddCommand(newFetchAWSConfigCmd())

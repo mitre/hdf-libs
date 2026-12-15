@@ -34,6 +34,7 @@ The CLI is **Go only, by design.** Most packages in this monorepo ship a TypeScr
     - [fetch splunk](#fetch-splunk) -- Splunk HDF events
   - [mcp](#mcp) -- Run the HDF MCP server (stdio transport)
   - [version](#version) -- Print version information
+- [Component identity](#component-identity)
 - [Global Flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [Supported Conversions](#supported-conversions)
@@ -471,8 +472,12 @@ FLAGS
       --from string           Source format (auto-detected if omitted)
       --to string             Destination format (default: hdf)
       --catalog string        OSCAL catalog JSON path (required for oscal-profile → HDF Baseline)
-      --component-id string   Set componentId (a UUID) on all components in the output (--to hdf only;
-                              warns and still writes when the converter emits no components)
+      --system-id string      System UUID; seeds each component's v5 componentId and is recorded in externalIds (--to hdf only)
+      --uuid-issuer string    Issuer host (e.g. emass.usaf.gov); seeds v5 componentIds when --system-id is not given
+      --component-id string   componentId (a UUID) for the one component in the output; with several, or a bulk
+                              convert, salts each one's v5 id (--to hdf only; warns and still writes when the
+                              converter emits no components)
+      --uuid-v4               Random v4 componentIds instead of deterministic v5 ones
       --labels strings        Labels applied to all targets, --to hdf only (key=value, e.g. --labels system=Portal,env=prod)
       --nist-rev int          NIST 800-53 revision for emitted control tags (4 or 5; default 5)
       --report-type string    Detail level for --to html: executive, manager or administrator (default administrator)
@@ -520,7 +525,7 @@ Agent-attributed overrides: 0
 
 On auto-detection the source format and a confidence score are reported on the `Detected:` line; an explicit `--from` skips only that line. Both forms write to `-o` (or stdout) and print the per-file `<file>: N requirements, ...` summary on stderr whenever the converter declares how many requirements its input must yield; if the produced count differs, the conversion is refused and no output is written.
 
-See [Supported Conversions](#supported-conversions) for the full list.
+See [Supported Conversions](#supported-conversions) for the full list. `--system-id`, `--uuid-issuer`, `--component-id` and `--uuid-v4` are described under [Component identity](#component-identity).
 
 #### convert --bundle
 
@@ -616,6 +621,8 @@ EXAMPLES
   hdf system info portal.hdf-system.json
   hdf system info portal.hdf-system.json --json
 ```
+
+`hdf system create`, `system add-component` and `system update-component --add-new` take `--system-id`, `--uuid-issuer`, `--uuid-v4` and `--generate-component-id`, and derive componentIds as described under [Component identity](#component-identity). `system set` takes `--system-id` alone: it gives ids to components that have none and keeps every existing one. A container SBOM's component gets the image id Trivy records, so it shares its componentId with Trivy and Grype scans of that image.
 
 `hdf system create` takes its input as a positional file path or URL and auto-detects the format. Its `--from` flag (`cyclonedx | spdx | cyclonedx-mlbom | spdx-ai`) does not select a parser the way `hdf convert --from` does: it only asserts that the detected BOM format matches, and the command fails if it does not.
 
@@ -863,8 +870,11 @@ SUBCOMMANDS
   remove   Remove labels and external IDs from all targets
 
 FLAGS (set)
-      --component-id string     Set componentId (a UUID) on all components
-      --generate-component-id   Generate a unique componentId for each component
+      --system-id string        System UUID; seeds each component's v5 componentId and is recorded in externalIds
+      --uuid-issuer string      Issuer host; seeds v5 componentIds when --system-id is not given
+      --component-id string     componentId (a UUID) for a document's one component; with several, salts each one's v5 id
+      --generate-component-id   Derive a v5 componentId for each component without a seed
+      --uuid-v4                 Random v4 componentIds instead of deterministic v5 ones
       --external-id stringArray Set an external ID as scheme=value (repeatable)
       --component-name string   Apply --external-id only to the component with this name
   -o, --output string           Write to a different file instead of modifying in-place
@@ -879,6 +889,7 @@ EXAMPLES
   hdf label set results.json system=Portal environment=production -o labeled.json
   hdf label remove results.json system environment -o cleaned.json
   hdf label set results.json --external-id cmdb=CI0012345 --external-id emass=1234
+  hdf label set results.json --system-id 919108f7-52d1-4320-9bac-f847db4148a8
   hdf label remove results.json --external-id cmdb
 ```
 
@@ -889,9 +900,13 @@ named on the command line is overwritten and the others are left alone. The valu
 is carried verbatim and may be any non-empty string. `set` exits non-zero and
 writes nothing when the pair is malformed, a scheme is given twice, the document
 has no components, or `--component-name` matches none or more than one.
-`--component-id` and `--generate-component-id` are refused on a document with no
-components for the same reason — there is nothing to stamp, and rewriting the
-file while reporting success would claim an id was attached when it was not.
+`systemUUID` and `uuidIssuer` are refused as `--external-id` schemes on `set` and
+`remove`: they record the seed the componentIds were derived from, and only
+`--system-id` and `--uuid-issuer` write them. The componentId flags are refused on
+a document with no components for the same reason as `--external-id`: there is
+nothing to write on, and rewriting the file while reporting success would claim
+an id was attached when it was not. See [Component identity](#component-identity)
+for how ids are derived.
 
 Example output:
 
@@ -956,6 +971,8 @@ Fetch security data from a live API and convert to HDF in a single step. No inte
 Every fetch subcommand except `splunk` supports `--format raw` to skip HDF conversion and return the tool's native output. All of them, `splunk` included, support `--output` / `-o` to write to a file instead of stdout.
 
 For endpoints behind a custom TLS chain, every fetch subcommand accepts `--ca-cert <pem>` (a PEM CA bundle for corporate/custom CAs) and `--insecure` (skip TLS verification — prints a warning; use only against trusted hosts).
+
+Every fetch subcommand takes `--system-id`, `--uuid-issuer`, `--component-id` and `--uuid-v4`, described under [Component identity](#component-identity); they are refused with `--format raw`. A `fetch gitlab-vulnerabilities --group` run keys each project's component on its repository URL, and there `--component-id` salts every project's id.
 
 Credentials are resolved from environment variables or tool-specific config files. See [Credential Handling](#credential-handling).
 
@@ -1296,6 +1313,57 @@ EXAMPLES
   hdf version
   hdf version --json
 ```
+
+## Component identity
+
+`componentId` ties one asset together across documents: a system's component, every scan of it, the plan assessing it and the amendments scoped to it. `hdf system create`, `system set`, `system add-component`, `system update-component --add-new`, `hdf convert` (`--to hdf`), `hdf label set` and every `hdf fetch` source (not with `--format raw`) give components a `componentId` through the flags below (`system set` takes `--system-id` only), and the MCP `hdf_convert` tool takes the same options as `systemId`, `uuidIssuer`, `componentId` and `uuidV4`.
+
+With none of these flags no componentId is created, and output is as before (`system create` still gives the system document a fresh `systemId`).
+
+| Flag | Effect |
+|------|--------|
+| `--system-id <uuid>` | Seeds each component's id. Any RFC 9562 version is accepted (`URN:UUID:` and uppercase forms are normalized); the Nil and Max UUIDs and non-RFC variants are refused. Recorded on every component as `externalIds.systemUUID`. |
+| `--uuid-issuer <host>` | Seeds ids from the issuer's namespace, v5(DNS namespace, host), when `--system-id` is not given. Reduced to a bare lowercase host: `https://Emass.USAF.gov/`, `http://emass.usaf.gov` and `emass.usaf.gov.` are all `emass.usaf.gov`; a path, port, query or userinfo is refused. Recorded as `externalIds.uuidIssuer`, also when `--system-id` seeds the ids. |
+| `--component-id <uuid>` | (`convert`, `label set`, `fetch`) On output with one component, that component's id, stored as given. On output with several, or a bulk convert or `fetch --group` run, a seed that salts each component's id instead; refused together with `--system-id` or `--uuid-issuer` there. |
+| `--generate-component-id` | (`label set`, `system`) Derive ids with no seed, under the default namespace. A warning says anyone doing the same gets the same id for the same asset. |
+| `--uuid-v4` | Random v4 ids instead of v5. A supplied `--system-id` is still recorded as given. Refused on its own, since it only says how ids are made, and together with a salting `--component-id`. |
+
+With a seed, each component's id is `v5(seed, identity key)`, so the same asset gets the same id in every document made with that seed. The key is `<type>:<field>=<value>`, several fields joined by `&`, from the first rule for the component's type whose fields are all present:
+
+| Type | Identity fields, most specific first |
+|------|-------------------------------------|
+| `host` | `fqdn`; else `hostname`; else `ipAddress` |
+| `containerImage` | `imageId`; else `registry`, `repository`, `tag`; else `externalIds.purl` |
+| `containerInstance` | `containerId` |
+| `cloudAccount` | `provider`, `accountId` |
+| `cloudResource` | `arn`; else `provider`, `resourceId` |
+| `repository`, `application` | `url` |
+| `artifact` | `packageManager`, `packageName`, `version` |
+| `database` | `host`, `port`, `engine` |
+| `network` | `cidr` |
+| `aiModel` | `modelId`, `version` |
+| `dataset` | `datasetId`, `version` |
+| `containerPlatform` | `clusterName`, `namespace` |
+
+Values are normalized before hashing: host names, registries, engines, package managers, digests and container ids are lowercased (host names also lose a trailing dot), addresses and CIDRs take their canonical form, and a URL has its scheme and host lowercased and its default port and trailing slash dropped (a repository URL also its `.git`). A Docker Hub reference becomes `docker.io/library/<name>:latest` when those parts are left out. The rules and their expected ids live in `hdf-utilities/testdata/identity-cases.json`, which the Go and TypeScript implementations both test against.
+
+A container SBOM's component is keyed like a scan of the image: `system create` and `add-component` read the image id Trivy records (the CycloneDX property `aquasecurity:trivy:ImageID`, or the SPDX annotation `ImageID:`), which is the id Trivy and Grype scans carry. The SBOM's purl is kept as `externalIds.purl` and keys the image only when no image id or repository is recorded; an SBOM with neither (Grype's CycloneDX output, for one) is warned about and gets no id.
+
+```console
+$ hdf system create alpine-3.20.trivy.cdx.json --system-id 919108f7-52d1-4320-9bac-f847db4148a8 -o system.json
+$ hdf convert alpine-3.20.trivy.json --system-id 919108f7-52d1-4320-9bac-f847db4148a8 -o trivy.hdf.json
+$ hdf convert alpine-3.20.grype.json --system-id 919108f7-52d1-4320-9bac-f847db4148a8 -o grype.hdf.json
+```
+
+All three documents give the image `componentId` `fb8b7012-4e93-5d3d-8e2f-af62e0c14d67`, which is v5(`919108f7-…`, `containerImage:imageId=sha256:bf8527eb…`).
+
+Existing ids and recorded identity are never overwritten:
+
+- A component that already has a `componentId` keeps it; ids from an SSP or an earlier run stay byte for byte, and data flows and `componentRef`s keep resolving.
+- A component with none of its type's identity fields is warned about and left without an id. A name alone never derives one.
+- Two components with the same identity are refused before anything is written.
+- `externalIds` is merged: other schemes are kept, and a component that records a different `systemUUID` or `uuidIssuer` is refused. Re-running with the same values changes nothing.
+- `systemUUID` and `uuidIssuer` are set only through these flags: `hdf label set/remove --external-id` refuses both.
 
 ## Global Flags
 

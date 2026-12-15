@@ -1912,7 +1912,7 @@
             "componentId": {
               "type": "string",
               "format": "uuid",
-              "description": "Stable UUID (RFC 4122) for this component. Required in hdf-system documents, optional in hdf-results. Enables cross-document correlation, diffing, and data flow references."
+              "description": "Stable UUID (RFC 9562) for this component. Required in hdf-system documents, optional in hdf-results. Enables cross-document correlation, diffing, and data flow references. The hdf CLI derives it, when asked, as a v5 UUID of the component's identity fields seeded by the system's UUID or issuer, so the same asset gets the same id in the system document and in every scan of it."
             },
             "description": {
               "type": "string",
@@ -1927,7 +1927,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Map of external identifier scheme to value. Well-known schemes: aws (instance ID), azure (resource ID), cmdb (asset ID), emass (system ID), cve (CVE ID). Custom schemes are allowed."
+              "description": "Map of external identifier scheme to value. Well-known schemes: aws (instance ID), azure (resource ID), cmdb (asset ID), emass (system ID), cve (CVE ID). Custom schemes are allowed. The hdf CLI records systemUUID (the system UUID the componentId was derived from), uuidIssuer (the issuer host it was derived under) and purl (a container SBOM's package URL)."
             },
             "labels": {
               "type": "object",

@@ -24,7 +24,7 @@ Documents reference each other via URI strings: `systemRef`, `planRef`.
 
 - All documents use `"unevaluatedProperties": false` — unknown fields are rejected.
 - Date/time values use ISO 8601 (`2026-01-15T10:30:00Z`).
-- UUIDs use RFC 4122 format.
+- UUIDs use the RFC 9562 format (which obsoletes RFC 4122); any version is accepted.
 - Checksums use `{algorithm, value}` pairs. Algorithms: `sha256`, `sha384`, `sha512`, `blake3`.
 - `generator` (optional on all documents): `{name, version}` of the producing tool.
 - `labels` (optional on most documents): `{key: value}` string map for flexible grouping. Well-known keys: `system`, `component`, `environment`, `region`, `team`.

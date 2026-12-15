@@ -20,7 +20,7 @@
     "systemId": {
       "type": "string",
       "format": "uuid",
-      "description": "Stable UUID (RFC 4122) for this system. Enables cross-document correlation independent of file location. Optional in casual use, expected in production documents."
+      "description": "Stable UUID (RFC 9562, any version) for this system, typically issued by the system of record (a GRC or CMDB). Enables cross-document correlation independent of file location. Optional in casual use, expected in production documents."
     },
     "owner": {
       "$ref": "https://mitre.github.io/hdf-libs/schemas/primitives/common/v3.9.0#/$defs/Identity",
