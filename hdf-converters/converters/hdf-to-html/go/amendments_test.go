@@ -33,64 +33,66 @@ func renderAmended(t *testing.T, reportType ReportType) string {
 	return string(out)
 }
 
-func wantNeutralStat(n, label string) string {
-	return `<li class="stat stat-neutral"><span class="num">` + n + `</span><span class="lbl">` + label + "</span></li>"
+// assertSummary checks id's summary line: its status badge first, then the id, and
+// its Amendment cell last.
+func assertSummary(t *testing.T, html, id, badgeHTML, cellHTML string) {
+	t.Helper()
+	marker := `<span class="req-id">` + id + closeSpan
+	i := strings.Index(html, marker)
+	require.GreaterOrEqual(t, i, 0, id)
+	start := strings.LastIndex(html[:i], "<summary>")
+	end := strings.Index(html[i:], "</summary>")
+	require.True(t, start >= 0 && end >= 0, id)
+	line := html[start : i+end+len("</summary>")]
+	assert.True(t, strings.HasPrefix(line, "<summary>"+badgeHTML+marker), line)
+	assert.True(t, strings.HasSuffix(line, cellHTML+"</summary>"), line)
 }
 
-func TestStatusPanel_ShowsAmendmentCard(t *testing.T) {
+// wantAmendmentCell is a requirement summary's Amendment column; label is HTML.
+func wantAmendmentCell(label string) string {
+	if label == "" {
+		return `<span class="amendment"></span>`
+	}
+	return `<span class="amendment"><span class="vh">Amendment: </span>` + label + closeSpan
+}
+
+// The posture is already amended, so the dashboard shows it as is: no amendment
+// panel, no per-type breakdown on the status cards, no raw compliance.
+func TestStatusPanel_ShowsNoAmendmentDetail(t *testing.T) {
 	for _, reportType := range reportTypes {
 		t.Run(string(reportType), func(t *testing.T) {
 			out := renderAmended(t, reportType)
-			panel := strings.Join([]string{
-				`<div class="panel amendments">`,
-				`<h3>Amendments</h3>`,
-				`<p class="lead">8 of 26 requirements have an amendment in force, each counted below by its most recent one.</p>`,
-				`<ul class="stats">`,
-				wantNeutralStat("1", "Attestation"),
-				wantNeutralStat("2", "False positive"),
-				wantNeutralStat("2", "Inherited"),
-				wantNeutralStat("2", "POA&amp;M"),
-				wantNeutralStat("1", "Waiver"),
-				wantNeutralStat("0", "Expired, not applied"),
-				wantNeutralStat("0", "Expiring within 30 days"),
-				closeList,
-				closeDiv,
-			}, "\n")
-			assert.Contains(t, out, panel)
+			for _, gone := range []string{
+				`panel amendments`, `<h3>Amendments</h3>`, `stat-neutral`, "Expired, not applied", "Expiring within",
+				`class="raw"`, "Raw, without amendments", "Raw compliance", " by attestation", " by waiver", " by false positive",
+			} {
+				assert.NotContains(t, out, gone)
+			}
 		})
 	}
 }
 
-// Each status says how many of its requirements an amendment put there, which is
-// what explains a Passed count beside "0 individual checks passed".
-func TestStatusPanel_BreaksStatusesDownByAmendment(t *testing.T) {
+func TestStatusPanel_StatusCardsCarryOnlyTheCheckCounts(t *testing.T) {
 	out := renderAmended(t, Executive)
 	for _, want := range []string{
-		`<span class="lbl">Passed</span><span class="sub">0 individual checks passed</span>` +
-			`<span class="sub">1 by attestation, 2 by inherited, 1 by waiver</span></li>`,
-		`<span class="lbl">Failed</span><span class="sub">0 individual checks passed, 6 failed out of 26 total checks</span>` +
-			`<span class="sub">2 by POA&amp;M</span></li>`,
-		`<span class="lbl">Not Applicable</span><span class="sub">2 by false positive</span></li>`,
+		`<span class="lbl">Passed</span><span class="sub">0 individual checks passed</span></li>`,
+		`<span class="lbl">Failed</span><span class="sub">0 individual checks passed, 6 failed out of 26 total checks</span></li>`,
+		`<span class="lbl">Not Applicable</span></li>`,
 		`<span class="lbl">Not Reviewed</span></li>`,
 	} {
 		assert.Contains(t, out, want)
 	}
-}
-
-func TestStatusPanel_ShowsRawCompliance(t *testing.T) {
-	out := renderAmended(t, Executive)
 	assert.Contains(t, out, `<span class="pct">16.67%</span>`)
-	assert.Contains(t, out, `<p class="level">Low compliance</p>`+"\n"+
-		`<p class="raw">Raw, without amendments: 0.00%</p>`)
+	assert.Contains(t, out, `<p class="level">Low compliance</p>`+"\n"+`<p class="formula">`)
 }
 
-// The status table ends at raw compliance; the amendment types get their own table
-// below it, so neither is wider than a desktop page.
+// The status table ends at compliance; the amendment types get their own table
+// below it.
 func TestStatusByBaseline_AmendmentsInTheirOwnTable(t *testing.T) {
 	out := renderAmended(t, Executive)
-	assert.Contains(t, out, `<th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>`)
-	// passed, failed, notReviewed, notApplicable, error, total, compliance, raw
-	cells := []string{"4", "6", "14", "2", "0", "26", "16.67%", "0.00%"}
+	assert.Contains(t, out, `<th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>`)
+	// passed, failed, notReviewed, notApplicable, error, total, compliance
+	cells := []string{"4", "6", "14", "2", "0", "26", "16.67%"}
 	assert.Contains(t, out, wantSummaryRow("tensorflow/tensorflow:latest", cells...))
 	assert.Contains(t, out, wantSummaryRow("All baselines", cells...))
 
@@ -114,19 +116,34 @@ func amendmentsByBaselineTable(t *testing.T, html string) string {
 	return html[start : start+end]
 }
 
-// An amended requirement leads with its effective status and states the raw one
-// beside it, so the detail agrees with the summary that counted it.
-func TestRequirement_LeadsWithEffectiveStatusAndShowsRaw(t *testing.T) {
+// The Amendment column names the governing amendment beside the effective status,
+// never a raw status, so a POA&M on a failure reads Failed | POA&M.
+func TestRequirement_AmendmentColumnNamesTheGoverningAmendment(t *testing.T) {
 	out := renderAmended(t, Manager)
-	assert.Contains(t, out, `<summary><span class="state">`+badge("passed", "Passed")+
-		`<span class="amended">by waiver · raw: Failed</span></span><span class="req-id">Grype/CVE-2019-1010204</span>`)
-	assert.Contains(t, out, `<summary><span class="state">`+badge("not-applicable", "Not Applicable")+
-		`<span class="amended">by false positive · raw: Failed</span></span><span class="req-id">Grype/CVE-2024-4032</span>`)
+	assert.Contains(t, out, `<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span>`)
+	assert.Contains(t, out, `<span>800-53 Controls &amp; CCIs</span><span>Amendment</span></div>`)
+	assertSummary(t, out, "Grype/CVE-2019-1010204", badge("passed", "Passed"), wantAmendmentCell("Waiver"))
+	assertSummary(t, out, "Grype/CVE-2024-4032", badge("not-applicable", "Not Applicable"), wantAmendmentCell("False positive"))
 	// The contested requirement: a POA&M applied after its waiver governs it.
-	assert.Contains(t, out, `<summary><span class="state">`+badge("failed", "Failed")+
-		`<span class="amended">by POA&amp;M · raw: Failed</span></span><span class="req-id">Grype/CVE-2020-13844</span>`)
-	// An unamended requirement keeps the plain badge.
-	assert.Contains(t, out, "<summary>"+badge("failed", "Failed")+`<span class="req-id">`)
+	assertSummary(t, out, "Grype/CVE-2020-13844", badge("failed", "Failed"), wantAmendmentCell("POA&amp;M"))
+	// An unamended requirement keeps its grid position with an empty cell.
+	assert.Contains(t, out, wantAmendmentCell("")+"</summary>")
+	assert.Equal(t, 26, strings.Count(out, `<span class="amendment">`))
+	assert.Equal(t, 8, strings.Count(out, `<span class="amendment"><span class="vh">`))
+	for _, gone := range []string{`class="state"`, `class="amended"`, "raw: "} {
+		assert.NotContains(t, out, gone)
+	}
+}
+
+// An amended requirement's status bar is dashed: same color, same width, drawn as a
+// gradient so the rounded corner clips it as it clips the solid bar.
+func TestAssets_AmendedRequirementBarIsDashed(t *testing.T) {
+	assert.Contains(t, reportCSS, "article.requirement[data-amended] { border-left-color: transparent; background-image: repeating-linear-gradient(var(--c) 0 7px, transparent 7px 12px); background-origin: border-box; background-size: 6px 100%; background-repeat: no-repeat; }")
+	assert.NotContains(t, reportCSS, "border-left-style: dashed")
+	assert.Contains(t, reportCSS, ".amendment:empty { display: none; }", "an empty Amendment cell takes no row in the two-column layout")
+	for _, gone := range []string{".stat-neutral", ".dashboard .amendments", ".amendments > .lead", ".compliance > .raw", ".state {", ".amended {"} {
+		assert.NotContains(t, reportCSS, gone)
+	}
 }
 
 func poamOnly(t *testing.T) hdf.EvaluatedRequirement {
@@ -144,7 +161,7 @@ func poamOnly(t *testing.T) hdf.EvaluatedRequirement {
 
 // The Disposition row is the one every exporter writes: poams[] are listed apart,
 // not named there, and with no overrides the stored field is the only evidence.
-// The status credit and the Amended filter still see the POA&M.
+// The Amendment column and the Amended filter still see the POA&M.
 func TestRequirement_DispositionFollowsTheExporters(t *testing.T) {
 	stale := hdf.FalsePositive
 	unbacked := testhdf.Req("V-3", testhdf.Impact(0.5), testhdf.Status(hdf.Failed))
@@ -156,16 +173,15 @@ func TestRequirement_DispositionFollowsTheExporters(t *testing.T) {
 	out := renderDoc(t, doc, Manager)
 	assert.NotContains(t, out, detail("Disposition", "poam"))
 	assert.Contains(t, out, detail("Disposition", "falsePositive"))
-	assert.Contains(t, out, `<span class="amended">by POA&amp;M · raw: Failed</span>`)
+	assertSummary(t, out, "V-2", badge("failed", "Failed"), wantAmendmentCell("POA&amp;M"))
+	assertSummary(t, out, "V-3", badge("failed", "Failed"), wantAmendmentCell(""))
 	assert.Equal(t, 1, strings.Count(out, `data-amended="poam"`))
 	assert.Equal(t, 1, strings.Count(out, "data-amended="), "the stored field alone amends nothing")
-	assert.Contains(t, out, `<p class="lead">1 of 2 requirements have an amendment in force, each counted below by its most recent one.</p>`)
 }
 
-// The lifecycle counts are judged at the assessment time, so they are fixed for a
-// given document: assessed 2020-01-01, one waiver lapses 2020-01-15 and is
-// expiring, another lapsed 2019-12-31 and is not applied.
-func TestStatusPanel_CountsExpiringAndExpired(t *testing.T) {
+// Amendments are judged at the assessment time: assessed 2020-01-01, a waiver
+// lapsing 2020-01-15 is in force and one lapsed 2019-12-31 is not.
+func TestRequirement_LapsedAmendmentIsNotShown(t *testing.T) {
 	expiring := waived(t, "2020-01-15T00:00:00Z").Baselines[0].Requirements[0]
 	lapsed := waived(t, "2019-12-31T00:00:00Z").Baselines[0].Requirements[0]
 	lapsed.ID = "V-9"
@@ -173,18 +189,18 @@ func TestStatusPanel_CountsExpiringAndExpired(t *testing.T) {
 	ts := testhdf.DefaultStartTime
 	doc.Timestamp = &ts
 
-	out := renderDoc(t, doc, Executive)
-	assert.Contains(t, out, wantNeutralStat("1", "Waiver")+"\n"+wantNeutralStat("1", "Expired, not applied")+"\n"+
-		wantNeutralStat("1", "Expiring within 30 days"))
-	assert.Contains(t, out, `<p class="lead">1 of 2 requirements have an amendment in force, each counted below by its most recent one.</p>`)
+	out := renderDoc(t, doc, Manager)
+	assertSummary(t, out, "V-1", badge("passed", "Passed"), wantAmendmentCell("Waiver"))
+	assertSummary(t, out, "V-9", badge("failed", "Failed"), wantAmendmentCell(""))
+	assert.Equal(t, 1, strings.Count(out, "data-amended="))
+	assert.Contains(t, amendmentsByBaselineTable(t, out), wantSummaryRow("All baselines", "1"))
 }
 
 func TestStatusPanel_NoAmendments(t *testing.T) {
-	out := renderDoc(t, testhdf.Results(testhdf.Req("V-1", testhdf.Impact(0.5), testhdf.Status(hdf.Failed))), Executive)
-	assert.Contains(t, out, `<h3>Amendments</h3>`+"\n"+`<p class="empty">No requirement has an amendment in force.</p>`+"\n"+
-		`<ul class="stats">`+"\n"+wantNeutralStat("0", "Expired, not applied")+"\n"+wantNeutralStat("0", "Expiring within 30 days"))
-	assert.NotContains(t, out, `<span class="amended">`)
-	assert.Contains(t, out, `<th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>`)
+	out := renderDoc(t, testhdf.Results(testhdf.Req("V-1", testhdf.Impact(0.5), testhdf.Status(hdf.Failed))), Manager)
+	assertSummary(t, out, "V-1", badge("failed", "Failed"), wantAmendmentCell(""))
+	assert.NotContains(t, out, "data-amended=")
+	assert.Contains(t, out, `<th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>`)
 	assert.NotContains(t, out, "Amendments by baseline", "nothing to break down, so no table")
 }
 
@@ -206,12 +222,10 @@ func TestAggregated_AmendmentsJudgedPerSource(t *testing.T) {
 	require.NoError(t, err)
 	html := string(out)
 
-	assert.Contains(t, html, `<p class="lead">1 of 2 requirements have an amendment in force, each counted below by its most recent one.</p>`)
-	assert.Contains(t, html, wantNeutralStat("1", "Waiver")+"\n"+wantNeutralStat("1", "Expired, not applied"))
-	// passed, failed, notReviewed, notApplicable, error, total, compliance, raw
-	assert.Contains(t, html, wantSummaryRow(`<a href="#source-1">2020.json</a>`, "1", "0", "0", "0", "0", "1", "100.00%", "0.00%"))
-	assert.Contains(t, html, wantSummaryRow(`<a href="#source-2">2021.json</a>`, "0", "1", "0", "0", "0", "1", "0.00%", "0.00%"))
-	assert.Contains(t, html, wantSummaryRow("All sources", "1", "1", "0", "0", "0", "2", "50.00%", "0.00%"))
+	// passed, failed, notReviewed, notApplicable, error, total, compliance
+	assert.Contains(t, html, wantSummaryRow(`<a href="#source-1">2020.json</a>`, "1", "0", "0", "0", "0", "1", "100.00%"))
+	assert.Contains(t, html, wantSummaryRow(`<a href="#source-2">2021.json</a>`, "0", "1", "0", "0", "0", "1", "0.00%"))
+	assert.Contains(t, html, wantSummaryRow("All sources", "1", "1", "0", "0", "0", "2", "50.00%"))
 	assert.Contains(t, html, `<table class="summary" aria-label="Amendments by source">`+"\n"+
 		`<thead><tr><th scope="col">Source</th><th scope="col">Waiver</th></tr></thead>`+"\n<tbody>\n"+
 		wantSummaryRow(`<a href="#source-1">2020.json</a>`, "1")+"\n"+
@@ -256,7 +270,7 @@ func TestResults_FilterIncludesAmended(t *testing.T) {
 }
 
 // Each amended requirement names its governing type for the filter; the others
-// carry no marker, so the count matches the Amendments card.
+// carry no marker, so the count matches the Amendments-by-baseline total.
 func TestRequirement_MarksAmendedForTheFilter(t *testing.T) {
 	out := renderAmended(t, Manager)
 	assert.Equal(t, 8, strings.Count(out, ` data-amended="`))
@@ -288,17 +302,14 @@ func TestConvertHDFToHTML_AmendedGolden(t *testing.T) {
 }
 
 // BRAKE0105's false positive makes it Not Applicable; a POA&M applied a day later
-// sets no status. The false positive is credited with its status and is its
-// Disposition; the POA&M, which governs, marks it for the Amended filter.
-func TestRequirement_CreditsTheOverrideThatSetTheStatus(t *testing.T) {
+// sets no status but governs, so the Amendment column and the Amended filter name
+// the POA&M while the Disposition row names the false positive.
+func TestRequirement_AmendmentColumnIsTheGoverningType(t *testing.T) {
 	out, err := ConvertHDFToHTML(findingDetail(t))
 	require.NoError(t, err)
 	html := string(out)
-	assert.Contains(t, html, `<summary><span class="state">`+badge("not-applicable", "Not Applicable")+
-		`<span class="amended">by false positive · raw: Failed</span></span><span class="req-id">BRAKE0105</span>`)
-	assert.Contains(t, html, `<span class="lbl">Not Applicable</span><span class="sub">1 by false positive</span></li>`)
+	assertSummary(t, html, "BRAKE0105", badge("not-applicable", "Not Applicable"), wantAmendmentCell("POA&amp;M"))
+	assert.Contains(t, html, `<span class="lbl">Not Applicable</span></li>`)
 	assert.Contains(t, html, `<tr><th scope="row">Disposition</th><td>falsePositive</td></tr>`)
 	assert.Contains(t, html, `data-status="not-applicable" data-amended="poam"`)
-	assert.NotContains(t, html, "by POA&amp;M")
-	assert.Contains(t, html, `<p class="lead">1 of 1 requirement has an amendment in force, each counted below by its most recent one.</p>`)
 }

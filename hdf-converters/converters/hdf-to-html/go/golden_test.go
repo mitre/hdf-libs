@@ -273,14 +273,14 @@ func TestConvertHDFDocumentsToHTML_AggregatesAcrossSources(t *testing.T) {
 		`<table class="summary" aria-label="Status by source">`,
 		// rich.json: 1 passed (waived), 3 failed; finding-detail.json: 1 not applicable
 		// (a false positive, then a POA&M applied a day later, which governs).
-		// passed, failed, notReviewed, notApplicable, error, total, compliance, raw
-		`<th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>`,
-		wantSummaryRow(`<a href="#source-1">rich.json</a>`, "1", "3", "0", "0", "0", "4", "25.00%", "0.00%"),
-		wantSummaryRow(`<a href="#source-2">finding-detail.json</a>`, "0", "0", "0", "1", "0", "1", "0.00%", "0.00%"),
-		wantSummaryRow("All sources", "1", "3", "0", "1", "0", "5", "25.00%", "0.00%"),
-		wantSummaryRow("rich.json \u203a OWASP ZAP Scan of http://mymac.com:8191", "1", "2", "0", "0", "0", "3", "33.33%", "0.00%"),
-		wantSummaryRow("finding-detail.json \u203a Static analysis", "0", "0", "0", "1", "0", "1", "0.00%", "0.00%"),
-		wantSummaryRow("All baselines", "1", "3", "0", "1", "0", "5", "25.00%", "0.00%"),
+		// passed, failed, notReviewed, notApplicable, error, total, compliance
+		`<th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>`,
+		wantSummaryRow(`<a href="#source-1">rich.json</a>`, "1", "3", "0", "0", "0", "4", "25.00%"),
+		wantSummaryRow(`<a href="#source-2">finding-detail.json</a>`, "0", "0", "0", "1", "0", "1", "0.00%"),
+		wantSummaryRow("All sources", "1", "3", "0", "1", "0", "5", "25.00%"),
+		wantSummaryRow("rich.json \u203a OWASP ZAP Scan of http://mymac.com:8191", "1", "2", "0", "0", "0", "3", "33.33%"),
+		wantSummaryRow("finding-detail.json \u203a Static analysis", "0", "0", "0", "1", "0", "1", "0.00%"),
+		wantSummaryRow("All baselines", "1", "3", "0", "1", "0", "5", "25.00%"),
 		// POA&M, waiver
 		`<table class="summary" aria-label="Amendments by source">`,
 		`<thead><tr><th scope="col">Source</th><th scope="col">POA&amp;M</th><th scope="col">Waiver</th></tr></thead>`,

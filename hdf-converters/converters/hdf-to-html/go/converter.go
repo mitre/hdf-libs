@@ -796,8 +796,7 @@ func sortedKeys(m map[string]int) []string {
 	return keys
 }
 
-// amendmentNouns names each amendment type in running text; a type the schema
-// adds later is shown as its key.
+// amendmentNouns names each amendment type; a later schema addition shows as its key.
 var amendmentNouns = map[string]string{
 	string(hdf.Attestation):            "attestation",
 	string(hdf.FalsePositive):          "false positive",
@@ -823,17 +822,6 @@ func amendmentLabel(kind string) string {
 	}
 	first, size := utf8.DecodeRuneInString(noun)
 	return strings.ToUpper(string(first)) + noun[size:]
-}
-
-// amendedBreakdown says how many requirements of one effective status each
-// amendment type put there, in key order; empty when none did.
-func amendedBreakdown(c hdfengine.AmendmentCounts, status string) string {
-	byType := c.ByEffectiveStatus[status].ByType
-	parts := make([]string, 0, len(byType))
-	for _, kind := range sortedKeys(byType) {
-		parts = append(parts, strconv.Itoa(byType[kind])+" by "+amendmentNoun(kind))
-	}
-	return escape(strings.Join(parts, ", "))
 }
 
 // tallyBaseline hands the status and severity tally to hdf-engine, so the
@@ -882,14 +870,12 @@ func (r *renderer) dashboard(t *statusTally) {
 	r.line(`<div class="panel">`)
 	r.line("<h3>Requirements</h3>")
 	r.line(`<ul class="stats">`)
-	amended := t.amendments
-	r.line(stat(statusPassed, all.Passed.Total, labelPassed, plural(checks.underPassed, "individual check")+" passed",
-		amendedBreakdown(amended, statusPassed)))
+	r.line(stat(statusPassed, all.Passed.Total, labelPassed, plural(checks.underPassed, "individual check")+" passed"))
 	r.line(stat(statusFailed, all.Failed.Total, labelFailed, plural(checks.passedUnderFailed, "individual check")+" passed, "+
-		strconv.Itoa(checks.failedUnderFailed)+" failed out of "+plural(checks.total, "total check"), amendedBreakdown(amended, statusFailed)))
-	r.line(stat(classNotApplicable, all.NotApplicable.Total, labelNotApplicable, amendedBreakdown(amended, statusNotApplicable)))
-	r.line(stat(classNotReviewed, all.Skipped.Total, labelNotReviewed, amendedBreakdown(amended, statusNotReviewed)))
-	r.line(stat(statusError, all.Error.Total, labelError, amendedBreakdown(amended, statusError)))
+		strconv.Itoa(checks.failedUnderFailed)+" failed out of "+plural(checks.total, "total check")))
+	r.line(stat(classNotApplicable, all.NotApplicable.Total, labelNotApplicable, ""))
+	r.line(stat(classNotReviewed, all.Skipped.Total, labelNotReviewed, ""))
+	r.line(stat(statusError, all.Error.Total, labelError, ""))
 	r.line(`<li class="stat stat-total"><span class="num">` + strconv.Itoa(severities.Total) + `</span><span class="lbl">Total</span></li>`)
 	r.line(closeList)
 	r.line(bar("Requirements by status", []segment{
@@ -927,51 +913,10 @@ func (r *renderer) dashboard(t *statusTally) {
 		`" aria-labelledby="compliance-heading" style="--pct:` + compliancePercent(all) + `"><span class="pct">` +
 		complianceText(all) + "</span>" + closeDiv)
 	r.line(`<p class="level">` + levelLabel + "</p>")
-	r.line(`<p class="raw">Raw, without amendments: ` + rawComplianceText(t.amendments) + "</p>")
 	r.line(`<p class="formula">Passed / (Passed + Failed + Not Reviewed + Error) × 100</p>`)
 	r.line(closeDiv)
 
-	r.amendmentPanel(t)
 	r.line(closeDiv)
-}
-
-func rawComplianceText(c hdfengine.AmendmentCounts) string {
-	return hdfutil.FormatFixed(c.RawCompliance, 2) + "%"
-}
-
-// amendmentPanel counts what amendments did to the posture: requirements each
-// type governs, then the entries that had lapsed and those about to.
-func (r *renderer) amendmentPanel(t *statusTally) {
-	c := t.amendments
-	r.line(`<div class="panel amendments">`)
-	r.line("<h3>Amendments</h3>")
-	if c.Applied == 0 {
-		r.line(`<p class="empty">No requirement has an amendment in force.</p>`)
-	} else {
-		total := hdfengine.SeverityTotals(t.all).Total
-		// "In force", not "governed": a POA&M newer than a false positive is the most
-		// recent entry the types count, while the overrides table marks the false
-		// positive as governing the status.
-		noun := " requirements have"
-		if total == 1 {
-			noun = " requirement has"
-		}
-		r.line(`<p class="lead">` + strconv.Itoa(c.Applied) + " of " + strconv.Itoa(total) + noun +
-			" an amendment in force, each counted below by its most recent one.</p>")
-	}
-	r.line(`<ul class="stats">`)
-	for _, kind := range t.amendmentTypes {
-		r.line(neutralStat(c.ByType[kind], escape(amendmentLabel(kind))))
-	}
-	r.line(neutralStat(c.Expired, "Expired, not applied"))
-	r.line(neutralStat(c.ExpiringWithin.Count, "Expiring within "+plural(c.ExpiringWithin.Days, "day")))
-	r.line(closeList)
-	r.line(closeDiv)
-}
-
-// neutralStat is a count with no status or severity colour; label is HTML.
-func neutralStat(n int, label string) string {
-	return `<li class="stat stat-neutral"><span class="num">` + strconv.Itoa(n) + `</span><span class="lbl">` + label + closeItem
 }
 
 // complianceLevel bands the engine's compliance percentage at 90 and 60.
@@ -1020,9 +965,9 @@ func (r *renderer) summaryTables(noun, first string, labels []string, counts []*
 ) {
 	rows := make([]string, len(labels))
 	for i, label := range labels {
-		rows[i] = summaryRow(label, counts[i], amendments[i])
+		rows[i] = summaryRow(label, counts[i])
 	}
-	r.summaryTable("Status by "+noun, summaryHead(first), rows, summaryRow(totalLabel, t.all, t.amendments))
+	r.summaryTable("Status by "+noun, summaryHead(first), rows, summaryRow(totalLabel, t.all))
 	if len(t.amendmentTypes) == 0 {
 		return
 	}
@@ -1069,7 +1014,7 @@ func (r *renderer) closeTable(foot string) {
 func summaryHead(first string) string {
 	return `<thead><tr><th scope="col">` + first + `</th><th scope="col">Passed</th><th scope="col">Failed</th>` +
 		`<th scope="col">Not Reviewed</th><th scope="col">Not Applicable</th><th scope="col">Error</th>` +
-		`<th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>`
+		`<th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>`
 }
 
 // amendmentHead has a column for each amendment type in types.
@@ -1090,13 +1035,10 @@ func plural(n int, noun string) string {
 	return strconv.Itoa(n) + " " + noun + "s"
 }
 
-// stat is a status or severity count; each non-empty sub is HTML.
-func stat(class string, n int, label string, subs ...string) string {
+func stat(class string, n int, label, sub string) string {
 	s := `<li class="stat c-` + class + `"><span class="num">` + strconv.Itoa(n) + `</span><span class="lbl">` + label + closeSpan
-	for _, sub := range subs {
-		if sub != "" {
-			s += `<span class="sub">` + sub + closeSpan
-		}
+	if sub != "" {
+		s += `<span class="sub">` + sub + closeSpan
 	}
 	return s + "</li>"
 }
@@ -1122,13 +1064,13 @@ func bar(label string, segments []segment) string {
 }
 
 // summaryRow takes a name that is already HTML.
-func summaryRow(name string, c *hdfengine.StatusCounts, a hdfengine.AmendmentCounts) string {
+func summaryRow(name string, c *hdfengine.StatusCounts) string {
 	var b strings.Builder
 	b.WriteString(`<tr><th scope="row">` + name + "</th>")
 	for _, n := range []int{c.Passed.Total, c.Failed.Total, c.Skipped.Total, c.NotApplicable.Total, c.Error.Total, hdfengine.SeverityTotals(c).Total} {
 		b.WriteString("<td>" + strconv.Itoa(n) + "</td>")
 	}
-	b.WriteString("<td>" + complianceText(c) + cell + rawComplianceText(a) + "</td></tr>")
+	b.WriteString("<td>" + complianceText(c) + rowClose)
 	return b.String()
 }
 
@@ -1209,7 +1151,7 @@ func (r *renderer) baseline(baseline *hdf.EvaluatedBaseline, label string) {
 	r.externalReferences(r.detailHeading(), headingEnrichment, baseline.ExternalReferences)
 	if len(baseline.Requirements) > 0 {
 		r.line(`<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span><span>Severity</span>` +
-			`<span>Title</span><span>800-53 Controls &amp; CCIs</span></div>`)
+			`<span>Title</span><span>800-53 Controls &amp; CCIs</span><span>Amendment</span></div>`)
 	}
 	for j := range baseline.Requirements {
 		r.requirement(&baseline.Requirements[j])
@@ -1252,10 +1194,10 @@ func (r *renderer) requirement(req *hdf.EvaluatedRequirement) {
 	}
 	r.line(`<article class="requirement c-` + class + `" data-status="` + class + `"` + marker + ` id="` + id + `">`)
 	r.line("<details>")
-	r.line("<summary>" + requirementState(effective, hdfengine.StatusAmendmentType(*req, r.src.ref), req.Results) + `<span class="req-id">` + escape(req.ID) + closeSpan +
+	r.line("<summary>" + statusBadge(effective) + `<span class="req-id">` + escape(req.ID) + closeSpan +
 		`<span class="sev c-` + severityClass(severity) + `"><span class="vh">Severity: </span>` + escape(severityLabel(severity)) + closeSpan +
 		`<span class="req-title">` + escape(hdfutil.Deref(req.Title)) + `</span><span class="tags">` +
-		controlTags(append(append([]string{}, nist...), cci...), len(req.ExternalReferences)) + "</span></summary>")
+		controlTags(append(append([]string{}, nist...), cci...), len(req.ExternalReferences)) + closeSpan + amendmentCell(governing) + "</summary>")
 	r.line(`<div class="req-body">`)
 
 	lead := leadDescription(req.Descriptions)
@@ -1294,16 +1236,12 @@ func (r *renderer) requirement(req *hdf.EvaluatedRequirement) {
 	r.line("</article>")
 }
 
-// requirementState is the summary line's status cell: the effective status, and
-// for an amended requirement the amendment credited with it and the raw status
-// the scan gave, so the line agrees with the summary that counted it.
-func requirementState(effective, credited string, results []hdf.RequirementResult) string {
-	if credited == "" {
-		return statusBadge(effective)
+// amendmentCell names the governing amendment; empty when none governs.
+func amendmentCell(governing string) string {
+	if governing == "" {
+		return `<span class="amendment"></span>`
 	}
-	_, raw := statusPresentation(rawStatus(results))
-	return `<span class="state">` + statusBadge(effective) + `<span class="amended">by ` + escape(amendmentNoun(credited)) +
-		" · raw: " + escape(raw) + closeSpan + closeSpan
+	return `<span class="amendment"><span class="vh">Amendment: </span>` + escape(amendmentLabel(governing)) + closeSpan
 }
 
 // rawStatus is the status the results give with no amendment applied, the rule

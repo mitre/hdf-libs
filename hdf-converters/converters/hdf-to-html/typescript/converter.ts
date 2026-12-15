@@ -15,7 +15,6 @@ import {
   DEFAULT_EXPIRING_WITHIN_DAYS,
   deriveSeverity,
   governingAmendmentType,
-  statusAmendmentType,
   severityTotals,
   type AmendmentCounts,
   type AmendmentGroup,
@@ -335,27 +334,15 @@ function plural(n: number, noun: string): string {
   return n === 1 ? `1 ${noun}` : `${n} ${noun}s`;
 }
 
-/** A status or severity count; each non-empty sub is HTML. */
-function stat(cls: string, n: number, label: string, ...subs: string[]): string {
-  const subHtml = subs
-    .filter((sub) => sub !== '')
-    .map((sub) => `<span class="sub">${sub}</span>`)
-    .join('');
+function stat(cls: string, n: number, label: string, sub: string): string {
+  const subHtml = sub === '' ? '' : `<span class="sub">${sub}</span>`;
   return `<li class="stat c-${cls}"><span class="num">${n}</span><span class="lbl">${label}</span>${subHtml}</li>`;
-}
-
-/** A count with no status or severity colour; `label` is HTML. */
-function neutralStat(n: number, label: string): string {
-  return `<li class="stat stat-neutral"><span class="num">${n}</span><span class="lbl">${label}</span></li>`;
 }
 
 /** The report's expiring-soon window, counted from each source's assessment time. */
 const EXPIRING_WITHIN_DAYS = DEFAULT_EXPIRING_WITHIN_DAYS;
 
-/**
- * Each amendment type named in running text; a type the schema adds later is
- * shown as its key.
- */
+/** Each amendment type's name; a later schema addition shows as its key. */
 const AMENDMENT_NOUNS: Readonly<Record<string, string>> = {
   attestation: 'attestation',
   falsePositive: 'false positive',
@@ -383,36 +370,15 @@ function sortedKeys(m: Readonly<Record<string, number>>): string[] {
   return Object.keys(m).sort(compareCodePoint);
 }
 
-/** How many of a status's requirements each amendment type put there, as HTML. */
-function amendedBreakdown(c: AmendmentCounts, status: string): string {
-  const byType = c.byEffectiveStatus[status]?.byType ?? {};
-  return escapeHtml(
-    sortedKeys(byType)
-      .map((kind) => `${byType[kind]} by ${amendmentNoun(kind)}`)
-      .join(', '),
-  );
-}
-
-function rawComplianceText(c: AmendmentCounts): string {
-  return `${c.rawCompliance.toFixed(2)}%`;
-}
-
 /** The worst of the requirement's result statuses, before any amendment. */
 function rawStatus(results: Json[]): string {
   return worstStatus(results.map((r) => text(r.status)));
 }
 
-/**
- * The summary's status cell: an amended requirement states the amendment credited
- * with its status and its raw status.
- */
-function requirementState(effective: string, credited: string, results: Json[]): string {
-  if (credited === '') return statusBadge(effective);
-  const [, raw] = statusPresentation(rawStatus(results));
-  return (
-    `<span class="state">${statusBadge(effective)}<span class="amended">by ${escapeHtml(amendmentNoun(credited))}` +
-    ` \u00b7 raw: ${escapeHtml(raw)}</span></span>`
-  );
+/** The governing amendment's cell; empty when none governs. */
+function amendmentCell(governing: string): string {
+  if (governing === '') return '<span class="amendment"></span>';
+  return `<span class="amendment"><span class="vh">Amendment: </span>${escapeHtml(amendmentLabel(governing))}</span>`;
 }
 
 type Segment = readonly [cls: string, name: string, n: number];
@@ -829,15 +795,7 @@ class Renderer {
     this.line('<div class="panel">');
     this.line('<h3>Requirements</h3>');
     this.line('<ul class="stats">');
-    this.line(
-      stat(
-        'passed',
-        all.passed.total,
-        'Passed',
-        `${plural(checks.underPassed, 'individual check')} passed`,
-        amendedBreakdown(amended, 'passed'),
-      ),
-    );
+    this.line(stat('passed', all.passed.total, 'Passed', `${plural(checks.underPassed, 'individual check')} passed`));
     this.line(
       stat(
         'failed',
@@ -845,12 +803,11 @@ class Renderer {
         'Failed',
         `${plural(checks.passedUnderFailed, 'individual check')} passed, ` +
           `${checks.failedUnderFailed} failed out of ${plural(checks.total, 'total check')}`,
-        amendedBreakdown(amended, 'failed'),
       ),
     );
-    this.line(stat('not-applicable', all.notApplicable.total, 'Not Applicable', amendedBreakdown(amended, 'notApplicable')));
-    this.line(stat('not-reviewed', all.skipped.total, 'Not Reviewed', amendedBreakdown(amended, 'notReviewed')));
-    this.line(stat('error', all.error.total, 'Error', amendedBreakdown(amended, 'error')));
+    this.line(stat('not-applicable', all.notApplicable.total, 'Not Applicable', ''));
+    this.line(stat('not-reviewed', all.skipped.total, 'Not Reviewed', ''));
+    this.line(stat('error', all.error.total, 'Error', ''));
     this.line(`<li class="stat stat-total"><span class="num">${severities.total}</span><span class="lbl">Total</span></li>`);
     this.line('</ul>');
     this.line(
@@ -898,11 +855,9 @@ class Renderer {
         `<span class="pct">${compliance(all)}</span></div>`,
     );
     this.line(`<p class="level">${levelLabel}</p>`);
-    this.line(`<p class="raw">Raw, without amendments: ${rawComplianceText(amended)}</p>`);
     this.line('<p class="formula">Passed / (Passed + Failed + Not Reviewed + Error) \u00d7 100</p>');
     this.line('</div>');
 
-    this.amendmentPanel(amended, severities.total, types);
     this.line('</div>');
 
     if (this.aggregated) {
@@ -933,8 +888,8 @@ class Renderer {
     this.summaryTable(
       `Status by ${noun}`,
       summaryHead(first),
-      labels.map((label, i) => summaryRow(label, counts[i]!, amendments[i]!)),
-      summaryRow(totalLabel, total, totalAmended),
+      labels.map((label, i) => summaryRow(label, counts[i]!)),
+      summaryRow(totalLabel, total),
     );
     if (types.length === 0) return;
     this.summaryTable(
@@ -959,28 +914,6 @@ class Renderer {
     this.line('</table>');
     this.line('</div>');
     this.closeFold(fold);
-  }
-
-  /**
-   * Counts what amendments did to the posture: requirements each type governs,
-   * then the entries that had lapsed and those about to.
-   */
-  private amendmentPanel(c: AmendmentCounts, total: number, types: readonly string[]): void {
-    this.line('<div class="panel amendments">');
-    this.line('<h3>Amendments</h3>');
-    if (c.applied === 0) {
-      this.line('<p class="empty">No requirement has an amendment in force.</p>');
-    } else {
-      // "In force", not "governed": see the Go peer.
-      const noun = total === 1 ? 'requirement has' : 'requirements have';
-      this.line(`<p class="lead">${c.applied} of ${total} ${noun} an amendment in force, each counted below by its most recent one.</p>`);
-    }
-    this.line('<ul class="stats">');
-    for (const kind of types) this.line(neutralStat(c.byType[kind] ?? 0, escapeHtml(amendmentLabel(kind))));
-    this.line(neutralStat(c.expired, 'Expired, not applied'));
-    this.line(neutralStat(c.expiringWithin.count, `Expiring within ${plural(c.expiringWithin.days, 'day')}`));
-    this.line('</ul>');
-    this.line('</div>');
   }
 
   private results(): void {
@@ -1040,7 +973,7 @@ class Renderer {
     if (requirements.length > 0) {
       this.line(
         '<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span><span>Severity</span>' +
-          '<span>Title</span><span>800-53 Controls &amp; CCIs</span></div>',
+          '<span>Title</span><span>800-53 Controls &amp; CCIs</span><span>Amendment</span></div>',
       );
     }
     for (const req of requirements) this.requirement(req);
@@ -1057,7 +990,6 @@ class Renderer {
 
     const typed = engineRequirement(req);
     const governing = governingAmendmentType(typed, this.src.ref.stamp);
-    const credited = statusAmendmentType(typed, this.src.ref.stamp);
 
     const [cls] = statusPresentation(effective);
     this.requirements++;
@@ -1073,9 +1005,9 @@ class Renderer {
         .map((t, i) => `${i === 0 ? '<span class="vh">Controls: </span>' : ''}<span class="tag">${escapeHtml(t)}</span>`)
         .join('') + (referenceCount > 0 ? `<span class="tag enriched">Enriched (${referenceCount})</span>` : '');
     this.line(
-      `<summary>${requirementState(effective, credited, results)}<span class="req-id">${escapeHtml(text(req.id))}</span>` +
+      `<summary>${statusBadge(effective)}<span class="req-id">${escapeHtml(text(req.id))}</span>` +
         `<span class="sev c-${severityClass(severity)}"><span class="vh">Severity: </span>${escapeHtml(severityLabel(severity))}</span>` +
-        `<span class="req-title">${escapeHtml(text(req.title))}</span><span class="tags">${tagHtml}</span></summary>`,
+        `<span class="req-title">${escapeHtml(text(req.title))}</span><span class="tags">${tagHtml}</span>${amendmentCell(governing)}</summary>`,
     );
     this.line('<div class="req-body">');
 
@@ -1588,18 +1520,18 @@ function identity(value: unknown): string {
 }
 
 /** A summary table row; `name` is already HTML. */
-function summaryRow(name: string, c: StatusCounts, a: AmendmentCounts): string {
+function summaryRow(name: string, c: StatusCounts): string {
   const cells = [c.passed.total, c.failed.total, c.skipped.total, c.notApplicable.total, c.error.total, severityTotals(c).total]
     .map((n) => `<td>${n}</td>`)
     .join('');
-  return `<tr><th scope="row">${name}</th>${cells}<td>${compliance(c)}</td><td>${rawComplianceText(a)}</td></tr>`;
+  return `<tr><th scope="row">${name}</th>${cells}<td>${compliance(c)}</td></tr>`;
 }
 
 function summaryHead(first: string): string {
   return (
     `<thead><tr><th scope="col">${first}</th><th scope="col">Passed</th><th scope="col">Failed</th>` +
     '<th scope="col">Not Reviewed</th><th scope="col">Not Applicable</th><th scope="col">Error</th>' +
-    '<th scope="col">Total</th><th scope="col">Compliance</th><th scope="col">Raw compliance</th></tr></thead>'
+    '<th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>'
   );
 }
 
