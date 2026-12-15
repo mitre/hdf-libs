@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
-	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -31,11 +30,16 @@ func idOptionsFrom(cmd *cobra.Command) (hdfdoc.IDOptions, error) {
 		Generate:    flag("generate-component-id"),
 		RandomV4:    flag("uuid-v4"),
 	})
-	if err == nil && opts.SystemID != "" {
-		_, version, _ := hdfutil.ParseUUID(opts.SystemID)
-		printDebug("--system-id %s is a version %d UUID", opts.SystemID, version)
+	if err != nil {
+		return opts, err
 	}
-	return opts, err
+	if opts.SystemID != "" {
+		printDebug("--system-id %s is a version %d UUID", opts.SystemID, opts.SystemIDVersion)
+	}
+	if opts.ComponentID != "" {
+		printDebug("--component-id %s is a version %d UUID", opts.ComponentID, opts.ComponentIDVersion)
+	}
+	return opts, nil
 }
 
 // checkRandomV4 refuses --uuid-v4 on a command where it can only say how to

@@ -343,3 +343,11 @@ func TestLabel_NeverOverwritesARecordedIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestConvert_ReportsTheSuppliedComponentIDVersionInDebug(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out.json")
+	_, stderr, err := executeCommand("--debug", "convert", converterFixturePath(t, "nessus-to-hdf", "input/sample.nessus"),
+		"-o", out, "--component-id", "000003E8-B0B1-21EF-8A00-0242AC120002")
+	require.NoError(t, err)
+	assert.Contains(t, stderr, "--component-id 000003e8-b0b1-21ef-8a00-0242ac120002 is a version 2 UUID")
+}

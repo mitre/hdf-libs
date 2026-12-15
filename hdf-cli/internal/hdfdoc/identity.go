@@ -24,6 +24,10 @@ type IDOptions struct {
 	Issuer      string
 	Generate    bool
 	RandomV4    bool
+	// SystemIDVersion and ComponentIDVersion are the RFC 9562 versions of the
+	// supplied ids, 0 when not supplied.
+	SystemIDVersion    int
+	ComponentIDVersion int
 	// ManyDocuments marks a run that writes several documents, so ComponentID
 	// never names just one component and always salts.
 	ManyDocuments bool
@@ -58,12 +62,12 @@ func (n IDNames) Options(in IDInput) (IDOptions, error) {
 	opts := IDOptions{Generate: in.Generate, RandomV4: in.RandomV4, Names: n}
 	var err error
 	if in.SystemID != "" {
-		if opts.SystemID, _, err = n.ParseID(n.SystemID, in.SystemID); err != nil {
+		if opts.SystemID, opts.SystemIDVersion, err = n.ParseID(n.SystemID, in.SystemID); err != nil {
 			return opts, err
 		}
 	}
 	if in.ComponentID != "" {
-		if opts.ComponentID, _, err = n.ParseID(n.ComponentID, in.ComponentID); err != nil {
+		if opts.ComponentID, opts.ComponentIDVersion, err = n.ParseID(n.ComponentID, in.ComponentID); err != nil {
 			return opts, err
 		}
 	}

@@ -342,6 +342,7 @@ func TestIDNamesOptions_NormalizesEachOption(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, IDOptions{
 		SystemID: "919108f7-52d1-4320-9bac-f847db4148a8", ComponentID: "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d",
+		SystemIDVersion: 4, ComponentIDVersion: 4,
 		Issuer: "emass.usaf.gov", Generate: true, RandomV4: true, Names: testNames,
 	}, got)
 }
