@@ -119,7 +119,7 @@ func TestFetch_GroupComponentIDRefusalsComeBeforeFetching(t *testing.T) {
 	}{
 		{[]string{"--system-id", cidSystem}, "--component-id names one component, but --group writes one document per project"},
 		{[]string{"--uuid-issuer", "emass.usaf.gov"}, "--component-id names one component, but --group writes one document per project"},
-		{[]string{"--uuid-v4"}, "--component-id would salt each project's id, but --uuid-v4 asks for random ones"},
+		{[]string{"--uuid-v4"}, "--component-id would salt each project's componentIds, but --uuid-v4 asks for random ones"},
 	} {
 		outDir := filepath.Join(t.TempDir(), "hdf")
 		args := append([]string{"--url", "http://127.0.0.1:1", "--group", "security-demo", "--out-dir", outDir,

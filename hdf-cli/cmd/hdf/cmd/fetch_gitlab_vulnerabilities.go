@@ -260,7 +260,7 @@ func groupOutputTarget(outDir, fullPath string) (string, error) {
 }
 
 func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, format, outDir string, ids hdfdoc.IDOptions) error {
-	ids, err := groupIDOptions(ids)
+	ids, err := ids.ForManyDocuments(cliIDNames, "--group", "project")
 	if err != nil {
 		return err
 	}
@@ -295,21 +295,4 @@ func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulne
 		}
 		return writeFetchedHDF(cmd, output, target+".hdf.json", ids)
 	})
-}
-
-// groupIDOptions marks a group run as writing many documents, so --component-id
-// salts each project's id, and refuses what that rules out before any fetch.
-func groupIDOptions(ids hdfdoc.IDOptions) (hdfdoc.IDOptions, error) {
-	if ids.ComponentID == "" {
-		return ids, nil
-	}
-	switch {
-	case ids.SystemID != "" || ids.Issuer != "":
-		return ids, fmt.Errorf("--component-id names one component, but --group writes one document per project; " +
-			"each project's id is derived from --system-id or --uuid-issuer, so drop --component-id")
-	case ids.RandomV4:
-		return ids, fmt.Errorf("--component-id would salt each project's id, but --uuid-v4 asks for random ones; give one of them")
-	}
-	ids.ManyDocuments = true
-	return ids, nil
 }

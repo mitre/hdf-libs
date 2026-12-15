@@ -222,3 +222,62 @@ func TestLabelSet_RefusesBadIdentityFlags(t *testing.T) {
 		})
 	}
 }
+
+// Ids from CPython's uuid.uuid5(cidSupplied, key) for the one component each of
+// nikto-to-hdf's zero.webappsecurity.json and neuvector-to-hdf's
+// neuvector-mitre-heimdall.json, both byte-identical heimdall2 samples.
+const (
+	niktoZeroSalted     = "a4a8f438-dd9c-51ad-9d38-9ab597b4ba57"
+	neuvectorHeimSalted = "69c2086d-1d6d-50bc-a1be-5c157f040384"
+)
+
+func bulkInputs(t *testing.T) []string {
+	t.Helper()
+	return []string{
+		converterFixturePath(t, "nikto-to-hdf", "input/zero.webappsecurity.json"),
+		converterFixturePath(t, "neuvector-to-hdf", "input/neuvector-mitre-heimdall.json"),
+	}
+}
+
+func bulkComponentID(t *testing.T, outDir, name string) any {
+	t.Helper()
+	ids := componentIDs(readSystemDoc(t, filepath.Join(outDir, name)))
+	require.Len(t, ids, 1, name)
+	return ids[0]
+}
+
+// A bulk convert writes one document per input, so --component-id salts each
+// document's ids: two different targets never share the one id given.
+func TestConvert_BulkComponentIDSaltsEveryDocument(t *testing.T) {
+	outDir := filepath.Join(t.TempDir(), "out") + string(filepath.Separator)
+	_, _, err := executeCommand(append(append([]string{"convert"}, bulkInputs(t)...), "-o", outDir, "--component-id", cidSupplied)...)
+	require.NoError(t, err)
+	assert.Equal(t, niktoZeroSalted, bulkComponentID(t, outDir, "zero.webappsecurity.hdf.json"))
+	assert.Equal(t, neuvectorHeimSalted, bulkComponentID(t, outDir, "neuvector-mitre-heimdall.hdf.json"))
+}
+
+// One input to a directory takes the bulk path too, so its id does not depend on
+// how many scans happened to be in the run.
+func TestConvert_BulkOfOneInputSaltsLikeAnyBulk(t *testing.T) {
+	outDir := filepath.Join(t.TempDir(), "out") + string(filepath.Separator)
+	_, _, err := executeCommand("convert", bulkInputs(t)[0], "-o", outDir, "--component-id", cidSupplied)
+	require.NoError(t, err)
+	assert.Equal(t, niktoZeroSalted, bulkComponentID(t, outDir, "zero.webappsecurity.hdf.json"))
+}
+
+func TestConvert_BulkComponentIDRefusalsComeBeforeConverting(t *testing.T) {
+	for _, tc := range []struct {
+		with []string
+		want string
+	}{
+		{[]string{"--system-id", cidSystem}, "--component-id names one component, but a bulk convert writes one document per input"},
+		{[]string{"--uuid-issuer", "emass.usaf.gov"}, "--component-id names one component, but a bulk convert writes one document per input"},
+		{[]string{"--uuid-v4"}, "--component-id would salt each input's componentIds, but --uuid-v4 asks for random ones"},
+	} {
+		outDir := filepath.Join(t.TempDir(), "out")
+		args := append(append([]string{"convert"}, bulkInputs(t)...), "-o", outDir+string(filepath.Separator), "--component-id", cidSupplied)
+		_, _, err := executeCommand(append(args, tc.with...)...)
+		require.ErrorContains(t, err, tc.want, tc.with[0])
+		assert.NoDirExists(t, outDir)
+	}
+}

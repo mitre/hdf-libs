@@ -303,3 +303,25 @@ func TestAssignComponentIDs_ComponentIDSaltRefusedUnderRandomV4(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "--uuid-v4")
 }
+
+var testNames = IDNames{SystemID: "systemId", ComponentID: "componentId", Issuer: "uuidIssuer", RandomV4: "uuidV4"}
+
+func TestForManyDocuments(t *testing.T) {
+	const cid = "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d"
+	seedOnly := IDOptions{SystemID: "919108f7-52d1-4320-9bac-f847db4148a8"}
+	got, err := seedOnly.ForManyDocuments(testNames, "a batch", "file")
+	require.NoError(t, err)
+	assert.Equal(t, seedOnly, got, "without a componentId nothing changes")
+
+	got, err = IDOptions{ComponentID: cid}.ForManyDocuments(testNames, "a batch", "file")
+	require.NoError(t, err)
+	assert.Equal(t, IDOptions{ComponentID: cid, ManyDocuments: true}, got)
+
+	for _, o := range []IDOptions{{ComponentID: cid, SystemID: seedOnly.SystemID}, {ComponentID: cid, Issuer: "emass.usaf.gov"}} {
+		_, err = o.ForManyDocuments(testNames, "a batch", "file")
+		require.EqualError(t, err, "componentId names one component, but a batch writes one document per file; "+
+			"their componentIds are derived from systemId or uuidIssuer, so drop componentId")
+	}
+	_, err = IDOptions{ComponentID: cid, RandomV4: true}.ForManyDocuments(testNames, "a batch", "file")
+	require.EqualError(t, err, "componentId would salt each file's componentIds, but uuidV4 asks for random ones; give one of them")
+}

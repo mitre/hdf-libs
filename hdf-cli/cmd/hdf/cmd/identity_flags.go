@@ -12,6 +12,9 @@ import (
 	"github.com/spf13/pflag"
 )
 
+// cliIDNames name the identity flags in refusals.
+var cliIDNames = hdfdoc.IDNames{SystemID: "--system-id", ComponentID: "--component-id", Issuer: "--uuid-issuer", RandomV4: "--uuid-v4"}
+
 // idFlags are the identity flags as typed; options() validates and normalizes them.
 type idFlags struct {
 	systemID    string

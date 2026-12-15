@@ -3,6 +3,7 @@ package hdfdoc
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/google/uuid"
@@ -26,6 +27,30 @@ type IDOptions struct {
 	// ManyDocuments marks a run that writes several documents, so ComponentID
 	// never names just one component and always salts.
 	ManyDocuments bool
+}
+
+// IDNames are what a surface calls the identity options, so a refusal names the
+// flag or argument the caller actually gave.
+type IDNames struct {
+	SystemID, ComponentID, Issuer, RandomV4 string
+}
+
+// ForManyDocuments marks a run that writes one document per unit, so ComponentID
+// salts every document's ids, and refuses what that rules out.
+func (o IDOptions) ForManyDocuments(n IDNames, run, unit string) (IDOptions, error) {
+	if o.ComponentID == "" {
+		return o, nil
+	}
+	switch {
+	case o.SystemID != "" || o.Issuer != "":
+		return o, fmt.Errorf("%s names one component, but %s writes one document per %s; their componentIds are derived from %s or %s, so drop %s",
+			n.ComponentID, run, unit, n.SystemID, n.Issuer, n.ComponentID)
+	case o.RandomV4:
+		return o, fmt.Errorf("%s would salt each %s's componentIds, but %s asks for random ones; give one of them",
+			n.ComponentID, unit, n.RandomV4)
+	}
+	o.ManyDocuments = true
+	return o, nil
 }
 
 // Requested reports whether the options ask for any componentId at all.
@@ -210,9 +235,7 @@ func planRecordedIdentity(components []map[string]any, o IDOptions) ([]map[strin
 	for i, c := range components {
 		existing, _ := c["externalIds"].(map[string]any)
 		merged := make(map[string]any, len(existing)+len(want))
-		for k, v := range existing {
-			merged[k] = v
-		}
+		maps.Copy(merged, existing)
 		for scheme, value := range want {
 			if have, ok := merged[scheme]; ok && have != value {
 				return nil, fmt.Errorf("component %q already records externalIds.%s %v, not %s", c["name"], scheme, have, value)
