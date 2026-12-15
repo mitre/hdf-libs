@@ -23,6 +23,9 @@ type IDOptions struct {
 	Issuer      string
 	Generate    bool
 	RandomV4    bool
+	// ManyDocuments marks a run that writes several documents, so ComponentID
+	// never names just one component and always salts.
+	ManyDocuments bool
 }
 
 // Requested reports whether the options ask for any componentId at all.
@@ -124,7 +127,7 @@ func AssignAddedComponentIDs(components, existing []map[string]any, o IDOptions)
 }
 
 func planComponentIDs(components, existing []map[string]any, o IDOptions) ([]string, []string, error) {
-	if o.ComponentID != "" && len(components) == 1 {
+	if o.ComponentID != "" && len(components) == 1 && !o.ManyDocuments {
 		if have, _ := components[0]["componentId"].(string); have != "" && have != o.ComponentID {
 			return nil, nil, fmt.Errorf("--component-id %s would replace the component's existing componentId %s", o.ComponentID, have)
 		}

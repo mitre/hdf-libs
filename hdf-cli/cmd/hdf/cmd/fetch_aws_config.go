@@ -61,6 +61,10 @@ Output defaults to stdout when no output path is given.`,
 			if err := validateFetchFormat(format); err != nil {
 				return err
 			}
+			ids, err := fetchIDOptions(cmd, format)
+			if err != nil {
+				return err
+			}
 
 			f, err := newAWSConfigFetcher(cmd.Context(), awsconfig.AWSConfigParams{
 				Region:  region,
@@ -92,7 +96,7 @@ Output defaults to stdout when no output path is given.`,
 			if err != nil {
 				return err
 			}
-			return writeValidatedHDFOutput(cmd, output, outputPath)
+			return writeFetchedHDF(cmd, output, outputPath, ids, true)
 		},
 	}
 

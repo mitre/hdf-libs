@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // idFlags are the identity flags as typed; options() validates and normalizes them.
@@ -19,10 +21,12 @@ type idFlags struct {
 	randomV4    bool
 }
 
-func addSeedFlags(cmd *cobra.Command) {
-	cmd.Flags().String("uuid-issuer", "",
+func addSeedFlags(cmd *cobra.Command) { addSeedFlagSet(cmd.Flags()) }
+
+func addSeedFlagSet(fs *pflag.FlagSet) {
+	fs.String("uuid-issuer", "",
 		"Host of the system that issues ids (e.g. emass.usaf.gov); seeds v5 componentIds when --system-id is not given")
-	cmd.Flags().Bool("uuid-v4", false, "Create random v4 ids instead of deterministic v5 ones")
+	fs.Bool("uuid-v4", false, "Create random v4 ids instead of deterministic v5 ones")
 }
 
 // idFlagsFrom reads the identity flags; one cmd does not define reads as unset.
@@ -100,4 +104,23 @@ func assignAddedComponentIDs(added []map[string]any, existing []interface{}, opt
 		fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
 	}
 	return err
+}
+
+// applyComponentIDs assigns the componentIds opts asks for to an HDF document. A
+// document with no component keeps its content: a source that names no target
+// legitimately produces none, so only the ids go unassigned.
+func applyComponentIDs(output []byte, opts hdfdoc.IDOptions) ([]byte, error) {
+	assigned, warnings, err := hdfdoc.AssignDocumentComponentIDs(output, opts)
+	switch {
+	case errors.Is(err, hdfdoc.ErrNoComponents):
+		fmt.Fprintf(os.Stderr, "Warning: no componentId was assigned: %v\n", err)
+	case err != nil:
+		return nil, err
+	default:
+		output = assigned
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
+	}
+	return output, nil
 }

@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -475,21 +474,7 @@ func applyConvertFlags(cmd *cobra.Command, output []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	assigned, warnings, err := hdfdoc.AssignDocumentComponentIDs(output, idOpts)
-	switch {
-	// A converter whose source names no target legitimately produces no
-	// component, so the conversion stands and only the ids go unassigned.
-	case errors.Is(err, hdfdoc.ErrNoComponents):
-		fmt.Fprintf(os.Stderr, "Warning: no componentId was assigned: %v\n", err)
-	case err != nil:
-		return nil, err
-	default:
-		output = assigned
-	}
-	for _, w := range warnings {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
-	}
-	return output, nil
+	return applyComponentIDs(output, idOpts)
 }
 
 // outputSizeWarning returns a warning (or "") when converted HDF output is larger

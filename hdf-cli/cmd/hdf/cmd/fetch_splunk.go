@@ -44,6 +44,11 @@ Output defaults to stdout when no output path is given.`,
 				outputPath = args[0]
 			}
 
+			ids, err := fetchIDOptions(cmd, fetchFormatHDF)
+			if err != nil {
+				return err
+			}
+
 			token := os.Getenv("SPLUNK_TOKEN")
 			if token == "" {
 				return fmt.Errorf(
@@ -84,7 +89,7 @@ Output defaults to stdout when no output path is given.`,
 				return fmt.Errorf("failed to serialize HDF output: %w", err)
 			}
 
-			return writeValidatedHDFOutput(cmd, output, outputPath)
+			return writeFetchedHDF(cmd, output, outputPath, ids, true)
 		},
 	}
 

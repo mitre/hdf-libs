@@ -207,6 +207,12 @@ func TestAssignComponentIDs_ComponentID(t *testing.T) {
 			assert.Equal(t, []any{nil, nil}, idsOf(comps))
 		}
 	})
+	t.Run("one component of a many-document run is salted", func(t *testing.T) {
+		comps := []map[string]any{{"name": "web01", "type": "host", "fqdn": "web01.example.gov"}}
+		_, err := AssignComponentIDs(comps, IDOptions{ComponentID: suppliedComponentID, ManyDocuments: true})
+		require.NoError(t, err)
+		assert.Equal(t, []any{hostUnderCompID}, idsOf(comps))
+	})
 	t.Run("one with a system seed stores it verbatim", func(t *testing.T) {
 		comps := []map[string]any{{"name": "web01", "type": "host", "fqdn": "web01.example.gov"}}
 		_, err := AssignComponentIDs(comps, IDOptions{ComponentID: suppliedComponentID, SystemID: testSystemID})

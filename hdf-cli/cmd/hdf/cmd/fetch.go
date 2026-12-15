@@ -6,6 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
+
 	fetchershared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
 )
 
@@ -45,6 +47,39 @@ func fetchTLSOptions(cmd *cobra.Command) fetchershared.TLSOptions {
 	}
 }
 
+// idFlagNames are the identity flags every fetch source inherits.
+var idFlagNames = []string{"system-id", "component-id", "uuid-issuer", "uuid-v4"}
+
+// fetchIDOptions reads the identity flags before anything is fetched, so a bad
+// UUID or a flag that cannot apply to raw output costs no API call.
+func fetchIDOptions(cmd *cobra.Command, format string) (hdfdoc.IDOptions, error) {
+	if format == fetchFormatRaw {
+		for _, name := range idFlagNames {
+			if cmd.Flags().Changed(name) {
+				return hdfdoc.IDOptions{}, fmt.Errorf("--%s applies to --format hdf only", name)
+			}
+		}
+	}
+	opts, err := idOptionsFrom(cmd)
+	if err != nil {
+		return opts, err
+	}
+	return opts, checkRandomV4(cmd, opts)
+}
+
+// writeFetchedHDF assigns the requested componentIds to fetched HDF output and
+// writes it, schema-validated when validate is set.
+func writeFetchedHDF(cmd *cobra.Command, output []byte, path string, ids hdfdoc.IDOptions, validate bool) error {
+	output, err := applyComponentIDs(output, ids)
+	if err != nil {
+		return err
+	}
+	if !validate {
+		return writeConvertOutput(output, path)
+	}
+	return writeValidatedHDFOutput(cmd, output, path)
+}
+
 // NewFetchCmd creates the fetch command.
 // Each source that requires live API access is a subcommand.
 func NewFetchCmd() *cobra.Command {
@@ -62,6 +97,12 @@ Use --format raw to skip conversion and save the native tool output as-is.
 TLS options (inherited by all subcommands):
   --ca-cert <path>   PEM CA certificate bundle for custom/corporate CAs
   --insecure         Skip TLS verification (dev/test only, prints warning)
+
+Component id options (inherited by all subcommands, --format hdf only):
+  --system-id <uuid>      Seed each component's v5 componentId from the system's UUID
+  --uuid-issuer <host>    Seed them from the issuer's namespace instead
+  --component-id <uuid>   The componentId of the one component; salts several
+  --uuid-v4               Random v4 ids instead of v5
 
 Environment variables: HDF_CA_CERT, HDF_INSECURE=true
 
@@ -94,6 +135,11 @@ Examples:
 	// TLS flags are persistent so all subcommands inherit them.
 	cmd.PersistentFlags().String("ca-cert", "", "Path to PEM CA certificate bundle for custom/corporate CAs")
 	cmd.PersistentFlags().Bool("insecure", false, "Skip TLS certificate verification (prints warning)")
+	cmd.PersistentFlags().String("system-id", "",
+		"System UUID, any RFC 9562 version; seeds each component's v5 componentId and is recorded in externalIds, --format hdf only")
+	cmd.PersistentFlags().String("component-id", "",
+		"componentId (a UUID) for the one component in the output; with several, or with --group, salts each one's v5 id, --format hdf only")
+	addSeedFlagSet(cmd.PersistentFlags())
 
 	cmd.AddCommand(newFetchAWSConfigCmd())
 	cmd.AddCommand(newFetchAWSSecurityHubCmd())
