@@ -451,11 +451,12 @@ func updateComponentsReconcile(components []interface{}, data []byte, bomDoc map
 }
 
 const (
-	bomFormatCycloneDX  = "cyclonedx"
-	bomFormatSPDX       = "spdx"
-	compTypeApplication = "application"
-	compTypeAIModel     = "aiModel"
-	compTypeDataset     = "dataset"
+	bomFormatCycloneDX     = "cyclonedx"
+	bomFormatSPDX          = "spdx"
+	compTypeApplication    = "application"
+	compTypeAIModel        = "aiModel"
+	compTypeDataset        = "dataset"
+	compTypeContainerImage = "containerImage"
 )
 
 // loadBOM reads and parses a BOM file, or returns nil data/doc with a guessed

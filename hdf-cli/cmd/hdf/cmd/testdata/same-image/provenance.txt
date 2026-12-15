@@ -1,0 +1,63 @@
+# same-image fixtures — provenance
+Recorded 2026-12-15. Real output of two published scanners run on one public image,
+alpine:3.20 (Docker Hub library/alpine), on 2026-12-15. Consumed only by
+cmd/hdf/cmd/identity_same_asset_test.go.
+
+## Files
+
+### `alpine-3.20.trivy.cdx.json`
+Real output: `trivy image -q --format cyclonedx -o <file> alpine:3.20`.
+sha256 as written by the tool: 6cf94aaf104ad28bd420d92a10d6b3f89e677e647b714f3d399bb91f22c7fc15
+Byte-identical to that output.
+
+### `alpine-3.20.trivy.spdx.json`
+Real output: `trivy image -q --format spdx-json -o <file> alpine:3.20`.
+sha256 as written by the tool: 40a56b4267509556db416155414136f06a53556c464ff87db560cee63af68a8c
+Byte-identical to that output.
+
+### `alpine-3.20.trivy.json`
+Real output: `trivy image -q --format json -o <file> alpine:3.20`.
+sha256 as written by the tool: e56cbfd5a5261d7939860769a4bb683ff622789cd17a71313ec71b10f1044743
+Byte-identical to that output.
+
+### `alpine-3.20.grype.json`
+Real output: `grype -q alpine:3.20 --platform linux/amd64 -o json --file <file>`.
+sha256 as written by the tool: 1cd97863e027da674649031c26a5df04251d469d476e8b0358c7b467b5f31e63
+Redacted: `descriptor.configuration.db.cache-dir` and `descriptor.db.status.path`
+held the local vulnerability-database path, `/Users/<name>/Library/Caches/grype/db...`;
+the `/Users/<name>/` prefix was replaced with `/REDACTED/`. Nothing else changed.
+`--platform linux/amd64` selects the image Trivy scanned; without it grype scanned the
+host's native platform image, a different image with a different image id.
+
+### `alpine-3.20.grype.cdx.json`
+Real output: `grype -q alpine:3.20 -o cyclonedx-json --file <file>`.
+sha256 as written by the tool: 3c3dbd1c682cf5b4407117b15fe393c8ef52e6d5d83417381bf332346b5f7253
+Byte-identical to that output. Its `metadata.component` carries only name `alpine`,
+version `3.20` and an opaque bom-ref: no image id and no purl.
+
+## What identifies the image (read from the files, 2026-12-15)
+- Image config digest `sha256:bf8527eb54c3680e728d5b4b383a8ba730d72dae7236fbc8dff97ed6b224a731`:
+  Trivy scan `Metadata.ImageID`; grype scan `source.target.imageID`; Trivy CycloneDX
+  `metadata.component.properties[aquasecurity:trivy:ImageID]`; Trivy SPDX
+  `annotations[].comment` "ImageID: ..." on the CONTAINER package.
+- purl `pkg:oci/alpine@sha256:d9e853e8...?arch=amd64&repository_url=index.docker.io%2Flibrary%2Falpine`:
+  Trivy CycloneDX `metadata.component.purl`; Trivy SPDX `externalRefs[referenceType=purl]`.
+
+## Tool and version, read from the files themselves
+- Trivy files — `Trivy.Version` / CycloneDX `metadata.tools.components[].version` /
+  SPDX `creationInfo.creators`: trivy 0.74.0. CycloneDX `specVersion` 1.7; SPDX `spdxVersion` SPDX-2.3.
+- Grype files — `descriptor.version` / CycloneDX `metadata.tools.components[].version`:
+  grype 0.115.0. CycloneDX `specVersion` 1.7.
+
+## Schema
+Validated 2026-12-15 with Python jsonschema 4.26.0 (Draft 7) against the upstream
+schemas, not vendored here:
+- CycloneDX https://raw.githubusercontent.com/CycloneDX/specification/master/schema/bom-1.7.schema.json
+  (sha256 73308edec3ab2d38bfffd993e96a042b594314143b6971a6e9ed98bbb6bd76ce, with its
+  spdx, jsf-0.82 and cryptography-defs references): both CycloneDX files, 0 errors.
+- SPDX https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json
+  (sha256 239208b7ac287b3cf5d9a9af23f9d69863971102a5e1587a27a398b43490b89b):
+  `alpine-3.20.trivy.spdx.json` has 1 error — `packages[15].primaryPackagePurpose` is
+  `OPERATING-SYSTEM` where the schema's enum spells it `OPERATING_SYSTEM`. Kept as
+  captured: it is Trivy's real output, and the importer has to survive it.
+Trivy and grype publish no schema for their JSON scan reports.

@@ -89,7 +89,7 @@ describe('canonicalIssuer and issuerNamespace', () => {
 
 describe('componentIdentityKey', () => {
   it('covers every key in the table', () => {
-    expect(cases.identityKey).toHaveLength(74);
+    expect(cases.identityKey).toHaveLength(80);
   });
 
   it.each(cases.identityKey.map((c) => [c.name, c] as const))('%s', (_n, tc) => {

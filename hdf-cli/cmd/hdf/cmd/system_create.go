@@ -506,6 +506,12 @@ func extractSBOMComponentName(doc map[string]interface{}, format string) string 
 // (the closed 11-value enum). CycloneDX uses a different vocabulary than
 // HDF, so we map across.
 func extractSBOMComponentType(doc map[string]interface{}, format string) string {
+	if format == bomFormatSPDX {
+		if subject := sbomSubject(doc, format); subject != nil && subject["primaryPackagePurpose"] == "CONTAINER" {
+			return compTypeContainerImage
+		}
+		return compTypeApplication
+	}
 	if format == bomFormatCycloneDX {
 		if meta, ok := doc["metadata"].(map[string]interface{}); ok {
 			if comp, ok := meta["component"].(map[string]interface{}); ok {
@@ -513,7 +519,7 @@ func extractSBOMComponentType(doc map[string]interface{}, format string) string 
 				case "application", "library", "framework":
 					return compTypeApplication
 				case "container":
-					return "containerImage"
+					return compTypeContainerImage
 				case "firmware", "device", "operating-system", "platform":
 					return "host"
 				}

@@ -129,7 +129,7 @@ func TestIssuerNamespace_CanonicalizesTheHostAndRefusesAnythingElse(t *testing.T
 
 func TestComponentIdentityKey_FollowsTheSpecifiedFieldsPerType(t *testing.T) {
 	cases := loadIdentityCases(t).IdentityKey
-	require.Len(t, cases, 74)
+	require.Len(t, cases, 80)
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			key, ok := ComponentIdentityKey(tc.Component)
@@ -146,7 +146,7 @@ func TestComponentIdentityKey_FollowsTheSpecifiedFieldsPerType(t *testing.T) {
 
 func TestComponentUUID_DerivesFromTheSeedAndTheIdentityKey(t *testing.T) {
 	cases := loadIdentityCases(t).ComponentID
-	require.Len(t, cases, 12)
+	require.Len(t, cases, 13)
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			got, ok, err := ComponentUUID(tc.Seed, tc.Component)

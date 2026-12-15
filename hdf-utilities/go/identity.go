@@ -130,7 +130,7 @@ var identityRules = map[string][]func(map[string]any) ([]identityPair, bool){
 	"host": {
 		fields(norm("fqdn", hostName)), fields(norm("hostname", hostName)), fields(norm("ipAddress", canonicalIP)),
 	},
-	"containerImage":    {fields(norm("imageId", strings.ToLower)), imageReference},
+	"containerImage":    {fields(norm("imageId", strings.ToLower)), imageReference, externalPURL},
 	"containerInstance": {fields(norm("containerId", strings.ToLower))},
 	"cloudAccount":      {fields(norm("provider", strings.ToLower), norm("accountId", same))},
 	"cloudResource": {
@@ -207,6 +207,14 @@ func port(c map[string]any) (identityPair, bool) {
 		return identityPair{"port", strconv.Itoa(v)}, v >= 0
 	}
 	return identityPair{}, false
+}
+
+// externalPURL keys an image by externalIds.purl, verbatim: an SBOM names an image
+// by its purl when it records neither the image id nor a repository.
+func externalPURL(c map[string]any) ([]identityPair, bool) {
+	ext, _ := c["externalIds"].(map[string]any)
+	purl, _ := ext["purl"].(string)
+	return []identityPair{{"purl", purl}}, purl != ""
 }
 
 func imageReference(c map[string]any) ([]identityPair, bool) {

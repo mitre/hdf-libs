@@ -155,6 +155,13 @@ const imageReference: Rule = (c) => {
   return [['registry', registry], ['repository', repo], ['tag', tag]];
 };
 
+/** An SBOM names an image by its purl when it records no image id or repository. */
+const externalPurl: Rule = (c) => {
+  const ext = c['externalIds'];
+  const purl = ext && typeof ext === 'object' ? (ext as Record<string, unknown>)['purl'] : undefined;
+  return typeof purl === 'string' && purl !== '' ? [['purl', purl]] : undefined;
+};
+
 const URL_PARTS = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)(.*)$/;
 const DEFAULT_PORTS: Record<string, string> = { http: '80', https: '443', ssh: '22', git: '9418' };
 
@@ -195,7 +202,7 @@ function canonicalUrl(s: string, repository: boolean): string {
 /** Per component type, the ways to identify it, most specific first. */
 const IDENTITY_RULES: Record<string, Rule[]> = {
   host: [fields(norm('fqdn', hostName)), fields(norm('hostname', hostName)), fields(norm('ipAddress', canonicalIp))],
-  containerImage: [fields(norm('imageId', lower)), imageReference],
+  containerImage: [fields(norm('imageId', lower)), imageReference, externalPurl],
   containerInstance: [fields(norm('containerId', lower))],
   cloudAccount: [fields(norm('provider', lower), norm('accountId', same))],
   cloudResource: [fields(norm('arn', same)), fields(norm('provider', lower), norm('resourceId', same))],

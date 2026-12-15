@@ -83,6 +83,9 @@ func buildSBOMComponent(doc map[string]interface{}, bomFormat string, opts bomCo
 	if ver := extractSBOMComponentVersion(doc, bomFormat); ver != "" {
 		comp["description"] = fmt.Sprintf("%s v%s", name, ver)
 	}
+	if comp["type"] == compTypeContainerImage {
+		liftContainerIdentity(comp, sbomSubject(doc, bomFormat), bomFormat)
+	}
 	return comp, nil
 }
 

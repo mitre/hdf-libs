@@ -1,5 +1,5 @@
 {
-  "$comment": "Shared by hdf-utilities' Go and TypeScript identity tests, so both derive byte-identical UUIDs. Every expected UUID was computed with CPython's uuid.uuid5 (RFC 9562 §5.5), an implementation independent of this repo; the identity keys are the specification. A key is <type>:<field>=<value>, fields joined by & in the order listed, each value with %, & and = percent-escaped. Normalization: hostnames, FQDNs, registries, engines, package managers, digests and container ids are lowercased and a trailing dot is stripped from host names; ipAddress and cidr are written in RFC 5952 / dotted-quad canonical form, cidr with host bits masked; a URL has its scheme and host lowercased, a default port dropped (http 80, https 443, ssh 22, git 9418) and a trailing slash dropped, and a repository URL also a trailing .git. A Docker Hub reference gets registry docker.io, library/ before a single-segment repository, and tag latest. A field that is absent, empty or not a string (port: an integer) does not count; a type whose fields are all missing has no key.",
+  "$comment": "Shared by hdf-utilities' Go and TypeScript identity tests, so both derive byte-identical UUIDs. Every expected UUID was computed with CPython's uuid.uuid5 (RFC 9562 §5.5), an implementation independent of this repo; the identity keys are the specification. A key is <type>:<field>=<value>, fields joined by & in the order listed, each value with %, & and = percent-escaped. Normalization: hostnames, FQDNs, registries, engines, package managers, digests and container ids are lowercased and a trailing dot is stripped from host names; ipAddress and cidr are written in RFC 5952 / dotted-quad canonical form, cidr with host bits masked; a URL has its scheme and host lowercased, a default port dropped (http 80, https 443, ssh 22, git 9418) and a trailing slash dropped, and a repository URL also a trailing .git. A Docker Hub reference gets registry docker.io, library/ before a single-segment repository, and tag latest. A containerImage with neither a digest nor a repository is keyed by its externalIds.purl, verbatim. A field that is absent, empty or not a string (port: an integer) does not count; a type whose fields are all missing has no key.",
   "defaultNamespace": {
     "namespace": "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
     "input": "https://mitre.github.io/hdf-libs/hdf-cli",
@@ -425,6 +425,74 @@
         "type": "containerImage",
         "name": "n",
         "tag": "1.25"
+      },
+      "key": null
+    },
+    {
+      "name": "containerImage by the purl in externalIds, kept verbatim, when it has no digest or repository",
+      "component": {
+        "type": "containerImage",
+        "name": "alpine:3.20",
+        "externalIds": {
+          "purl": "pkg:oci/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc?arch=amd64&repository_url=index.docker.io%2Flibrary%2Falpine"
+        }
+      },
+      "key": "containerImage:purl=pkg:oci/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc?arch%3Damd64%26repository_url%3Dindex.docker.io%252Flibrary%252Falpine"
+    },
+    {
+      "name": "containerImage digest wins over the purl",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "imageId": "sha256:abcdef0123",
+        "externalIds": {
+          "purl": "pkg:oci/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc?arch=amd64&repository_url=index.docker.io%2Flibrary%2Falpine"
+        }
+      },
+      "key": "containerImage:imageId=sha256:abcdef0123"
+    },
+    {
+      "name": "containerImage reference wins over the purl",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "repository": "nginx",
+        "externalIds": {
+          "purl": "pkg:oci/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc?arch=amd64&repository_url=index.docker.io%2Flibrary%2Falpine"
+        }
+      },
+      "key": "containerImage:registry=docker.io&repository=library/nginx&tag=latest"
+    },
+    {
+      "name": "containerImage with an empty purl has no key",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "externalIds": {
+          "purl": ""
+        }
+      },
+      "key": null
+    },
+    {
+      "name": "containerImage purl that is not a string has no key",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "externalIds": {
+          "purl": 7
+        }
+      },
+      "key": null
+    },
+    {
+      "name": "a purl identifies only a containerImage",
+      "component": {
+        "type": "application",
+        "name": "n",
+        "externalIds": {
+          "purl": "pkg:oci/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc?arch=amd64&repository_url=index.docker.io%2Flibrary%2Falpine"
+        }
       },
       "key": null
     },
@@ -997,6 +1065,18 @@
         "repository": "nginx"
       },
       "componentId": "e5b0ec0d-e49d-5890-a94f-6abecfaa004b"
+    },
+    {
+      "name": "containerImage by the purl in externalIds under the supplied system UUID",
+      "seed": "6e0f2a3b-9c01-4d5e-8f7a-1b2c3d4e5f60",
+      "component": {
+        "type": "containerImage",
+        "name": "alpine:3.20",
+        "externalIds": {
+          "purl": "pkg:oci/alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc?arch=amd64&repository_url=index.docker.io%2Flibrary%2Falpine"
+        }
+      },
+      "componentId": "42475074-b498-53b3-bbba-12840e39ab2d"
     },
     {
       "name": "cloudAccount by provider and account under the supplied system UUID",
