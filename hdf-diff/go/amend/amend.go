@@ -116,6 +116,14 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 		return MergeResult{Output: out, Total: total, Unmatched: unmatched}, err
 	}
 
+	// Resolve the cached effective fields on every requirement before stamping,
+	// not just the amended ones. The stamp below covers the whole document, so a
+	// requirement nothing amended would otherwise keep a stale effectiveStatus
+	// beside a checksum hashing the recomputed one. Only that field can move:
+	// the ladder reads a stored effectiveImpact and disposition as a fallback
+	// when a requirement carries no overrides, so both echo back unchanged.
+	resolveCachedEffectiveFields(doc, reference)
+
 	// Re-stamp per-requirement effective checksums: overrides change the
 	// effective posture the checksum hashes. Both this and the cached fields
 	// use the one reference instant, so they cannot disagree about expiry.
@@ -269,6 +277,37 @@ func resolveEffectiveFields(req map[string]interface{}, referenceTimestamp strin
 		delete(req, "disposition")
 	}
 	return nil
+}
+
+// resolveCachedEffectiveFields resolves the cached effective fields on every
+// requirement StampEffectiveChecksums will stamp, so no requirement leaves the
+// merge with a checksum its own cached fields contradict. A requirement too
+// malformed to type is skipped rather than failing the merge, because the stamp
+// skips it too: with no fresh checksum written there is nothing to disagree
+// with. The amended path keeps treating that as an error, where a new override
+// really would be landing beside a stale cache.
+func resolveCachedEffectiveFields(doc map[string]interface{}, referenceTimestamp string) {
+	baselines, isArray := doc["baselines"].([]interface{})
+	if !isArray {
+		return
+	}
+	for _, baselineRaw := range baselines {
+		baseline, isObject := baselineRaw.(map[string]interface{})
+		if !isObject {
+			continue
+		}
+		reqs, isArray := baseline["requirements"].([]interface{})
+		if !isArray {
+			continue
+		}
+		for _, reqRaw := range reqs {
+			req, isObject := reqRaw.(map[string]interface{})
+			if !isObject {
+				continue
+			}
+			_ = resolveEffectiveFields(req, referenceTimestamp)
+		}
+	}
 }
 
 // buildStatusOverride creates a statusOverride map from a standalone override.
