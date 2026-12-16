@@ -1912,7 +1912,7 @@
             "componentId": {
               "type": "string",
               "format": "uuid",
-              "description": "Stable UUID (RFC 9562) for this component. Required in hdf-system documents, optional in hdf-results. Enables cross-document correlation, diffing, and data flow references. The hdf CLI derives it, when asked, as a v5 UUID of the component's identity fields seeded by the system's UUID or issuer, so the same asset gets the same id in the system document and in every scan of it."
+              "description": "Stable UUID for this component: RFC 9562 (which obsoletes RFC 4122), any version. Required in hdf-system documents, optional in hdf-results. Enables cross-document correlation, diffing, and data flow references. The hdf CLI derives it, when asked, as a v5 UUID of the component's identity fields seeded by the system's UUID or issuer, so the same asset gets the same id in the system document and in every scan of it. A v5 id is a SHA-1 hash of its inputs, not a secret: anyone who knows the seed can test a guess at the identity fields against it."
             },
             "description": {
               "type": "string",
@@ -1927,7 +1927,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Map of external identifier scheme to value. Well-known schemes: aws (instance ID), azure (resource ID), cmdb (asset ID), emass (system ID), cve (CVE ID). Custom schemes are allowed. The hdf CLI records systemUUID (the system UUID the componentId was derived from), uuidIssuer (the issuer host it was derived under) and purl (a container SBOM's package URL)."
+              "description": "Map of external identifier scheme to value. Well-known schemes: aws (instance ID), azure (resource ID), cmdb (asset ID), emass (system ID), cve (CVE ID). Custom schemes are allowed. The hdf CLI records systemUUID (the system UUID given when it assigned the componentId; the seed unless random v4 ids were asked for), uuidIssuer (the issuer host given; the seed only when no system UUID was) and purl (a container SBOM's package URL)."
             },
             "labels": {
               "type": "object",
@@ -2096,7 +2096,7 @@
               }
             }
           ],
-          "$comment": "Examples, in order: 1) Domain-joined host carrying all three identity fields separately: short hostname, FQDN, and the (distinct) directory domain. HOST_NAME and HOST_FQDN from a STIG checklist map here; note the AD domain differs from the FQDN's DNS suffix; 2) Standalone/workgroup host: has a short hostname but no directory domain — 'domain' is omitted rather than fabricated from the FQDN suffix.",
+          "$comment": "Examples, in order: 1) Domain-joined host carrying all three identity fields separately: short hostname, FQDN, and the (distinct) directory domain. HOST_NAME and HOST_FQDN from a STIG checklist map here; note the AD domain differs from the FQDN's DNS suffix; 2) Standalone/workgroup host: has a short hostname but no directory domain — 'domain' is omitted rather than fabricated from the FQDN suffix; 3) Host whose componentId the hdf CLI derived under --system-id 919108f7-52d1-4320-9bac-f847db4148a8: v5 of that UUID and the identity key host:fqdn=web01.example.gov, with the seed recorded as externalIds.systemUUID.",
           "examples": [
             {
               "type": "host",
@@ -2121,6 +2121,16 @@
               "ipAddress": "192.168.4.7",
               "osName": "Windows",
               "osVersion": "11 23H2"
+            },
+            {
+              "type": "host",
+              "name": "web01",
+              "componentId": "4e89ae09-7c3d-55d1-913c-002cc1bc0c14",
+              "fqdn": "web01.example.gov",
+              "osName": "rhel",
+              "externalIds": {
+                "systemUUID": "919108f7-52d1-4320-9bac-f847db4148a8"
+              }
             }
           ],
           "description": "A physical or virtual server, workstation, or network device.",
