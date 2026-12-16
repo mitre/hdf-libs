@@ -119,20 +119,14 @@ overrides:
   # GHSA-6pq8-jhm2-2vcw — qs 6.16.0 stringify TypeError on uncoercible array
   # elements, via http-server and stryker (dev); goes when they declare ^6.16.1.
   "qs@>=6.7.0 <6.16.1": "^6.16.1"
+  # GHSA-p4f5-76q4-ffq7 — vite 5.4.x under vitepress 1.x (dev). No patched 5.x
+  # exists; fixes start at 6.4.6 and vitepress 1.6.4 still declares vite ^5.4.14,
+  # so this overrides past its declared range. Lands on 8.x, which the workspace
+  # already resolves for vitest and tsdown, so it dedupes rather than adding a
+  # version. Goes with the vitepress 2.x bump (tracked: hdf-libs-34nl).
+  "vite@>=4.0.0 <6.4.6": "^8.4.2"
 auditConfig:
   ignoreGhsas:
-    # GHSA-fx2h-pf6j-xcff — vite (transitive under vitepress 1.x); clears when
-    # vitepress moves to 2.x (tracked: hdf-libs-34nl).
-    - "GHSA-fx2h-pf6j-xcff"
-    # GHSA-4w7w-66w2-5vf9 / GHSA-v6wh-96g9-6wx3 — vite 5.4.x (same vitepress-1.x
-    # transitive chain; no patched 5.x exists, fixes are 6.4.2+/6.4.3+); clears
-    # with the same vitepress 2.x bump (tracked: hdf-libs-34nl).
-    - "GHSA-4w7w-66w2-5vf9"
-    - "GHSA-v6wh-96g9-6wx3"
-    # GHSA-587h-7wmj-h5pm — launch-editor bundled in vite 5.4.x (Windows-only
-    # dev-server path check); 5.4.21 is the last 5.x and fixes start at 6.4.4, so it
-    # clears with the same vitepress 2.x bump (tracked: hdf-libs-34nl).
-    - "GHSA-587h-7wmj-h5pm"
     # GHSA-fc5q-39xc-vjpf — picomatch <=4.0.7 ReDoS on crafted extglobs; no
     # patched release exists (4.0.7 is the latest). It reaches us only through
     # dev tooling (vite, vitest, tsdown, tinyglobby, fdir, lint-staged) matching
