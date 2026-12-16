@@ -23,9 +23,6 @@ var (
 	listExpiringWithin int
 )
 
-// defaultExpiringWithinDays is the summary's "expiring soon" window.
-const defaultExpiringWithinDays = 30
-
 // NewListCmd creates a new list command with fresh state.
 func NewListCmd() *cobra.Command {
 	var (
@@ -50,7 +47,7 @@ Multiple files and glob patterns are supported:
 Either summary counts components by type. The results summary also lists every
 status, even at zero, shows compliance beside compliance on raw scan statuses,
 and counts amendments: how many of each type, how many requirements in each
-status are governed by each type, how many have lapsed, and how many lapse
+status each type set or governs, how many have lapsed, and how many lapse
 within --expiring-within days.
 
 Use --detail to expand a specific section to item-level detail.
@@ -92,7 +89,7 @@ Examples:
 		"Filter by status: "+FilterHelpVocabulary("status"))
 	cmd.Flags().BoolVarP(&localShowAll, "all", "a", false,
 		"With --detail requirements, print a flat ID/Status/Title table instead of grouping by status")
-	cmd.Flags().IntVar(&localExpiring, "expiring-within", defaultExpiringWithinDays,
+	cmd.Flags().IntVar(&localExpiring, "expiring-within", hdfengine.DefaultExpiringWithinDays,
 		"Summary: count governing amendments that lapse within this many days")
 
 	return cmd

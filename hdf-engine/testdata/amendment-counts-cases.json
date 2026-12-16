@@ -1,5 +1,5 @@
 {
-  "$comment": "Amendment counts: one shared contract for hdf-engine/go/amendments_test.go and test/amendments.test.ts. 'now' is the injected reference and 'expiringDays' the window, so every expiry relationship here is fixed and none depends on the day the suite runs. Counting follows the governing-amendment rule hdf query --disposition uses (statusOverrides and poams[] as one set, never the stored disposition field), and a requirement is attributed to its governing amendment whether or not that amendment changed its status, so A-POAM counts under failed. Every date is either deliberately past (2020) or in 2099, so nothing here nears the real clock; 'now' sits at 2099-11-01 so the 30-day window ends 2099-12-01, before the 2099-12-31 deadlines that mean 'in force'. Baseline A reaches each status three ways: a waiver to passed, a falsePositive to notApplicable beside a requirement notApplicable on its own, and a POA&M that leaves its requirement failed. Baseline B carries all seven amendment types between the two baselines' coverage: B-WAIVER-LAPSED is the one expired entry; B-EXPIRING-AT-EDGE pins the window as inclusive at now+30 days and B-BEYOND-EDGE pins it as closed one second later; B-NEVER-EXPIRES is a governing entry with no expiresAt, which never counts as expiring. It is deliberately schema-invalid (Status_Override requires expiresAt) and exercises the counter's defensive path, because the shared resolver reads a missing or Go zero-time expiry as never lapsing; B-OPERATIONAL is an operationalRequirement that leaves the status failed; B-POAMS-ARRAY shows a poams[] plan counted as the flat 'poam'; B-WAIVED-THEN-ADJUSTED shows status and attribution following different overrides, because its effective status comes from the waiver while the newer impact-only riskAdjustment governs. rawCompliance is compliance on raw result statuses, ignoring every amendment. edgeCases are self-contained documents, each with its own now, window and expectation.",
+  "$comment": "Amendment counts: one shared contract for hdf-engine/go/amendments_test.go and test/amendments.test.ts. 'now' is the injected reference and 'expiringDays' the window, so every expiry relationship here is fixed and none depends on the day the suite runs. Counting follows the governing-amendment rule hdf query --disposition uses (statusOverrides and poams[] as one set, never the stored disposition field), byType counts each requirement under its governing amendment, while byEffectiveStatus credits each status to the override that set it, else to the governing amendment, so A-POAM counts under failed. Every date is either deliberately past (2020) or in 2099, so nothing here nears the real clock; 'now' sits at 2099-11-01 so the 30-day window ends 2099-12-01, before the 2099-12-31 deadlines that mean 'in force'. Baseline A reaches each status three ways: a waiver to passed, a falsePositive to notApplicable beside a requirement notApplicable on its own, and a POA&M that leaves its requirement failed. Baseline B carries all seven amendment types between the two baselines' coverage: B-WAIVER-LAPSED is the one expired entry; B-EXPIRING-AT-EDGE pins the window as inclusive at now+30 days and B-BEYOND-EDGE pins it as closed one second later; B-NEVER-EXPIRES is a governing entry with no expiresAt, which never counts as expiring. It is deliberately schema-invalid (Status_Override requires expiresAt) and exercises the counter's defensive path, because the shared resolver reads a missing or Go zero-time expiry as never lapsing; B-OPERATIONAL is an operationalRequirement that leaves the status failed; B-POAMS-ARRAY shows a poams[] plan counted as the flat 'poam'; B-WAIVED-THEN-ADJUSTED shows status and disposition following different overrides, because its effective status comes from the waiver while the newer impact-only riskAdjustment governs: it counts under riskAdjustment in byType and under waiver in byEffectiveStatus.passed. rawCompliance is compliance on raw result statuses, ignoring every amendment. edgeCases are self-contained documents, each with its own now, window and expectation.",
   "now": "2099-11-01T00:00:00Z",
   "expiringDays": 30,
   "fixture": {
@@ -433,10 +433,9 @@
         "passed": {
           "total": 7,
           "byType": {
-            "waiver": 3,
+            "waiver": 4,
             "attestation": 1,
-            "inherited": 1,
-            "riskAdjustment": 1
+            "inherited": 1
           }
         },
         "failed": {
@@ -509,10 +508,9 @@
           "passed": {
             "total": 6,
             "byType": {
-              "waiver": 2,
+              "waiver": 3,
               "attestation": 1,
-              "inherited": 1,
-              "riskAdjustment": 1
+              "inherited": 1
             }
           },
           "failed": {

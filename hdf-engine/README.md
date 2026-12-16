@@ -98,7 +98,13 @@ const amendments = countAmendments(results, statusOf, now, 30);
 amendments := hdfengine.CountAmendments(results, statusOf, ref, 30)
 ```
 
-A requirement is counted under the amendment that governs it, which is the rule the `disposition` filter uses: overrides and `poams[]` as one set, the most recently applied unexpired entry winning, never the stored `disposition` field. It is counted whether or not that amendment changed its status, so a POA&M on a failed requirement counts under `failed`, and each `byType` count equals the number of matches for that `disposition` filter. `applied` and the status totals count requirements. `expired` counts override and POA&M entries lapsed at the reference instant. `expiringWithin` counts governing amendments that lapse within the window, the far edge included. `rawCompliance` is `calculateCompliance` over raw result statuses. `statusOf` resolves effective status, injected as for `countControlsByStatus`.
+`applied` and `byType` count each requirement under the amendment that governs it, which is the rule the `disposition` filter uses: overrides and `poams[]` as one set, the most recently applied unexpired entry winning, never the stored `disposition` field. So each `byType` count equals the number of matches for that `disposition` filter.
+
+`byEffectiveStatus` credits each status to the amendment that set it: the governing override that carries a status, which is where the effective status comes from. A requirement no such override decided is credited to its governing amendment, so a POA&M on a failed requirement counts under `failed`. The two rules differ only when a newer entry that sets no status governs, such as a POA&M or an impact-only `riskAdjustment`. A POA&M added after a false positive, for example, counts under `poam` in `byType` and under `falsePositive` in `byEffectiveStatus.notApplicable`.
+
+`applied` and the status totals count requirements. `expired` counts override and POA&M entries lapsed at the reference instant. `expiringWithin` counts governing amendments that lapse within the window, the far edge included. `rawCompliance` is `calculateCompliance` over raw result statuses. `statusOf` resolves effective status, injected as for `countControlsByStatus`.
+
+For one requirement, `governingAmendmentType` / `GoverningAmendmentType` gives the type that governs it and `statusAmendmentType` / `StatusAmendmentType` the type its status is credited to. `countBaselineAmendments` counts one baseline. `countAmendmentGroups` / `CountAmendmentGroups` counts several groups of baselines as one set, each judged at its own reference instant, as a report over documents assessed at different times needs. `DEFAULT_EXPIRING_WITHIN_DAYS` / `DefaultExpiringWithinDays` is the default window, 30 days.
 
 ### Apply a threshold
 
