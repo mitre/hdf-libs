@@ -96,7 +96,6 @@ export async function auditWorkspace(baseline, { packages, runTsc } = {}) {
   return { ok: failures.length === 0, failures, rows };
 }
 
-/** The workspace packages that declare a type-check, in directory order. */
 /**
  * The `packages:` list from pnpm-workspace.yaml, and only that key — the file
  * carries other sequences (pinned cooldown exclusions, ignored advisories)
@@ -114,7 +113,7 @@ export function workspaceGlobs(yaml) {
     const glob = m[1].replace(/^['"]|['"]$/g, '');
     if (glob.startsWith('!')) continue;
     // A nested glob needs a directory walk this guard does not do. Refuse
-    // rather than skip it, so a reorganised workspace cannot read as empty.
+    // rather than skip it, so a reorganized workspace cannot read as empty.
     if (glob.includes('/')) throw new Error(`nested workspace glob unsupported: ${glob}`);
     globs.push(glob);
   }
@@ -122,6 +121,7 @@ export function workspaceGlobs(yaml) {
   return globs;
 }
 
+/** The workspace packages that declare a type-check, in directory order. */
 export async function workspacePackages(root) {
   const out = [];
   const globs = workspaceGlobs(await readFile(join(root, 'pnpm-workspace.yaml'), 'utf-8'));
