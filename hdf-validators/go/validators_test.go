@@ -829,7 +829,8 @@ type shippedFormatCase struct {
 }
 
 // formatCaseDocument places the case's value at a real `format`-bearing site in
-// hdf-results: componentId on a component, startTime on a result.
+// hdf-results: componentId on a component, startTime on a result, systemRef at
+// the root (uri-reference) and a repository component's url (uri).
 func formatCaseDocument(t *testing.T, tc shippedFormatCase) []byte {
 	t.Helper()
 	var doc map[string]any
@@ -843,6 +844,12 @@ func formatCaseDocument(t *testing.T, tc shippedFormatCase) []byte {
 		baseline := doc["baselines"].([]any)[0].(map[string]any)
 		req := baseline["requirements"].([]any)[0].(map[string]any)
 		req["results"].([]any)[0].(map[string]any)["startTime"] = tc.Value
+	case "systemRef":
+		doc["systemRef"] = tc.Value
+	case "repositoryUrl":
+		doc["components"] = []any{map[string]any{
+			"type": "repository", "name": "r", "url": tc.Value,
+		}}
 	default:
 		t.Fatalf("unknown field %q", tc.Field)
 	}
@@ -898,4 +905,32 @@ func TestIsUUID_AgreesWithSchemaFormat(t *testing.T) {
 	}
 	require.NotZero(t, checked, "the table must carry componentId cases")
 	assert.False(t, IsUUID(""), "an empty string is not a UUID")
+}
+
+// IsURI and IsURIReference are what a command uses to check a reference before
+// writing it, so each must give the verdict the schema's format gives.
+func TestIsURIAndIsURIReference_AgreeWithSchemaFormat(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "testdata", "shipped-format-cases.json"))
+	require.NoError(t, err, "read the shared format table")
+	var table struct {
+		Cases []shippedFormatCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+
+	checkers := map[string]func(string) bool{"systemRef": IsURIReference, "repositoryUrl": IsURI}
+	checked := map[string]int{}
+	for _, tc := range table.Cases {
+		check, ok := checkers[tc.Field]
+		if !ok {
+			continue
+		}
+		checked[tc.Field]++
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Valid, check(tc.Value), tc.Why)
+			assert.Equal(t, ValidateResults(formatCaseDocument(t, tc)).Valid, check(tc.Value),
+				"the exported check and the schema validator must agree")
+		})
+	}
+	assert.Equal(t, map[string]int{"systemRef": 33, "repositoryUrl": 9}, checked,
+		"the table must carry the uri-reference and uri cases")
 }

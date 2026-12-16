@@ -49,7 +49,7 @@ func TestEvidenceAddEvidence_Discovery(t *testing.T) {
 		{"group formats", []string{"--file", "*.txt", "--file", "nested/*.json", "--format", "raw-log", "--format", "x-json"}, []string{"a.txt", "b.txt", "nested/c.json"}, []string{"raw-log", "raw-log", "x-json"}},
 		{"directory", []string{"--from-dir", ".", "--format", "raw-log"}, []string{"a.txt", "b.txt"}, []string{"raw-log", "raw-log"}},
 		{"recursive", []string{"--from-dir", ".", "--recursive", "--format", "raw-log"}, []string{"a.txt", "b.txt", "nested/c.json"}, []string{"raw-log", "raw-log", "raw-log"}},
-		{"remote query unchanged", []string{"--uri", "https://example.test/report?x=[a]*", "--file", "a.txt", "--format", "x-remote", "--format", "raw-log"}, []string{"https://example.test/report?x=[a]*", "a.txt"}, []string{"x-remote", "raw-log"}},
+		{"remote query unchanged", []string{"--uri", "https://example.test/report?x=a*&y=b?", "--file", "a.txt", "--format", "x-remote", "--format", "raw-log"}, []string{"https://example.test/report?x=a*&y=b?", "a.txt"}, []string{"x-remote", "raw-log"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pkg := writeTestEvidence(t)

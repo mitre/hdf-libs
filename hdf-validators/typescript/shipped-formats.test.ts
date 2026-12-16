@@ -13,11 +13,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { validateResults } from './index.js';
+import { isUri, isUriReference, validateResults } from './index.js';
 
 interface ShippedFormatCase {
   name: string;
-  field: 'componentId' | 'startTime';
+  field: 'componentId' | 'startTime' | 'systemRef' | 'repositoryUrl';
   value: string;
   valid: boolean;
   why: string;
@@ -32,7 +32,16 @@ const cases = (
   ) as { cases: ShippedFormatCase[] }
 ).cases;
 
-/** Places the case's value at a real format-bearing site in hdf-results. */
+function componentsFor(tc: ShippedFormatCase): Record<string, unknown>[] {
+  if (tc.field === 'componentId') return [{ componentId: tc.value, type: 'host', name: 'h' }];
+  if (tc.field === 'repositoryUrl') return [{ type: 'repository', name: 'r', url: tc.value }];
+  return [];
+}
+
+/**
+ * Places the case's value at a real format-bearing site in hdf-results: systemRef
+ * at the root is uri-reference, and a repository component's url is uri.
+ */
 function documentFor(tc: ShippedFormatCase): Record<string, unknown> {
   const doc: Record<string, unknown> = {
     baselines: [
@@ -56,20 +65,42 @@ function documentFor(tc: ShippedFormatCase): Record<string, unknown> {
         ],
       },
     ],
-    components:
-      tc.field === 'componentId' ? [{ componentId: tc.value, type: 'host', name: 'h' }] : [],
+    components: componentsFor(tc),
     statistics: {},
   };
+  if (tc.field === 'systemRef') doc.systemRef = tc.value;
   return doc;
 }
 
 describe('shipped validators agree on format', () => {
-  it('covers both format-bearing fields', () => {
-    expect(new Set(cases.map((c) => c.field))).toEqual(new Set(['componentId', 'startTime']));
+  it('covers every format-bearing field', () => {
+    expect(new Set(cases.map((c) => c.field))).toEqual(
+      new Set(['componentId', 'startTime', 'systemRef', 'repositoryUrl']),
+    );
   });
 
   it.each(cases.map((c) => [c.name, c] as const))('%s', (_name, tc) => {
     const result = validateResults(documentFor(tc));
     expect(result.valid, `${tc.why}\ngot: ${JSON.stringify(result.errors ?? [])}`).toBe(tc.valid);
+  });
+});
+
+describe('isUri and isUriReference agree with the schema format', () => {
+  const checks = { systemRef: isUriReference, repositoryUrl: isUri } as const;
+  const rows = cases.filter((c): c is ShippedFormatCase & { field: keyof typeof checks } =>
+    c.field in checks,
+  );
+
+  it('the table carries the uri-reference and uri cases', () => {
+    expect(rows.filter((c) => c.field === 'systemRef')).toHaveLength(33);
+    expect(rows.filter((c) => c.field === 'repositoryUrl')).toHaveLength(9);
+  });
+
+  it.each(rows.map((c) => [c.name, c] as const))('%s', (_name, tc) => {
+    const verdict = checks[tc.field](tc.value);
+    expect(verdict, tc.why).toBe(tc.valid);
+    expect(verdict, 'the exported check and the schema validator must agree').toBe(
+      validateResults(documentFor(tc)).valid,
+    );
   });
 });

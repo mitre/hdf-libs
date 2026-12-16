@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1305,7 +1306,9 @@ func TestEvidenceUpdate_MatchesAReferenceDifferingOnlyInUnicodeNormalization(t *
 	doc := updatedPackage(t, pkgPath)
 	contents, _ := doc["contents"].([]any)
 	entry, _ := contents[len(contents)-1].(map[string]any)
-	stored := "scans/" + nfd
+	// Spelled as hdf records it: RFC 3986 §2 admits no raw non-ASCII, so the stored
+	// reference is the percent-encoded NFD bytes.
+	stored := "scans/" + (&url.URL{Path: nfd}).EscapedPath()
 	entry["uri"] = stored
 	entry["checksum"] = map[string]any{"algorithm": "sha256", "value": strings.Repeat("0", 64)}
 	patched, err := json.Marshal(doc)
@@ -1319,7 +1322,8 @@ func TestEvidenceUpdate_MatchesAReferenceDifferingOnlyInUnicodeNormalization(t *
 	updated := updatedPackage(t, out)
 	uris := contentURIs(t, updated)
 	assert.Contains(t, uris, stored, "the stored NFD spelling survives")
-	assert.NotContains(t, uris, "scans/"+nfc, "and no second entry is appended for one file")
+	assert.NotContains(t, uris, "scans/"+(&url.URL{Path: nfc}).EscapedPath(),
+		"and no second entry is appended for one file")
 	sum := evidenceDigestSum(src)
 	assert.Equal(t, hex.EncodeToString(sum[:]), checksumOf(t, updated, stored),
 		"and its checksum is refreshed, so the package does not fail its own verify")
