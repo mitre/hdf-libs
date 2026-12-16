@@ -25,13 +25,27 @@ Detected: Grype (confidence: 100%)
 
 $ hdf list scan-monday.json
 Baselines:    1
-Requirements: 89
-Components:   1
 
-  ✗ failed          89
+Requirements: 47
+
+Components:   1
+  containerImage    1
+
+Statuses:
+  ✓ passed          0
+  ✗ failed          47
+  ! error           0
+  ○ not_applicable  0
+  ? not_reviewed    0
+
+Amendments:   0 applied
+  expired           0
+  expiring ≤30d     0
+
+Compliance:   0.00% (raw 0.00%)
 ```
 
-One of those 89 is `Grype/CVE-2021-36159`, a vulnerability in the base image that your organization has already triaged. Remediation is scheduled, the risk is documented, and a POA&M exists. Without amendments, every scan re-raises it and every reviewer re-triages it.
+One of those 47 is `Grype/CVE-2021-36159`, a vulnerability in the base image that your organization has already triaged. Remediation is scheduled, the risk is documented, and a POA&M exists. Without amendments, every scan re-raises it and every reviewer re-triages it.
 
 ## Author the amendment once
 
@@ -156,18 +170,36 @@ $ hdf amend create --from waiver-spec.json -o cve-waivers.json
 Created cve-waivers.json with 1 amendments
 
 $ hdf amend apply --results scan-tuesday-amended.json --amendments cve-waivers.json -o scan-tuesday-final.json
+Applied 1 of 1 override(s)
 Merged output written to scan-tuesday-final.json
 
 $ hdf list scan-tuesday-final.json
 Baselines:    1
-Requirements: 89
-Components:   1
 
-  ✗ failed          88
-  ○ not_applicable  1
+Requirements: 47
+
+Components:   1
+  containerImage    1
+
+Statuses:
+  ✓ passed          0
+  ✗ failed          46  (1 by poam)
+  ! error           0
+  ○ not_applicable  1  (1 by waiver)
+  ? not_reviewed    0
+
+Amendments:   2 applied
+  poam              1
+  waiver            1
+  expired           0
+  expiring ≤30d     0
+
+Compliance:   0.00% (raw 0.00%)
 ```
 
 The waived requirement now reads `effectiveStatus: notApplicable` with `disposition: waiver`, and compliance rollups and threshold checks — which count by effective status — exclude it. The raw scanner result underneath is untouched, and the override records exactly who accepted the risk and until when.
+
+The summary says how much of the posture the amendments account for: each status line names the amendments governing requirements in it, the POA&M under `failed` included, and the Amendments block counts them by type, along with any that have lapsed and any that lapse within `--expiring-within` days (30 by default). `hdf list --json` carries the same numbers in an `amendments` object, and each per-type count equals `hdf query --disposition <type> --count` on the same file.
 
 ## Scaffolding at scale
 

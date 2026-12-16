@@ -53,6 +53,17 @@ func (o StatusOverrideInput) expired(ref time.Time) bool {
 	return !o.ExpiresAt.IsZero() && !o.ExpiresAt.After(ref)
 }
 
+// OverrideExpired reports whether an override or POA&M has lapsed as of ref: a
+// deadline at or before ref has passed, and a zero ExpiresAt never lapses. This is
+// the rule GoverningOverrideIndex applies, exported for callers that count lapsed
+// amendments rather than resolve the governing one. A zero ref means now.
+func OverrideExpired(o StatusOverrideInput, ref time.Time) bool {
+	if ref.IsZero() {
+		ref = time.Now()
+	}
+	return o.expired(ref)
+}
+
 // GoverningOverrideIndex returns the index of the most recently applied (by
 // AppliedAt) non-expired override among those for which eligible returns true,
 // or -1 when none qualifies. It generalizes governing-override selection to

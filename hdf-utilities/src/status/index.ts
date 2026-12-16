@@ -75,6 +75,17 @@ function isExpired(override: StatusOverrideInput, ref: Date): boolean {
 }
 
 /**
+ * Reports whether an override or POA&M has lapsed as of the reference instant: a
+ * deadline at or before it has passed, and no expiresAt never lapses. The rule
+ * {@link governingOverrideIndex} applies, exported for callers that count lapsed
+ * amendments. An undefined reference means now. Parity: OverrideExpired in
+ * go/status.go.
+ */
+export function overrideExpired(override: StatusOverrideInput, referenceTimestamp?: string): boolean {
+  return isExpired(override, refTime(referenceTimestamp));
+}
+
+/**
  * Selects the override that governs a requirement: the most recently applied
  * (by appliedAt) non-expired override that carries a status — matching the
  * schema's definition of disposition ("the most recent non-expired
