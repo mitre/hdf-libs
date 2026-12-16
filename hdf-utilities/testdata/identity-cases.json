@@ -1175,6 +1175,18 @@
       "componentId": "dfaf4ad0-261c-53b6-a0ea-381f5bdcf41e"
     },
     {
+      "name": "containerImage by explicit registry, repository and tag under the issuer emass.usaf.gov",
+      "seed": "d145e009-0f67-5dee-8aa0-c67174999819",
+      "component": {
+        "type": "containerImage",
+        "name": "n",
+        "registry": "GHCR.io",
+        "repository": "mitre/hdf",
+        "tag": "3.9.0"
+      },
+      "componentId": "4bb83fe3-b3bb-5e63-9da2-c536c5ee20d5"
+    },
+    {
       "name": "cloudAccount by provider and account under the issuer emass.usaf.gov",
       "seed": "d145e009-0f67-5dee-8aa0-c67174999819",
       "component": {

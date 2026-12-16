@@ -150,7 +150,7 @@ func TestComponentIdentityKey_FollowsTheSpecifiedFieldsPerType(t *testing.T) {
 
 func TestComponentUUID_DerivesFromTheSeedAndTheIdentityKey(t *testing.T) {
 	cases := loadIdentityCases(t).ComponentID
-	require.Len(t, cases, 13)
+	require.Len(t, cases, 14)
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			got, ok, err := ComponentUUID(tc.Seed, tc.Component)

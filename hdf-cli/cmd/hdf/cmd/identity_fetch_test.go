@@ -247,3 +247,17 @@ func TestFetch_EverySourceTakesNoValidate(t *testing.T) {
 		assert.NotNil(t, sub.Flags().Lookup(noValidateFlag), "fetch %s --%s", sub.Name(), noValidateFlag)
 	}
 }
+
+func TestFetch_UUIDV4GivesTheProjectARandomIDAndRecordsTheSystem(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := gvServer(t)
+	defer srv.Close()
+	out := filepath.Join(t.TempDir(), "out.json")
+	_, err := runFetchGV(t, "--url", srv.URL, "--project", "security-demo/juice-shop", "-o", out, "--system-id", cidSystem, "--uuid-v4")
+	require.NoError(t, err)
+	doc := readFetchedDoc(t, out)
+	ids := componentIDs(doc)
+	require.Len(t, ids, 1)
+	assertUUIDVersion(t, ids[0], 4)
+	assert.Equal(t, cidSystem, componentsOf(doc)[0]["externalIds"].(map[string]any)["systemUUID"])
+}

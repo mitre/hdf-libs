@@ -100,6 +100,10 @@ describe('componentIdentityKey', () => {
 });
 
 describe('componentUuid', () => {
+  it('covers every componentId in the table', () => {
+    expect(cases.componentId).toHaveLength(14);
+  });
+
   it.each(cases.componentId.map((c) => [c.name, c] as const))('%s', async (_n, tc) => {
     expect(await componentUuid(tc.seed, tc.component)).toBe(tc.componentId);
   });

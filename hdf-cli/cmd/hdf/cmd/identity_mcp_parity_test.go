@@ -98,3 +98,21 @@ func TestConvertBulkIDsAgreeWithMCPBatch(t *testing.T) {
 		assert.Equal(t, want, bulkComponentID(t, filepath.Join(root, "out"), name))
 	}
 }
+
+// Random ids cannot agree between two runs, so the MCP tool is checked for what
+// --uuid-v4 promises instead: a v4 id on every host and the system UUID recorded.
+func TestConvertThroughMCP_UUIDV4GivesRandomIDsAndRecordsTheSystem(t *testing.T) {
+	root := t.TempDir()
+	stageInRoot(t, root, "sample.nessus", converterFixturePath(t, "nessus-to-hdf", "input/sample.nessus"))
+	res := convertThroughMCP(t, root, map[string]any{"source": map[string]any{"path": "sample.nessus"}, "output": "out.json",
+		"systemId": cidSystem, "uuidV4": true})
+	require.False(t, res.IsError, "%+v", res.Content)
+	doc := readFetchedDoc(t, filepath.Join(root, "out.json"))
+	ids := componentIDs(doc)
+	require.Len(t, ids, 3)
+	for i, id := range ids {
+		assertUUIDVersion(t, id, 4)
+		assert.Equal(t, cidSystem, componentsOf(doc)[i]["externalIds"].(map[string]any)["systemUUID"])
+	}
+	assert.NotEqual(t, ids[0], ids[1])
+}
