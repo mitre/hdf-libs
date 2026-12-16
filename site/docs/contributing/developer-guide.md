@@ -654,7 +654,9 @@ Prefer a relative markdown link between docs pages; it sidesteps the question en
 
 ### Enforcement
 
-`pnpm run lint:doc-links` generates the site pages and then checks every internal link in the markdown — the generated pages included — against the base rules and against the file each one names. It covers what the VitePress build does not: the build rejects a dead markdown-to-markdown link, but it checks neither public assets nor raw HTML, and a doubled base is a well-formed link to a file that does not exist. CI additionally runs `node scripts/check-doc-links.mjs --dist site/.vitepress/dist` after the real build, which crawls the rendered HTML and is the exhaustive pass.
+`pnpm run lint:doc-links` builds the site and checks the rendered HTML, where every link already carries its final form — so the rules above are enforced by their outcome rather than by a second reading of the markdown. It covers what the VitePress build does not: the build rejects a dead markdown-to-markdown link, but it checks neither public assets nor raw HTML, and a doubled base is a well-formed link to a file that does not exist. It also checks `#anchor` targets, which VitePress never does, so a renamed heading fails the build instead of rotting. CI runs the same check in the schema-site job, which already has a build.
+
+The checker is [lychee](https://lychee.cli.rs/), pinned in `mise.toml`, with its settings in `lychee.toml`. `scripts/check-doc-links.mjs` stages the build under the configured base before handing it over, because lychee resolves a root-relative link by prefixing `--root-dir` and never strips a prefix. External links are deliberately not checked: doing that without a committed result cache produces failures that have nothing to do with the change under test.
 
 A generator that emits page markdown must keep the two prefixes separate; `site/generate-openapi-docs.mjs` holds them as `MD_ASSETS` and `RAW_HTML_ASSETS`, derived from one `SITE_BASE`, because a single shared constant is what shipped the doubled-base 404.
 

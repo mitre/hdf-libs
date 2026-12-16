@@ -2,153 +2,92 @@
 /**
  * Fail the build on a docs-site link that will not resolve once rendered.
  *
- * VitePress rejects a dead markdown-to-markdown link but checks neither public
- * assets nor raw HTML, and it prepends `base` to an absolute MARKDOWN link while
- * leaving raw HTML alone. So the base written into a markdown link doubles —
- * `/hdf-libs/hdf-libs/...`, a 404 that shipped on the OpenAPI page — and the base
- * omitted from raw HTML is never added. Neither fails a build. The base comes
- * from the site config, so the value has one source.
+ * VitePress checks markdown-to-markdown links and nothing else: not public
+ * assets, not raw HTML, and not the base it prepends to an absolute markdown
+ * link while leaving raw HTML alone. lychee reads the BUILT site, where every
+ * link carries its final form. Its --root-dir prepends rather than strips, so
+ * the build is staged under its deployed base first, read from the site config
+ * so the base still has one source.
  */
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
-import { join, dirname, relative, posix } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, symlinkSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SITE_DIR = join(REPO_ROOT, 'site');
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'cache']);
+const SITE_CONFIG = join(REPO_ROOT, 'site', '.vitepress', 'config.mjs');
+const LYCHEE_CONFIG = join(REPO_ROOT, 'lychee.toml');
+const DEFAULT_DIST = join(REPO_ROOT, 'site', '.vitepress', 'dist');
 
-/** The base VitePress is configured with, trailing slash stripped: '/hdf-libs'. */
+/** A floor on links examined, so a glob that matches nothing cannot pass. */
+const MIN_LINKS = 5000;
+
+/** The base VitePress is configured with, stripped to a bare path segment. */
 export function siteBase(configText) {
   const match = /^\s*base:\s*['"]([^'"]+)['"]/m.exec(configText);
   if (!match) throw new Error('check-doc-links: no base found in the VitePress config');
-  return match[1].replace(/\/+$/, '');
+  return match[1].replace(/^\/+|\/+$/g, '');
 }
 
-/**
- * Links in one markdown file, each tagged with who resolves the base for it.
- * `html` is a literal element, which nothing rewrites; `component` is a Vue prop,
- * which the component passes through withBase, as markdown links are rewritten.
- */
-export function extractLinks(markdown) {
-  const links = [];
-  // Code is prose ABOUT links, not links — a guide showing the wrong form on purpose
-  // must not fail the check. Fenced blocks first, then inline spans.
-  const body = markdown
-    .replace(/```[\s\S]*?```/g, '')
-    .replace(/~~~[\s\S]*?~~~/g, '')
-    .replace(/`[^`\n]*`/g, '');
-  for (const m of body.matchAll(/\[[^\]]*\]\(\s*([^)\s]+)/g)) {
-    links.push({ target: m[1], kind: 'markdown' });
-  }
-  for (const tag of body.matchAll(/<([A-Za-z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
-    const kind = /^[A-Z]/.test(tag[1]) ? 'component' : 'html';
-    for (const attr of tag[2].matchAll(/\b(?:href|src)=["']([^"']+)["']/g)) {
-      links.push({ target: attr[1], kind });
+// Laying the build out under its deployed base is what makes a root-relative
+// link resolve: --root-dir prepends the whole link path to the directory given.
+function stage(distDir, base) {
+  const root = mkdtempSync(join(tmpdir(), 'hdf-doc-links-'));
+  const target = join(root, base);
+  mkdirSync(dirname(target), { recursive: true });
+  symlinkSync(distDir, target);
+  return root;
+}
+
+export function checkBuiltSite(distDir, base) {
+  const stagingRoot = stage(distDir, base);
+  try {
+    const run = spawnSync('lychee', [
+      '--config', LYCHEE_CONFIG,
+      '--root-dir', stagingRoot,
+      '--format', 'json',
+      join(distDir, '**', '*.html'),
+    ], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    if (run.error?.code === 'ENOENT') {
+      throw new Error('check-doc-links: lychee not on PATH — run it through mise');
     }
+    if (!run.stdout) throw new Error(`check-doc-links: lychee wrote no report: ${run.stderr}`);
+    const report = JSON.parse(run.stdout);
+    const problems = Object.entries(report.error_map ?? {}).flatMap(([file, errors]) =>
+      errors.map((error) => ({
+        file: file.startsWith(distDir) ? file.slice(distDir.length) : file,
+        line: error.span?.line ?? '?',
+        target: error.url.replace(`file://${stagingRoot}`, ''),
+        why: error.status?.text ?? 'did not resolve',
+      })));
+    return { problems, checked: report.total ?? 0 };
+  } finally {
+    rmSync(stagingRoot, { recursive: true, force: true });
   }
-  return links;
-}
-
-const EXTERNAL = /^(https?:|mailto:|tel:|data:|javascript:|\/\/)/i;
-
-/**
- * Why `target` cannot resolve, or null when it can. The kind selects the base
- * rule: only a literal HTML element must carry the base itself.
- */
-export function linkProblem({ target, kind }, { base, pageDir, resolveAbsolute }) {
-  const raw = kind === 'html';
-  if (EXTERNAL.test(target) || target.startsWith('#')) return null;
-  const path = target.split('#')[0].split('?')[0];
-  if (!path) return null;
-  if (!path.startsWith('/')) {
-    return resolveAbsolute(posix.normalize(posix.join(pageDir, path))) ? null
-      : `relative target does not exist: ${path}`;
-  }
-  const prefixed = path === base || path.startsWith(`${base}/`);
-  if (raw && !prefixed) return `a literal HTML element must carry the ${base} base; nothing adds it`;
-  if (!raw && prefixed) return `${kind} must omit the ${base} base, which is added later (it would double)`;
-  const site = raw ? path.slice(base.length) : path;
-  return resolveAbsolute(site) ? null : `target does not exist: ${site}`;
-}
-
-function walk(dir, test, out = []) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) continue;
-      walk(join(dir, entry.name), test, out);
-    } else if (test(entry.name)) out.push(join(dir, entry.name));
-  }
-  return out;
-}
-
-/** True when a site-root-absolute path names a renderable page or a public asset. */
-function makeAbsoluteResolver(siteDir) {
-  return (sitePath) => {
-    const clean = sitePath.replace(/^\/+/, '');
-    const candidates = [
-      join(siteDir, clean),
-      join(siteDir, `${clean}.md`),
-      join(siteDir, clean, 'index.md'),
-      join(siteDir, 'public', clean),
-      join(siteDir, 'public', clean, 'index.json'),
-    ];
-    return candidates.some((c) => existsSync(c) && !statSync(c).isDirectory());
-  };
-}
-
-/** Every unresolvable link in the site's markdown, generated pages included. */
-export function scanMarkdown(siteDir, base) {
-  const resolveAbsolute = makeAbsoluteResolver(siteDir);
-  const problems = [];
-  let checked = 0;
-  for (const file of walk(siteDir, (n) => n.endsWith('.md'))) {
-    const pageDir = `/${posix.dirname(relative(siteDir, file).split(/[\\/]/).join('/'))}`;
-    for (const link of extractLinks(readFileSync(file, 'utf8'))) {
-      checked++;
-      const why = linkProblem(link, { base, pageDir, resolveAbsolute });
-      if (why) problems.push({ file: relative(REPO_ROOT, file), target: link.target, why });
-    }
-  }
-  return { problems, checked };
-}
-
-/** Every unresolvable internal link in built HTML — exhaustive, needs a build. */
-export function scanDist(distDir, base) {
-  const problems = [];
-  let checked = 0;
-  for (const file of walk(distDir, (n) => n.endsWith('.html'))) {
-    const rel = `/${relative(distDir, file).split(/[\\/]/).join('/')}`;
-    for (const { target } of extractLinks(readFileSync(file, 'utf8'))) {
-      if (EXTERNAL.test(target) || target.startsWith('#')) continue;
-      const path = target.split('#')[0].split('?')[0];
-      if (!path) continue;
-      checked++;
-      const inDist = path.startsWith(`${base}/`) ? path.slice(base.length)
-        : path.startsWith('/') ? path
-          : posix.normalize(posix.join(posix.dirname(rel), path));
-      const clean = inDist.replace(/^\/+/, '');
-      const ok = [clean, `${clean}.html`, posix.join(clean, 'index.html')]
-        .some((c) => existsSync(join(distDir, c)) && !statSync(join(distDir, c)).isDirectory());
-      if (!ok) problems.push({ file: rel, target, why: `built output has no ${inDist}` });
-    }
-  }
-  return { problems, checked };
 }
 
 function main(argv) {
-  const base = siteBase(readFileSync(join(SITE_DIR, '.vitepress', 'config.mjs'), 'utf8'));
-  const distFlag = argv.indexOf('--dist');
-  const { problems, checked } = distFlag === -1
-    ? scanMarkdown(SITE_DIR, base)
-    : scanDist(join(REPO_ROOT, argv[distFlag + 1]), base);
-  const mode = distFlag === -1 ? 'markdown sources' : 'built output';
-  if (problems.length === 0) {
-    console.log(`check-doc-links: ok — ${checked} internal link(s) in the ${mode} resolve (base ${base})`);
-    return 0;
+  const distDir = resolve(REPO_ROOT, argv[0] ?? DEFAULT_DIST);
+  if (!existsSync(distDir)) {
+    console.error(`check-doc-links: no build at ${distDir} — build the site first`);
+    return 1;
   }
-  for (const p of problems) console.error(`check-doc-links: ${p.file}: ${p.target} — ${p.why}`);
-  console.error(`check-doc-links: ${problems.length} unresolvable link(s) in the ${mode}`);
-  return 1;
+  const base = siteBase(readFileSync(SITE_CONFIG, 'utf8'));
+  const { problems, checked } = checkBuiltSite(distDir, base);
+  for (const p of problems) {
+    console.error(`check-doc-links: ${p.file}:${p.line}: ${p.target} — ${p.why}`);
+  }
+  if (problems.length > 0) {
+    console.error(`check-doc-links: ${problems.length} unresolvable link(s) in the built site`);
+    return 1;
+  }
+  if (checked < MIN_LINKS) {
+    console.error(`check-doc-links: only ${checked} link(s) examined, floor is ${MIN_LINKS}`);
+    return 1;
+  }
+  console.log(`check-doc-links: ok — ${checked} link(s) in the built site resolve (base /${base})`);
+  return 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));

@@ -29,7 +29,7 @@
     "lint:published-deps": "node --test scripts/test/check-published-deps.test.mjs && node scripts/check-published-deps.mjs",
     "lint:overrides": "node --test scripts/test/check-override-freshness.test.mjs && node scripts/check-override-freshness.mjs",
     "lint:generated-html": "node scripts/check-generated-html.mjs",
-    "lint:doc-links": "pnpm --filter @mitre/hdf-schema-site run generate && node --test scripts/test/check-doc-links.test.mjs && node scripts/check-doc-links.mjs",
+    "lint:doc-links": "pnpm --filter @mitre/hdf-schema-site run build && node --test scripts/test/check-doc-links.test.mjs && node scripts/check-doc-links.mjs",
     "lint:comments": "node --test scripts/test/check-comment-length.test.mjs && node scripts/check-comment-length.mjs",
     "lint:matrix-wiring": "node --test scripts/test/check-openapi-matrix-wiring.test.mjs && node scripts/check-openapi-matrix-wiring.mjs",
     "lint:workflows": "for t in jactionlint shellcheck; do command -v \"$t\" >/dev/null 2>&1 || { echo \"lint:workflows: $t is not installed; run: mise install, then mise exec -- pnpm lint:workflows\" >&2; exit 1; }; done; jactionlint",
