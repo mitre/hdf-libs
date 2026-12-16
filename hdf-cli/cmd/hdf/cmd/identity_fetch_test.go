@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
@@ -130,20 +133,78 @@ func TestFetch_GroupComponentIDRefusalsComeBeforeFetching(t *testing.T) {
 	}
 }
 
+// fetchSourceArgs gives each fetch source its required flags, aimed at a port
+// nothing listens on, so a refusal that must come before any request can be
+// checked on every source.
+var fetchSourceArgs = map[string][]string{
+	"aws-config":             {"--region", "us-east-1"},
+	"aws-securityhub":        {"--region", "us-east-1"},
+	"defectdojo":             {"--url", "http://127.0.0.1:1"},
+	"gitlab":                 {"--url", "http://127.0.0.1:1", "--project", "my-project", "--job", "semgrep-sast"},
+	"gitlab-vulnerabilities": {"--url", "http://127.0.0.1:1", "--project", "security-demo/juice-shop"},
+	"sonarqube":              {"--url", "http://127.0.0.1:1", "--project-key", "proj"},
+	"splunk":                 {"--url", "http://127.0.0.1:1", "--index", "hdf", "--guid", "abc123"},
+}
+
+// runFetchSource runs one fetch source with its required flags, the output
+// path given positionally, and extra flags after them.
+func runFetchSource(t *testing.T, source, out string, extra ...string) error {
+	t.Helper()
+	cmd := NewFetchCmd()
+	cmd.SetOut(new(bytes.Buffer))
+	cmd.SetErr(new(bytes.Buffer))
+	args := append([]string{source}, fetchSourceArgs[source]...)
+	cmd.SetArgs(append(append(args, out), extra...))
+	return cmd.Execute()
+}
+
+func TestFetchSourceArgs_NameEverySource(t *testing.T) {
+	var names []string
+	for _, sub := range NewFetchCmd().Commands() {
+		names = append(names, sub.Name())
+	}
+	assert.ElementsMatch(t, names, slices.Collect(maps.Keys(fetchSourceArgs)))
+}
+
 func TestFetch_IDFlagsApplyToHDFOutputOnly(t *testing.T) {
-	t.Setenv("GITLAB_TOKEN", "tok")
-	for _, flag := range [][]string{{"--system-id", cidSystem}, {"--component-id", cidSupplied}, {"--uuid-issuer", "emass.usaf.gov"}, {"--uuid-v4"}} {
-		out := filepath.Join(t.TempDir(), "raw.json")
-		_, err := runFetchGV(t, append([]string{"--url", "http://127.0.0.1:1", "--project", "security-demo/juice-shop", "--format", "raw", "-o", out}, flag...)...)
-		require.ErrorContains(t, err, flag[0]+" applies to --format hdf only", flag[0])
+	for _, sub := range NewFetchCmd().Commands() {
+		if sub.Flags().Lookup("format") == nil {
+			continue
+		}
+		for _, flag := range [][]string{{"--system-id", cidSystem}, {"--component-id", cidSupplied}, {"--uuid-issuer", "emass.usaf.gov"}, {"--uuid-v4"}} {
+			out := filepath.Join(t.TempDir(), "raw.json")
+			err := runFetchSource(t, sub.Name(), out, append([]string{"--format", "raw"}, flag...)...)
+			require.ErrorContains(t, err, flag[0]+" applies to --format hdf only", "%s %s", sub.Name(), flag[0])
+			assert.NoFileExists(t, out)
+		}
+	}
+}
+
+func TestFetch_InvalidFormatIsRefusedBeforeFetching(t *testing.T) {
+	for _, sub := range NewFetchCmd().Commands() {
+		if sub.Flags().Lookup("format") == nil {
+			continue
+		}
+		out := filepath.Join(t.TempDir(), "out.json")
+		err := runFetchSource(t, sub.Name(), out, "--format", "xml")
+		require.ErrorContains(t, err, `invalid --format value "xml": must be "hdf" or "raw"`, sub.Name())
 		assert.NoFileExists(t, out)
 	}
 }
 
+// No source reads its credentials before the id flags are checked, so the
+// refusal holds with every token unset.
 func TestFetch_InvalidSystemIDIsRefusedBeforeFetching(t *testing.T) {
-	t.Setenv("GITLAB_TOKEN", "tok")
-	_, err := runFetchGV(t, "--url", "http://127.0.0.1:1", "--project", "security-demo/juice-shop", "--system-id", "not-a-uuid")
-	require.ErrorContains(t, err, "invalid --system-id")
+	for _, name := range []string{"GITLAB_TOKEN", "GLAB_TOKEN", "SONARQUBE_TOKEN", "SPLUNK_TOKEN", "DEFECTDOJO_API_TOKEN"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("GLAB_CONFIG_DIR", t.TempDir())
+	for source := range fetchSourceArgs {
+		out := filepath.Join(t.TempDir(), "out.json")
+		err := runFetchSource(t, source, out, "--system-id", "not-a-uuid")
+		require.ErrorContains(t, err, "invalid --system-id", source)
+		assert.NoFileExists(t, out)
+	}
 }
 
 // Two components with one identity would get one id, so the write is refused.

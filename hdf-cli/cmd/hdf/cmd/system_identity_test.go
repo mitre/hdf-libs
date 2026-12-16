@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
+	bom "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/bom"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	testhdf "github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
@@ -399,4 +401,95 @@ func TestSystemCreate_RefusesTwoComponentsWithOneIdentityBeforeWriting(t *testin
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "the same identity")
 	assert.NoFileExists(t, out)
+}
+
+// The existing components reach the id check unvalidated when the function is
+// called directly, so a malformed one is an error, not a panic.
+func TestUpdateComponentsReconcile_MalformedExistingComponentIsAnError(t *testing.T) {
+	data, err := os.ReadFile(bomFixturePath(t, "spdx-ai-model-2.json"))
+	require.NoError(t, err)
+	var bomDoc map[string]interface{}
+	require.NoError(t, json.Unmarshal(data, &bomDoc))
+	_, _, err = updateComponentsReconcile([]interface{}{"not-a-component"}, data, bomDoc, bom.FormatSPDX3AI, "ai.spdx.json",
+		false, true, hdfdoc.IDOptions{SystemID: idSystem})
+	require.EqualError(t, err, "component at index 0 is not an object")
+}
+
+// Every field a results component carries that the system component keeps is
+// copied, and its labels become the targetSelector.
+func TestBuildComponentFromTarget_CarriesTheComponentForward(t *testing.T) {
+	boms := []any{map[string]any{"bomType": "sbom", "uniqueId": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"}}
+	target := map[string]any{
+		"name":        "web01",
+		"type":        "host",
+		"componentId": idHostUnderSys,
+		"fqdn":        "web01.example.gov",
+		"osName":      "rhel",
+		"version":     "9.4",
+		"description": "RHEL 9 web tier",
+		"boms":        boms,
+		"externalIds": map[string]any{"systemUUID": idSystem},
+		"labels":      map[string]any{"env": "prod"},
+	}
+	assert.Equal(t, map[string]any{
+		"name":           "web01",
+		"type":           "host",
+		"baselineRefs":   []string{"RHEL9-STIG"},
+		"componentId":    idHostUnderSys,
+		"fqdn":           "web01.example.gov",
+		"osName":         "rhel",
+		"version":        "9.4",
+		"description":    "RHEL 9 web tier",
+		"boms":           boms,
+		"externalIds":    map[string]any{"systemUUID": idSystem},
+		"targetSelector": map[string]any{"env": "prod"},
+	}, buildComponentFromTarget(target, []string{"RHEL9-STIG"}))
+}
+
+func TestWriteSystemDoc_FailuresWriteNothing(t *testing.T) {
+	host := func() []map[string]any {
+		return []map[string]any{{"name": "web01", "type": "host", "fqdn": "web01.example.gov"}}
+	}
+	notADir := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
+	for _, tc := range []struct {
+		name       string
+		components []map[string]any
+		ids        hdfdoc.IDOptions
+		out        string
+		want       string
+	}{
+		{"bad issuer", host(), hdfdoc.IDOptions{Issuer: "some_grc.com"}, "", "is not a bare host"},
+		{"schema", []map[string]any{{"name": "web01", "type": "server"}}, hdfdoc.IDOptions{}, "", "system document failed validation before write"},
+		{"write", host(), hdfdoc.IDOptions{}, filepath.Join(notADir, "system.json"), "failed to write system document"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := tc.out
+			if out == "" {
+				out = filepath.Join(t.TempDir(), "system.json")
+			}
+			err := writeSystemDoc("Web Tier", tc.components, out, systemCreateOpts{ids: tc.ids})
+			require.ErrorContains(t, err, tc.want)
+			assert.NoFileExists(t, out)
+		})
+	}
+}
+
+func TestSystemSet_FailuresLeaveTheInputUnchanged(t *testing.T) {
+	results := writeIdentityResults(t)
+	_, _, err := executeCommand("system", "set", results, "--name", "Web Tier")
+	require.ErrorContains(t, err, "system document "+results)
+
+	sys := filepath.Join(t.TempDir(), "system.json")
+	_, _, err = executeCommand("system", "create", results, "-o", sys)
+	require.NoError(t, err)
+	before, err := os.ReadFile(sys)
+	require.NoError(t, err)
+	notADir := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
+	_, _, err = executeCommand("system", "set", sys, "--name", "Web Tier", "-o", filepath.Join(notADir, "system.json"))
+	require.ErrorContains(t, err, "failed to write system document")
+	after, err := os.ReadFile(sys)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
 }

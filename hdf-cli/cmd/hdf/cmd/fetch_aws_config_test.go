@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -248,4 +249,16 @@ func TestFetchAWSConfigCmd_FetchErrorIsFailure(t *testing.T) {
 	code, _ := ExitStatus(err)
 	assert.Equal(t, 1, code)
 	assert.Contains(t, err.Error(), "failed to fetch AWS Config data: api error ThrottlingException: slow down")
+}
+
+// The export's rule ARN names account 123456789012, so the account component is
+// keyed by it. Expected id from CPython's uuid.uuid5(<system id>,
+// "cloudAccount:provider=aws&accountId=123456789012").
+func TestFetchAWSConfigCmd_SystemIDKeysTheAccountComponent(t *testing.T) {
+	withStubAWSConfigFetcher(t, stubAWSConfigFetcher{res: awsconfigfetch.FetchResult{Data: []byte(oneRuleExport)}})
+	out := filepath.Join(t.TempDir(), "out.json")
+	_, _, err := executeCommand("fetch", "aws-config", "--region", "us-east-1", out, "--system-id", cidSystem)
+	require.NoError(t, err)
+	doc := readFetchedDoc(t, out)
+	assert.Equal(t, []any{"19a61cee-0ef0-5b57-9866-ab0dd049c203"}, componentIDs(doc))
 }

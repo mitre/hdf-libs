@@ -33,16 +33,23 @@ func securityHubServer(t *testing.T) *atomic.Int32 {
 		_, _ = w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
+	awsEndpointEnv(t, srv.URL)
+	return calls
+}
 
+// awsEndpointEnv points the AWS SDK at url with dummy static credentials, one
+// attempt per call, and no shared config from the host.
+func awsEndpointEnv(t *testing.T, url string) {
+	t.Helper()
 	home := t.TempDir()
-	t.Setenv("AWS_ENDPOINT_URL", srv.URL)
+	t.Setenv("AWS_ENDPOINT_URL", url)
+	t.Setenv("AWS_MAX_ATTEMPTS", "1")
 	t.Setenv("AWS_CONFIG_FILE", filepath.Join(home, "config"))
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(home, "credentials"))
 	t.Setenv("AWS_PROFILE", "")
 	t.Setenv("AWS_ACCESS_KEY_ID", "test")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "test")
 	t.Setenv("AWS_SESSION_TOKEN", "")
-	return calls
 }
 
 // The same AWS account reached two ways: a system made from an exported Security
