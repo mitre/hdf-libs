@@ -102,10 +102,13 @@ func TestSystemAmend_KeepsEveryComponentIDAndReference(t *testing.T) {
 			for _, id := range after {
 				present[id] = true
 			}
+			var refs []string
 			for _, path := range referrers {
-				for _, r := range componentRefs(t, path) {
-					assert.True(t, present[r], "%s componentRef %s names a component of the amended system", filepath.Base(path), r)
-				}
+				refs = append(refs, componentRefs(t, path)...)
+			}
+			assert.Equal(t, []string{*ref(1), *ref(2), *ref(3)}, refs, "the plan, amendments and evidence references read back")
+			for _, r := range refs {
+				assert.True(t, present[r], "componentRef %s names a component of the amended system", r)
 			}
 			for _, c := range componentsOf(amended) {
 				assert.Equal(t, idSystem, c["externalIds"].(map[string]any)["systemUUID"], c["name"])

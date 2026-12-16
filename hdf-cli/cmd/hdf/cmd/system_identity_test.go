@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	testhdf "github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,34 +18,31 @@ import (
 // code under test, from host:fqdn=web01.example.gov and
 // cloudAccount:provider=aws&accountId=123456789012.
 const (
-	idSystem        = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
-	idHostUnderSys  = "683e26af-bcd1-56da-b583-cb1e94dd4509"
-	idAcctUnderSys  = "1b1890cc-5086-5a58-ab55-633d730278d4"
-	idHostUnderIss  = "0ad8ffad-f009-532a-92d7-ae277f3746a8"
-	idAcctUnderIss  = "dfcf5cc0-d127-54d5-9f6e-73e0b3454225"
-	idHostUnseeded  = "115350e1-a875-5b0c-a871-9290787673d5"
-	idAcctUnseeded  = "bb640e99-6e5e-515a-9003-b6e823c72b02"
-	identityResults = `{
-  "baselines": [{
-    "name": "RHEL9-STIG",
-    "integrity": {"algorithm": "sha256", "checksum": "0000000000000000000000000000000000000000000000000000000000000000"},
-    "supports": [], "requirements": [], "groups": [], "depends": [], "inputs": []
-  }],
-  "components": [
-    {"name": "web01", "type": "host", "fqdn": "web01.example.gov", "ipAddress": "10.0.0.5", "osName": "rhel"},
-    {"name": "AWS Account 123456789012", "type": "cloudAccount", "provider": "aws", "accountId": "123456789012", "region": "us-east-1"},
-    {"name": "JFrog Xray Scan", "type": "application"}
-  ],
-  "statistics": {"duration": 1},
-  "generator": {"name": "inspec", "version": "5.0"}
-}`
+	idSystem       = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+	idHostUnderSys = "683e26af-bcd1-56da-b583-cb1e94dd4509"
+	idAcctUnderSys = "1b1890cc-5086-5a58-ab55-633d730278d4"
+	idHostUnderIss = "0ad8ffad-f009-532a-92d7-ae277f3746a8"
+	idAcctUnderIss = "dfcf5cc0-d127-54d5-9f6e-73e0b3454225"
+	idHostUnseeded = "115350e1-a875-5b0c-a871-9290787673d5"
+	idAcctUnseeded = "bb640e99-6e5e-515a-9003-b6e823c72b02"
 )
 
+// writeIdentityResults writes a schema-valid results document with a host, a
+// cloud account and an application that carries none of its identity fields.
 func writeIdentityResults(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "results.json")
-	require.NoError(t, os.WriteFile(path, []byte(identityResults), 0o600))
-	return path
+	aws := hdf.Aws
+	doc := testhdf.Doc(testhdf.Baseline("RHEL9-STIG", testhdf.Req("SV-257777r925318_rule")))
+	doc.Components = []hdf.Component{
+		testhdf.Component("web01", hdf.Host, func(c *hdf.Component) {
+			c.FQDN, c.IPAddress, c.OSName = hdfutil.Ptr("web01.example.gov"), hdfutil.Ptr("10.0.0.5"), hdfutil.Ptr("rhel")
+		}),
+		testhdf.Component("AWS Account 123456789012", hdf.CloudAccount, func(c *hdf.Component) {
+			c.Provider, c.AccountID, c.Region = &aws, hdfutil.Ptr("123456789012"), hdfutil.Ptr("us-east-1")
+		}),
+		testhdf.Component("JFrog Xray Scan", hdf.Application),
+	}
+	return writeDoc(t, t.TempDir(), "results.json", doc)
 }
 
 func readSystemDoc(t *testing.T, path string) map[string]any {
@@ -387,19 +387,15 @@ func TestSystemUpdateComponent_RefusesIDFlagsWhereNothingIsAppended(t *testing.T
 }
 
 func TestSystemCreate_RefusesTwoComponentsWithOneIdentityBeforeWriting(t *testing.T) {
-	var doc map[string]any
-	require.NoError(t, json.Unmarshal([]byte(identityResults), &doc))
-	doc["components"] = []any{
-		map[string]any{"name": "web01", "type": "host", "fqdn": "web01.example.gov"},
-		map[string]any{"name": "WEB01", "type": "host", "fqdn": "WEB01.example.gov."},
+	doc := testhdf.Doc(testhdf.Baseline("RHEL9-STIG", testhdf.Req("SV-257777r925318_rule")))
+	doc.Components = []hdf.Component{
+		testhdf.Component("web01", hdf.Host, func(c *hdf.Component) { c.FQDN = hdfutil.Ptr("web01.example.gov") }),
+		testhdf.Component("WEB01", hdf.Host, func(c *hdf.Component) { c.FQDN = hdfutil.Ptr("WEB01.example.gov.") }),
 	}
-	data, err := json.Marshal(doc)
-	require.NoError(t, err)
-	results := filepath.Join(t.TempDir(), "results.json")
-	require.NoError(t, os.WriteFile(results, data, 0o600))
+	results := writeDoc(t, t.TempDir(), "results.json", doc)
 
 	out := filepath.Join(t.TempDir(), "system.json")
-	_, _, err = executeCommand("system", "create", results, "--system-id", idSystem, "-o", out)
+	_, _, err := executeCommand("system", "create", results, "--system-id", idSystem, "-o", out)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "the same identity")
 	assert.NoFileExists(t, out)
