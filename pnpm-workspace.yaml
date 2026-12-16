@@ -133,6 +133,11 @@ auditConfig:
     # dev-server path check); 5.4.21 is the last 5.x and fixes start at 6.4.4, so it
     # clears with the same vitepress 2.x bump (tracked: hdf-libs-34nl).
     - "GHSA-587h-7wmj-h5pm"
+    # GHSA-p4f5-76q4-ffq7 — vite dev server reachable over the network permits
+    # remote code execution; affects >=4.0.0 <6.4.6, so vite 5.4.21 under vitepress
+    # 1.x has no fix. It is only the docs site's dev server, never shipped code; it
+    # clears with the same vitepress 2.x bump (tracked: hdf-libs-34nl).
+    - "GHSA-p4f5-76q4-ffq7"
     # GHSA-fc5q-39xc-vjpf — picomatch <=4.0.7 ReDoS on crafted extglobs; no
     # patched release exists (4.0.7 is the latest). It reaches us only through
     # dev tooling (vite, vitest, tsdown, tinyglobby, fdir, lint-staged) matching
