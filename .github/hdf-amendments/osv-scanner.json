@@ -1,5 +1,5 @@
 {
-  "name": "waivers-2026-11-18",
+  "name": "waivers-2026-12-16",
   "overrides": [
     {
       "appliedAt": "2026-09-07T15:01:58Z",
@@ -154,6 +154,22 @@
       },
       "reason": "GHSA-3g3m-2fjr-6pw4: glob 9.0.0 through 14.0.1 can keep walking the filesystem after an AbortSignal has cancelled the search; the first fixed release is 14.0.2. glob 10.5.0 reaches this repo only through testcontainers 12.2.1 (archiver 7 -> archiver-utils 5, which requires glob ^10), a devDependency of the SIEM service test harness; no published package depends on it, testcontainers' latest release still requires archiver 7, and the harness globs its own checked-in paths without an AbortSignal, so no untrusted pattern or cancellation reaches it. pnpm audit does not fail on this medium advisory, so only the OSV gate needs the adjudication; it clears when testcontainers moves off archiver 7.",
       "requirementId": "CVE-2026-118773",
+      "status": "notApplicable",
+      "type": "waiver"
+    },
+    {
+      "appliedAt": "2026-12-16T22:45:00Z",
+      "appliedBy": {
+        "identifier": "wdower",
+        "type": "username"
+      },
+      "expiresAt": "2026-12-31T23:59:59Z",
+      "previousChecksum": {
+        "algorithm": "sha256",
+        "value": "5c89de9e3685243cd5036695079850345f262dced3398569b5aa91d1535a4f73"
+      },
+      "reason": "GHSA-p4f5-76q4-ffq7: remote code execution through the __vite-browser-external virtual module, against a vite dev server reachable over the network. This repo starts no such server: the only dev server is `vitepress dev` for the documentation site, invoked with no --host and no host setting, so it binds loopback, and CI runs `vitepress build` rather than `dev`. vite 5.4.21 reaches this repo only as a transitive dev dependency of vitepress under the documentation site, which is not a published package, and the prod audit is clean. The affected range ends at 6.4.6 and no 5.x fix exists, so it clears with the vitepress 2.x bump (hdf-libs-34nl) that governs the vite entries above.",
+      "requirementId": "CVE-2026-140097",
       "status": "notApplicable",
       "type": "waiver"
     }
