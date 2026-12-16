@@ -61,9 +61,10 @@ export async function deriveUuidV5(namespace: string, name: string): Promise<str
   try {
     ns = parseUuid(namespace).uuid;
   } catch (err) {
-    throw new Error(`namespace: ${(err as Error).message}`);
+    throw new Error(`namespace: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const nsBytes = Uint8Array.from(ns.replace(/-/g, '').match(/../g)!, (h) => Number.parseInt(h, 16));
+  const hex = ns.replace(/-/g, '');
+  const nsBytes = Uint8Array.from({ length: 16 }, (_, i) => Number.parseInt(hex.slice(2 * i, 2 * i + 2), 16));
   const nameBytes = new TextEncoder().encode(name);
   const input = new Uint8Array(nsBytes.length + nameBytes.length);
   input.set(nsBytes);
@@ -76,6 +77,7 @@ export async function deriveUuidV5(namespace: string, name: string): Promise<str
 }
 
 const HOST_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const LEADING_WEB_SCHEME = /^https?:\/\//i;
 
 /**
  * Reduces an issuer to a bare lowercase host: a leading http:// or https:// and a
@@ -83,12 +85,7 @@ const HOST_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
  */
 export function canonicalIssuer(s: string): string {
   let h = s;
-  for (const scheme of ['https://', 'http://']) {
-    if (h.slice(0, scheme.length).toLowerCase() === scheme) {
-      h = h.slice(scheme.length);
-      break;
-    }
-  }
+  h = h.replace(LEADING_WEB_SCHEME, '');
   if (h.endsWith('/')) h = h.slice(0, -1);
   if (h.endsWith('.')) h = h.slice(0, -1);
   h = h.toLowerCase();
@@ -116,7 +113,7 @@ export async function componentUuid(
   try {
     parseUuid(seed);
   } catch (err) {
-    throw new Error(`seed: ${(err as Error).message}`);
+    throw new Error(`seed: ${err instanceof Error ? err.message : String(err)}`);
   }
   const key = componentIdentityKey(component);
   return key === undefined ? undefined : deriveUuidV5(seed, key);

@@ -82,19 +82,16 @@ func DeriveUUIDv5(namespace, name string) (string, error) {
 	return uuid.NewSHA1(uuid.MustParse(ns), []byte(name)).String(), nil
 }
 
-var rxHostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+var (
+	rxHostLabel        = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	rxLeadingWebScheme = regexp.MustCompile(`(?i)^https?://`)
+)
 
 // CanonicalIssuer reduces an issuer to a bare lowercase host: a leading http:// or
 // https:// and a trailing "/" or "." are dropped, and anything else that is not a
 // host (a path, port, query or userinfo) is refused.
 func CanonicalIssuer(s string) (string, error) {
-	h := s
-	for _, scheme := range []string{"https://", "http://"} {
-		if len(h) >= len(scheme) && strings.EqualFold(h[:len(scheme)], scheme) {
-			h = h[len(scheme):]
-			break
-		}
-	}
+	h := rxLeadingWebScheme.ReplaceAllString(s, "")
 	h = strings.TrimSuffix(strings.TrimSuffix(h, "/"), ".")
 	h = strings.ToLower(h)
 	if h == "" || len(h) > 253 {
