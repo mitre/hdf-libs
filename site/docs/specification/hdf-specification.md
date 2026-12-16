@@ -51,11 +51,13 @@ A requirement id names **the requirement**, not one finding of it: `SV-238196` i
 
 A `componentId` names one asset across documents: the system's component, every scan of it, the plan that assesses it and the amendments scoped to it. Any RFC 9562 UUID is valid, and a producer may assign ids however it likes; the hdf CLI never replaces an id a component already has.
 
-The HDF libraries derive one, when asked, as `v5(seed, identity key)`. The identity key is `<type>:<field>=<value>`, fields joined by `&`, built from the component's type-specific fields after normalization. The seed is the first of:
+The HDF libraries derive one, when asked, as `v5(seed, identity key)`. The identity key is `<type>:<field>=<value>`, fields joined by `&`, built from the component's type-specific fields after normalization. The seed is the first of the following that was given:
 
 1. the system UUID (`--system-id`), recorded as `externalIds.systemUUID`;
 2. an issuer's namespace, `v5(DNS namespace, host)` for the issuing system's host (`--uuid-issuer`), recorded as `externalIds.uuidIssuer`;
-3. the HDF default namespace `d2bc4859-08fe-56ed-8e64-ab29ead9f28f`, which is `v5(URL namespace, "https://mitre.github.io/hdf-libs/hdf-cli")`.
+3. the HDF default namespace `d2bc4859-08fe-56ed-8e64-ab29ead9f28f`, which is `v5(URL namespace, "https://mitre.github.io/hdf-libs/hdf-cli")`, used only when ids are asked for with no seed (`--generate-component-id`).
+
+Where one `--component-id` is given for an output with several components, it is the seed instead, so it salts each component's id. With none of these options, no id is derived.
 
 The same asset therefore gets the same id in every document made with the same seed. The rules per type and the normalization are in [Component identity](../packages/hdf-cli.md#component-identity). The expected ids are in `hdf-utilities/testdata/identity-cases.json`, which the Go and TypeScript implementations both test against.
 
@@ -409,7 +411,7 @@ Describes a system under assessment. A system document defines the authorization
 
 ### System Component
 
-System components use the same polymorphic Component type as Results (see Section 1), with `componentId` required for stable cross-document references, data flow endpoints, and control designation binding.
+System components use the same polymorphic Component type as Results (see Section 1). `componentId` is optional, but a data flow endpoint, a control designation or a cross-document reference can only name a component that carries one.
 
 ### Data Flow
 

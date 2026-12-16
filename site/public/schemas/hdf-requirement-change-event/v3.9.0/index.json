@@ -2797,7 +2797,7 @@
             "componentId": {
               "type": "string",
               "format": "uuid",
-              "description": "Stable UUID for this component: RFC 9562 (which obsoletes RFC 4122), any version. Required in hdf-system documents, optional in hdf-results. Enables cross-document correlation, diffing, and data flow references. The hdf CLI derives it, when asked, as a v5 UUID of the component's identity fields seeded by the system's UUID or issuer, so the same asset gets the same id in the system document and in every scan of it. A v5 id is a SHA-1 hash of its inputs, not a secret: anyone who knows the seed can test a guess at the identity fields against it."
+              "description": "Stable UUID for this component: RFC 9562 (which obsoletes RFC 4122), any version. Optional in every document type; data flows, plan and amendment componentRefs and control designations can only point at a component that has one. Enables cross-document correlation, diffing, and data flow references. The hdf CLI derives it, when asked, as a v5 UUID of the component's identity fields seeded by the system's UUID or issuer, so the same asset gets the same id in the system document and in every scan of it. A v5 id is a SHA-1 hash of its inputs, not a secret: anyone who knows the seed can test a guess at the identity fields against it."
             },
             "description": {
               "type": "string",
@@ -2812,7 +2812,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Map of external identifier scheme to value. Well-known schemes: aws (instance ID), azure (resource ID), cmdb (asset ID), emass (system ID), cve (CVE ID). Custom schemes are allowed. The hdf CLI records systemUUID (the system UUID given when it assigned the componentId; the seed unless random v4 ids were asked for), uuidIssuer (the issuer host given; the seed only when no system UUID was) and purl (a container SBOM's package URL)."
+              "description": "Map of external identifier scheme to value. Well-known schemes: aws (instance ID), azure (resource ID), cmdb (asset ID), emass (system ID), cve (CVE ID). Custom schemes are allowed. The hdf CLI records systemUUID and uuidIssuer, the system UUID and issuer host it was given, on every component it writes under them, including one that kept an existing componentId or has none; a componentId it derived at the same time was seeded by the system UUID if one was given, else by the issuer. It also records purl (a container SBOM's package URL)."
             },
             "labels": {
               "type": "object",
