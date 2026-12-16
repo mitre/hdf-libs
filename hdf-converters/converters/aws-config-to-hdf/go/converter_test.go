@@ -618,3 +618,29 @@ func TestConvertAWSConfigToHDF_VerificationMethod(t *testing.T) {
 			"requirement %q should be marked automated", req.ID)
 	}
 }
+
+func TestConvertAWSConfigToHDF_CloudAccountComponentCarriesTheAccount(t *testing.T) {
+	inputData, err := os.ReadFile(filepath.Join(shared.GetConvertersDir(), "aws-config-to-hdf", "fixtures", "input", "multi-rule.json"))
+	require.NoError(t, err)
+	result, err := ConvertAWSConfigToHDF(inputData, converterVersion)
+	require.NoError(t, err)
+
+	require.Len(t, result.Components, 1)
+	c := result.Components[0]
+	assert.Equal(t, "AWS Account 123456789012", c.Name)
+	require.NotNil(t, c.Provider)
+	assert.Equal(t, hdf.Aws, *c.Provider)
+	require.NotNil(t, c.AccountID)
+	assert.Equal(t, "123456789012", *c.AccountID)
+	require.NotNil(t, c.Region)
+	assert.Equal(t, "us-east-1", *c.Region)
+	assert.Equal(t, map[string]string{"account": "123456789012", "region": "us-east-1", "provider": "aws"}, c.Labels)
+}
+
+func TestCloudAccountComponent_AnUnparsableARNClaimsNoAccount(t *testing.T) {
+	c := cloudAccountComponent("arn:aws:s3:::not-a-config-rule")
+	assert.Nil(t, c.AccountID)
+	assert.Nil(t, c.Region)
+	require.NotNil(t, c.Provider)
+	assert.Equal(t, hdf.Aws, *c.Provider)
+}

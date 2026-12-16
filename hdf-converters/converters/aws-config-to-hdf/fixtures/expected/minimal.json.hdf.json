@@ -62,7 +62,10 @@
         "region": "us-east-1"
       },
       "name": "AWS Account 123456789012",
-      "type": "cloudAccount"
+      "type": "cloudAccount",
+      "accountId": "123456789012",
+      "provider": "aws",
+      "region": "us-east-1"
     }
   ],
   "generator": {

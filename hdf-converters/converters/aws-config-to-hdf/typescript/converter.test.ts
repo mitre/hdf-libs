@@ -3,7 +3,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { setCurrentNistRevision, resetNistRevision, setNistStrict } from '@mitre/hdf-mappings';
-import { convertAwsConfigToHdf, buildFixText } from './converter.js';
+import { convertAwsConfigToHdf, buildFixText, cloudAccountComponent } from './converter.js';
 import { runConverterContractTests } from '../../../shared/typescript/converter-contract.js';
 import { expectValidResults } from '../../../test/helpers/expectValidHdf.js';
 import {
@@ -448,5 +448,25 @@ describe('buildFixText', () => {
       .toBe('Remediate via automation document Doc, applied automatically on non-compliance.');
     expect(buildFixText({ Remediation: { TargetType: 'LAMBDA', TargetId: 'Doc' } } as Rule))
       .toBe('Remediate via LAMBDA document Doc, applied on demand.');
+  });
+});
+
+describe('aws-config-to-hdf cloud account component', () => {
+  it('carries the provider, account and region from the rule ARNs', async () => {
+    const hdf = JSON.parse(await convertAwsConfigToHdf(loadFixture('multi-rule.json'))) as HDFResults;
+    expect(hdf.components).toHaveLength(1);
+    const c = hdf.components![0]!;
+    expect(c.name).toBe('AWS Account 123456789012');
+    expect(c.provider).toBe('aws');
+    expect(c.accountId).toBe('123456789012');
+    expect(c.region).toBe('us-east-1');
+    expect(c.labels).toEqual({ account: '123456789012', region: 'us-east-1', provider: 'aws' });
+  });
+
+  it('claims no account for an ARN it cannot parse', () => {
+    const c = cloudAccountComponent('arn:aws:s3:::not-a-config-rule');
+    expect(c.accountId).toBeUndefined();
+    expect(c.region).toBeUndefined();
+    expect(c.provider).toBe('aws');
   });
 });

@@ -696,7 +696,9 @@
         "AWS Foundational Security Best Practices v1.0.0"
       ],
       "name": "123456789123",
-      "type": "cloudAccount"
+      "type": "cloudAccount",
+      "accountId": "123456789123",
+      "provider": "aws"
     }
   ],
   "generator": {

@@ -86,7 +86,9 @@
         "12345678910 - default"
       ],
       "name": "12345678910",
-      "type": "cloudAccount"
+      "type": "cloudAccount",
+      "accountId": "12345678910",
+      "provider": "aws"
     }
   ],
   "generator": {

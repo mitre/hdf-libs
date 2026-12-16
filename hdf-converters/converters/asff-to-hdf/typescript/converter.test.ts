@@ -110,8 +110,23 @@ describe('asff-to-hdf converter', () => {
   it('emits one CloudAccount component per AWS account', async () => {
     const hdf = JSON.parse(await convertAsffToHdf(loadFixture('minimal.json'), '0.1.0')) as HDFResults;
     expect(hdf.components).toHaveLength(1);
-    expect(hdf.components![0]!.name).toBe('123456789123');
-    expect(hdf.components![0]!.type).toBe('cloudAccount');
+    const c = hdf.components![0]!;
+    expect(c.name).toBe('123456789123');
+    expect(c.type).toBe('cloudAccount');
+    expect(c.provider).toBe('aws');
+    expect(c.accountId).toBe('123456789123');
+    expect(c.region).toBeUndefined();
+  });
+
+  it('records the region when every finding of the account names the same one', async () => {
+    // Only the real sample's findings that name a region are kept (whole findings dropped).
+    const doc = JSON.parse(loadFixture('securityhub_sample.json')) as { Findings: Record<string, unknown>[] };
+    const kept = doc.Findings.filter((f) => f.Region !== undefined);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(doc.Findings.length);
+    const hdf = JSON.parse(await convertAsffToHdf(JSON.stringify({ Findings: kept }), '0.1.0')) as HDFResults;
+    expect(hdf.components).toHaveLength(1);
+    expect(hdf.components![0]!.region).toBe('us-east-1');
   });
 
   it('produces schema-valid HDF from the real Security Hub sample', async () => {

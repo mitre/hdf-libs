@@ -10,6 +10,8 @@ import {
 import { deriveControlTypeFromTags, inputChecksum, limitArray, validateInputSize, buildHdfResults } from '../../../shared/typescript/converterutil.js';
 import {
   TargetType,
+  CloudProvider,
+  type Component,
   type EvaluatedBaseline,
   type EvaluatedRequirement,
   type RequirementResult,
@@ -87,6 +89,27 @@ function getAccountId(arn: string): string {
 function getRegion(arn: string): string {
   const m = ARN_RE.exec(arn);
   return m ? m[1]! : 'unknown';
+}
+
+/**
+ * The AWS account a config-rule ARN names. The account and region go into
+ * accountId and region only when the ARN carries them, so an unparsable ARN never
+ * gives every such input one shared identity.
+ */
+export function cloudAccountComponent(arn: string): Component {
+  const accountId = getAccountId(arn);
+  const c: Component = {
+    type: TargetType.CloudAccount,
+    name: `AWS Account ${accountId}`,
+    provider: CloudProvider.Aws,
+    labels: { account: accountId, region: getRegion(arn), provider: 'aws' },
+  };
+  const m = ARN_RE.exec(arn);
+  if (m) {
+    c.region = m[1];
+    c.accountId = m[2];
+  }
+  return c;
 }
 
 function mapComplianceStatus(complianceType: string): ResultStatus {
@@ -308,25 +331,14 @@ export async function convertAwsConfigToHdf(input: string, converterVersion = '1
     maintainer: 'Amazon Web Services',
   } as EvaluatedBaseline;
 
-  // Extract account/region from the first rule's ARN for target labels
   const firstArn = limitedRules[0]?.ConfigRuleArn ?? '';
-  const accountId = getAccountId(firstArn);
-  const region = getRegion(firstArn);
 
   return buildHdfResults({
     generatorName: 'aws-config-to-hdf',
     converterVersion,
     toolName: 'AWS Config',
     baselines: [baseline],
-    components: [{
-      type: TargetType.CloudAccount,
-      name: `AWS Account ${accountId}`,
-      labels: {
-        account: accountId,
-        region,
-        provider: 'aws',
-      },
-    }],
+    components: [cloudAccountComponent(firstArn)],
     timestamp: new Date(),
   });
 }

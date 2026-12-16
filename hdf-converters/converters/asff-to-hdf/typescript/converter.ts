@@ -42,6 +42,7 @@ import {
   OverrideType,
   IdentityType,
   TargetType,
+  CloudProvider,
   createMinimalBaseline,
   createRequirement,
   createResult,
@@ -57,6 +58,7 @@ export interface AsffFinding {
   GeneratorId?: string;
   ProductArn?: string;
   AwsAccountId?: string;
+  Region?: string;
   Title?: string;
   Description?: string;
   Types?: string[];
@@ -645,8 +647,7 @@ export async function convertAsffToHdf(input: string, converterVersion = '1.0.0'
 
   const order: string[] = [];
   const byBaseline = new Map<string, AsffFinding[]>();
-  const accounts: string[] = [];
-  const seenAccount = new Set<string>();
+  const regions = new Map<string, Set<string>>();
   for (const f of findings) {
     const name = baselineName(f);
     const existing = byBaseline.get(name);
@@ -656,9 +657,10 @@ export async function convertAsffToHdf(input: string, converterVersion = '1.0.0'
       order.push(name);
       byBaseline.set(name, [f]);
     }
-    if (f.AwsAccountId && !seenAccount.has(f.AwsAccountId)) {
-      seenAccount.add(f.AwsAccountId);
-      accounts.push(f.AwsAccountId);
+    if (f.AwsAccountId) {
+      const seen = regions.get(f.AwsAccountId) ?? new Set<string>();
+      seen.add(f.Region ?? '');
+      regions.set(f.AwsAccountId, seen);
     }
   }
 
@@ -687,12 +689,31 @@ export async function convertAsffToHdf(input: string, converterVersion = '1.0.0'
     timestamp: new Date(),
   };
 
-  if (accounts.length > 0) {
+  if (regions.size > 0) {
     const refs = baselines.map((b) => b.name);
-    hdf.components = accounts.map(
-      (acct): Component => ({ name: acct, type: TargetType.CloudAccount, baselineRefs: refs })
-    );
+    hdf.components = [...regions].map(([acct, seen]): Component => {
+      const c: Component = {
+        name: acct,
+        type: TargetType.CloudAccount,
+        provider: CloudProvider.Aws,
+        accountId: acct,
+        baselineRefs: refs,
+      };
+      const region = soleRegion(seen);
+      if (region !== undefined) c.region = region;
+      return c;
+    });
   }
 
   return serializeHdf(hdf);
+}
+
+/**
+ * The one region every finding of an account names, or undefined when any names
+ * none or they disagree, so no region is claimed for the account.
+ */
+function soleRegion(seen: Set<string>): string | undefined {
+  if (seen.size !== 1) return undefined;
+  const [region] = seen;
+  return region === '' ? undefined : region;
 }
