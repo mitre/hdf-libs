@@ -131,7 +131,6 @@
   "hdf-converters/converters/hdf-to-ecs/typescript/converter.ts": 1,
   "hdf-converters/converters/hdf-to-ecs/typescript/schema-validation.test.ts": 1,
   "hdf-converters/converters/hdf-to-html/go/converter_test.go": 2,
-  "hdf-converters/converters/hdf-to-html/go/golden_test.go": 1,
   "hdf-converters/converters/hdf-to-html/typescript/converter.test.ts": 3,
   "hdf-converters/converters/hdf-to-html/typescript/converter.ts": 14,
   "hdf-converters/converters/hdf-to-html/typescript/script.test.ts": 1,

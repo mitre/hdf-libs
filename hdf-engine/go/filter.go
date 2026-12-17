@@ -530,8 +530,7 @@ func ValidBaselineLabel(s string) bool { return validKeyValue(s) }
 // by the mitigation, and matching it on "remediation" would let a dead plan
 // answer for a live one.
 func governingPoamType(control hdf.EvaluatedRequirement, ref time.Time) string {
-	entries := statusOverrideInputs(control.StatusOverrides)
-	entries = append(entries, poamInputs(control.Poams)...)
+	entries := amendmentEntries(control)
 
 	i := hdfutil.GoverningOverrideIndex(entries, func(int) bool { return true }, ref)
 	if i < len(control.StatusOverrides) {
@@ -667,25 +666,35 @@ func poamFilterWantsValid(s string) (wantValid, known bool) {
 // "what is the latest thing anyone did to this requirement", not "what set its
 // status".
 func governingDisposition(control hdf.EvaluatedRequirement, ref time.Time) string {
-	// Overrides and POA&Ms are ONE ordered set, not two tiers: the schema defines
-	// disposition as "the most recent non-expired override or POAM governing this
-	// requirement". Both carry appliedAt and expiresAt with the same meaning, so
-	// the existing resolver decides between them without inventing a comparison —
-	// its input set widens rather than the rule changing.
-	entries := statusOverrideInputs(control.StatusOverrides)
-	entries = append(entries, poamInputs(control.Poams)...)
+	kind, _, _ := governingAmendment(control, amendmentEntries(control), ref)
+	return kind
+}
 
+// amendmentEntries is a requirement's overrides followed by its POA&Ms, in the
+// neutral shape the governing resolver compares. Overrides and POA&Ms are ONE
+// ordered set, not two tiers: the schema defines disposition as "the most recent
+// non-expired override or POAM governing this requirement", and both carry
+// appliedAt and expiresAt with the same meaning.
+func amendmentEntries(control hdf.EvaluatedRequirement) []hdfutil.StatusOverrideInput {
+	entries := statusOverrideInputs(control.StatusOverrides)
+	return append(entries, poamInputs(control.Poams)...)
+}
+
+// governingAmendment returns the disposition type of the entry that governs the
+// requirement and that entry itself, or ok false when nothing governs. entries
+// must be amendmentEntries(control).
+func governingAmendment(control hdf.EvaluatedRequirement, entries []hdfutil.StatusOverrideInput, ref time.Time) (kind string, entry hdfutil.StatusOverrideInput, ok bool) {
 	i := hdfutil.GoverningOverrideIndex(entries, func(int) bool { return true }, ref)
 	if i < 0 {
-		return ""
+		return "", hdfutil.StatusOverrideInput{}, false
 	}
 	if i < len(control.StatusOverrides) {
-		return string(control.StatusOverrides[i].Type)
+		return string(control.StatusOverrides[i].Type), entries[i], true
 	}
 	// A POA&M's own kind — remediation, mitigation, riskAcceptance,
 	// vendorDependency — is not a member of Override_Type, which is what
 	// disposition is typed as, so every governing POA&M reports the flat "poam".
-	return string(hdf.Poam)
+	return string(hdf.Poam), entries[i], true
 }
 
 // poamInputs projects POA&Ms onto the same shape the override resolver compares,
