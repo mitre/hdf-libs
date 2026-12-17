@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-8niHkNd3MWeaLiFb0O47hR5NXEwDnmbycK+zHXeWXN0='" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-rjVBzuNC8vhv5NUQ+MpkCU9cAc77ukUSB+04bJQCN8Y='" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="light dark" />
 <title>HDF Assessment Report</title>
@@ -305,8 +305,11 @@ table.details th { width: 11.5rem; background: var(--pico-card-sectioning-backgr
 details.fold.source { border-left: 5px solid var(--pico-primary); }
 details.fold.baseline { border-left: 5px solid var(--pico-muted-border-color); }
 article.requirement { margin: 0.5rem 0; padding: 0; border: var(--pico-border-width) solid var(--pico-muted-border-color); border-left: 6px solid var(--c); border-radius: var(--pico-border-radius); background: var(--pico-card-background-color); box-shadow: none; }
+/* An amendment governs this requirement: the same status bar, dashed. A gradient
+   rather than a dashed border, which the rounded corner cuts on a slant. */
+article.requirement[data-amended] { border-left-color: transparent; background-image: repeating-linear-gradient(var(--c) 0 7px, transparent 7px 12px); background-origin: border-box; background-size: 6px 100%; background-repeat: no-repeat; }
 article.requirement > details { margin: 0; }
-.req-head, article.requirement summary { display: grid; grid-template-columns: 11rem minmax(6rem, 11rem) 7.5rem minmax(10rem, 2fr) minmax(8rem, 1.4fr); gap: 0.85rem; align-items: center; }
+.req-head, article.requirement summary { display: grid; grid-template-columns: 11rem minmax(6rem, 11rem) 7.5rem minmax(10rem, 2fr) minmax(8rem, 1.4fr) 8.5rem; gap: 0.85rem; align-items: center; }
 .req-head { padding: 0.4rem 2.6rem 0.4rem 1.1rem; font-size: 0.74rem; font-weight: 700; color: var(--pico-muted-color); text-transform: uppercase; letter-spacing: 0.06em; }
 article.requirement summary { line-height: inherit; padding: 0.7rem 2.6rem 0.7rem 0.95rem; position: relative; }
 article.requirement summary::after { position: absolute; right: 1.1rem; top: calc(50% - 0.5rem); margin-inline-start: 0; }
@@ -315,6 +318,7 @@ article.requirement details[open] > summary { border-bottom: var(--pico-border-w
 article.requirement details[open] > summary { position: sticky; top: 3.4rem; z-index: 5; }
 .req-body { padding: 0.9rem 1.1rem 1.1rem; }
 .req-body > :last-child { margin-bottom: 0; }
+.amendment { font-size: 0.88rem; color: var(--pico-muted-color); }
 .req-id { font-weight: 700; overflow-wrap: anywhere; }
 .req-title { overflow-wrap: anywhere; }
 .location { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border: var(--pico-border-width) solid var(--pico-muted-border-color); border-left: 4px solid var(--pico-primary); border-radius: var(--pico-border-radius); background: var(--pico-card-sectioning-background-color); }
@@ -341,7 +345,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (forced-colors: active) { .status, .sev, .tag, .stat, .seg, .gauge, .level, .count, .component .type { border: 1px solid; forced-color-adjust: auto; } }
 @media (max-width: 68rem) { .dashboard { grid-template-columns: 1fr 1fr; } .dashboard .panel:first-child { grid-column: 1 / -1; } }
-@media (max-width: 60rem) { .topbar { position: static; } article.requirement details[open] > summary { top: 0; } .req-head { display: none; } article.requirement summary { grid-template-columns: 1fr 1fr; } .req-title, .tags { grid-column: 1 / -1; } }
+@media (max-width: 60rem) { .topbar { position: static; } article.requirement details[open] > summary { top: 0; } .req-head { display: none; } article.requirement summary { grid-template-columns: 1fr 1fr; } .req-title, .tags { grid-column: 1 / -1; } .amendment:empty { display: none; } }
 @media (max-width: 40rem) { .dashboard { grid-template-columns: 1fr; } .topbar { padding: 0.75rem 1rem; } dl { grid-template-columns: 1fr; gap: 0 0; } dd { margin-bottom: 0.4rem; } }
 
 /* Pico ships no print rules. Collapsed content is invisible on paper and to the
@@ -432,11 +436,28 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 </div>
 </div>
 </details>
+<details class="fold" id="block-2" open="open">
+<summary><h3>Amendments by baseline</h3><span class="count">2</span></summary>
+<div class="fold-body">
+<div class="table-wrap">
+<table class="summary" aria-label="Amendments by baseline">
+<thead><tr><th scope="col">Baseline</th><th scope="col">Waiver</th></tr></thead>
+<tbody>
+<tr><th scope="row">OWASP ZAP Scan of http://code.jquery.com</th><td>0</td></tr>
+<tr><th scope="row">OWASP ZAP Scan of http://mymac.com:8191</th><td>1</td></tr>
+</tbody>
+<tfoot>
+<tr><th scope="row">All baselines</th><td>1</td></tr>
+</tfoot>
+</table>
+</div>
+</div>
+</details>
 </section>
 <section id="assessment" class="card" aria-labelledby="assessment-heading">
 <h2 id="assessment-heading">Assessment</h2>
 <div class="facts">
-<details class="fold" id="block-2">
+<details class="fold" id="block-3">
 <summary><h3>Document</h3><span class="count">4</span></summary>
 <div class="fold-body">
 <dl>
@@ -445,10 +466,10 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <dt>Assessed</dt><dd>2018-12-06T10:53:11Z</dd>
 <dt>System reference</dt><dd>systems/portal.hdf-system.json</dd>
 </dl>
-<p class="to-top"><a href="#block-2">Back to the top of the document facts</a></p>
+<p class="to-top"><a href="#block-3">Back to the top of the document facts</a></p>
 </div>
 </details>
-<details class="fold" id="block-3">
+<details class="fold" id="block-4">
 <summary><h3>Runner</h3><span class="count">4</span></summary>
 <div class="fold-body">
 <dl>
@@ -457,7 +478,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <dt>Architecture</dt><dd>x86_64</dd>
 <dt>Release</dt><dd>22.04</dd>
 </dl>
-<p class="to-top"><a href="#block-3">Back to the top of the runner facts</a></p>
+<p class="to-top"><a href="#block-4">Back to the top of the runner facts</a></p>
 </div>
 </details>
 </div>
@@ -465,7 +486,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <section id="components" class="card" aria-labelledby="components-heading">
 <h2 id="components-heading">Components (2)</h2>
 <div class="components">
-<details class="fold component" id="block-4">
+<details class="fold component" id="block-5">
 <summary><h3>code.jquery.com <span class="type">application</span></h3><span class="count">5</span></summary>
 <div class="fold-body">
 <dl>
@@ -481,10 +502,10 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <ul class="chips">
 <li><span class="k">cmdb</span><span class="v">CI0067890</span></li>
 </ul>
-<p class="to-top"><a href="#block-4">Back to the top of code.jquery.com</a></p>
+<p class="to-top"><a href="#block-5">Back to the top of code.jquery.com</a></p>
 </div>
 </details>
-<details class="fold component" id="block-5">
+<details class="fold component" id="block-6">
 <summary><h3>mymac.com <span class="type">application</span></h3><span class="count">6</span></summary>
 <div class="fold-body">
 <dl>
@@ -501,7 +522,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <li><span class="k">cmdb</span><span class="v">CI0012345</span></li>
 <li><span class="k">emass</span><span class="v">1234</span></li>
 </ul>
-<p class="to-top"><a href="#block-5">Back to the top of mymac.com</a></p>
+<p class="to-top"><a href="#block-6">Back to the top of mymac.com</a></p>
 </div>
 </details>
 </div>
@@ -514,6 +535,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <button type="button" class="filter" data-status="all" aria-pressed="true">All</button>
 <button type="button" class="filter" data-status="passed" aria-pressed="false">Passed</button>
 <button type="button" class="filter" data-status="failed" aria-pressed="false">Failed</button>
+<button type="button" class="filter" data-status="amended" aria-pressed="false">Amended</button>
 <button type="button" class="filter" data-status="not-applicable" aria-pressed="false">Not Applicable</button>
 <button type="button" class="filter" data-status="not-reviewed" aria-pressed="false">Not Reviewed</button>
 <button type="button" class="filter" data-status="error" aria-pressed="false">Error</button>
@@ -522,10 +544,10 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <button type="button" id="collapse-all">Collapse all</button>
 <span id="filter-count" class="shown" aria-live="polite"></span>
 </div>
-<details class="fold group baseline" id="block-6" open="open">
+<details class="fold group baseline" id="block-7" open="open">
 <summary><h3>OWASP ZAP Scan of http://code.jquery.com</h3><span class="count">1</span></summary>
 <div class="fold-body">
-<details class="fold" id="block-7">
+<details class="fold" id="block-8">
 <summary><h4>Baseline details</h4><span class="count">3</span></summary>
 <div class="fold-body">
 <dl>
@@ -533,23 +555,23 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 <dt>Title</dt><dd>OWASP ZAP Scan of http://code.jquery.com</dd>
 <dt>Summary</dt><dd>ZAP Version 2.7.0</dd>
 </dl>
-<p class="to-top"><a href="#block-7">Back to the top of the baseline details</a></p>
+<p class="to-top"><a href="#block-8">Back to the top of the baseline details</a></p>
 </div>
 </details>
-<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span><span>Severity</span><span>Title</span><span>800-53 Controls &amp; CCIs</span></div>
+<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span><span>Severity</span><span>Title</span><span>800-53 Controls &amp; CCIs</span><span>Amendment</span></div>
 <article class="requirement c-failed" data-status="failed" id="req-1">
 <details>
-<summary><span class="status c-failed"><span class="ico" aria-hidden="true">✗</span>Failed</span><span class="req-id">10021</span><span class="sev c-low"><span class="vh">Severity: </span>Low</span><span class="req-title">X-Content-Type-Options Header Missing</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SA-11</span><span class="tag">RA-5</span><span class="tag">CCI-001643</span><span class="tag">CCI-003173</span></span></summary>
+<summary><span class="status c-failed"><span class="ico" aria-hidden="true">✗</span>Failed</span><span class="req-id">10021</span><span class="sev c-low"><span class="vh">Severity: </span>Low</span><span class="req-title">X-Content-Type-Options Header Missing</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SA-11</span><span class="tag">RA-5</span><span class="tag">CCI-001643</span><span class="tag">CCI-003173</span></span><span class="amendment"></span></summary>
 <div class="req-body">
 <p class="location"><span class="k">Location</span><code>http://code.jquery.com/ui/1.9.1/themes/base/jquery-ui.css</code></p>
-<details class="fold" id="block-8" open="open">
+<details class="fold" id="block-9" open="open">
 <summary><h4>Description</h4><span class="count">1</span></summary>
 <div class="fold-body">
 <pre class="prose">
 The Anti-MIME-Sniffing header X-Content-Type-Options was not set to &#39;nosniff&#39;. This allows older versions of Internet Explorer and Chrome to perform MIME-sniffing on the response body, potentially causing the response body to be interpreted and displayed as a content type other than the declared content type. Current (early 2014) and legacy versions of Firefox will use the declared content type (if one is set), rather than performing MIME-sniffing.</pre>
 </div>
 </details>
-<details class="fold" id="block-9" open="open">
+<details class="fold" id="block-10" open="open">
 <summary><h4>Test Results</h4><span class="count">1</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -562,7 +584,7 @@ The Anti-MIME-Sniffing header X-Content-Type-Options was not set to &#39;nosniff
 </div>
 </div>
 </details>
-<details class="fold" id="block-10">
+<details class="fold" id="block-11">
 <summary><h4>Result Details</h4><span class="count">15</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -590,10 +612,10 @@ This issue still applies to error type pages (401, 403, 500, etc) as those pages
 </tbody>
 </table>
 </div>
-<p class="to-top"><a href="#block-10">Back to the top of the result details</a></p>
+<p class="to-top"><a href="#block-11">Back to the top of the result details</a></p>
 </div>
 </details>
-<details class="fold" id="block-11">
+<details class="fold" id="block-12">
 <summary><h4>Tags</h4><span class="count">4</span></summary>
 <div class="fold-body">
 <ul class="chips">
@@ -602,7 +624,7 @@ This issue still applies to error type pages (401, 403, 500, etc) as those pages
 <li><span class="k">sourceid</span><span class="v">3</span></li>
 <li><span class="k">wascid</span><span class="v">15</span></li>
 </ul>
-<p class="to-top"><a href="#block-11">Back to the top of the tags</a></p>
+<p class="to-top"><a href="#block-12">Back to the top of the tags</a></p>
 </div>
 </details>
 <p class="to-top"><a href="#req-1">Back to the top of this requirement</a></p>
@@ -611,10 +633,10 @@ This issue still applies to error type pages (401, 403, 500, etc) as those pages
 </article>
 </div>
 </details>
-<details class="fold group baseline" id="block-12">
+<details class="fold group baseline" id="block-13">
 <summary><h3>OWASP ZAP Scan of http://mymac.com:8191</h3><span class="count">3</span></summary>
 <div class="fold-body">
-<details class="fold" id="block-13">
+<details class="fold" id="block-14">
 <summary><h4>Baseline details</h4><span class="count">3</span></summary>
 <div class="fold-body">
 <dl>
@@ -622,18 +644,18 @@ This issue still applies to error type pages (401, 403, 500, etc) as those pages
 <dt>Title</dt><dd>OWASP ZAP Scan of http://mymac.com:8191</dd>
 <dt>Summary</dt><dd>ZAP Version 2.7.0</dd>
 </dl>
-<p class="to-top"><a href="#block-13">Back to the top of the baseline details</a></p>
+<p class="to-top"><a href="#block-14">Back to the top of the baseline details</a></p>
 </div>
 </details>
-<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span><span>Severity</span><span>Title</span><span>800-53 Controls &amp; CCIs</span></div>
-<article class="requirement c-passed" data-status="passed" id="req-2">
+<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span><span>Severity</span><span>Title</span><span>800-53 Controls &amp; CCIs</span><span>Amendment</span></div>
+<article class="requirement c-passed" data-status="passed" data-amended="waiver" id="req-2">
 <details>
-<summary><span class="status c-passed"><span class="ico" aria-hidden="true">✓</span>Passed</span><span class="req-id">90028</span><span class="sev c-low"><span class="vh">Severity: </span>Low</span><span class="req-title">Insecure HTTP Method - MKCOL</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SC-8</span><span class="tag">CCI-002418</span></span></summary>
+<summary><span class="status c-passed"><span class="ico" aria-hidden="true">✓</span>Passed</span><span class="req-id">90028</span><span class="sev c-low"><span class="vh">Severity: </span>Low</span><span class="req-title">Insecure HTTP Method - MKCOL</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SC-8</span><span class="tag">CCI-002418</span></span><span class="amendment"><span class="vh">Amendment: </span>Waiver</span></summary>
 <div class="req-body">
 <p class="location"><span class="k">Location</span><code>http://mymac.com:8191/WebGoat/SqlInjection/servers?column=id</code></p>
 <pre class="prose">
 This HTTP method is a WEBDAV method: MKCOL. If this server is not offering any WEBDAV services, these methods should not be available.</pre>
-<details class="fold" id="block-14">
+<details class="fold" id="block-15">
 <summary><h4>Test Results</h4><span class="count">20</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -663,10 +685,10 @@ This HTTP method is a WEBDAV method: MKCOL. If this server is not offering any W
 </tbody>
 </table>
 </div>
-<p class="to-top"><a href="#block-14">Back to the top of the test results</a></p>
+<p class="to-top"><a href="#block-15">Back to the top of the test results</a></p>
 </div>
 </details>
-<details class="fold" id="block-15">
+<details class="fold" id="block-16">
 <summary><h4>Result Details</h4><span class="count">16</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -693,10 +715,10 @@ See the discussion on stackexchange: https://security.stackexchange.com/question
 </tbody>
 </table>
 </div>
-<p class="to-top"><a href="#block-15">Back to the top of the result details</a></p>
+<p class="to-top"><a href="#block-16">Back to the top of the result details</a></p>
 </div>
 </details>
-<details class="fold" id="block-16">
+<details class="fold" id="block-17">
 <summary><h4>Tags</h4><span class="count">4</span></summary>
 <div class="fold-body">
 <ul class="chips">
@@ -705,10 +727,10 @@ See the discussion on stackexchange: https://security.stackexchange.com/question
 <li><span class="k">sourceid</span><span class="v">1</span></li>
 <li><span class="k">wascid</span><span class="v">45</span></li>
 </ul>
-<p class="to-top"><a href="#block-16">Back to the top of the tags</a></p>
+<p class="to-top"><a href="#block-17">Back to the top of the tags</a></p>
 </div>
 </details>
-<details class="fold" id="block-17" open="open">
+<details class="fold" id="block-18" open="open">
 <summary><h4>Overrides</h4><span class="count">1</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -728,12 +750,12 @@ Review at next authorization.</td><td>issm@example.gov</td><td>2018-12-07T09:00:
 </article>
 <article class="requirement c-failed" data-status="failed" id="req-3">
 <details>
-<summary><span class="status c-failed"><span class="ico" aria-hidden="true">✗</span>Failed</span><span class="req-id">10095</span><span class="sev c-medium"><span class="vh">Severity: </span>Medium</span><span class="req-title">Backup File Disclosure</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SA-11</span><span class="tag">RA-5</span><span class="tag">CCI-001643</span><span class="tag">CCI-003173</span></span></summary>
+<summary><span class="status c-failed"><span class="ico" aria-hidden="true">✗</span>Failed</span><span class="req-id">10095</span><span class="sev c-medium"><span class="vh">Severity: </span>Medium</span><span class="req-title">Backup File Disclosure</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SA-11</span><span class="tag">RA-5</span><span class="tag">CCI-001643</span><span class="tag">CCI-003173</span></span><span class="amendment"></span></summary>
 <div class="req-body">
 <p class="location"><span class="k">Location</span><code>http://mymac.com:8191/WebGoat/js/goatApp/templates/&lt;%=overview.old.baseUrl%&gt;</code></p>
 <pre class="prose">
 A backup of the file was disclosed by the web server</pre>
-<details class="fold" id="block-18">
+<details class="fold" id="block-19">
 <summary><h4>Test Results</h4><span class="count">20</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -763,10 +785,10 @@ A backup of the file was disclosed by the web server</pre>
 </tbody>
 </table>
 </div>
-<p class="to-top"><a href="#block-18">Back to the top of the test results</a></p>
+<p class="to-top"><a href="#block-19">Back to the top of the test results</a></p>
 </div>
 </details>
-<details class="fold" id="block-19">
+<details class="fold" id="block-20">
 <summary><h4>Result Details</h4><span class="count">15</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -794,10 +816,10 @@ http://mymac.com:8191/WebGoat/js/goatApp/templates/</pre></td></tr>
 </tbody>
 </table>
 </div>
-<p class="to-top"><a href="#block-19">Back to the top of the result details</a></p>
+<p class="to-top"><a href="#block-20">Back to the top of the result details</a></p>
 </div>
 </details>
-<details class="fold" id="block-20">
+<details class="fold" id="block-21">
 <summary><h4>Tags</h4><span class="count">4</span></summary>
 <div class="fold-body">
 <ul class="chips">
@@ -806,7 +828,7 @@ http://mymac.com:8191/WebGoat/js/goatApp/templates/</pre></td></tr>
 <li><span class="k">sourceid</span><span class="v">1</span></li>
 <li><span class="k">wascid</span><span class="v">34</span></li>
 </ul>
-<p class="to-top"><a href="#block-20">Back to the top of the tags</a></p>
+<p class="to-top"><a href="#block-21">Back to the top of the tags</a></p>
 </div>
 </details>
 <p class="to-top"><a href="#req-3">Back to the top of this requirement</a></p>
@@ -815,12 +837,12 @@ http://mymac.com:8191/WebGoat/js/goatApp/templates/</pre></td></tr>
 </article>
 <article class="requirement c-failed" data-status="failed" id="req-4">
 <details>
-<summary><span class="status c-failed"><span class="ico" aria-hidden="true">✗</span>Failed</span><span class="req-id">42</span><span class="sev c-high"><span class="vh">Severity: </span>High</span><span class="req-title">Source Code Disclosure - SVN</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SA-11</span><span class="tag">RA-5</span><span class="tag">CCI-001643</span><span class="tag">CCI-003173</span></span></summary>
+<summary><span class="status c-failed"><span class="ico" aria-hidden="true">✗</span>Failed</span><span class="req-id">42</span><span class="sev c-high"><span class="vh">Severity: </span>High</span><span class="req-title">Source Code Disclosure - SVN</span><span class="tags"><span class="vh">Controls: </span><span class="tag">SA-11</span><span class="tag">RA-5</span><span class="tag">CCI-001643</span><span class="tag">CCI-003173</span></span><span class="amendment"></span></summary>
 <div class="req-body">
 <p class="location"><span class="k">Location</span><code>http://mymac.com:8191/WebGoat/js/goatApp/templates/&lt;%=overview.baseUrl%&gt;/&lt;%=index%&gt;</code></p>
 <pre class="prose">
 The source code for the current page was disclosed by the web server</pre>
-<details class="fold" id="block-21" open="open">
+<details class="fold" id="block-22" open="open">
 <summary><h4>Test Results</h4><span class="count">2</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -834,7 +856,7 @@ The source code for the current page was disclosed by the web server</pre>
 </div>
 </div>
 </details>
-<details class="fold" id="block-22">
+<details class="fold" id="block-23">
 <summary><h4>Result Details</h4><span class="count">15</span></summary>
 <div class="fold-body">
 <div class="table-wrap">
@@ -862,10 +884,10 @@ The source code for [ ] was found at [http://mymac.com:8191/WebGoat/js/goatApp/t
 </tbody>
 </table>
 </div>
-<p class="to-top"><a href="#block-22">Back to the top of the result details</a></p>
+<p class="to-top"><a href="#block-23">Back to the top of the result details</a></p>
 </div>
 </details>
-<details class="fold" id="block-23">
+<details class="fold" id="block-24">
 <summary><h4>Tags</h4><span class="count">4</span></summary>
 <div class="fold-body">
 <ul class="chips">
@@ -874,14 +896,14 @@ The source code for [ ] was found at [http://mymac.com:8191/WebGoat/js/goatApp/t
 <li><span class="k">sourceid</span><span class="v">1</span></li>
 <li><span class="k">wascid</span><span class="v">34</span></li>
 </ul>
-<p class="to-top"><a href="#block-23">Back to the top of the tags</a></p>
+<p class="to-top"><a href="#block-24">Back to the top of the tags</a></p>
 </div>
 </details>
 <p class="to-top"><a href="#req-4">Back to the top of this requirement</a></p>
 </div>
 </details>
 </article>
-<p class="to-top"><a href="#block-12">Back to the top of OWASP ZAP Scan of http://mymac.com:8191</a></p>
+<p class="to-top"><a href="#block-13">Back to the top of OWASP ZAP Scan of http://mymac.com:8191</a></p>
 </div>
 </details>
 </section>
@@ -906,7 +928,7 @@ The source code for [ ] was found at [http://mymac.com:8191/WebGoat/js/goatApp/t
   }
 
   function currentTheme() {
-    var chosen = root.getAttribute('data-theme');
+    var chosen = root.dataset.theme;
     if (chosen === 'dark' || chosen === 'light') {
       return chosen;
     }
@@ -937,11 +959,11 @@ The source code for [ ] was found at [http://mymac.com:8191/WebGoat/js/goatApp/t
 
   var saved = recall();
   if (saved === 'dark' || saved === 'light') {
-    root.setAttribute('data-theme', saved);
+    root.dataset.theme = saved;
   }
   toggle.addEventListener('click', function () {
     var next = currentTheme() === 'dark' ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
+    root.dataset.theme = next;
     remember(next);
     showTheme();
   });
@@ -950,17 +972,17 @@ The source code for [ ] was found at [http://mymac.com:8191/WebGoat/js/goatApp/t
   // Print the whole report, in the light palette, whatever is open on screen.
   var beforePrint = null;
   window.addEventListener('beforeprint', function () {
-    beforePrint = root.getAttribute('data-theme');
-    root.setAttribute('data-theme', 'light');
+    beforePrint = 'theme' in root.dataset ? root.dataset.theme : null;
+    root.dataset.theme = 'light';
     all('details').forEach(function (d) {
       d.open = true;
     });
   });
   window.addEventListener('afterprint', function () {
     if (beforePrint === null) {
-      root.removeAttribute('data-theme');
+      delete root.dataset.theme;
     } else {
-      root.setAttribute('data-theme', beforePrint);
+      root.dataset.theme = beforePrint;
     }
   });
 
@@ -984,8 +1006,13 @@ The source code for [ ] was found at [http://mymac.com:8191/WebGoat/js/goatApp/t
   }
 
   function matches(d, query) {
-    if (status !== 'all') {
-      if (d.getAttribute('data-status') !== status) {
+    // Amended selects every requirement with an amendment in force, whatever its status.
+    if (status === 'amended') {
+      if (!('amended' in d.dataset)) {
+        return false;
+      }
+    } else if (status !== 'all') {
+      if (d.dataset.status !== status) {
         return false;
       }
     }
@@ -1032,7 +1059,7 @@ The source code for [ ] was found at [http://mymac.com:8191/WebGoat/js/goatApp/t
 
   buttons.forEach(function (b) {
     b.addEventListener('click', function () {
-      status = b.getAttribute('data-status');
+      status = b.dataset.status;
       buttons.forEach(function (other) {
         other.setAttribute('aria-pressed', other === b ? 'true' : 'false');
       });
