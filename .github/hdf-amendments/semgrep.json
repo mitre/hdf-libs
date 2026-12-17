@@ -8,7 +8,7 @@
         "type": "username"
       },
       "expiresAt": "2026-12-31T23:59:59Z",
-      "reason": "Rule: mutating a *url.URL that may be shared. All five matches (hdf-converters/fetchers/defectdojo/go/defectdojo.go:152, fetchers/sonarqube/go/sonarqube.go:409, :472 and :560, fetchers/splunk/go/splunk.go:250) mutate the URL returned by ValidateAndBuildAPIURL in hdf-converters/fetchers/shared/go/shared.go, which parses its input and returns a freshly allocated url.URL on every call. No other reference to that value exists, so the mutation is local to the caller. Triaged 2026-09-07 by reading the constructor and each call site. Revisit if the shared helper starts caching or returning a package-level URL.",
+      "reason": "Rule: mutating a *url.URL that may be shared. All five matches (hdf-converters/fetchers/defectdojo/go/defectdojo.go:152, fetchers/sonarqube/go/sonarqube.go:409, :472 and :560, fetchers/splunk/go/splunk.go:250) mutate the URL returned by ValidateAndBuildAPIURL in hdf-converters/shared/go/httpguard/httpguard.go (renamed from fetchers/shared/go/shared.go), which parses its input and returns a freshly allocated url.URL on every call. No other reference to that value exists, so the mutation is local to the caller. Triaged 2026-09-07 by reading the constructor and each call site. Revisit if the shared helper starts caching or returning a package-level URL.",
       "requirementId": "semgrep-rules.go.lang.security.shared-url-struct-mutation",
       "status": "notApplicable",
       "type": "falsePositive"

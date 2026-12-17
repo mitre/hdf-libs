@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	converter "github.com/mitre/hdf-libs/hdf-converters/v3/converters/defectdojo-to-hdf/go"
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,7 +52,7 @@ func TestDefectDojoFetcher_FetchPaginatesAndFeedsConverter(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(defectDojoTokenEnv, testToken)
 
-	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, shared.TLSOptions{})
+	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 
 	data, err := f.Fetch(context.Background())
@@ -85,7 +85,7 @@ func TestDefectDojoFetcher_EmptyResultSetProducesNoFindingsHDF(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(defectDojoTokenEnv, testToken)
 
-	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, shared.TLSOptions{})
+	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 
 	data, err := f.Fetch(context.Background())
@@ -110,7 +110,7 @@ func TestDefectDojoFetcher_Verify(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(defectDojoTokenEnv, testToken)
 
-	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, shared.TLSOptions{})
+	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	assert.NoError(t, f.Verify(context.Background()))
 }
@@ -120,7 +120,7 @@ func TestDefectDojoFetcher_MissingToken(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(defectDojoTokenEnv, "")
 
-	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, shared.TLSOptions{})
+	f, err := NewDefectDojoFetcher(DefectDojoParams{URL: srv.URL}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	_, err = f.Fetch(context.Background())
 	assert.Error(t, err)
@@ -128,9 +128,9 @@ func TestDefectDojoFetcher_MissingToken(t *testing.T) {
 }
 
 func TestDefectDojoFetcher_URLValidation(t *testing.T) {
-	_, err := NewDefectDojoFetcher(DefectDojoParams{URL: ""}, shared.TLSOptions{})
+	_, err := NewDefectDojoFetcher(DefectDojoParams{URL: ""}, httpguard.TLSOptions{})
 	assert.Error(t, err)
-	_, err = NewDefectDojoFetcher(DefectDojoParams{URL: "ftp://example.com"}, shared.TLSOptions{})
+	_, err = NewDefectDojoFetcher(DefectDojoParams{URL: "ftp://example.com"}, httpguard.TLSOptions{})
 	assert.Error(t, err)
 
 	// injection constructor validates too

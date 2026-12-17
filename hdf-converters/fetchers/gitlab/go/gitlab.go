@@ -16,7 +16,7 @@ import (
 	"github.com/adrg/xdg"
 	"gopkg.in/yaml.v3"
 
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 const (
@@ -55,11 +55,11 @@ type GitLabFetcher struct {
 
 // NewGitLabFetcher creates a fetcher after validating the server URL.
 // The token is resolved at Fetch time from environment variables or glab CLI config.
-func NewGitLabFetcher(params GitLabParams, tlsOpts shared.TLSOptions) (*GitLabFetcher, error) {
+func NewGitLabFetcher(params GitLabParams, tlsOpts httpguard.TLSOptions) (*GitLabFetcher, error) {
 	if _, err := gitlabBaseURL(params.URL); err != nil {
 		return nil, err
 	}
-	client, err := shared.NewHTTPClient(tlsOpts)
+	client, err := httpguard.NewHTTPClient(tlsOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure TLS: %w", err)
 	}
@@ -95,7 +95,7 @@ func gitlabBaseURL(rawURL string) (*url.URL, error) {
 	if rawURL == "" {
 		return nil, fmt.Errorf("GitLab URL is required")
 	}
-	return shared.ValidateAndBuildAPIURL(rawURL, "", "GitLab")
+	return httpguard.ValidateAndBuildAPIURL(rawURL, "", "GitLab")
 }
 
 // Fetch downloads the artifact from GitLab and returns the raw bytes.
@@ -183,7 +183,7 @@ func (f *GitLabFetcher) Fetch(ctx context.Context) ([]byte, error) {
 		maxSize = f.params.MaxResponseSize
 	}
 
-	body, err := shared.ReadLimitedBody(resp.Body, maxSize)
+	body, err := httpguard.ReadLimitedBody(resp.Body, maxSize)
 	if err != nil {
 		return nil, fmt.Errorf("reading response body: %w", err)
 	}
