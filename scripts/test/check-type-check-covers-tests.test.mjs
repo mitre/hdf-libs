@@ -163,3 +163,38 @@ test('coverageForPackage refuses a package whose manifest claims no type-check',
   await assert.rejects(() => coverageForPackage(root), /no type-check script/);
   await rm(root, { recursive: true, force: true });
 });
+
+test('workspaceGlobs skips a negated glob rather than reading it as a package', () => {
+  const yaml = ["packages:", "  - 'hdf-*'", "  - '!hdf-ignored'", "  - 'site'"].join('\n');
+  assert.deepEqual(workspaceGlobs(yaml), ['hdf-*', 'site']);
+});
+
+test('workspaceGlobs refuses a packages key that lists nothing', () => {
+  assert.throws(
+    () => workspaceGlobs('packages:\nallowBuilds:\n  esbuild: true\n'),
+    /lists no package globs/,
+  );
+});
+
+test('listProgramFiles refuses a solution config that compiles an empty program', async () => {
+  // A solution file (`files: []` plus references) makes tsc exit 0 having loaded
+  // nothing — the no-op this guard exists to catch. Reporting that as "every test
+  // uncovered" would let the guard pass on a package whose checking does nothing.
+  // Built under the repo, not the OS temp dir: `pnpm exec` resolves tsc from the
+  // workspace, and outside it the spawn fails before reaching this branch.
+  const root = await mkdtemp(join(process.cwd(), '.scratch', 'tc-sol-'));
+  await mkdir(join(root, 'src'), { recursive: true });
+  await writeFile(join(root, 'src/a.ts'), 'export const a = 1;\n');
+  await writeFile(
+    join(root, 'tsconfig.lib.json'),
+    JSON.stringify({ compilerOptions: { composite: true }, include: ['src/**/*'] }),
+  );
+  await writeFile(
+    join(root, 'tsconfig.json'),
+    JSON.stringify({ files: [], references: [{ path: './tsconfig.lib.json' }] }),
+  );
+  // Asserted on this message alone: a looser match would also accept the
+  // non-zero-exit refusal, and then pass with this branch deleted.
+  assert.throws(() => listProgramFiles(root, 'tsconfig.json'), /listed no files/);
+  await rm(root, { recursive: true, force: true });
+});
