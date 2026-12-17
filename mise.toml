@@ -23,6 +23,10 @@ golangci-lint = "2.15.0"
 # lock records release checksums.
 "aqua:jdx/jactionlint" = "2.5.0"
 shellcheck = "0.11.0"
+# Docs-site link checking: `pnpm run lint:doc-links` stages the built site under
+# its deployed base and lychee reads the rendered HTML. Named by its aqua
+# backend, as gosec is, so the lock records release checksums.
+"aqua:lycheeverse/lychee" = "0.24.2"
 # oapi-codegen is a measurement subject, not a build tool: hdf-openapi's
 # tooling matrix (`pnpm run matrix`) records what it does with the generated
 # OpenAPI components, including that it cannot currently load them. Its version

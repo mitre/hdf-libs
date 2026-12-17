@@ -1371,3 +1371,7 @@ jobs:
         run: cd site && pnpm generate
       - name: VitePress build
         run: cd site && pnpm exec vitepress build
+      # This job already has a build, so the check is near-free here, and CI is
+      # the authority: the local hook can be skipped, this cannot.
+      - name: Every link in the built site resolves
+        run: node scripts/check-doc-links.mjs
