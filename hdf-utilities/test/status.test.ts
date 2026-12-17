@@ -5,6 +5,7 @@ import {
   worstStatus,
   governingStatusOverride,
   governingOverrideIndex,
+  overrideExpired,
   computeEffectiveStatus,
   computeEffectiveImpact,
   type EffectiveStatusInput,
@@ -357,4 +358,22 @@ describe('computeEffectiveStatus — impact never reaches the status', () => {
       expect(computeEffectiveStatus(c.input, REF)).toBe(c.want);
     });
   }
+});
+
+describe('overrideExpired', () => {
+  it.each([
+    ['no expiry never lapses', undefined, false],
+    ['deadline before the reference has lapsed', LONG_AGO, true],
+    ['deadline exactly at the reference has lapsed', REF, true],
+    ['deadline after the reference is still in force', FAR_FUTURE, false],
+  ])('%s', (_name, expiresAt, want) => {
+    expect(overrideExpired({ appliedAt: APPLIED_OLD, expiresAt }, REF)).toBe(want);
+  });
+});
+
+describe('overrideExpired without a reference', () => {
+  it('judges against now; the deadlines sit far enough either side of any run', () => {
+    expect(overrideExpired({ expiresAt: LONG_AGO })).toBe(true);
+    expect(overrideExpired({ expiresAt: FAR_FUTURE })).toBe(false);
+  });
 });
