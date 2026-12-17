@@ -10,6 +10,9 @@ import { SCRIPT } from './assets.js';
 
 type Listener = () => void;
 
+/** The attribute a dataset key names: amendedBy → data-amended-by. */
+const dataAttribute = (key: string): string => `data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
 class El {
   attrs = new Map<string, string>();
   classes = new Set<string>();
@@ -25,6 +28,23 @@ class El {
   summary: { textContent: string } | null = null;
 
   classList = { add: (name: string) => void this.classes.add(name) };
+
+  /** A browser's dataset: a live view of the data-* attributes, as in the DOM spec. */
+  dataset: Record<string, string | undefined> = new Proxy(
+    {},
+    {
+      get: (_, key) => (typeof key === 'string' ? this.attrs.get(dataAttribute(key)) : undefined),
+      has: (_, key) => typeof key === 'string' && this.attrs.has(dataAttribute(key)),
+      set: (_, key, value) => {
+        if (typeof key === 'string') this.attrs.set(dataAttribute(key), String(value));
+        return true;
+      },
+      deleteProperty: (_, key) => {
+        if (typeof key === 'string') this.attrs.delete(dataAttribute(key));
+        return true;
+      },
+    }
+  );
 
   getAttribute(name: string): string | null {
     return this.attrs.get(name) ?? null;
@@ -63,10 +83,12 @@ interface World {
   storage: Map<string, string>;
 }
 
-// A requirement is an article carrying the status and holding one disclosure.
-function requirement(status: string, summary: string): El {
+// A requirement is an article carrying the status, and the governing amendment
+// type when one governs it, and holding one disclosure.
+function requirement(status: string, summary: string, amended?: string): El {
   const el = new El();
   el.setAttribute('data-status', status);
+  if (amended) el.setAttribute('data-amended', amended);
   el.summary = { textContent: summary };
   el.panel = new El();
   return el;
@@ -90,13 +112,17 @@ function run(options: { systemDark?: boolean; stored?: string; storageFails?: bo
 
   const reqs = options.executive
     ? []
-    : [requirement('passed', 'Passed V-1 Low Banner AC-8'), requirement('failed', 'Failed V-2 High Root login IA-2'), requirement('failed', 'Failed V-3 Low Audit AU-2')];
+    : [
+        requirement('passed', 'Passed V-1 Low Banner AC-8', 'waiver'),
+        requirement('failed', 'Failed V-2 High Root login IA-2', 'poam'),
+        requirement('failed', 'Failed V-3 Low Audit AU-2'),
+      ];
   const groups = options.executive ? [] : [new El(), new El()];
   if (!options.executive) {
     groups[0]!.members = [reqs[0]!];
     groups[1]!.members = [reqs[1]!, reqs[2]!];
   }
-  const buttons = ['all', 'passed', 'failed'].map((status) => {
+  const buttons = ['all', 'passed', 'failed', 'amended'].map((status) => {
     const b = new El();
     b.setAttribute('data-status', status);
     return b;
@@ -213,11 +239,25 @@ describe('report script: results filter', () => {
     expect(w.shown.textContent).toBe('2 of 3 requirements shown');
     expect(w.groups.map((g) => g.hidden)).toEqual([true, false]);
     expect(w.groups[1]!.open).toBe(true);
-    expect(w.buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+    expect(w.buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
 
     w.buttons[0]!.fire('click');
     expect(w.reqs.every((r) => !r.hidden)).toBe(true);
     expect(w.groups.every((g) => !g.hidden)).toBe(true);
+  });
+
+  it('filters to amended requirements whatever their status, together with text', () => {
+    const w = run();
+    w.buttons[3]!.fire('click');
+    expect(w.reqs.map((r) => r.hidden)).toEqual([false, false, true]);
+    expect(w.shown.textContent).toBe('2 of 3 requirements shown');
+    expect(w.groups.map((g) => g.hidden)).toEqual([false, false]);
+    expect(w.buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false', 'true']);
+
+    w.box!.value = 'high';
+    w.box!.fire('input');
+    expect(w.reqs.map((r) => r.hidden)).toEqual([true, false, true]);
+    expect(w.groups.map((g) => g.hidden)).toEqual([true, false]);
   });
 
   it('filters by text in the summary, case-insensitively, together with status', () => {
