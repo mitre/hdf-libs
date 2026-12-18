@@ -68,6 +68,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().Int("nist-rev", 0, "NIST 800-53 revision for emitted control tags (4 or 5; default 5)")
 	cmd.Flags().String("report-type", "", "Detail level for --to html: executive, manager or administrator (default administrator)")
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
+	cmd.Flags().Bool("trust-report-overrides", false, "With --from gitlab, keep the overrides (statusOverrides, disposition, effectiveStatus, effectiveImpact) of a requirement carried in details[\"hdf\"], which are otherwise dropped because a report is untrusted; for a pipeline that reads back its own reports")
 	cmd.Flags().Bool("gitlab-hdf-details", false, "With --to gitlab-sast or gitlab-dependency-scanning, carry each requirement in details[\"hdf\"] on its first finding, so the report converts back to the same HDF; GitLab shows it on the vulnerability page")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
@@ -185,6 +186,22 @@ func applyHDFDetails(cmd *cobra.Command, converter Converter, toFormat string) e
 	return nil
 }
 
+// applyTrustReportOverrides hands --trust-report-overrides to the GitLab report
+// reader, always, so an earlier conversion's choice does not carry over; for any
+// other source the flag is a mistake rather than a no-op.
+func applyTrustReportOverrides(cmd *cobra.Command, converter Converter, fromFormat string) error {
+	on, _ := cmd.Flags().GetBool("trust-report-overrides")
+	setter, ok := converter.(TrustReportOverridesSetter)
+	if !ok {
+		if on {
+			return fmt.Errorf("--trust-report-overrides does not apply to --from %s", fromFormat)
+		}
+		return nil
+	}
+	setter.SetTrustReportOverrides(on)
+	return nil
+}
+
 // parseFormatVersion splits a format@version specifier on the last '@'.
 // Returns (format, version). If there is no '@' or only a leading '@', version
 // is empty. An empty version string after '@' is treated as no version.
@@ -233,6 +250,9 @@ GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning; add
   --to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a
   GitLab Dependency Scanning report, because nothing else in HDF names the manifest
   a package came from. Other findings are counted in a warning, not written.
+  --from gitlab drops the overrides (waivers, false positives and the like) of a
+  requirement a report carries in details["hdf"], because anyone can edit a report;
+  --trust-report-overrides keeps them, for a pipeline reading back its own reports.
 
 Examples:
   hdf convert scan.nessus                              # Auto-detect, convert to HDF
@@ -427,6 +447,9 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 		return err
 	}
 	if err := applyHDFDetails(cmd, converter, toFormat); err != nil {
+		return err
+	}
+	if err := applyTrustReportOverrides(cmd, converter, fromFormat); err != nil {
 		return err
 	}
 

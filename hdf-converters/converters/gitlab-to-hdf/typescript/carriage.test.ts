@@ -136,3 +136,86 @@ describe('details["hdf"]', () => {
     ]);
   });
 });
+
+describe('overrides in details["hdf"]', () => {
+  const carriedVuln = (id: string, requirement: unknown) => ({
+    id,
+    severity: 'Low',
+    identifiers: [{ type: 'x', name: 'x', value: 'x' }],
+    location: { file: 'a.py', start_line: 3 },
+    details: { hdf: { name: 'HDF requirement', type: 'code', lang: 'json', value: JSON.stringify(requirement) } },
+  });
+  const base = (id: string) => ({
+    id,
+    impact: 0.7,
+    tags: {},
+    descriptions: [{ label: 'default', data: 'd' }],
+    results: [{ status: 'failed', codeDesc: 'x', startTime: '2024-03-01T10:00:00Z' }],
+  });
+  const overridden = (id: string) => ({
+    ...base(id),
+    statusOverrides: [
+      {
+        type: 'waiver',
+        status: 'passed',
+        reason: 'accepted',
+        appliedAt: '2024-03-01T10:00:00Z',
+        expiresAt: '2099-12-31T00:00:00Z',
+        appliedBy: { type: 'simple', identifier: 'someone' },
+      },
+    ],
+    disposition: 'waiver',
+    effectiveStatus: 'passed',
+    effectiveImpact: 0.7,
+  });
+  const report = (...vulnerabilities: unknown[]) => JSON.stringify({ scan: { type: 'sast' }, vulnerabilities });
+  const withOptions = async (input: string, options: { trustReportOverrides?: boolean }) =>
+    JSON.parse(await convertGitlabToHdf(input, 'test', options)) as HDFResults;
+
+  it('drops them, naming them in one warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const reqs = (await convert(report(carriedVuln('v1', overridden('RULE-2')), carriedVuln('v2', overridden('RULE-3')), carriedVuln('v3', base('RULE-1')))))
+      .baselines[0]!.requirements;
+    expect(reqs).toHaveLength(3);
+    for (const r of reqs.slice(0, 2)) {
+      expect(r).not.toHaveProperty('statusOverrides');
+      expect(r).not.toHaveProperty('disposition');
+      expect(r).not.toHaveProperty('effectiveStatus');
+      expect(r).not.toHaveProperty('effectiveImpact');
+    }
+    expect(reqs[0]?.impact).toBe(0.7);
+    expect(warn.mock.calls).toEqual([
+      [
+        'WARNING: gitlab-to-hdf: dropped statusOverrides, disposition, effectiveStatus, effectiveImpact from 2 requirement(s) carried in details["hdf"]: ' +
+          'a report is untrusted, and an override belongs in an HDF amendments document; --trust-report-overrides keeps them',
+      ],
+    ]);
+  });
+
+  it('names only the fields present', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await convert(report(carriedVuln('v1', { ...base('RULE-4'), effectiveImpact: 0.2 })));
+    expect(String(warn.mock.calls[0]?.[0])).toContain('dropped effectiveImpact from 1 requirement(s)');
+  });
+
+  it('warns about nothing when nothing is dropped', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await convert(report(carriedVuln('v1', base('RULE-1'))));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps them with trustReportOverrides', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const [r] = (await withOptions(report(carriedVuln('v1', overridden('RULE-2'))), { trustReportOverrides: true })).baselines[0]!.requirements;
+    expect(r?.statusOverrides?.[0]?.reason).toBe('accepted');
+    expect(r).toMatchObject({ disposition: 'waiver', effectiveStatus: 'passed', effectiveImpact: 0.7 });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('treats an impactOverrides key as not valid HDF: the schema has none', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const [r] = (await convert(report(carriedVuln('v1', { ...base('RULE-5'), impactOverrides: [] })))).baselines[0]!.requirements;
+    expect(r?.id).toBe('v1');
+    expect(String(warn.mock.calls[0]?.[0])).toContain('not valid HDF');
+  });
+});

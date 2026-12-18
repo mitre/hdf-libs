@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"path"
+	"strings"
 
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
@@ -173,3 +174,42 @@ func (p carriagePlan) converts(vuln GitLabVulnerability, req *hdf.EvaluatedRequi
 // hdfRequirementIdentifier is the identifier type hdf-to-gitlab-* writes first,
 // naming the requirement a finding came from.
 const hdfRequirementIdentifier = "hdf_requirement"
+
+// droppedOverrides counts the requirements carried in details["hdf"] whose
+// override fields were dropped, and which fields, for one warning.
+type droppedOverrides struct {
+	requirements int
+	fields       [4]bool
+}
+
+// overrideFields are the fields an override sets, in the order the warning names them.
+var overrideFields = [4]string{"statusOverrides", "disposition", "effectiveStatus", "effectiveImpact"}
+
+// from drops req's override fields: a report is untrusted, and an override is a
+// signed, attributed record in an amendments document (ADR-0027 §5).
+func (d *droppedOverrides) from(req *hdf.EvaluatedRequirement) {
+	present := [4]bool{req.StatusOverrides != nil, req.Disposition != nil, req.EffectiveStatus != nil, req.EffectiveImpact != nil}
+	if present == [4]bool{} {
+		return
+	}
+	d.requirements++
+	for i, p := range present {
+		d.fields[i] = d.fields[i] || p
+	}
+	req.StatusOverrides, req.Disposition, req.EffectiveStatus, req.EffectiveImpact = nil, nil, nil, nil
+}
+
+func (d droppedOverrides) warn() {
+	if d.requirements == 0 {
+		return
+	}
+	var names []string
+	for i, p := range d.fields {
+		if p {
+			names = append(names, overrideFields[i])
+		}
+	}
+	log.Printf("WARNING: gitlab-to-hdf: dropped %s from %d requirement(s) carried in details[\"hdf\"]: "+
+		"a report is untrusted, and an override belongs in an HDF amendments document; --trust-report-overrides keeps them",
+		strings.Join(names, ", "), d.requirements)
+}

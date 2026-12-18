@@ -115,3 +115,37 @@ export class CarriagePlan {
     return true;
   }
 }
+
+/** The fields an override sets, in the order the warning names them. */
+const OVERRIDE_FIELDS = ['statusOverrides', 'disposition', 'effectiveStatus', 'effectiveImpact'] as const;
+
+/**
+ * Drops the override fields of requirements carried in details["hdf"] and names
+ * them in one warning: a report is untrusted, and an override is a signed,
+ * attributed record in an amendments document (ADR-0027 §5). Mirrors Go.
+ */
+export class DroppedOverrides {
+  private requirements = 0;
+  private readonly fields = new Set<(typeof OVERRIDE_FIELDS)[number]>();
+
+  from(req: EvaluatedRequirement): EvaluatedRequirement {
+    const present = OVERRIDE_FIELDS.filter((f) => req[f] !== undefined);
+    if (present.length === 0) return req;
+    this.requirements++;
+    const kept: EvaluatedRequirement = { ...req };
+    for (const f of present) {
+      this.fields.add(f);
+      delete kept[f];
+    }
+    return kept;
+  }
+
+  warn(): void {
+    if (this.requirements === 0) return;
+    const names = OVERRIDE_FIELDS.filter((f) => this.fields.has(f)).join(', ');
+    emitConverterWarning(
+      `gitlab-to-hdf: dropped ${names} from ${this.requirements} requirement(s) carried in details["hdf"]: ` +
+        'a report is untrusted, and an override belongs in an HDF amendments document; --trust-report-overrides keeps them'
+    );
+  }
+}
