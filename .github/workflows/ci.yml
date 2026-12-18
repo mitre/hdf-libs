@@ -428,8 +428,12 @@ jobs:
       - uses: $/.github/actions/setup-npm
       - name: Shared npm consumer smoke tests
         run: pnpm run test:release-smoke
-      - name: tsc --noEmit
+      - name: Type-check every package's sources
         run: pnpm -r --filter=!hdf-cli run type-check
+      # A test file outside its package's type-check program is unchecked, since
+      # vitest strips types. The baseline is a ratchet; see scripts/.
+      - name: Type-check covers each package's tests
+        run: pnpm run lint:type-check-coverage
       - name: npm audit (prod moderate+, dev high+)
         run: pnpm run security:ts
 
