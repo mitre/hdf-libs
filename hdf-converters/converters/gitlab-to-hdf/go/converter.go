@@ -401,15 +401,12 @@ func ExpectedRequirementCount(input []byte) (int, string, error) {
 	}
 	limited, _ := hdfutil.LimitSlice(report.Vulnerabilities, 0)
 	count := 0
-	carried := map[string]bool{}
+	plan := newCarriagePlan()
 	for _, vuln := range limited {
-		if req, key, _ := decodeCarried(vuln); req != nil {
-			if carried[key] {
-				continue
-			}
-			carried[key] = true
+		req, key, _ := decodeCarried(vuln)
+		if plan.converts(vuln, req, key) {
+			count++
 		}
-		count++
 	}
 	if count == 0 {
 		count = 1
@@ -450,14 +447,15 @@ func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults,
 	carriage := readCarriage(input)
 
 	var requirements []hdf.EvaluatedRequirement
-	restored := map[string]bool{}
+	plan := newCarriagePlan()
 
 	for _, vuln := range limitedVulns {
-		if req, key := carriedRequirement(vuln); req != nil {
-			if !restored[key] {
-				restored[key] = true
-				requirements = append(requirements, *req)
-			}
+		carried, key := carriedRequirement(vuln)
+		if !plan.converts(vuln, carried, key) {
+			continue
+		}
+		if carried != nil {
+			requirements = append(requirements, *carried)
 			continue
 		}
 		identifiers := vuln.Identifiers

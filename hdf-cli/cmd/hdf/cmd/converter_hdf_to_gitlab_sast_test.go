@@ -102,6 +102,30 @@ func TestHdfToGitLabSASTConverter_RefusesBadChoices(t *testing.T) {
 	assert.Equal(t, "--baseline does not apply to --to sarif", err.Error())
 }
 
+func TestHdfToGitLabSASTConverter_DetailsOnlyWithTheFlag(t *testing.T) {
+	converter, err := GetConverter("hdf", "gitlab-sast")
+	require.NoError(t, err)
+	_, ok := converter.(HDFDetailsSetter)
+	assert.True(t, ok, "--gitlab-hdf-details reaches it")
+
+	report, err := runGitLabExport(t, "--to", "gitlab-sast", "--gitlab-hdf-details")
+	require.NoError(t, err)
+	for _, v := range report["vulnerabilities"].([]any) {
+		assert.Contains(t, v.(map[string]any), "details", "each requirement's first finding")
+	}
+
+	// The registry holds one converter instance; the next run does not ask.
+	report, err = runGitLabExport(t, "--to", "gitlab-sast")
+	require.NoError(t, err)
+	for _, v := range report["vulnerabilities"].([]any) {
+		assert.NotContains(t, v.(map[string]any), "details")
+	}
+
+	_, err = runGitLabExport(t, "--to", "sarif", "--gitlab-hdf-details")
+	require.Error(t, err)
+	assert.Equal(t, "--gitlab-hdf-details does not apply to --to sarif", err.Error())
+}
+
 // HDF from another tool goes to a GitLab report and back through the CLI, whose
 // fidelity check must count the requirements the reader restores from
 // details["hdf"] (21), not the findings that carry them (73).
@@ -112,7 +136,7 @@ func TestHdfToGitLabSASTConverter_RoundTripThroughTheCLI(t *testing.T) {
 	back := filepath.Join(dir, "back.hdf.json")
 
 	cmd := NewRootCmd()
-	cmd.SetArgs([]string{"convert", "--from", "hdf", "--to", "gitlab-sast", input, "-o", report})
+	cmd.SetArgs([]string{"convert", "--from", "hdf", "--to", "gitlab-sast", "--gitlab-hdf-details", input, "-o", report})
 	require.NoError(t, cmd.Execute())
 	cmd = NewRootCmd()
 	cmd.SetArgs([]string{"convert", "--from", "gitlab", report, "-o", back})

@@ -22,6 +22,8 @@ func (c *hdfToGitLabDependencyScanningConverter) SetOutputVersion(v string) { c.
 
 func (c *hdfToGitLabDependencyScanningConverter) SetBaseline(name string) { c.opts.Baseline = name }
 
+func (c *hdfToGitLabDependencyScanningConverter) SetHDFDetails(on bool) { c.opts.HDFDetails = on }
+
 func (c *hdfToGitLabDependencyScanningConverter) Convert(input []byte) ([]byte, error) {
 	out, err := hdftogitlabdependencyscanning.ConvertHDFToGitLabDependencyScanning(input, version, c.opts)
 	if err != nil {

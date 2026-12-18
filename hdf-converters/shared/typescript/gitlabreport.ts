@@ -13,6 +13,7 @@ import {
   canonicalize,
   defaultDescription,
   getStr,
+  governingOverrideOf,
   impactOverrideInForce,
   resultLocation,
   setIf,
@@ -38,7 +39,14 @@ const DEPENDENCY_FILES_VERSION = '15.0.7';
 
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
+export const SKIP_NOT_A_FILE = 'a location that is not a file';
 export const SKIP_NO_PACKAGE = 'no package';
+
+/** RFC 3986 §3.1's scheme, 2+ characters so a Windows drive letter stays a path. */
+const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]+:/;
+
+/** Generators whose sourceLocation refs are configuration paths, not files. */
+const CONFIG_PATH_GENERATORS = new Set(['scoutsuite-to-hdf']);
 
 /** What one conversion writes. */
 export interface Options {
@@ -46,6 +54,8 @@ export interface Options {
   version?: string;
   /** The one baseline to export; empty means all of them. */
   baseline?: string;
+  /** Write each requirement into details["hdf"] on its first finding; off by default. */
+  hdfDetails?: boolean;
 }
 
 /** A built report and the findings that could not be written. */
@@ -113,13 +123,24 @@ export async function buildReport(
       `${converterName}: reading the cvss_vectors patterns of schema ${version}: ${e instanceof Error ? e.message : String(e)}`
     );
   }
-  const { doc, selected, failed } = selection(input, converterName, options.baseline ?? '');
+  const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '');
+  const refsAreFiles = !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name'));
   const skipped: Record<string, number> = {};
   const vulnerabilities: Obj[] = [];
-  const perRequirement = await Promise.all(failed.map((f) => findings(f.req, f.baseline, kind, vectors)));
-  for (const { found, skips } of perRequirement) {
-    vulnerabilities.push(...found);
+  const perRequirement = await Promise.all(
+    considered.map((c) => findings(c.req, c.baseline, kind, vectors, refsAreFiles).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
+  );
+  for (const { req, cleared, found, skips } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
+    if (cleared === FALSE_POSITIVE) {
+      for (const f of found) flagFalsePositive(f, req);
+    } else if (cleared !== '') {
+      const reason = clearedReason(cleared);
+      skipped[reason] = (skipped[reason] ?? 0) + found.length;
+      continue;
+    }
+    if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
+    vulnerabilities.push(...found);
   }
   const scan = buildScan(doc, selected, kind, converterName, converterVersion);
   const document: Obj = { version, scan, vulnerabilities };
@@ -129,28 +150,54 @@ export async function buildReport(
   return { document, skipped };
 }
 
+const FALSE_POSITIVE = 'falsePositive';
+
+/**
+ * ADR-0027 §2: a requirement still failing is exported; one an override drove
+ * non-failing is considered too, and cleared names that override's type, which
+ * decides whether it is flagged or omitted.
+ */
+function consideration(req: Obj): { cleared: string } | undefined {
+  const status = statusOf(req);
+  if (status.rollup === 'failed') return { cleared: '' };
+  if (!status.suppressed) return undefined;
+  return { cleared: getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'type') };
+}
+
+/** Names an omitted override type in the skipped-findings warning. */
+function clearedReason(overrideType: string): string {
+  return `${'aeiou'.includes(overrideType.charAt(0)) ? 'an' : 'a'} ${overrideType} in force`;
+}
+
+function flagFalsePositive(vuln: Obj, req: Obj): void {
+  const description = getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'reason') || 'HDF falsePositive override';
+  vuln.flags = [{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description }];
+}
+
 /** extensions.passthrough.gitlab, which gitlab-to-hdf writes. */
 function carriedBlock(doc: Obj): Obj | undefined {
   return asMap(asMap(asMap(doc.extensions)?.passthrough)?.gitlab);
 }
 
-interface FailedRequirement {
+interface ConsideredRequirement {
   baseline: string;
   req: Obj;
+  cleared: string;
 }
 
-/** The document, chosen baselines and failed requirements. Mirrors Go's selection. */
-function selection(input: string, converterName: string, want: string): { doc: Obj; selected: Obj[]; failed: FailedRequirement[] } {
+/** The document, chosen baselines and requirements to consider. Mirrors Go. */
+function selection(input: string, converterName: string, want: string): { doc: Obj; selected: Obj[]; considered: ConsideredRequirement[] } {
   const { doc, items } = requireHdfResults(input, converterName);
   const selected = selectBaselines(items, want, converterName);
-  const failed: FailedRequirement[] = [];
+  const considered: ConsideredRequirement[] = [];
   for (const baseline of selected) {
     for (const raw of asArr(baseline.requirements) ?? []) {
       const req = asMap(raw);
-      if (req && statusOf(req).rollup === 'failed') failed.push({ baseline: getStr(baseline, 'name'), req });
+      const admitted = req ? consideration(req) : undefined;
+      if (req && admitted) considered.push({ baseline: getStr(baseline, 'name'), req, cleared: admitted.cleared });
     }
   }
-  return { doc, selected, failed };
+  return { doc, selected, considered };
 }
 
 function selectBaselines(baselines: unknown[], want: string, converterName: string): Obj[] {
@@ -174,7 +221,8 @@ async function findings(
   req: Obj,
   baseline: string,
   kind: Kind,
-  vectors: VectorPattern[]
+  vectors: VectorPattern[],
+  refsAreFiles: boolean
 ): Promise<{ found: Obj[]; skips: Record<string, number> }> {
   const origin = originVulnerability(req, kind);
   if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {} };
@@ -186,6 +234,10 @@ async function findings(
   for (const loc of locations(req)) {
     if (loc.file === '') {
       skip(SKIP_NO_FILE);
+      continue;
+    }
+    if (!refsAreFiles || URI_SCHEME.test(loc.file)) {
+      skip(SKIP_NOT_A_FILE);
       continue;
     }
     if (kind === 'sast') {
@@ -218,7 +270,6 @@ async function vulnerability(
     identifiers: identifiers(req),
     location,
     severity: severity(req, origin),
-    details: details(req),
   };
   setIf(vuln, 'description', defaultDescription(req));
   setIf(vuln, 'solution', capped(labelled(req, 'fix'), MAX_SOLUTION));
@@ -642,10 +693,11 @@ export async function exportCodeQuality(input: string, converterName: string, op
 
 /** Assembles a Code Quality report, unchecked. Mirrors Go's BuildCodeQuality. */
 export async function buildCodeQuality(input: string, converterName: string, baseline: string): Promise<CodeQualityReport> {
-  const { failed } = selection(input, converterName, baseline);
+  const { considered } = selection(input, converterName, baseline);
   const report: CodeQualityReport = { issues: [], skipped: {} };
   const candidates: { baseline: string; id: string; path: string; place: Place; description: string; level: string }[] = [];
-  for (const f of failed) {
+  for (const f of considered) {
+    if (f.cleared !== '') continue;
     const level = CODE_QUALITY_SEVERITIES.get(severity(f.req, originVulnerability(f.req, 'sast'))) ?? '';
     for (const p of places(f.req)) {
       const path = repoPath(p.file);

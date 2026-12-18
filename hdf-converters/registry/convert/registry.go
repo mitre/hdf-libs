@@ -74,6 +74,14 @@ type BaselineSetter interface {
 	SetBaseline(name string)
 }
 
+// HDFDetailsSetter is an optional interface for the GitLab report exporters,
+// which write each requirement into details["hdf"] only when asked
+// (--gitlab-hdf-details, ADR-0027 §5). Like BaselineSetter it is called for
+// every conversion.
+type HDFDetailsSetter interface {
+	SetHDFDetails(on bool)
+}
+
 // ReportTypeSetter is an optional interface for converters whose output comes
 // at selectable levels of detail (the HTML report). It returns an error for a
 // level the converter does not offer; an empty value selects its default.

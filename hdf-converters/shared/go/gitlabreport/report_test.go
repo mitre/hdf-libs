@@ -171,6 +171,65 @@ func TestOnlyEffectivelyFailedRequirements(t *testing.T) {
 	assert.Equal(t, "R", v[0]["name"])
 }
 
+func overridden(id string, typ hdf.OverrideType, status *hdf.ResultStatus, reason string) hdf.EvaluatedRequirement {
+	return failed(id, func(r *hdf.EvaluatedRequirement) {
+		r.StatusOverrides = []hdf.StatusOverride{{
+			Type: typ, Status: status, Reason: reason,
+			AppliedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2099, 12, 31, 0, 0, 0, 0, time.UTC),
+			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
+		}}
+	})
+}
+
+func TestOverrides_FalsePositiveFlaggedOthersOmittedAndCounted(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(
+		overridden("FP", hdf.FalsePositive, ptr(hdf.NotApplicable), "the input is a constant"),
+		overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted"),
+		overridden("ATTESTED", hdf.Attestation, ptr(hdf.Passed), "checked by hand"),
+		overridden("INHERITED", hdf.Inherited, ptr(hdf.Passed), "provider control"),
+		overridden("OPREQ", hdf.OperationalRequirement, ptr(hdf.NotApplicable), "needed"),
+		overridden("POAM", hdf.Poam, ptr(hdf.Failed), "fix scheduled"),
+	)
+	v := vulns(t, export(t, SAST, doc, Options{}))
+	require.Len(t, v, 2)
+	assert.Equal(t, "FP", v[0]["name"])
+	assert.Equal(t, []any{map[string]any{"type": "flagged-as-likely-false-positive", "origin": "hdf", "description": "the input is a constant"}}, v[0]["flags"])
+	assert.Equal(t, "POAM", v[1]["name"], "an override that leaves the requirement failing does not hide it")
+	assert.NotContains(t, v[1], "flags")
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 4 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force, 1 with an operationalRequirement in force\n", logged.String())
+}
+
+func TestOverrides_FalsePositiveWithNoReasonStillDescribed(t *testing.T) {
+	v := vulns(t, export(t, SAST, testhdf.Results(overridden("FP", hdf.FalsePositive, ptr(hdf.Passed), "")), Options{}))
+	require.Len(t, v, 1)
+	assert.Equal(t, []any{map[string]any{"type": "flagged-as-likely-false-positive", "origin": "hdf", "description": "HDF falsePositive override"}}, v[0]["flags"])
+}
+
+func TestSAST_LocationsThatAreNotFilesAreSkipped(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(
+		failed("URL", at("https://example.com/login", 0)),
+		failed("HTTP", at("http://zero.webappsecurity.com/", 0)),
+		failed("ARN", at("arn:aws:config:us-east-1:123456789012:config-rule/config-rule-7hytm9", 0)),
+		failed("WINDOWS", at(`C:\src\app.cs`, 3)),
+		failed("PLAIN", at("src/app.py", 4)),
+	)
+	v := vulns(t, export(t, SAST, doc, Options{}))
+	require.Len(t, v, 2)
+	assert.Equal(t, map[string]any{"file": `C:\src\app.cs`, "start_line": float64(3)}, v[0]["location"], "a drive letter is a path, not a scheme")
+	assert.Equal(t, "PLAIN", v[1]["name"])
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with a location that is not a file\n", logged.String())
+}
+
+func TestSAST_ScoutSuiteConfigurationPathsAreNotFiles(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(failed("TRAIL", at("cloudtrail.regions.id.trails.id", 0)))
+	doc.Generator = &hdf.Generator{Name: "scoutsuite-to-hdf", Version: "1.0.0"}
+	assert.Empty(t, vulns(t, export(t, SAST, doc, Options{})))
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with a location that is not a file\n", logged.String())
+}
+
 func TestBaselines_AllByDefaultOrOneByName(t *testing.T) {
 	doc := testhdf.Doc(testhdf.Baseline("site-a", failed("A")), testhdf.Baseline("site-b", failed("B")))
 	assert.Len(t, vulns(t, export(t, SAST, doc, Options{})), 2)
@@ -269,7 +328,7 @@ func TestCVSSVectors_AtMostTen(t *testing.T) {
 func TestNameAndSolution_CappedAtGitLabLimits(t *testing.T) {
 	long := strings.Repeat("é", 300)
 	fix := strings.Repeat("x", 7001)
-	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", testhdf.Title(long), testhdf.AddDesc("fix", fix))), Options{}))
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", testhdf.Title(long), testhdf.AddDesc("fix", fix))), Options{HDFDetails: true}))
 	assert.Equal(t, strings.Repeat("é", 254)+"…", v[0]["name"])
 	assert.Equal(t, strings.Repeat("x", 6999)+"…", v[0]["solution"])
 	var carried map[string]any
@@ -277,9 +336,36 @@ func TestNameAndSolution_CappedAtGitLabLimits(t *testing.T) {
 	assert.Equal(t, long, carried["title"], "the full title survives in details")
 }
 
+func TestDetails_OnlyOnRequest(t *testing.T) {
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("R"), failed("S")), Options{}))
+	require.Len(t, v, 2)
+	for _, vuln := range v {
+		assert.NotContains(t, vuln, "details")
+		assert.NotContains(t, vuln, "tracking")
+	}
+}
+
+func TestDetails_OncePerRequirementOnItsFirstFinding(t *testing.T) {
+	twoPlaces := failed("R", testhdf.WithResults(
+		hdf.RequirementResult{Status: hdf.Failed, CodeDesc: "a"},
+		hdf.RequirementResult{Status: hdf.Failed, CodeDesc: "b"},
+	), func(r *hdf.EvaluatedRequirement) {
+		r.Tags = map[string]interface{}{"sarif-results": []interface{}{
+			map[string]interface{}{"location": map[string]interface{}{"ref": "a.py", "line": 1}},
+			map[string]interface{}{"location": map[string]interface{}{"ref": "b.py", "line": 2}},
+		}}
+	})
+	v := vulns(t, export(t, SAST, testhdf.Results(twoPlaces, failed("S")), Options{HDFDetails: true}))
+	require.Len(t, v, 3)
+	assert.Contains(t, v[0], "details", "R's first finding carries it")
+	assert.NotContains(t, v[1], "details", "R's second finding does not")
+	assert.Contains(t, v[2], "details", "S's first finding carries its own")
+	assert.Equal(t, map[string]any{"type": "hdf_requirement", "name": "R", "value": "R"}, v[1]["identifiers"].([]any)[0], "the primary identifier names the requirement it belongs to")
+}
+
 func TestDetails_CarryTheWholeRequirementCanonically(t *testing.T) {
 	req := failed("R", testhdf.Title("T"))
-	v := vulns(t, export(t, SAST, testhdf.Results(req), Options{}))
+	v := vulns(t, export(t, SAST, testhdf.Results(req), Options{HDFDetails: true}))
 	entry := v[0]["details"].(map[string]any)["hdf"].(map[string]any)
 	assert.Equal(t, "HDF requirement", entry["name"])
 	assert.Equal(t, "code", entry["type"])

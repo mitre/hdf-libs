@@ -82,3 +82,36 @@ export function carriedRequirement(
   );
   return undefined;
 }
+
+/** The identifier type hdf-to-gitlab-* writes first: the finding's requirement. */
+const HDF_REQUIREMENT_IDENTIFIER = 'hdf_requirement';
+
+/**
+ * Decides, finding by finding, which vulnerabilities become requirements
+ * (ADR-0027 §5): a carried requirement is restored once, and a later finding
+ * with no details whose primary identifier names a requirement restored before
+ * it belongs to that requirement.
+ */
+export class CarriagePlan {
+  private readonly restoredKeys = new Set<string>();
+  private readonly restoredIds = new Set<string>();
+
+  /** Whether the finding produces a requirement of its own. */
+  converts(
+    details: CarriedDetails | undefined,
+    identifiers: { type?: string; value?: string }[] | undefined,
+    carried: { req: EvaluatedRequirement; key: string } | undefined
+  ): boolean {
+    if (carried) {
+      if (this.restoredKeys.has(carried.key)) return false;
+      this.restoredKeys.add(carried.key);
+      this.restoredIds.add(carried.req.id);
+      return true;
+    }
+    // An invalid carried requirement is mapped from the report, finding by finding.
+    if (details?.hdf) return true;
+    const primary = identifiers?.[0];
+    if (primary?.type === HDF_REQUIREMENT_IDENTIFIER) return !this.restoredIds.has(primary.value ?? '');
+    return true;
+  }
+}

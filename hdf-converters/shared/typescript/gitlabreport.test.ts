@@ -133,6 +133,63 @@ describe('what is written', () => {
     expect(v.map((x) => x.name)).toEqual(['R']);
   });
 
+  const overridden = (id: string, type: string, status: string, reason: string): EvaluatedRequirement =>
+    failed(id, {
+      statusOverrides: [
+        { type, status, reason, appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+      ],
+    });
+
+  it('flags a false positive, omits and counts every other override that clears a failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const v = await vulns(
+      'sast',
+      results(
+        overridden('FP', 'falsePositive', 'notApplicable', 'the input is a constant'),
+        overridden('WAIVED', 'waiver', 'passed', 'accepted'),
+        overridden('ATTESTED', 'attestation', 'passed', 'checked by hand'),
+        overridden('INHERITED', 'inherited', 'passed', 'provider control'),
+        overridden('OPREQ', 'operationalRequirement', 'notApplicable', 'needed'),
+        overridden('POAM', 'poam', 'failed', 'fix scheduled')
+      )
+    );
+    expect(v.map((x) => x.name)).toEqual(['FP', 'POAM']);
+    expect(v[0]!.flags).toEqual([{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description: 'the input is a constant' }]);
+    expect(v[1]).not.toHaveProperty('flags');
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 4 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force, 1 with an operationalRequirement in force'
+    );
+  });
+
+  it('describes a false positive with no reason', async () => {
+    const v = await vulns('sast', results(overridden('FP', 'falsePositive', 'passed', '')));
+    expect(v[0]!.flags).toEqual([{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description: 'HDF falsePositive override' }]);
+  });
+
+  it('skips a location that is not a file: a URI scheme, but not a drive letter', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const v = await vulns(
+      'sast',
+      results(
+        failed('URL', at('https://example.com/login', 0)),
+        failed('HTTP', at('http://zero.webappsecurity.com/', 0)),
+        failed('ARN', at('arn:aws:config:us-east-1:123456789012:config-rule/config-rule-7hytm9', 0)),
+        failed('WINDOWS', at('C:\\src\\app.cs', 3)),
+        failed('PLAIN', at('src/app.py', 4))
+      )
+    );
+    expect(v.map((x) => x.name)).toEqual(['WINDOWS', 'PLAIN']);
+    expect(v[0]!.location).toEqual({ file: 'C:\\src\\app.cs', start_line: 3 });
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with a location that is not a file');
+  });
+
+  it("reads ScoutSuite's configuration paths as not files", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const document = { ...results(failed('TRAIL', at('cloudtrail.regions.id.trails.id', 0))), generator: { name: 'scoutsuite-to-hdf', version: '1.0.0' } };
+    expect(await vulns('sast', document)).toEqual([]);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with a location that is not a file');
+  });
+
   it('writes every baseline, or the one named', async () => {
     const document = doc(baseline('site-a', failed('A')), baseline('site-b', failed('B')));
     expect(await vulns('sast', document)).toHaveLength(2);
@@ -275,15 +332,40 @@ describe('identifiers and CVSS', () => {
 describe('text fields and details', () => {
   it('caps name and solution at GitLab limits, keeping the full text in details', async () => {
     const long = 'é'.repeat(300);
-    const v = await vulns('sast', results(failed('R', {}, { title: long, addDesc: [['fix', 'x'.repeat(7001)]] })));
+    const v = await vulns('sast', results(failed('R', {}, { title: long, addDesc: [['fix', 'x'.repeat(7001)]] })), { hdfDetails: true });
     expect(v[0]?.name).toBe(`${'é'.repeat(254)}…`);
     expect(v[0]?.solution).toBe(`${'x'.repeat(6999)}…`);
     const carried = JSON.parse(((v[0]?.details as Obj).hdf as Obj).value as string) as Obj;
     expect(carried.title).toBe(long);
   });
 
+  it('writes no details and no tracking unless asked', async () => {
+    const v = await vulns('sast', results(failed('R'), failed('S')));
+    expect(v).toHaveLength(2);
+    for (const vuln of v) {
+      expect(vuln).not.toHaveProperty('details');
+      expect(vuln).not.toHaveProperty('tracking');
+    }
+  });
+
+  it("carries a requirement once, on its first finding, and names it in each finding's primary identifier", async () => {
+    const twoPlaces = failed('R', {
+      results: [
+        { status: 'failed', codeDesc: 'a', startTime: '2020-01-01T00:00:00Z' },
+        { status: 'failed', codeDesc: 'b', startTime: '2020-01-01T00:00:00Z' },
+      ],
+      tags: { 'sarif-results': [{ location: { ref: 'a.py', line: 1 } }, { location: { ref: 'b.py', line: 2 } }] },
+    });
+    const v = await vulns('sast', results(twoPlaces, failed('S')), { hdfDetails: true });
+    expect(v).toHaveLength(3);
+    expect(v[0]).toHaveProperty('details');
+    expect(v[1]).not.toHaveProperty('details');
+    expect(v[2]).toHaveProperty('details');
+    expect((v[1]!.identifiers as Obj[])[0]).toEqual({ type: 'hdf_requirement', name: 'R', value: 'R' });
+  });
+
   it('carries the whole requirement canonically, byte for byte with Go', async () => {
-    const v = await vulns('sast', results(failed('R', {}, { title: 'T' })));
+    const v = await vulns('sast', results(failed('R', {}, { title: 'T' })), { hdfDetails: true });
     expect((v[0]?.details as Obj).hdf).toEqual({
       name: 'HDF requirement',
       type: 'code',

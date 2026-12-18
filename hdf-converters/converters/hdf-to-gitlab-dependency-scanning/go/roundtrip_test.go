@@ -36,7 +36,7 @@ func TestRoundTrip_GitLabReportIsStable(t *testing.T) {
 	require.NoError(t, err)
 	firstJSON, err := json.Marshal(first)
 	require.NoError(t, err)
-	exported, err := ConvertHDFToGitLabDependencyScanning(firstJSON, "1.0.0", gitlabreport.Options{})
+	exported, err := ConvertHDFToGitLabDependencyScanning(firstJSON, "1.0.0", gitlabreport.Options{HDFDetails: true})
 	require.NoError(t, err)
 
 	second, err := gitlabtohdf.ConvertGitlabToHDF(exported, "1.0.0")
@@ -46,7 +46,7 @@ func TestRoundTrip_GitLabReportIsStable(t *testing.T) {
 
 	secondJSON, err := json.Marshal(second)
 	require.NoError(t, err)
-	again, err := ConvertHDFToGitLabDependencyScanning(secondJSON, "1.0.0", gitlabreport.Options{})
+	again, err := ConvertHDFToGitLabDependencyScanning(secondJSON, "1.0.0", gitlabreport.Options{HDFDetails: true})
 	require.NoError(t, err)
 	assert.JSONEq(t, string(exported), string(again))
 }

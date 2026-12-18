@@ -21,6 +21,7 @@ type (
 	VersionedConverter       = convreg.VersionedConverter
 	OutputVersionSetter      = convreg.OutputVersionSetter
 	BaselineSetter           = convreg.BaselineSetter
+	HDFDetailsSetter         = convreg.HDFDetailsSetter
 	ReportTypeSetter         = convreg.ReportTypeSetter
 	MultiInputConverter      = convreg.MultiInputConverter
 	NamedInput               = convreg.NamedInput
