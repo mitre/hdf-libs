@@ -9,6 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
+
 	gitlabvulnconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-vulnerabilities-to-hdf/go"
 	gitlabvuln "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/gitlab-vulnerabilities/go"
 )
@@ -104,6 +106,10 @@ Output defaults to stdout when no output path is given.`,
 			if err := validateFetchFormat(format); err != nil {
 				return err
 			}
+			ids, err := fetchIDOptions(cmd, format)
+			if err != nil {
+				return err
+			}
 			switch {
 			case project == "" && group == "":
 				return fmt.Errorf("one of --project or --group is required")
@@ -148,7 +154,7 @@ Output defaults to stdout when no output path is given.`,
 			}
 
 			if group != "" {
-				return runGitlabVulnerabilitiesGroup(cmd, f, format, outDir)
+				return runGitlabVulnerabilitiesGroup(cmd, f, format, outDir, ids)
 			}
 
 			printDebug("Fetching GitLab Vulnerability Report for %s from %s", project, serverURL)
@@ -164,7 +170,7 @@ Output defaults to stdout when no output path is given.`,
 			if format == fetchFormatRaw {
 				return writeConvertOutput(output, outputPath)
 			}
-			return writeValidatedHDFOutput(cmd, output, outputPath)
+			return writeFetchedHDF(cmd, output, outputPath, ids)
 		},
 	}
 
@@ -253,7 +259,11 @@ func groupOutputTarget(outDir, fullPath string) (string, error) {
 	return target, nil
 }
 
-func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, format, outDir string) error {
+func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, format, outDir string, ids hdfdoc.IDOptions) error {
+	ids, err := ids.ForManyDocuments("--group", "project")
+	if err != nil {
+		return err
+	}
 	results, err := f.FetchGroup(cmd.Context())
 	if err != nil {
 		return fmt.Errorf("failed to fetch GitLab group: %w", err)
@@ -283,6 +293,6 @@ func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulne
 		if format == fetchFormatRaw {
 			return writeConvertOutput(output, target+".json")
 		}
-		return writeValidatedHDFOutput(cmd, output, target+".hdf.json")
+		return writeFetchedHDF(cmd, output, target+".hdf.json", ids)
 	})
 }

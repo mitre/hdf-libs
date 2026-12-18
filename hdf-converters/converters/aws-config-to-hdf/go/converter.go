@@ -91,23 +91,11 @@ func ConvertAWSConfigToHDF(input []byte, converterVersion string) (*hdf.HDFResul
 	baseline := buildBaseline(limitedRules, resultsChecksum)
 	now := time.Now().UTC()
 
-	// Extract account/region from first rule's ARN for target labels
 	firstArn := ""
 	if len(limitedRules) > 0 {
 		firstArn = limitedRules[0].ConfigRuleArn
 	}
-	accountID := getAccountID(firstArn)
-	region := getRegion(firstArn)
-
-	target := hdf.Component{
-		Name: fmt.Sprintf("AWS Account %s", accountID),
-		Type: hdf.CloudAccount,
-		Labels: map[string]string{
-			"account":  accountID,
-			"region":   region,
-			"provider": "aws",
-		},
-	}
+	target := cloudAccountComponent(firstArn)
 
 	return shared.BuildHDFResults(shared.HDFResultsOptions{
 		GeneratorName:    "aws-config-to-hdf",
@@ -438,4 +426,26 @@ func strOrNA(s string) string {
 		return "N/A"
 	}
 	return s
+}
+
+// cloudAccountComponent is the AWS account a config-rule ARN names. The account
+// and region go into accountId and region only when the ARN carries them, so an
+// unparsable ARN never gives every such input one shared identity.
+func cloudAccountComponent(arn string) hdf.Component {
+	accountID, region := getAccountID(arn), getRegion(arn)
+	provider := hdf.Aws
+	c := hdf.Component{
+		Name:     fmt.Sprintf("AWS Account %s", accountID),
+		Type:     hdf.CloudAccount,
+		Provider: &provider,
+		Labels: map[string]string{
+			"account":  accountID,
+			"region":   region,
+			"provider": "aws",
+		},
+	}
+	if m := arnRe.FindStringSubmatch(arn); len(m) == 3 {
+		c.Region, c.AccountID = hdfutil.Ptr(m[1]), hdfutil.Ptr(m[2])
+	}
+	return c
 }

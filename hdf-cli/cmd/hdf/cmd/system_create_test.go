@@ -163,7 +163,7 @@ func TestSystemCreate_SystemIdFlag(t *testing.T) { //nolint:dupl
 
 	outFile := filepath.Join(t.TempDir(), "system.json")
 	cmd := NewRootCmd()
-	cmd.SetArgs([]string{"system", "create", resultsFile, "--system-id", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "-o", outFile})
+	cmd.SetArgs([]string{"system", "create", resultsFile, "--system-id", "919108f7-52d1-4320-9bac-f847db4148a8", "-o", outFile})
 
 	require.NoError(t, cmd.Execute())
 
@@ -172,7 +172,7 @@ func TestSystemCreate_SystemIdFlag(t *testing.T) { //nolint:dupl
 
 	var sys map[string]interface{}
 	require.NoError(t, json.Unmarshal(data, &sys))
-	assert.Equal(t, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", sys["systemId"])
+	assert.Equal(t, "919108f7-52d1-4320-9bac-f847db4148a8", sys["systemId"])
 }
 
 func TestSystemCreate_AutoGeneratesSystemId(t *testing.T) {
@@ -422,7 +422,7 @@ func TestSystemCreate_FromURL_HonorsSystemFlags(t *testing.T) {
 		"--component-name", "WebTier",
 		"--owner", "team@agency.gov",
 		"--description", "Prod web tier",
-		"--system-id", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+		"--system-id", "919108f7-52d1-4320-9bac-f847db4148a8",
 		"--generate-component-id",
 		"-o", outFile})
 	require.NoError(t, cmd.Execute())
@@ -432,16 +432,15 @@ func TestSystemCreate_FromURL_HonorsSystemFlags(t *testing.T) {
 	var sys map[string]interface{}
 	require.NoError(t, json.Unmarshal(data, &sys))
 
-	assert.Equal(t, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", sys["systemId"])
+	assert.Equal(t, "919108f7-52d1-4320-9bac-f847db4148a8", sys["systemId"])
 	assert.Equal(t, "Prod web tier", sys["description"])
 	owner, ok := sys["owner"].(map[string]interface{})
 	require.True(t, ok, "owner should be present")
 	assert.Equal(t, "team@agency.gov", owner["identifier"])
 
 	c0 := sys["components"].([]interface{})[0].(map[string]interface{})
-	id, ok := c0["componentId"].(string)
-	assert.True(t, ok, "component should have a generated componentId")
-	assert.Len(t, id, 36)
+	assert.Nil(t, c0["componentId"], "a URL-referenced component carries no identity field to derive from")
+	assert.Equal(t, map[string]interface{}{"systemUUID": "919108f7-52d1-4320-9bac-f847db4148a8"}, c0["externalIds"])
 }
 
 // --embed cannot embed content that is never fetched, so a URL + --embed errors.
@@ -867,7 +866,7 @@ func TestSystemUpdateComponent_RejectsNonexistent(t *testing.T) {
 
 // ---- --generate-component-id flag tests ----
 
-func TestSystemCreate_GenerateComponentId(t *testing.T) {
+func TestSystemCreate_GenerateComponentId_NameOnlyComponentsGetNone(t *testing.T) {
 	resultsFile := filepath.Join(t.TempDir(), "results.json")
 	require.NoError(t, os.WriteFile(resultsFile, []byte(minimalResultsJSON), 0o600))
 
@@ -882,22 +881,11 @@ func TestSystemCreate_GenerateComponentId(t *testing.T) {
 	var sys map[string]interface{}
 	require.NoError(t, json.Unmarshal(data, &sys))
 
-	components := sys["components"].([]interface{})
-	require.Len(t, components, 2)
-
-	// Both components should have UUIDs
-	c0 := components[0].(map[string]interface{})
-	c1 := components[1].(map[string]interface{})
-	id0, ok0 := c0["componentId"].(string)
-	id1, ok1 := c1["componentId"].(string)
-	assert.True(t, ok0, "first component should have componentId")
-	assert.True(t, ok1, "second component should have componentId")
-	assert.Len(t, id0, 36, "componentId should be UUID")
-	assert.Len(t, id1, 36, "componentId should be UUID")
-	assert.NotEqual(t, id0, id1, "each component should get a unique UUID")
+	// These components carry only a name, which never derives an id.
+	assert.Equal(t, []any{nil, nil}, componentIDs(sys))
 }
 
-func TestSystemCreate_GenerateComponentId_SBOM(t *testing.T) {
+func TestSystemCreate_GenerateComponentId_SBOMApplicationGetsNone(t *testing.T) {
 	sbomFile := converterFixturePath(t, "cyclonedx-to-hdf", "input/juice-shop-sbom-minimal.json")
 	outFile := filepath.Join(t.TempDir(), "system.json")
 
@@ -911,11 +899,8 @@ func TestSystemCreate_GenerateComponentId_SBOM(t *testing.T) {
 	var sys map[string]interface{}
 	require.NoError(t, json.Unmarshal(data, &sys))
 
-	components := sys["components"].([]interface{})
-	c0 := components[0].(map[string]interface{})
-	id, ok := c0["componentId"].(string)
-	assert.True(t, ok, "SBOM component should have componentId")
-	assert.Len(t, id, 36)
+	// An SBOM's application component carries no url, its type's identity field.
+	assert.Equal(t, []any{nil}, componentIDs(sys))
 }
 
 func TestSystemCreate_NoGenerateComponentId(t *testing.T) {
@@ -941,7 +926,7 @@ func TestSystemCreate_NoGenerateComponentId(t *testing.T) {
 	assert.False(t, hasID, "should not have componentId without --generate-component-id")
 }
 
-func TestSystemAddComponent_GenerateComponentId(t *testing.T) {
+func TestSystemAddComponent_GenerateComponentId_SBOMApplicationGetsNone(t *testing.T) {
 	resultsFile := filepath.Join(t.TempDir(), "results.json")
 	require.NoError(t, os.WriteFile(resultsFile, []byte(minimalResultsJSON), 0o600))
 	sysFile := filepath.Join(t.TempDir(), "system.json")
@@ -960,11 +945,10 @@ func TestSystemAddComponent_GenerateComponentId(t *testing.T) {
 	var sys map[string]interface{}
 	require.NoError(t, json.Unmarshal(data, &sys))
 
+	// An SBOM's application component carries no url, its type's identity field.
 	components := sys["components"].([]interface{})
 	last := components[len(components)-1].(map[string]interface{})
-	id, ok := last["componentId"].(string)
-	assert.True(t, ok, "added component should have componentId")
-	assert.Len(t, id, 36)
+	assert.Nil(t, last["componentId"])
 }
 
 // ---- --embed flag tests ----

@@ -165,7 +165,7 @@ An identifier owned by another system — a CMDB asset ID, an eMASS system ID, a
 
 - A label is grouping and selection metadata. `hdf system create` copies a component's labels into its `targetSelector`, so an asset ID stored as a label becomes part of the selector.
 - Label keys share one namespace with the well-known keys above. `externalIds` is keyed by scheme, so the owner of each identifier is explicit and cannot collide with a grouping key.
-- `componentId` is the document family's own identity and must be an RFC 4122 UUID. Most external identifiers are not, and `--component-id` rejects them.
+- `componentId` is the document family's own identity and must be an RFC 9562 UUID. Most external identifiers are not, and `--component-id` rejects them. To derive componentIds from an externally issued system UUID or an issuer, use `--system-id` or `--uuid-issuer`; see [Component identity](../packages/hdf-cli.md#component-identity).
 
 Write external IDs with `--external-id scheme=value` on `hdf label set`:
 
@@ -183,9 +183,9 @@ hdf label set results.json --external-id cmdb=CI0012345 --component-name web-ser
 hdf label remove results.json --external-id cmdb
 ```
 
-The flag merges: a scheme named on the command line is overwritten, and schemes not named are left as they are. The value is carried verbatim and may be any non-empty string. Well-known schemes are `aws`, `azure`, `cmdb`, `emass` and `cve`; custom schemes are allowed.
+The flag merges: a scheme named on the command line is overwritten, and schemes not named are left as they are. The value is carried verbatim and may be any non-empty string. Well-known schemes are `aws`, `azure`, `cmdb`, `emass` and `cve`; custom schemes are allowed. Three schemes are written by hdf itself: `systemUUID` and `uuidIssuer` record the `--system-id` and `--uuid-issuer` a component's id was derived from, and `purl` carries a container SBOM's package URL. `--external-id` refuses `systemUUID` and `uuidIssuer` on both `set` and `remove`, so the recorded seed always matches the ids derived from it.
 
-`hdf label set` exits non-zero and writes nothing when a pair has no `=`, the scheme or value is empty, the same scheme is given twice, the document has no components, or `--component-name` matches no component or more than one (a name is not identity, so a document may repeat it). `--component-name` applies to `--external-id` only; labels and `--component-id` are always written to every component, so the command rejects combining them with it.
+`hdf label set` exits non-zero and writes nothing when a pair has no `=`, the scheme or value is empty, the same scheme is given twice, the document has no components, or `--component-name` matches no component or more than one (a name is not identity, so a document may repeat it). `--component-name` applies to `--external-id` only; labels and the componentId flags apply to the whole document, so the command rejects combining them with it.
 
 `hdf label show` lists external IDs under each component's labels, and `--json` carries an `externalIds` object for every component:
 

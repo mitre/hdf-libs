@@ -114,8 +114,39 @@ func TestConvertAsff_Minimal_CloudAccountComponent(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, result.Components, 1)
-	assert.Equal(t, "123456789123", result.Components[0].Name)
-	assert.Equal(t, hdf.CloudAccount, result.Components[0].Type)
+	c := result.Components[0]
+	assert.Equal(t, "123456789123", c.Name)
+	assert.Equal(t, hdf.CloudAccount, c.Type)
+	require.NotNil(t, c.Provider)
+	assert.Equal(t, hdf.Aws, *c.Provider)
+	require.NotNil(t, c.AccountID)
+	assert.Equal(t, "123456789123", *c.AccountID)
+	assert.Nil(t, c.Region, "some of the account's findings name no region, so none is claimed")
+}
+
+// Only the real sample's findings that name a region are kept (whole findings
+// dropped), so every finding of the account agrees on us-east-1.
+func TestConvertAsff_RegionWhenEveryFindingOfTheAccountNamesIt(t *testing.T) {
+	var doc struct {
+		Findings []map[string]any `json:"Findings"`
+	}
+	require.NoError(t, json.Unmarshal(loadFixture(t, "securityhub_sample.json"), &doc))
+	var kept []map[string]any
+	for _, f := range doc.Findings {
+		if f["Region"] != nil {
+			kept = append(kept, f)
+		}
+	}
+	require.NotEmpty(t, kept)
+	require.Less(t, len(kept), len(doc.Findings), "the sample also has findings with no region")
+	input, err := json.Marshal(map[string]any{"Findings": kept})
+	require.NoError(t, err)
+
+	result, err := ConvertAsffToHDF(input, converterVersion)
+	require.NoError(t, err)
+	require.Len(t, result.Components, 1)
+	require.NotNil(t, result.Components[0].Region)
+	assert.Equal(t, "us-east-1", *result.Components[0].Region)
 }
 
 func TestConvertAsff_SecurityHubSample_IsSchemaValid(t *testing.T) {

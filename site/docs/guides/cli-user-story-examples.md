@@ -30,8 +30,12 @@ hdf validate /tmp/example-hdf-results.json
 # Convert with explicit format
 hdf convert --from cyclonedx $RESULTS -o /tmp/example-hdf-explicit.json
 
-# Stamp a componentId during conversion
-hdf convert $RESULTS -o /tmp/example-hdf-stamped.json --component-id "aaaaaaaa-1111-2222-3333-444444444444"
+# Stamp a componentId on the output's one component
+hdf convert $RESULTS -o /tmp/example-hdf-stamped.json --component-id "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d"
+
+# Derive each component's componentId from the system's UUID
+hdf convert $NESSUS -o /tmp/example-hdf-nessus-ids.json --system-id "919108f7-52d1-4320-9bac-f847db4148a8"
+hdf system create /tmp/example-hdf-nessus-ids.json --system-id "919108f7-52d1-4320-9bac-f847db4148a8" -o /tmp/example-hdf-system.json
 
 # Apply labels during conversion
 hdf convert $RESULTS -o /tmp/example-hdf-labeled.json --labels "env=prod,system=Portal"
@@ -44,7 +48,7 @@ hdf convert $NESSUS -o /tmp/example-hdf-nessus.json
 hdf validate /tmp/example-hdf-nessus.json
 ```
 
-**Expected**: Each conversion produces valid HDF with `components[]`, embedded SBOM for CycloneDX, and labels/componentId when flags are used.
+**Expected**: Each conversion produces valid HDF with `components[]`, embedded SBOM for CycloneDX, and labels/componentId when flags are used. A `--component-id` that is not an RFC 9562 UUID is refused and nothing is written. With `--system-id`, the three Nessus hosts get `65814c17-6402-5aff-899e-c6afe7fbc1d8`, `3713d891-2a16-5812-aad1-ac6601d916e0` and `6c1fda65-a60e-5df1-80d1-b6996c0bfa9a` in both the results and the system document, and each records `externalIds.systemUUID`. See [Component identity](../packages/hdf-cli.md#component-identity).
 
 ---
 
@@ -226,7 +230,7 @@ hdf label remove /tmp/example-hdf-label-test.json env
 # Stamp componentId
 hdf label set /tmp/example-hdf-label-test.json --component-id "deadbeef-1234-5678-9abc-def012345678"
 
-# Generate unique componentIds
+# Derive componentIds for components that have none; the stamped id is kept
 hdf label set /tmp/example-hdf-label-test.json --generate-component-id
 
 # Attach identifiers owned by other systems
@@ -237,7 +241,7 @@ hdf label show /tmp/example-hdf-label-test.json
 hdf label remove /tmp/example-hdf-label-test.json --external-id emass
 ```
 
-**Expected**: Labels are applied/removed on components[]. componentId is stamped correctly; a `--component-id` that is not a UUID is rejected and nothing is written. External IDs land in `components[].externalIds` (not in `labels`), merge by scheme, and are listed by `hdf label show`.
+**Expected**: Labels are applied/removed on components[]. componentId is stamped correctly; a `--component-id` that is not a UUID is rejected and nothing is written. `--generate-component-id` never replaces an existing componentId, and warns that ids derived without `--system-id` or `--uuid-issuer` are the same for anyone deriving them. External IDs land in `components[].externalIds` (not in `labels`), merge by scheme, and are listed by `hdf label show`; `systemUUID` and `uuidIssuer` are refused as `--external-id` schemes.
 
 ---
 
@@ -475,12 +479,12 @@ hdf convert /tmp/example-hdf-results.json --to html --report-type manager -o /tm
 hdf convert /tmp/example-hdf-results.json --to html --report-type executive -o /tmp/example-report.html
 ```
 
-**Expected**: One self-contained HTML file. It shows every component with its type, `componentId`, labels and external IDs; the `runner` and `systemRef` when the document carries them; requirement counts by status and severity with a compliance level; and, for the manager and administrator types, each requirement with its source location, test results, details and any overrides, the effective status beside the assessed one. Enrichment added by `hdf enrich` (or any other `externalReferences[]`) appears with the document, baseline, requirement or override it is attached to, with an embedded STIX object shown in full.
+**Expected**: One self-contained HTML file. It shows every component with its type, `componentId`, labels and external IDs; the `runner` and `systemRef` when the document carries them; requirement counts by status and severity with a compliance level, all with amendments applied; and a "Status by baseline" table, followed, when any amendment applies, by an "Amendments by baseline" table counting requirements by the type of the amendment that governs them. The manager and administrator types also list each requirement with its source location, test results, details and any overrides, the effective status beside the assessed one. An Amendment column names the amendment governing a requirement beside its effective status (a POA&M on a failed requirement reads "Failed", "POA&M"), and an amended requirement's status bar is dashed. Enrichment added by `hdf enrich` (or any other `externalReferences[]`) appears with the document, baseline, requirement or override it is attached to, with an embedded STIX object shown in full.
 
 Things worth knowing:
 
 - The file loads nothing from the network. Its content security policy blocks every external request and admits only the report's own small script, by hash, so it opens in an air-gapped environment and can be archived as evidence beside the JSON it came from.
-- Long content is collapsed. Any block longer than two lines or rows starts closed behind its heading, with a count, and ends with a link back to its own top. The results list can be filtered by text and status and expanded or collapsed in one click; printing opens everything.
+- Long content is collapsed. Any block longer than two lines or rows starts closed behind its heading, with a count, and ends with a link back to its own top. The results list can be filtered by text and status, or to every requirement with an amendment in force (Amended), and expanded or collapsed in one click; printing opens everything.
 - A button in the header switches between the light and dark palettes. Without a choice the report follows the system setting.
 - The same input always produces the same bytes; there is no render-time timestamp. Override expiry is judged at the document's own assessment time (its `timestamp`, else its latest result start time), not at the time the report is rendered, and the report states that time.
 - Colours meet WCAG 2.2 AA contrast in both the light and the dark palette, status and severity are always stated in text as well as colour, and the page is usable by keyboard and screen reader.
@@ -499,7 +503,7 @@ hdf convert /tmp/example-scans/ --to html -o /tmp/example-combined.html
 hdf convert scan-a.json scan-b.json --to html -o /tmp/example-reports/
 ```
 
-**Expected**: One report whose dashboard counts every requirement across the inputs, with a "Status by source" table, a panel per source (tool, assessed time, `systemRef`, runner), every component labelled with the document it came from, and the results grouped by source. Each source's overrides are judged at that document's own assessment time.
+**Expected**: One report whose dashboard counts every requirement across the inputs, with a "Status by source" table (and an "Amendments by source" table when any amendment applies), a panel per source (tool, assessed time, `systemRef`, runner), every component labelled with the document it came from, and the results grouped by source. Each source's overrides are judged at that document's own assessment time.
 
 - A directory routinely holds other artifacts beside the results (amendments, OSCAL exports, logs). Files under it that are not HDF results documents are passed over and counted on stderr; legacy (v2) results are upgraded and included. A file you name explicitly is never passed over: if it is not a results document, the command fails and writes nothing.
 - A directory that holds both the legacy and the current form of the same scan contributes both. Point at the files you mean, or use a glob such as `scans/*.v3.hdf.json`.

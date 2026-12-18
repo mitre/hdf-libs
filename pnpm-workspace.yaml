@@ -119,6 +119,22 @@ overrides:
   # GHSA-6pq8-jhm2-2vcw — qs 6.16.0 stringify TypeError on uncoercible array
   # elements, via http-server and stryker (dev); goes when they declare ^6.16.1.
   "qs@>=6.7.0 <6.16.1": "^6.16.1"
+  # GHSA-rfgr-cjwv-66j6 — a crafted range string makes semver's range parsing
+  # backtrack quadratically (ReDoS). Held as two entries, not one: the 6.x fix is its
+  # own release and forcing the babel path across the major would break it. This half
+  # reaches the tree dev-only, as 6.3.1 under @babel/core and its compilation-targets
+  # and class-features helpers. 6.3.2 shipped 2026-11-02, six weeks before the
+  # advisory and well past the cooldown, so it needs no minimumReleaseAgeExclude
+  # entry. Goes when those babel packages declare ^6.3.2 themselves.
+  "semver@>=6.0.0 <6.3.2": "^6.3.2"
+  # GHSA-rfgr-cjwv-66j6 again, the 7.x half of the same ReDoS, kept separate for the
+  # reason above. Reaches the tree dev-only: 7.7.3 under @stryker-mutator/core and
+  # instrumenter, 7.8.5 under @arethetypeswrong/cli. No 5.x resolution exists here,
+  # so the advisory's 5.7.3 range is deliberately left alone. 7.8.6 shipped
+  # 2026-11-02 and already resolves elsewhere in the tree, so it needs no
+  # minimumReleaseAgeExclude entry. Goes when stryker and @arethetypeswrong/cli
+  # declare ^7.8.6 themselves.
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"
 auditConfig:
   ignoreGhsas:
     # GHSA-fx2h-pf6j-xcff — vite (transitive under vitepress 1.x); clears when
@@ -139,3 +155,11 @@ auditConfig:
     # our own config patterns, never untrusted input; clears when a fixed
     # picomatch ships.
     - "GHSA-fc5q-39xc-vjpf"
+    # GHSA-p4f5-76q4-ffq7 — vite dev server permits remote code execution when it is
+    # exposed to the network. The affected range is 4.0.0 through 6.4.6, so it covers
+    # the vite 5.4.x that vitepress 1.x pins, and the fix at 6.4.6 is unreachable
+    # until the vitepress 2.x bump (tracked: hdf-libs-34nl) that also clears the three
+    # vite entries above. The precondition does not hold here: the only dev server is
+    # `vitepress dev` for the docs site, invoked with no --host and no host setting,
+    # so it binds loopback; CI runs `vitepress build` and never `dev`.
+    - "GHSA-p4f5-76q4-ffq7"

@@ -1051,14 +1051,24 @@ type Component struct {
 	// sbom/sbomRef/sbomFormat trio; a component may carry several BOMs (e.g. an SBOM plus an
 	// ai-model BOM). See primitives/bom.schema.json.
 	Boms                                                                                        []BillOfMaterials `json:"boms,omitempty"`
-	// Stable UUID (RFC 4122) for this component. Required in hdf-system documents, optional in
-	// hdf-results. Enables cross-document correlation, diffing, and data flow references.
+	// Stable UUID for this component: RFC 9562 (which obsoletes RFC 4122), any version.
+	// Optional in every document type; data flows, plan and amendment componentRefs and control
+	// designations can only point at a component that has one. Enables cross-document
+	// correlation, diffing, and data flow references. The hdf CLI derives it, when asked, as a
+	// v5 UUID of the component's identity fields seeded by the system's UUID or issuer, so the
+	// same asset gets the same id in the system document and in every scan of it. A v5 id is a
+	// SHA-1 hash of its inputs, not a secret: anyone who knows the seed can test a guess at the
+	// identity fields against it.
 	ComponentID                                                                                 *string           `json:"componentId,omitempty"`
 	// Description of this component's role or purpose.
 	Description                                                                                 *string           `json:"description,omitempty"`
 	// Map of external identifier scheme to value. Well-known schemes: aws (instance ID), azure
 	// (resource ID), cmdb (asset ID), emass (system ID), cve (CVE ID). Custom schemes are
-	// allowed.
+	// allowed. The hdf CLI records systemUUID and uuidIssuer, the system UUID and issuer host
+	// it was given, on every component it writes under them, including one that kept an
+	// existing componentId or has none; a componentId it derived at the same time was seeded by
+	// the system UUID if one was given, else by the issuer. It also records purl (a container
+	// SBOM's package URL).
 	ExternalIDS                                                                                 map[string]string `json:"externalIds,omitempty"`
 	// System-specific overrides for baseline input values.
 	InputOverrides                                                                              []InputOverride   `json:"inputOverrides,omitempty"`
@@ -2031,8 +2041,9 @@ type HDFSystem struct {
 	// Team or individual responsible for this system's authorization and compliance. Maps to
 	// OSCAL responsible-party with role 'system-owner'.
 	Owner                                                                                       *Identity            `json:"owner,omitempty"`
-	// Stable UUID (RFC 4122) for this system. Enables cross-document correlation independent of
-	// file location. Optional in casual use, expected in production documents.
+	// Stable UUID for this system: RFC 9562 (which obsoletes RFC 4122), any version, typically
+	// issued by the system of record (a GRC or CMDB). Enables cross-document correlation
+	// independent of file location. Optional in casual use, expected in production documents.
 	SystemID                                                                                    *string              `json:"systemId,omitempty"`
 	// Version of this system document.
 	Version                                                                                     *string              `json:"version,omitempty"`

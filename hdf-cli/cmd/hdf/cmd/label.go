@@ -69,16 +69,24 @@ other schemes are left as they are. The value is carried verbatim, so it may be
 any non-empty string. By default every target gets the identifier; pass
 --component-name to write it on one target only. The command fails, and writes
 nothing, when the document has no target to carry the identifier, or when
---component-name matches no target or more than one.
+--component-name matches no target or more than one. The systemUUID and
+uuidIssuer schemes are refused: --system-id and --uuid-issuer record them.
 
---component-id and --generate-component-id stamp every target, and fail the same
-way on a document with no target to stamp.
+--system-id or --uuid-issuer derives each component's componentId as a v5 UUID
+from that seed and the component's identity fields, and records the seed in its
+externalIds, refusing a component that records a different one;
+--generate-component-id derives it without a seed. --component-id is stored
+verbatim on a document with one component; with several, it salts each one's
+v5 id instead. An existing componentId is never replaced, and a
+component with no identity field gets none. Each fails, writing nothing, on a
+document with no component.
 
 Examples:
   hdf label set results.json system=Portal
   hdf label set results.json env=prod team=security
   hdf label set results.json env=prod -o labeled.json
-  hdf label set results.json --component-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+  hdf label set results.json --component-id 9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d
+  hdf label set results.json --system-id 919108f7-52d1-4320-9bac-f847db4148a8
   hdf label set results.json --generate-component-id
   hdf label set results.json --external-id cmdb=CI0012345 --external-id emass=1234
   hdf label set results.json --external-id cmdb=CI0012345 --component-name web-server-01`,
@@ -87,8 +95,13 @@ Examples:
 	}
 
 	cmd.Flags().StringP("output", "o", "", "Write to a different file instead of modifying in-place")
-	cmd.Flags().String("component-id", "", "Set componentId (a UUID) on all components")
-	cmd.Flags().Bool("generate-component-id", false, "Generate a unique componentId for each component")
+	cmd.Flags().String("component-id", "",
+		"componentId (a UUID) for a document's one component; with several, salts each one's v5 id")
+	cmd.Flags().Bool("generate-component-id", false,
+		"Derive a v5 componentId for each component from its identity fields, without a --system-id or --uuid-issuer seed")
+	cmd.Flags().String("system-id", "",
+		"System UUID, any RFC 9562 version; seeds each component's v5 componentId and is recorded in externalIds")
+	addSeedFlags(cmd)
 	cmd.Flags().StringArray("external-id", nil, "Set an external ID as scheme=value (repeatable, e.g. --external-id cmdb=CI0012345); surrounding whitespace is trimmed from the scheme, the value is carried verbatim")
 	cmd.Flags().String("component-name", "", "Apply --external-id only to the component with this name")
 
@@ -108,7 +121,8 @@ Missing keys are silently ignored. The file is modified in-place unless
 Repeat the flag for several schemes; pass --component-name to remove it from
 one target only. The name must match exactly one component: a name is not
 identity, so a document may carry two components with the same one, and an
-ambiguous name is rejected before anything is written.
+ambiguous name is rejected before anything is written. The systemUUID and
+uuidIssuer schemes are refused, since componentIds were derived from them.
 
 Examples:
   hdf label remove results.json system
@@ -218,20 +232,24 @@ func externalIDFlag(cmd *cobra.Command) []string {
 // write behind.
 type labelSetRequest struct {
 	labels        map[string]string
-	componentID   string
-	generateCID   bool
+	ids           hdfdoc.IDOptions
 	externalIDs   map[string]string
 	componentName string
 }
 
 func parseLabelSetRequest(cmd *cobra.Command, labelPairs []string) (labelSetRequest, error) {
 	var req labelSetRequest
-	req.componentID, _ = cmd.Flags().GetString("component-id")
-	req.generateCID, _ = cmd.Flags().GetBool("generate-component-id")
+	var err error
+	if req.ids, err = idOptionsFrom(cmd); err != nil {
+		return req, err
+	}
+	if v4Err := checkRandomV4(cmd, req.ids); v4Err != nil {
+		return req, v4Err
+	}
 	req.componentName, _ = cmd.Flags().GetString("component-name")
 	externalIDPairs := externalIDFlag(cmd)
 
-	if len(labelPairs) == 0 && req.componentID == "" && !req.generateCID && len(externalIDPairs) == 0 && req.componentName == "" {
+	if len(labelPairs) == 0 && !req.ids.Requested() && len(externalIDPairs) == 0 && req.componentName == "" {
 		return req, fmt.Errorf("no labels, component-id or external-id flags provided; nothing to set\n" +
 			"Usage: hdf label set <file> key=value [key=value...]\n" +
 			"  or:  hdf label set <file> --component-id <uuid>\n" +
@@ -239,12 +257,8 @@ func parseLabelSetRequest(cmd *cobra.Command, labelPairs []string) (labelSetRequ
 			"  or:  hdf label set <file> --external-id <scheme>=<value>")
 	}
 
-	var err error
 	if req.labels, err = parseLabelsFlag(labelPairs); err != nil {
 		return req, err
-	}
-	if idErr := checkComponentIDFlag(req.componentID); idErr != nil {
-		return req, idErr
 	}
 	if req.externalIDs, err = parseExternalIDsFlag(externalIDPairs); err != nil {
 		return req, err
@@ -253,7 +267,7 @@ func parseLabelSetRequest(cmd *cobra.Command, labelPairs []string) (labelSetRequ
 		if len(req.externalIDs) == 0 {
 			return req, fmt.Errorf("--component-name selects the component for --external-id; pass at least one --external-id")
 		}
-		if len(req.labels) > 0 || req.componentID != "" || req.generateCID {
+		if len(req.labels) > 0 || req.ids.Requested() {
 			return req, fmt.Errorf("--component-name applies to --external-id only; labels and component-id flags are written to every component, so set them in a separate invocation")
 		}
 	}
@@ -282,11 +296,12 @@ func runLabelSet(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if req.componentID != "" || req.generateCID {
-		result, err = hdfdoc.ApplyComponentID(result, req.componentID, req.generateCID)
-		if err != nil {
-			return err
-		}
+	result, warnings, err := hdfdoc.AssignDocumentComponentIDs(result, req.ids)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
 	}
 
 	result, err = hdfdoc.ApplyExternalIDs(result, req.externalIDs, req.componentName)
@@ -296,17 +311,6 @@ func runLabelSet(cmd *cobra.Command, args []string) error {
 
 	outputPath, _ := cmd.Flags().GetString("output")
 	return writeLabelOutput(result, filePath, outputPath)
-}
-
-// checkComponentIDFlag accepts an unset --component-id; a set one must be a UUID.
-func checkComponentIDFlag(componentID string) error {
-	if componentID == "" {
-		return nil
-	}
-	if err := hdfdoc.ValidateComponentID(componentID); err != nil {
-		return fmt.Errorf("invalid --component-id: %w", err)
-	}
-	return nil
 }
 
 func runLabelRemove(cmd *cobra.Command, args []string) error {

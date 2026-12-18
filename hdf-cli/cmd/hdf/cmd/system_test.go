@@ -180,11 +180,11 @@ func TestSystemSet(t *testing.T) {
 
 	t.Run("sets system-id", func(t *testing.T) {
 		f := writeFixture(t)
-		_, _, err := executeCommand("system", "set", f, "--system-id", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+		_, _, err := executeCommand("system", "set", f, "--system-id", "919108f7-52d1-4320-9bac-f847db4148a8")
 		require.NoError(t, err)
 
 		doc := readDoc(t, f)
-		assert.Equal(t, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", doc["systemId"])
+		assert.Equal(t, "919108f7-52d1-4320-9bac-f847db4148a8", doc["systemId"])
 	})
 
 	t.Run("sets multiple fields at once", func(t *testing.T) {

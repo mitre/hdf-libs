@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,8 +23,6 @@ import (
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/spf13/cobra"
 )
-
-const convertComponentIDFlag = "component-id"
 
 // NewConvertCmd creates the convert command.
 func NewConvertCmd() *cobra.Command {
@@ -64,7 +61,11 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().Bool("overwrite", false, "Replace an existing bundle archive; requires --bundle and never overwrites the source")
 	cmd.Flags().BoolP("force", "f", false, "Allow overwriting the input file with output")
 	cmd.Flags().StringSlice("labels", nil, "Labels to apply to all targets, --to hdf only (key=value pairs, e.g., --labels system=Portal,environment=production)")
-	cmd.Flags().String(convertComponentIDFlag, "", "Set componentId (a UUID) on all components in the output, --to hdf only")
+	cmd.Flags().String("component-id", "",
+		"componentId (a UUID) for the one component in the output; with several, salts each one's v5 id, --to hdf only")
+	cmd.Flags().String("system-id", "",
+		"System UUID, any RFC 9562 version; seeds each component's v5 componentId and is recorded in externalIds, --to hdf only")
+	addSeedFlags(cmd)
 	cmd.Flags().Int("nist-rev", 0, "NIST 800-53 revision for emitted control tags (4 or 5; default 5)")
 	cmd.Flags().String("report-type", "", "Detail level for --to html: executive, manager or administrator (default administrator)")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
@@ -81,8 +82,11 @@ func dispatchConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, ou
 	if err := checkHDFOnlyFlags(cmd, toFormat); err != nil {
 		return err
 	}
-	componentID, _ := cmd.Flags().GetString(convertComponentIDFlag)
-	if err := checkComponentIDFlag(componentID); err != nil {
+	idOpts, err := idOptionsFrom(cmd)
+	if err != nil {
+		return err
+	}
+	if err := checkRandomV4(cmd, idOpts); err != nil {
 		return err
 	}
 	files, err := expandGlobs(args)
@@ -107,9 +111,12 @@ func dispatchConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, ou
 	// accident of how many scanners ran — so -o <dir> routes through
 	// the same directory logic at either arity.
 	if len(files) > 1 || isDirectoryOutput(outputPath) {
-		return runConvertBulk(cmd, files, fromFormat, toFormat, outputPath)
+		if idOpts, err = idOpts.ForManyDocuments("a bulk convert", "input"); err != nil {
+			return err
+		}
+		return runConvertBulk(cmd, files, fromFormat, toFormat, outputPath, idOpts)
 	}
-	return runConvert(cmd, files, fromFormat, toFormat, outputPath)
+	return runConvert(cmd, files, fromFormat, toFormat, outputPath, idOpts)
 }
 
 // checkHDFOnlyFlags refuses the flags that post-process an HDF document when the
@@ -123,7 +130,7 @@ func checkHDFOnlyFlags(cmd *cobra.Command, toFormat string) error {
 	if strings.EqualFold(format, "hdf") {
 		return nil
 	}
-	for _, name := range []string{"labels", convertComponentIDFlag} {
+	for _, name := range []string{"labels", "component-id", "system-id", "uuid-issuer", "uuid-v4"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s applies to --to hdf only, not --to %s", name, format)
 		}
@@ -330,7 +337,7 @@ func absorbSAFSupplement(data []byte, fromFormat, fromVersion string) (out []byt
 }
 
 // runConvert executes the convert command.
-func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputPath string) error {
+func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputPath string, ids hdfdoc.IDOptions) error {
 	inputPath := args[0]
 
 	// Raise the converters' own input-size guard (they pass a literal 0 = the
@@ -393,7 +400,7 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 		return err
 	}
 
-	output, err = applyConvertFlags(cmd, output)
+	output, err = applyConvertFlags(cmd, output, ids)
 	if err != nil {
 		return err
 	}
@@ -451,8 +458,8 @@ func checkEmptyInput(converter Converter, data []byte) error {
 	return nil
 }
 
-// applyConvertFlags applies --labels and --component-id to converted output.
-func applyConvertFlags(cmd *cobra.Command, output []byte) ([]byte, error) {
+// applyConvertFlags applies --labels and the componentIds in ids to converted output.
+func applyConvertFlags(cmd *cobra.Command, output []byte, ids hdfdoc.IDOptions) ([]byte, error) {
 	labelPairs, _ := cmd.Flags().GetStringSlice("labels")
 	if len(labelPairs) > 0 {
 		labels, err := parseLabelsFlag(labelPairs)
@@ -466,22 +473,7 @@ func applyConvertFlags(cmd *cobra.Command, output []byte) ([]byte, error) {
 		printDebug("Applied %d labels to output", len(labels))
 	}
 
-	componentID, _ := cmd.Flags().GetString(convertComponentIDFlag)
-	if componentID != "" {
-		stamped, err := hdfdoc.ApplyComponentID(output, componentID, false)
-		switch {
-		// A converter whose source names no target legitimately produces no
-		// component, so the conversion stands and only the flag goes unapplied.
-		case errors.Is(err, hdfdoc.ErrNoComponents):
-			fmt.Fprintf(os.Stderr, "Warning: --component-id was not applied: %v\n", err)
-		case err != nil:
-			return nil, fmt.Errorf("failed to apply component-id: %w", err)
-		default:
-			output = stamped
-			printDebug("Applied componentId %s to output", componentID)
-		}
-	}
-	return output, nil
+	return applyComponentIDs(output, ids)
 }
 
 // outputSizeWarning returns a warning (or "") when converted HDF output is larger
@@ -784,7 +776,7 @@ func writeConvertOutput(data []byte, path string) error {
 
 // runConvertBulk converts multiple files, writing output to a directory.
 // Each output file is named <stem>.hdf.json (or .hdf.<ext> for non-HDF targets).
-func runConvertBulk(cmd *cobra.Command, files []string, fromFormat, toFormat, outputDir string) error {
+func runConvertBulk(cmd *cobra.Command, files []string, fromFormat, toFormat, outputDir string, ids hdfdoc.IDOptions) error {
 	// -o is required for bulk convert (stdout doesn't work for multiple files).
 	if outputDir == "" {
 		return fmt.Errorf("bulk convert requires -o <output-directory> for multiple files")
@@ -813,7 +805,7 @@ func runConvertBulk(cmd *cobra.Command, files []string, fromFormat, toFormat, ou
 	}
 
 	return runBulk(files, "conversion", "converted", func(file string) error {
-		return runConvert(cmd, []string{file}, fromFormat, toFormat, outPath[file])
+		return runConvert(cmd, []string{file}, fromFormat, toFormat, outPath[file], ids)
 	})
 }
 

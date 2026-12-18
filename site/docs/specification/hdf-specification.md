@@ -24,7 +24,7 @@ Documents reference each other via URI strings: `systemRef`, `planRef`.
 
 - All documents use `"unevaluatedProperties": false` — unknown fields are rejected.
 - Date/time values use ISO 8601 (`2026-01-15T10:30:00Z`).
-- UUIDs use RFC 4122 format.
+- UUIDs use the RFC 9562 format (which obsoletes RFC 4122); any version is accepted.
 - Checksums use `{algorithm, value}` pairs. Algorithms: `sha256`, `sha384`, `sha512`, `blake3`.
 - `generator` (optional on all documents): `{name, version}` of the producing tool.
 - `labels` (optional on most documents): `{key: value}` string map for flexible grouping. Well-known keys: `system`, `component`, `environment`, `region`, `team`.
@@ -46,6 +46,22 @@ The promise is possible because HDF is JSON. XML (XML 1.0 §2.11) and YAML (YAML
 ### Requirement identity
 
 A requirement id names **the requirement**, not one finding of it: `SV-238196` is "is this control satisfied?", `CVE-2024-3094` is "is this vulnerability present?". Several entries in one baseline may carry the same id, and that is legal and ordinary: one scanner reporting one CVE against several packages emits one entry per package, and an overlay profile restates the requirements it inherits. An id is therefore not an instance key. Readers index requirements as id to list, never id to one; an amendment addressing an id applies to every entry carrying it; and a comparison counts an id once however many entries carry it. Converters in this repository roll the instances of one id in one baseline into a single requirement with one result per instance, but a consumer must still expect documents from other producers, and older ones from this one, to repeat an id.
+
+### Component identity
+
+A `componentId` names one asset across documents: the system's component, every scan of it, the plan that assesses it and the amendments scoped to it. Any RFC 9562 UUID is valid, and a producer may assign ids however it likes; the hdf CLI never replaces an id a component already has.
+
+The HDF libraries derive one, when asked, as `v5(seed, identity key)`. The identity key is `<type>:<field>=<value>`, fields joined by `&`, built from the component's type-specific fields after normalization. The seed is the first of the following that was given:
+
+1. the system UUID (`--system-id`), recorded as `externalIds.systemUUID`;
+2. an issuer's namespace, `v5(DNS namespace, host)` for the issuing system's host (`--uuid-issuer`), recorded as `externalIds.uuidIssuer`;
+3. the HDF default namespace `d2bc4859-08fe-56ed-8e64-ab29ead9f28f`, which is `v5(URL namespace, "https://mitre.github.io/hdf-libs/hdf-cli")`, used only when ids are asked for with no seed (`--generate-component-id`).
+
+Where one `--component-id` is given for an output with several components, it is the seed instead, so it salts each component's id. With none of these options, no id is derived.
+
+The same asset therefore gets the same id in every document made with the same seed. The rules per type and the normalization are in [Component identity](../packages/hdf-cli.md#component-identity). The expected ids are in `hdf-utilities/testdata/identity-cases.json`, which the Go and TypeScript implementations both test against.
+
+**A derived id discloses its inputs.** A v5 UUID is a SHA-1 hash of the seed and the key, not a secret. Anyone who knows the seed can test a guess at a component's identity fields, such as a host name, against its `componentId`. The default namespace and every issuer namespace are public. A `componentId` must not be relied on to hide which asset it names; use random v4 ids where ids must not be linkable. Under an issuer seed, an asset in two systems of one issuer gets one id in both, by design.
 
 ### Evidence data encoding
 
@@ -395,7 +411,7 @@ Describes a system under assessment. A system document defines the authorization
 
 ### System Component
 
-System components use the same polymorphic Component type as Results (see Section 1), with `componentId` required for stable cross-document references, data flow endpoints, and control designation binding.
+System components use the same polymorphic Component type as Results (see Section 1). `componentId` is optional, but a data flow endpoint, a control designation or a cross-document reference can only name a component that carries one.
 
 ### Data Flow
 

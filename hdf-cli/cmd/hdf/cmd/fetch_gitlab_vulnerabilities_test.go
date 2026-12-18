@@ -364,3 +364,50 @@ func TestGroupOutputTarget_StaysInsideOutDir(t *testing.T) {
 		assert.Error(t, err, "%q must be refused, not written", bad)
 	}
 }
+
+// --format raw writes each fetched project's report envelope under a .json name,
+// and nothing for the two projects that cannot be fetched.
+func TestFetchGitlabVulnerabilitiesCmd_GroupRawWritesOneEnvelopePerProject(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := gvServer(t)
+	defer srv.Close()
+	outDir := filepath.Join(t.TempDir(), "raw")
+	captureStderr(t, func() {
+		_, _ = runFetchGV(t, "--url", srv.URL, "--group", "security-demo", "--out-dir", outDir, "--format", "raw")
+	})
+	entries, err := os.ReadDir(outDir)
+	require.NoError(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	assert.ElementsMatch(t, []string{"security-demo__juice-shop.json", "security-demo__web-goat.json"}, names)
+	for _, name := range names {
+		raw, err := os.ReadFile(filepath.Join(outDir, name))
+		require.NoError(t, err)
+		var env map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(raw, &env))
+		assert.Contains(t, env, "vulnerabilities", name)
+		assert.NotContains(t, env, "baselines", name)
+	}
+}
+
+func TestFetchGitlabVulnerabilitiesCmd_GroupFailuresWriteNothing(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	notADir := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
+
+	srv := gvServer(t)
+	defer srv.Close()
+	_, err := runFetchGV(t, "--url", srv.URL, "--group", "security-demo", "--out-dir", filepath.Join(notADir, "hdf"))
+	require.ErrorContains(t, err, "failed to create output directory")
+
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"403 Forbidden"}`, http.StatusForbidden)
+	}))
+	defer down.Close()
+	outDir := filepath.Join(t.TempDir(), "hdf")
+	_, err = runFetchGV(t, "--url", down.URL, "--group", "security-demo", "--out-dir", outDir)
+	require.ErrorContains(t, err, "failed to fetch GitLab group")
+	assert.NoDirExists(t, outDir)
+}

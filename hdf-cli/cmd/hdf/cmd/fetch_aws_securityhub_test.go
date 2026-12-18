@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -83,4 +86,40 @@ func TestFetchAWSSecurityHubCmd_FilterJSONInvalidJSON(t *testing.T) {
 	err := cmd.Execute()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid --filter-json")
+}
+
+// --format raw writes the GetFindings envelope as fetched: all 18 findings of
+// heimdall2's sample.
+func TestFetchAWSSecurityHubCmd_RawFormatWritesTheFindings(t *testing.T) {
+	calls := securityHubServer(t)
+	out := filepath.Join(t.TempDir(), "raw.json")
+	_, _, err := executeCommand("fetch", "aws-securityhub", "--region", "us-east-1", "--format", "raw", out)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), calls.Load())
+	data, err := os.ReadFile(out)
+	require.NoError(t, err)
+	var envelope struct{ Findings []json.RawMessage }
+	require.NoError(t, json.Unmarshal(data, &envelope))
+	assert.Len(t, envelope.Findings, 18)
+}
+
+func TestFetchAWSSecurityHubCmd_FailuresAreReported(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"denied"}`, http.StatusForbidden)
+	}))
+	defer srv.Close()
+	awsEndpointEnv(t, srv.URL)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--check"}, "aws-securityhub credential verification failed"},
+		{[]string{"--format", "raw"}, "failed to fetch AWS Security Hub data"},
+		{nil, "failed to fetch AWS Security Hub data"},
+	} {
+		out := filepath.Join(t.TempDir(), "out.json")
+		_, _, err := executeCommand(append([]string{"fetch", "aws-securityhub", "--region", "us-east-1", out}, tc.args...)...)
+		require.ErrorContains(t, err, tc.want, tc.args)
+		assert.NoFileExists(t, out)
+	}
 }

@@ -70,6 +70,7 @@ export {
   governingStatusOverride,
   governingStatusOverrideIndex,
   governingImpactOverrideIndex,
+  overrideExpired,
   computeEffectiveStatus,
   computeEffectiveImpact,
   type StatusOverrideInput,
@@ -104,3 +105,16 @@ export { validateInputSize, resolveMaxInputSize, setDefaultMaxInputSize, DEFAULT
 
 // Code-point string order (Go's byte order over UTF-8)
 export { compareCodePoint } from './string/index.js';
+
+// Deterministic component identity (RFC 9562 UUIDv5)
+export {
+  NAMESPACE_DNS,
+  NAMESPACE_URL,
+  DEFAULT_IDENTITY_NAMESPACE,
+  parseUuid,
+  deriveUuidV5,
+  canonicalIssuer,
+  issuerNamespace,
+  componentUuid,
+  componentIdentityKey,
+} from './identity/index.js';
