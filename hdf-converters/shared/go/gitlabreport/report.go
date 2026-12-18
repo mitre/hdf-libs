@@ -44,9 +44,11 @@ const dependencyFilesVersion = "15.0.7"
 
 // Reasons a failed requirement produced no finding (ADR-0027 §2).
 const (
-	SkipNoFile    = "no file"
-	SkipNotAFile  = "a location that is not a file"
-	SkipNoPackage = "no package"
+	SkipNoFile   = "no file"
+	SkipNotAFile = "a location that is not a file"
+	// SkipNotGitLabOrigin is a Dependency Scanning finding with no GitLab record
+	// to name its manifest (ADR-0027 §2).
+	SkipNotGitLabOrigin = "no GitLab Dependency Scanning record"
 )
 
 // rxURIScheme is RFC 3986 §3.1's scheme, two characters or more so that a
@@ -138,6 +140,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	}
 	generator, _ := exportmap.AsMap(doc["generator"])
 	refsAreFiles := !slices.Contains(configPathGenerators, exportmap.GetStr(generator, "name"))
+	ownRecords := recordKind(doc) == kind
 	vulns := []interface{}{}
 	skipped := map[string]int{}
 	for _, baseline := range selected {
@@ -151,7 +154,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 			if !exported {
 				continue
 			}
-			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors, refsAreFiles)
+			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors, refsAreFiles, ownRecords)
 			for reason, n := range skips {
 				skipped[reason] += n
 			}
@@ -174,7 +177,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	version := versionOf(opts)
 	document := map[string]interface{}{
 		"version":         version,
-		"scan":            buildScan(doc, selected, kind, converterName, converterVersion),
+		"scan":            buildScan(doc, selected, kind, ownRecords, converterName, converterVersion),
 		"vulnerabilities": vulns,
 	}
 	if kind == DependencyScanning && version == dependencyFilesVersion {
@@ -230,9 +233,16 @@ func flagFalsePositive(vuln, req map[string]interface{}) {
 
 // findings maps one failed requirement onto its vulnerabilities, one per
 // location, and counts by reason each location that could not be written.
-func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern, refsAreFiles bool) ([]interface{}, map[string]int) {
-	if origin := originVulnerability(req, kind); origin != nil {
+func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern, refsAreFiles, ownRecords bool) ([]interface{}, map[string]int) {
+	var origin map[string]interface{}
+	if ownRecords {
+		origin = originVulnerability(req, kind)
+	}
+	if origin != nil {
 		return []interface{}{fromOrigin(req, origin, vectors)}, nil
+	}
+	if kind == DependencyScanning {
+		return nil, map[string]int{SkipNotGitLabOrigin: 1}
 	}
 	var out []interface{}
 	skipped := map[string]int{}
@@ -245,18 +255,7 @@ func findings(req map[string]interface{}, baseline string, kind Kind, vectors []
 			skipped[SkipNotAFile]++
 			continue
 		}
-		if kind == SAST {
-			out = append(out, vulnerability(req, idName(baseline, req, loc, nil), sastLocation(loc), nil, vectors))
-			continue
-		}
-		pkgs := packages(req)
-		if len(pkgs) == 0 {
-			skipped[SkipNoPackage]++
-			continue
-		}
-		for _, pkg := range pkgs {
-			out = append(out, vulnerability(req, idName(baseline, req, loc, &pkg), dependencyLocation(loc, pkg), nil, vectors))
-		}
+		out = append(out, vulnerability(req, idName(baseline, req, loc, nil), sastLocation(loc), nil, vectors))
 	}
 	return out, skipped
 }
@@ -334,16 +333,6 @@ func packages(req map[string]interface{}) []pkg {
 	return out
 }
 
-func dependencyLocation(loc location, p pkg) map[string]interface{} {
-	return map[string]interface{}{
-		"file": loc.file,
-		"dependency": map[string]interface{}{
-			"package": map[string]interface{}{"name": p.name},
-			"version": p.version,
-		},
-	}
-}
-
 func idName(baseline string, req map[string]interface{}, loc location, p *pkg) string {
 	parts := []string{baseline, exportmap.GetStr(req, "id"), loc.file, ""}
 	if loc.start > 0 {
@@ -393,6 +382,31 @@ func carriedBlock(doc map[string]interface{}) map[string]interface{} {
 	return block
 }
 
+// recordKind is the report type gitlab-to-hdf read the document from, or empty
+// when it did not (ADR-0027 §5).
+func recordKind(doc map[string]interface{}) Kind {
+	scan, _ := exportmap.AsMap(carriedBlock(doc)["scan"])
+	return Kind(exportmap.GetStr(scan, "type"))
+}
+
+// gitlabRecord is the content of the first result's rawSourceRecord, when that
+// record is UTF-8 JSON; never requirement.code (ADR-0017 §5).
+func gitlabRecord(req map[string]interface{}) string {
+	results, _ := exportmap.AsSlice(req["results"])
+	for _, raw := range results {
+		res, _ := exportmap.AsMap(raw)
+		rec, ok := exportmap.AsMap(res["rawSourceRecord"])
+		if !ok {
+			continue
+		}
+		if exportmap.GetStr(rec, "encoding") != "utf-8" || exportmap.GetStr(rec, "mediaType") != "application/json" {
+			return ""
+		}
+		return exportmap.GetStr(rec, "content")
+	}
+	return ""
+}
+
 func selectBaselines(baselines []interface{}, want, converterName string) ([]map[string]interface{}, error) {
 	var selected []map[string]interface{}
 	var names []string
@@ -420,8 +434,8 @@ const (
 	timeLayout = "2006-01-02T15:04:05"
 )
 
-func buildScan(doc map[string]interface{}, baselines []map[string]interface{}, kind Kind, converterName, converterVersion string) map[string]interface{} {
-	if scan, ok := exportmap.AsMap(carriedBlock(doc)["scan"]); ok {
+func buildScan(doc map[string]interface{}, baselines []map[string]interface{}, kind Kind, ownRecords bool, converterName, converterVersion string) map[string]interface{} {
+	if scan, ok := exportmap.AsMap(carriedBlock(doc)["scan"]); ok && ownRecords {
 		restored := make(map[string]interface{}, len(scan))
 		for k, v := range scan {
 			restored[k] = v
@@ -586,7 +600,7 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 func originVulnerability(req map[string]interface{}, kind Kind) map[string]interface{} {
 	// Decoding into a map rejects anything that is not one JSON object.
 	var v map[string]interface{}
-	if err := shared.DecodeHDF([]byte(exportmap.GetStr(req, "code")), &v); err != nil {
+	if err := shared.DecodeHDF([]byte(gitlabRecord(req)), &v); err != nil {
 		return nil
 	}
 	ids, _ := exportmap.AsSlice(v["identifiers"])

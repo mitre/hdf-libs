@@ -2,6 +2,8 @@ package hdftogitlabdependencyscanning
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/gitlabreport"
@@ -9,11 +11,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// A document gitlab-to-hdf read from a Dependency Scanning report writes its
+// findings back from their GitLab records.
 func TestConvert_WritesADependencyScanningReport(t *testing.T) {
-	input := []byte(`{"generator":{"name":"test","version":"1"},"baselines":[{"name":"b","requirements":[{"id":"R",
-"impact":0.9,"tags":{},"descriptions":[{"label":"default","data":"d"}],"sourceLocation":{"ref":"Gemfile.lock"},
-"affectedPackages":[{"purl":"pkg:gem/rack@2.0.1"}],
-"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`)
+	input, err := os.ReadFile(filepath.Join("..", "..", "gitlab-to-hdf", "fixtures", "expected", "gitlab-qa-dependency-scanning.hdf.json"))
+	require.NoError(t, err)
+	var doc struct {
+		Baselines []struct {
+			Requirements []struct {
+				Results []struct {
+					RawSourceRecord struct{ Content string } `json:"rawSourceRecord"`
+				} `json:"results"`
+			} `json:"requirements"`
+		} `json:"baselines"`
+	}
+	require.NoError(t, json.Unmarshal(input, &doc))
+	var first map[string]any
+	require.NoError(t, json.Unmarshal([]byte(doc.Baselines[0].Requirements[0].Results[0].RawSourceRecord.Content), &first))
+
 	out, err := ConvertHDFToGitLabDependencyScanning(input, "1.0.0", gitlabreport.Options{Version: "15.2.5"})
 	require.NoError(t, err)
 	var report map[string]any
@@ -21,10 +36,9 @@ func TestConvert_WritesADependencyScanningReport(t *testing.T) {
 	assert.Equal(t, "15.2.5", report["version"])
 	assert.Equal(t, "dependency_scanning", report["scan"].(map[string]any)["type"])
 	vulns := report["vulnerabilities"].([]any)
-	require.Len(t, vulns, 1)
-	assert.Equal(t, "Critical", vulns[0].(map[string]any)["severity"])
-	assert.Equal(t, map[string]any{"file": "Gemfile.lock", "dependency": map[string]any{"package": map[string]any{"name": "rack"}, "version": "2.0.1"}},
-		vulns[0].(map[string]any)["location"])
+	require.Len(t, vulns, 4)
+	assert.Equal(t, first["id"], vulns[0].(map[string]any)["id"])
+	assert.Equal(t, first["location"], vulns[0].(map[string]any)["location"])
 }
 
 func TestConvert_RejectsNonHDF(t *testing.T) {

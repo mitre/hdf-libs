@@ -20,6 +20,7 @@ import {
   DEFAULT_STATIC_ANALYSIS_NIST_TAGS,
 } from '@mitre/hdf-mappings';
 import {parseJSON, parseTimestamp} from '@mitre/hdf-utilities';
+import {buildJsonRawSourceRecord, parseJSONPreservingNumbers} from '../../../shared/typescript/exportmap.js';
 import {type CarriedDetails, CarriagePlan, ReportCarriage, carriedRequirement} from './carriage.js';
 import {buildNoFindingsRequirement, ensureDefaultDescription, inputChecksum, buildNistCciTags, deriveControlTypeFromTags, limitArray, markUnratedSeverity, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
 
@@ -312,7 +313,9 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
   const requirements: EvaluatedRequirement[] = [];
   const plan = new CarriagePlan();
 
-  for (const vuln of limitedVulns) {
+  // Number tokens kept as written, so the record matches Go's byte for byte.
+  const preserved = asRecordList((parseJSONPreservingNumbers(input) as {vulnerabilities?: unknown} | null)?.vulnerabilities);
+  for (const [n, vuln] of limitedVulns.entries()) {
     const carried = carriedRequirement(vuln.id, vuln.details);
     if (!plan.converts(vuln.details, vuln.identifiers, carried)) continue;
     if (carried) {
@@ -355,17 +358,15 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
       codeDesc: buildCodeDesc(scanType, vuln.location),
       startTime: startTime ? (parseTimestamp(startTime) ?? new Date('0001-01-01T00:00:00Z')) : new Date('0001-01-01T00:00:00Z'),
     };
+    const record = buildJsonRawSourceRecord(preserved[n], `/vulnerabilities/${n}`, 'indented');
+    if (record) result.rawSourceRecord = record;
 
     const impact = gitlabSeverityToImpact(vuln.severity ?? 'Unknown');
 
-    // GitLab carries no literal source snippet, so code holds the whole
-    // vulnerability serialized as indented JSON (byte-identical to the Go twin's
-    // json.Indent output — same source key order, same dropped fields preserved).
     const req: EvaluatedRequirement = {
       id: vuln.id,
       title: vuln.name ?? vuln.id,
       impact,
-      code: JSON.stringify(vuln, null, 2),
       results: [result],
       tags,
       // The default description stays empty, not vuln.name: the source carried none.
@@ -450,4 +451,8 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
   }
 
   return serializeHdf(hdf);
+}
+
+function asRecordList(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
 }

@@ -20,7 +20,7 @@ var goldenCases = []struct {
 	skipped       map[string]int
 }{
 	{"gitlab-qa-dependency-scanning", "gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json", 4, map[string]int{}},
-	{"deptrack-fpf", "deptrack-to-hdf/fixtures/expected/fpf-default.json.hdf.json", 0, map[string]int{gitlabreport.SkipNoFile: 2}},
+	{"deptrack-fpf", "deptrack-to-hdf/fixtures/expected/fpf-default.json.hdf.json", 0, map[string]int{gitlabreport.SkipNotGitLabOrigin: 2}},
 }
 
 func TestGoldens(t *testing.T) {

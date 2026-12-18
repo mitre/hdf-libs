@@ -6,13 +6,28 @@ import (
 	"testing"
 )
 
+// gitlabWrapperInput is what gitlab-to-hdf writes for a Dependency Scanning report:
+// the target restores each record, and SAST, another type, derives its findings.
 const gitlabWrapperInput = `{"generator":{"name":"t","version":"1"},"baselines":[
 {"name":"a","requirements":[{"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
 "sourceLocation":{"ref":"package.json","line":2},"affectedPackages":[{"purl":"pkg:npm/x@1"}],
-"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]},
+"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z","rawSourceRecord":{"encoding":"utf-8",
+"mediaType":"application/json","pointer":"/vulnerabilities/0","content":` + gitlabRecordA + `}}]}]},
 {"name":"b","requirements":[{"id":"B","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
 "sourceLocation":{"ref":"yarn.lock","line":3},"affectedPackages":[{"purl":"pkg:npm/y@2"}],
-"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
+"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z","rawSourceRecord":{"encoding":"utf-8",
+"mediaType":"application/json","pointer":"/vulnerabilities/1","content":` + gitlabRecordB + `}}]}]}],
+"extensions":{"passthrough":{"gitlab":{"scan":{"type":"dependency_scanning","status":"success",
+"start_time":"2024-03-01T10:00:00","end_time":"2024-03-01T10:01:00",
+"scanner":{"id":"gemnasium","name":"Gemnasium","version":"1","vendor":{"name":"GitLab"}},
+"analyzer":{"id":"gemnasium","name":"Gemnasium","version":"1","vendor":{"name":"GitLab"}}}}}}}`
+
+const (
+	gitlabRecordA = `"{\"id\":\"a\",\"identifiers\":[{\"type\":\"cve\",\"name\":\"CVE-1\",\"value\":\"CVE-1\"}],` +
+		`\"location\":{\"file\":\"package.json\",\"dependency\":{\"package\":{\"name\":\"x\"},\"version\":\"1\"}}}"`
+	gitlabRecordB = `"{\"id\":\"b\",\"identifiers\":[{\"type\":\"cve\",\"name\":\"CVE-2\",\"value\":\"CVE-2\"}],` +
+		`\"location\":{\"file\":\"yarn.lock\",\"dependency\":{\"package\":{\"name\":\"y\"},\"version\":\"2\"}}}"`
+)
 
 // The wrappers pass --to <target>@<version>, --baseline and --gitlab-hdf-details
 // through, an empty value restoring the default, and name their converter in a

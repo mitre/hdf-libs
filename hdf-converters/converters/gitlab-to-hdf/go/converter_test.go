@@ -2,6 +2,7 @@ package gitlab_to_hdf
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -375,13 +376,11 @@ func TestConvertGitlabToHDF_VerificationMethod(t *testing.T) {
 	}
 }
 
-// GitLab carries no literal source snippet, so requirement.code holds the whole
-// vulnerability object serialized as indented JSON. Pin that it is set on every
-// requirement and round-trips byte-structurally back to the source vulnerability
-// object across all scan-type fixtures (Heimdall CODE-tab fidelity). This also
-// proves the many dropped fields (links, identifiers[].url, remediation linkage,
-// location detail) survive into code.
-func TestConvertGitlabToHDF_RequirementCode(t *testing.T) {
+// Each vulnerability is kept as read in its result's rawSourceRecord (ADR-0017 §5,
+// ADR-0027 §5), pointed at by its index in the report, and code is not written:
+// the fields the typed path drops (links, identifiers[].url, remediation
+// linkage, location detail) survive there.
+func TestConvertGitlabToHDF_RawSourceRecord(t *testing.T) {
 	for _, name := range []string{"minimal-dast.json", "minimal-sast.json", "multi-vuln.json"} {
 		t.Run(name, func(t *testing.T) {
 			input := loadFixture(t, "input/"+name)
@@ -397,40 +396,22 @@ func TestConvertGitlabToHDF_RequirementCode(t *testing.T) {
 			require.Len(t, reqs, len(raw.Vulnerabilities))
 
 			for i, req := range reqs {
-				require.NotNilf(t, req.Code, "requirement %d: Code is nil; Heimdall CODE tab would be empty", i)
+				assert.Nilf(t, req.Code, "requirement %d: code is the code that ran, not the source record", i)
+				require.Len(t, req.Results, 1)
+				rec := req.Results[0].RawSourceRecord
+				require.NotNilf(t, rec, "requirement %d: no rawSourceRecord", i)
+				assert.Equal(t, hdf.UTF8, rec.Encoding)
+				assert.Equal(t, "application/json", rec.MediaType)
+				require.NotNil(t, rec.Pointer)
+				assert.Equal(t, fmt.Sprintf("/vulnerabilities/%d", i), *rec.Pointer)
 
 				var got, want interface{}
-				require.NoErrorf(t, json.Unmarshal([]byte(*req.Code), &got), "requirement %d: Code is not valid JSON", i)
+				require.NoErrorf(t, json.Unmarshal([]byte(rec.Content), &got), "requirement %d: record is not JSON", i)
 				require.NoError(t, json.Unmarshal(raw.Vulnerabilities[i], &want))
-				assert.Equalf(t, want, got, "requirement %d: Code does not round-trip to source vulnerability object", i)
-
-				// url fields that the typed struct/tags path drops must survive into code.
-				assert.Contains(t, *req.Code, "\n", "requirement %d: Code should be indented JSON", i)
+				assert.Equalf(t, want, got, "requirement %d: record is not the source vulnerability", i)
 			}
 		})
 	}
-}
-
-// buildVulnCode has three branches: populated raw (indented JSON), empty raw,
-// and malformed raw (json.Indent error). The last two are defensive and
-// unreachable via the normal parse path, so exercise them directly.
-func TestBuildVulnCode_Branches(t *testing.T) {
-	// Populated raw: indented JSON that round-trips to the source object.
-	source := []byte(`{"id":"x","severity":"High","links":[{"url":"https://example.com"}]}`)
-	var vuln GitLabVulnerability
-	require.NoError(t, json.Unmarshal(source, &vuln))
-	code := buildVulnCode(vuln)
-	assert.Contains(t, code, "\n  ", "expected indented JSON")
-	var got, want interface{}
-	require.NoError(t, json.Unmarshal([]byte(code), &got))
-	require.NoError(t, json.Unmarshal(source, &want))
-	assert.Equal(t, want, got)
-
-	// Empty raw: defensive fallback.
-	assert.Equal(t, "{}", buildVulnCode(GitLabVulnerability{}))
-
-	// Malformed raw: json.Indent error fallback.
-	assert.Equal(t, "{}", buildVulnCode(GitLabVulnerability{raw: json.RawMessage("{not json")}))
 }
 
 // UnmarshalJSON captures the raw bytes and delegates typed decoding; a type

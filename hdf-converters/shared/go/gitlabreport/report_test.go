@@ -70,6 +70,37 @@ func withPackages(pkgs ...hdf.AffectedPackage) testhdf.ReqOption {
 
 func ptr[T any](v T) *T { return &v }
 
+// record carries a GitLab vulnerability on the first result, as gitlab-to-hdf writes it.
+func record(content string) testhdf.ReqOption {
+	return func(r *hdf.EvaluatedRequirement) {
+		r.Results[0].RawSourceRecord = &hdf.RawSourceRecord{
+			Content: content, Encoding: hdf.UTF8, MediaType: "application/json", Pointer: ptr("/vulnerabilities/0"),
+		}
+	}
+}
+
+// fromGitLab is a document gitlab-to-hdf wrote from a report of type kind.
+func fromGitLab(kind Kind, reqs ...hdf.EvaluatedRequirement) hdf.HDFResults {
+	doc := testhdf.Results(reqs...)
+	doc.Extensions = &hdf.Extensions{Passthrough: gitlabScan(kind, "2020-01-02T03:04:05")}
+	return doc
+}
+
+func gitlabScan(kind Kind, start string) map[string]any {
+	return map[string]any{"gitlab": map[string]any{"scan": map[string]any{
+		"type": string(kind), "status": "success", "start_time": start, "end_time": "2020-01-02T03:05:05",
+		"scanner":  map[string]any{"id": "s", "name": "s", "version": "1", "vendor": map[string]any{"name": "GitLab"}},
+		"analyzer": map[string]any{"id": "s", "name": "s", "version": "1", "vendor": map[string]any{"name": "GitLab"}},
+	}}}
+}
+
+func requirementMap(t *testing.T, req hdf.EvaluatedRequirement) map[string]any {
+	t.Helper()
+	var m map[string]any
+	require.NoError(t, json.Unmarshal(marshal(t, req), &m))
+	return m
+}
+
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -257,7 +288,7 @@ func TestSeverity_FollowsADRLadder(t *testing.T) {
 		want string
 	}{
 		{"impact override in force wins", []testhdf.ReqOption{testhdf.Impact(0.3), reScored}, "Critical"},
-		{"GitLab-origin severity next", []testhdf.ReqOption{testhdf.Impact(0.7), testhdf.Code(origin)}, "Info"},
+		{"GitLab-origin severity next", []testhdf.ReqOption{testhdf.Impact(0.7), record(origin)}, "Info"},
 		{"structured severity next", []testhdf.ReqOption{testhdf.Impact(0.3), testhdf.Severity("high")}, "High"},
 		{"unrated marker is Unknown", []testhdf.ReqOption{testhdf.Impact(0.5), testhdf.Tag("severity_rating", "unrated")}, "Unknown"},
 		{"impact 0.9 is Critical", []testhdf.ReqOption{testhdf.Impact(0.9)}, "Critical"},
@@ -268,7 +299,7 @@ func TestSeverity_FollowsADRLadder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			v := vulns(t, export(t, SAST, testhdf.Results(failed("R", c.opts...)), Options{}))
+			v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", c.opts...)), Options{}))
 			require.Len(t, v, 1)
 			assert.Equal(t, c.want, v[0]["severity"])
 		})
@@ -277,7 +308,7 @@ func TestSeverity_FollowsADRLadder(t *testing.T) {
 
 func TestSeverity_UnknownOriginValueFallsThrough(t *testing.T) {
 	origin := `{"id":"abc","severity":"constructor","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}`
-	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", testhdf.Impact(0.7), testhdf.Code(origin))), Options{}))
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", testhdf.Impact(0.7), record(origin))), Options{}))
 	assert.Equal(t, "High", v[0]["severity"])
 }
 
@@ -447,27 +478,19 @@ func TestSkipped_CountedPerFindingNotPerRequirement(t *testing.T) {
 	})
 	built, err = Build(marshal(t, testhdf.Results(twoPlaces)), DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
 	require.NoError(t, err)
-	assert.Equal(t, map[string]int{SkipNoPackage: 2}, built.Skipped)
+	assert.Equal(t, map[string]int{SkipNotGitLabOrigin: 1}, built.Skipped, "one GitLab record per requirement, whatever its places")
 }
 
-func TestDependencyScanning_OneFindingPerPackage(t *testing.T) {
-	req := failed("CVE-2021-23337", at("yarn.lock", 0), withPackages(
-		hdf.AffectedPackage{Purl: ptr("pkg:npm/%40babel/code-frame@7.0.0")},
-		hdf.AffectedPackage{Name: ptr("lodash"), Version: ptr("4.17.20"), Ecosystem: ptr(hdf.Npm)},
-		hdf.AffectedPackage{Name: ptr("no-version"), Ecosystem: ptr(hdf.Npm), Purl: ptr("pkg:npm/no-version")},
-	))
-	v := vulns(t, export(t, DependencyScanning, testhdf.Results(req), Options{}))
-	require.Len(t, v, 2, "a package with no version cannot be named to GitLab")
-	assert.Equal(t, map[string]any{"file": "yarn.lock", "dependency": map[string]any{"package": map[string]any{"name": "@babel/code-frame"}, "version": "7.0.0"}}, v[0]["location"])
-	assert.Equal(t, map[string]any{"file": "yarn.lock", "dependency": map[string]any{"package": map[string]any{"name": "lodash"}, "version": "4.17.20"}}, v[1]["location"])
-	assert.NotEqual(t, v[0]["id"], v[1]["id"], "two packages at one manifest line do not share an id")
-}
-
-func TestDependencyScanning_NoPackageIsSkipped(t *testing.T) {
+// Only a GitLab record names the manifest, so a package finding from any other
+// tool is skipped, never written as a repository manifest.
+func TestDependencyScanning_OnlyGitLabOriginFindings(t *testing.T) {
 	logged := captureLog(t)
-	report := export(t, DependencyScanning, testhdf.Results(failed("R"), testhdf.Req("NOFILE", testhdf.Status(hdf.Failed))), Options{})
+	trivy := failed("CVE-2021-23337", at("home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar", 0), withPackages(
+		hdf.AffectedPackage{Name: ptr("lodash"), Version: ptr("4.17.20"), Ecosystem: ptr(hdf.Npm)},
+	))
+	report := export(t, DependencyScanning, testhdf.Results(trivy, failed("R"), testhdf.Req("NOFILE", testhdf.Status(hdf.Failed))), Options{})
 	assert.Empty(t, vulns(t, report))
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no package\n", logged.String())
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with no GitLab Dependency Scanning record\n", logged.String())
 }
 
 func TestDependencyScanning_DependencyFilesOnlyAt1507(t *testing.T) {
@@ -488,11 +511,11 @@ func TestOrigin_RestoresTheGitLabVulnerabilityAndScan(t *testing.T) {
   "location": {"file": "yarn.lock", "dependency": {"package": {"name": "debug"}, "version": "1.0.5"}}
 }`
 	scan := map[string]any{
-		"type": "sast", "status": "success", "start_time": "2020-01-02T03:04:05", "end_time": "2020-01-02T03:05:05",
+		"type": "dependency_scanning", "status": "success", "start_time": "2020-01-02T03:04:05", "end_time": "2020-01-02T03:05:05",
 		"scanner":  map[string]any{"id": "gemnasium", "name": "gemnasium", "version": "3.10.7", "vendor": map[string]any{"name": "GitLab"}},
 		"analyzer": map[string]any{"id": "gemnasium", "name": "gemnasium", "version": "3.10.7", "vendor": map[string]any{"name": "GitLab"}},
 	}
-	doc := testhdf.Results(failed("8bcd5e3c-6f6e-4a39-a1ea-1b0a2c4f0001", testhdf.Code(origin), testhdf.Impact(0.5)))
+	doc := testhdf.Results(failed("8bcd5e3c-6f6e-4a39-a1ea-1b0a2c4f0001", record(origin), testhdf.Impact(0.5)))
 	doc.Extensions = &hdf.Extensions{Passthrough: map[string]any{"gitlab": map[string]any{"scan": scan}}}
 
 	report := export(t, DependencyScanning, doc, Options{})
@@ -504,28 +527,77 @@ func TestOrigin_RestoresTheGitLabVulnerabilityAndScan(t *testing.T) {
 	assert.Equal(t, map[string]any{"file": "yarn.lock", "dependency": map[string]any{"package": map[string]any{"name": "debug"}, "version": "1.0.5"}}, v[0]["location"])
 
 	restored := report["scan"].(map[string]any)
-	assert.Equal(t, "dependency_scanning", restored["type"], "the type is always the target's")
+	assert.Equal(t, "dependency_scanning", restored["type"])
 	assert.Equal(t, scan["scanner"], restored["scanner"])
 	assert.Equal(t, "2020-01-02T03:04:05", restored["start_time"])
 }
 
-func TestOrigin_NotUsableFallsBackToHDF(t *testing.T) {
+func TestOrigin_DependencyScanningRecordNotUsableIsSkipped(t *testing.T) {
 	cases := map[string]string{
 		"not JSON":          "describe file('x') do end",
 		"invalid JSON":      "{not json",
 		"no identifiers":    `{"id":"a","identifiers":[],"location":{"file":"a.py"}}`,
 		"no file":           `{"id":"a","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{}}`,
-		"SAST origin in DS": `{"id":"a","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}`,
+		"SAST record in DS": `{"id":"a","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}`,
 	}
-	for name, code := range cases {
+	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
-			req := failed("R", testhdf.Code(code), withPackages(hdf.AffectedPackage{Purl: ptr("pkg:npm/x@1")}))
-			v := vulns(t, export(t, DependencyScanning, testhdf.Results(req), Options{}))
-			require.Len(t, v, 1)
-			assert.NotEqual(t, "a", v[0]["id"])
-			assert.Equal(t, "hdf_requirement", v[0]["identifiers"].([]any)[0].(map[string]any)["type"])
+			req := failed("R", record(content), withPackages(hdf.AffectedPackage{Purl: ptr("pkg:npm/x@1")}))
+			built, err := Build(marshal(t, fromGitLab(DependencyScanning, req)), DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
+			require.NoError(t, err)
+			assert.Empty(t, built.Document["vulnerabilities"])
+			assert.Equal(t, map[string]int{SkipNotGitLabOrigin: 1}, built.Skipped)
 		})
 	}
+}
+
+// The record is read from results[].rawSourceRecord alone (ADR-0017 §5): a
+// document that still carries it in code is not GitLab-origin.
+func TestOrigin_ReadFromTheResultRecordNotCode(t *testing.T) {
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(lowOrigin))), Options{}))
+	assert.Equal(t, "o", v[0]["id"])
+	v = vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", testhdf.Code(lowOrigin))), Options{}))
+	assert.NotEqual(t, "o", v[0]["id"])
+}
+
+// A record is restored only into its own report type, and the scan with it.
+func TestOrigin_OnlyIntoItsOwnReportType(t *testing.T) {
+	report := export(t, SAST, fromGitLab(DependencyScanning, failed("R", record(lowOrigin))), Options{})
+	v := vulns(t, report)
+	assert.NotEqual(t, "o", v[0]["id"])
+	assert.Equal(t, analyzerID, report["scan"].(map[string]any)["analyzer"].(map[string]any)["id"], "the scan is not restored either")
+}
+
+// A rawSourceRecord from another importer (grype, SARIF) is not a GitLab record.
+func TestOrigin_NeedsTheGitLabScan(t *testing.T) {
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", record(lowOrigin))), Options{}))
+	assert.NotEqual(t, "o", v[0]["id"])
+	doc := testhdf.Results(failed("R", record(lowOrigin)))
+	doc.Extensions = &hdf.Extensions{Passthrough: map[string]any{"gitlab": map[string]any{"dependency_files": []any{}}}}
+	assert.NotEqual(t, "o", vulns(t, export(t, SAST, doc, Options{}))[0]["id"])
+}
+
+// Only a UTF-8 JSON record is read; base64 content is not decoded.
+func TestOrigin_OnlyAUTF8JSONRecord(t *testing.T) {
+	for name, change := range map[string]func(*hdf.RawSourceRecord){
+		"base64":   func(r *hdf.RawSourceRecord) { r.Encoding = hdf.Base64 },
+		"not JSON": func(r *hdf.RawSourceRecord) { r.MediaType = "text/plain" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			edit := func(r *hdf.EvaluatedRequirement) { change(r.Results[0].RawSourceRecord) }
+			v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(lowOrigin), edit)), Options{}))
+			assert.NotEqual(t, "o", v[0]["id"])
+		})
+	}
+}
+
+// The record may sit on any result, as long as it is the first one carrying a record.
+func TestOrigin_FirstResultCarryingARecord(t *testing.T) {
+	second := func(r *hdf.EvaluatedRequirement) {
+		r.Results = append([]hdf.RequirementResult{{Status: hdf.Failed, CodeDesc: "first", StartTime: testhdf.DefaultStartTime}}, r.Results...)
+	}
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(lowOrigin), second)), Options{}))
+	assert.Equal(t, "o", v[0]["id"])
 }
 
 func TestExport_InvalidReportIsNeverWritten(t *testing.T) {
@@ -555,7 +627,7 @@ func TestOrigin_EachGuardFallsBackForSAST(t *testing.T) {
 	}
 	for name, code := range cases {
 		t.Run(name, func(t *testing.T) {
-			v := vulns(t, export(t, SAST, testhdf.Results(failed("R", testhdf.Code(code))), Options{}))
+			v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(code))), Options{}))
 			require.Len(t, v, 1)
 			assert.NotEqual(t, "a", v[0]["id"])
 			assert.Equal(t, map[string]any{"file": "src/app.py", "start_line": 1.0}, v[0]["location"])
@@ -613,10 +685,7 @@ func TestPackages_PurlPrecedence(t *testing.T) {
 		hdf.AffectedPackage{Name: ptr("wrong-name"), Version: ptr("9.9.9"), Purl: ptr("pkg:npm/right-name@1.2.3")},
 		hdf.AffectedPackage{Version: ptr("2.0.0"), Purl: ptr("pkg:npm/versionless")},
 	))
-	v := vulns(t, export(t, DependencyScanning, testhdf.Results(req), Options{}))
-	require.Len(t, v, 2)
-	assert.Equal(t, map[string]any{"package": map[string]any{"name": "right-name"}, "version": "1.2.3"}, v[0]["location"].(map[string]any)["dependency"])
-	assert.Equal(t, map[string]any{"package": map[string]any{"name": "versionless"}, "version": "2.0.0"}, v[1]["location"].(map[string]any)["dependency"])
+	assert.Equal(t, []pkg{{"right-name", "1.2.3"}, {"versionless", "2.0.0"}}, packages(requirementMap(t, req)))
 }
 
 // Only a failed result says where the requirement failed: a result in another
@@ -745,9 +814,9 @@ func TestSeverity_OverrideBeatsOriginAndOriginBeatsStructured(t *testing.T) {
 			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
 		}}
 	}
-	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", testhdf.Code(lowOrigin), reScored)), Options{}))
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(lowOrigin), reScored)), Options{}))
 	assert.Equal(t, "Critical", v[0]["severity"], "an override in force beats the origin")
-	v = vulns(t, export(t, SAST, testhdf.Results(failed("R", testhdf.Code(lowOrigin), testhdf.Severity("high"))), Options{}))
+	v = vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(lowOrigin), testhdf.Severity("high"))), Options{}))
 	assert.Equal(t, "Low", v[0]["severity"], "the origin beats a structured severity")
 }
 
@@ -762,11 +831,11 @@ func TestOrigin_OneFindingWhateverTheLocations(t *testing.T) {
 			map[string]any{"location": map[string]any{"ref": "c.py"}},
 		}
 	}
-	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", testhdf.Code(lowOrigin), several)), Options{}))
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", several, record(lowOrigin))), Options{}))
 	require.Len(t, v, 1)
 	assert.Equal(t, "o", v[0]["id"])
 	dsOrigin := `{"id":"d","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"yarn.lock","dependency":{"package":{"name":"debug"},"version":"1.0.5"}}}`
-	v = vulns(t, export(t, DependencyScanning, testhdf.Results(failed("R", testhdf.Code(dsOrigin), withPackages(
+	v = vulns(t, export(t, DependencyScanning, fromGitLab(DependencyScanning, failed("R", record(dsOrigin), withPackages(
 		hdf.AffectedPackage{Purl: ptr("pkg:npm/a@1")}, hdf.AffectedPackage{Purl: ptr("pkg:npm/b@2")}))), Options{}))
 	require.Len(t, v, 1, "the origin, not one finding per affected package")
 	assert.Equal(t, "d", v[0]["id"])
@@ -805,7 +874,7 @@ func TestCVSSVectors_OverLongVectorDropped(t *testing.T) {
 func TestOrigin_UnparseableCarriedTimeIsNotReplaced(t *testing.T) {
 	doc := testhdf.Results(failed("R"))
 	doc.Extensions = &hdf.Extensions{Passthrough: map[string]any{"gitlab": map[string]any{"scan": map[string]any{
-		"status": "success", "start_time": "yesterday", "end_time": "2020-01-02T03:05:05",
+		"type": "sast", "status": "success", "start_time": "yesterday", "end_time": "2020-01-02T03:05:05",
 		"scanner":  map[string]any{"id": "s", "name": "s", "version": "1", "vendor": map[string]any{"name": "GitLab"}},
 		"analyzer": map[string]any{"id": "s", "name": "s", "version": "1", "vendor": map[string]any{"name": "GitLab"}},
 	}}}}
@@ -874,20 +943,12 @@ func TestScan_LowercaseRFC3339IsATime(t *testing.T) {
 	assert.Equal(t, "2024-03-01T10:00:00", scan["start_time"])
 }
 
-func carriedScan(start string) map[string]any {
-	return map[string]any{"gitlab": map[string]any{"scan": map[string]any{
-		"status": "success", "start_time": start, "end_time": "2020-01-02T03:05:05",
-		"scanner":  map[string]any{"id": "s", "name": "s", "version": "1", "vendor": map[string]any{"name": "GitLab"}},
-		"analyzer": map[string]any{"id": "s", "name": "s", "version": "1", "vendor": map[string]any{"name": "GitLab"}},
-	}}}
-}
-
 // A carried time that is not an RFC 3339 date-time is kept as carried, so the
 // report fails GitLab's schema in both languages rather than being reinterpreted.
 func TestOrigin_CarriedTimeMustBeRFC3339(t *testing.T) {
 	for _, start := range []string{"2024-03-01", "2024-03-01T24:00:00Z", "2024-02-31T00:00:00Z", "March 1, 2024"} {
 		doc := testhdf.Results(failed("R"))
-		doc.Extensions = &hdf.Extensions{Passthrough: carriedScan(start)}
+		doc.Extensions = &hdf.Extensions{Passthrough: gitlabScan(SAST, start)}
 		_, err := Export(marshal(t, doc), SAST, testConverter, "", Options{}, schemaFor(SAST))
 		assert.ErrorContains(t, err, "start_time", start)
 	}
@@ -898,7 +959,7 @@ func TestOrigin_CarriedTimeMustBeRFC3339(t *testing.T) {
 func TestOrigin_CarriedZeroTimeIsKept(t *testing.T) {
 	for _, start := range []string{"0001-01-01T00:00:00", "0001-01-01T00:00:00Z"} {
 		doc := testhdf.Results(failed("R"))
-		doc.Extensions = &hdf.Extensions{Passthrough: carriedScan(start)}
+		doc.Extensions = &hdf.Extensions{Passthrough: gitlabScan(SAST, start)}
 		assert.Equal(t, "0001-01-01T00:00:00", export(t, SAST, doc, Options{})["scan"].(map[string]any)["start_time"], start)
 	}
 }
@@ -915,9 +976,10 @@ func TestPackages_NullEntryDoesNotStopTheList(t *testing.T) {
 	input := []byte(`{"generator":{"name":"g","version":"1"},"baselines":[{"name":"b","requirements":[{"id":"R","impact":0.5,"tags":{},
 "descriptions":[{"label":"default","data":"d"}],"sourceLocation":{"ref":"yarn.lock"},"affectedPackages":[null,{"purl":"pkg:npm/debug@1.0.5"}],
 "results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`)
-	built, err := Build(input, DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
-	require.NoError(t, err)
-	assert.Len(t, built.Document["vulnerabilities"], 1)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(input, &doc))
+	req := doc["baselines"].([]any)[0].(map[string]any)["requirements"].([]any)[0].(map[string]any)
+	assert.Equal(t, []pkg{{"debug", "1.0.5"}}, packages(req))
 }
 
 func TestLocations_DifferentEndLinesAreDifferentPlaces(t *testing.T) {

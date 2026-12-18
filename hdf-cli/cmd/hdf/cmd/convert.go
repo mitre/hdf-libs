@@ -228,6 +228,12 @@ Use format@version to specify a format version:
   --from hdf@2        Convert from the legacy Heimdall HDF schema
   (hdf@1 is not a distinct schema — raw InSpec; use --from inspec)
 
+GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning; add
+@15.0.7, @15.1.4 or @15.2.5 for the schema version, 15.0.7 by default):
+  --to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a
+  GitLab Dependency Scanning report, because nothing else in HDF names the manifest
+  a package came from. Other findings are counted in a warning, not written.
+
 Examples:
   hdf convert scan.nessus                              # Auto-detect, convert to HDF
   hdf convert scan.nessus -o results.json              # Write to file
