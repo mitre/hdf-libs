@@ -455,7 +455,7 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
   return vuln;
 }
 
-/** The GitLab vulnerability gitlab-to-hdf kept in requirement.code. */
+/** The GitLab vulnerability kept in rawSourceRecord, if this type can restore it. */
 function originVulnerability(req: Obj, kind: string): Obj | undefined {
   // asMap rejects anything that is not one JSON object; parseHdf throws on non-JSON.
   let v: Obj | undefined;

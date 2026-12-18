@@ -634,8 +634,8 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 	return vuln
 }
 
-// originVulnerability is the GitLab vulnerability gitlab-to-hdf kept in
-// requirement.code, when there is one this report type can restore.
+// originVulnerability is the GitLab vulnerability gitlab-to-hdf kept in the
+// result's rawSourceRecord, when there is one this report type can restore.
 func originVulnerability(req map[string]interface{}, kind Kind) map[string]interface{} {
 	// Decoding into a map rejects anything that is not one JSON object.
 	var v map[string]interface{}
