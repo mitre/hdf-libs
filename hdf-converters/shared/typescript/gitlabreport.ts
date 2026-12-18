@@ -40,7 +40,8 @@ const DEPENDENCY_FILES_VERSION = '15.0.7';
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
 export const SKIP_NOT_A_FILE = 'a location that is not a file';
-export const SKIP_NO_PACKAGE = 'no package';
+/** A Dependency Scanning finding with no GitLab record to name its manifest. */
+export const SKIP_NOT_GITLAB_ORIGIN = 'no GitLab Dependency Scanning record';
 
 /** RFC 3986 §3.1's scheme, 2+ characters so a Windows drive letter stays a path. */
 const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]+:/;
@@ -125,10 +126,11 @@ export async function buildReport(
   }
   const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '');
   const refsAreFiles = !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name'));
+  const ownRecords = recordKind(doc) === kind;
   const skipped: Record<string, number> = {};
   const vulnerabilities: Obj[] = [];
   const perRequirement = await Promise.all(
-    considered.map((c) => findings(c.req, c.baseline, kind, vectors, refsAreFiles).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
+    considered.map((c) => findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
   );
   for (const { req, cleared, found, skips } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
@@ -142,7 +144,7 @@ export async function buildReport(
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
   }
-  const scan = buildScan(doc, selected, kind, converterName, converterVersion);
+  const scan = buildScan(doc, selected, kind, ownRecords, converterName, converterVersion);
   const document: Obj = { version, scan, vulnerabilities };
   if (kind === 'dependency_scanning' && version === DEPENDENCY_FILES_VERSION) {
     document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
@@ -200,6 +202,22 @@ function selection(input: string, converterName: string, want: string): { doc: O
   return { doc, selected, considered };
 }
 
+/** The report type gitlab-to-hdf read the document from, or '' (ADR-0027 §5). */
+function recordKind(doc: Obj): string {
+  return getStr(asMap(carriedBlock(doc)?.scan), 'type');
+}
+
+/** The first result's UTF-8 JSON rawSourceRecord content; never code (ADR-0017 §5). */
+function gitlabRecord(req: Obj): string {
+  for (const raw of asArr(req.results) ?? []) {
+    const rec = asMap(asMap(raw)?.rawSourceRecord);
+    if (!rec) continue;
+    if (getStr(rec, 'encoding') !== 'utf-8' || getStr(rec, 'mediaType') !== 'application/json') return '';
+    return getStr(rec, 'content');
+  }
+  return '';
+}
+
 function selectBaselines(baselines: unknown[], want: string, converterName: string): Obj[] {
   const selected: Obj[] = [];
   const names: string[] = [];
@@ -222,10 +240,12 @@ async function findings(
   baseline: string,
   kind: Kind,
   vectors: VectorPattern[],
-  refsAreFiles: boolean
+  refsAreFiles: boolean,
+  ownRecords: boolean
 ): Promise<{ found: Obj[]; skips: Record<string, number> }> {
-  const origin = originVulnerability(req, kind);
+  const origin = ownRecords ? originVulnerability(req, kind) : undefined;
   if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {} };
+  if (kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 } };
   const pending: Promise<Obj>[] = [];
   const skips: Record<string, number> = {};
   const skip = (reason: string): void => {
@@ -240,18 +260,7 @@ async function findings(
       skip(SKIP_NOT_A_FILE);
       continue;
     }
-    if (kind === 'sast') {
-      pending.push(vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors));
-      continue;
-    }
-    const pkgs = packages(req);
-    if (pkgs.length === 0) {
-      skip(SKIP_NO_PACKAGE);
-      continue;
-    }
-    for (const p of pkgs) {
-      pending.push(vulnerability(req, idName(baseline, req, loc, p), dependencyLocation(loc, p), undefined, vectors));
-    }
+    pending.push(vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors));
   }
   return { found: await Promise.all(pending), skips };
 }
@@ -284,7 +293,7 @@ interface Pkg {
 }
 
 /** The affectedPackages GitLab can name. Mirrors Go's packages. */
-function packages(req: Obj): Pkg[] {
+export function packages(req: Obj): Pkg[] {
   const out: Pkg[] = [];
   for (const raw of asArr(req.affectedPackages) ?? []) {
     const p = asMap(raw);
@@ -299,10 +308,6 @@ function packages(req: Obj): Pkg[] {
     if (name !== '' && version !== '') out.push({ name, version });
   }
   return out;
-}
-
-function dependencyLocation(loc: Location, p: Pkg): Obj {
-  return { file: loc.file, dependency: { package: { name: p.name }, version: p.version } };
 }
 
 interface Location {
@@ -451,11 +456,11 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
 }
 
 /** The GitLab vulnerability gitlab-to-hdf kept in requirement.code. */
-function originVulnerability(req: Obj, kind: Kind): Obj | undefined {
+function originVulnerability(req: Obj, kind: string): Obj | undefined {
   // asMap rejects anything that is not one JSON object; parseHdf throws on non-JSON.
   let v: Obj | undefined;
   try {
-    v = asMap(parseHdf<unknown>(getStr(req, 'code')));
+    v = asMap(parseHdf<unknown>(gitlabRecord(req)));
   } catch {
     return undefined;
   }
@@ -498,9 +503,9 @@ function title(req: Obj): string {
   return getStr(req, 'title') || getStr(req, 'id');
 }
 
-function buildScan(doc: Obj, baselines: Obj[], kind: Kind, converterName: string, converterVersion: string): Obj {
+function buildScan(doc: Obj, baselines: Obj[], kind: Kind, ownRecords: boolean, converterName: string, converterVersion: string): Obj {
   const carried = asMap(carriedBlock(doc)?.scan);
-  if (carried) {
+  if (carried && ownRecords) {
     const restored: Obj = { ...carried, type: kind };
     // The HDF parser rewrote GitLab's zone-less times to canonical UTC.
     for (const key of ['start_time', 'end_time']) {
@@ -693,12 +698,14 @@ export async function exportCodeQuality(input: string, converterName: string, op
 
 /** Assembles a Code Quality report, unchecked. Mirrors Go's BuildCodeQuality. */
 export async function buildCodeQuality(input: string, converterName: string, baseline: string): Promise<CodeQualityReport> {
-  const { considered } = selection(input, converterName, baseline);
+  const { doc, considered } = selection(input, converterName, baseline);
+  const kind = recordKind(doc);
   const report: CodeQualityReport = { issues: [], skipped: {} };
   const candidates: { baseline: string; id: string; path: string; place: Place; description: string; level: string }[] = [];
   for (const f of considered) {
     if (f.cleared !== '') continue;
-    const level = CODE_QUALITY_SEVERITIES.get(severity(f.req, originVulnerability(f.req, 'sast'))) ?? '';
+    const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
+    const level = CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '';
     for (const p of places(f.req)) {
       const path = repoPath(p.file);
       if (path === '') {

@@ -13,6 +13,7 @@ import {
   checkCodeQuality,
   exportCodeQuality,
   exportReport,
+  packages,
   rfc3339,
   runDuration,
   slug,
@@ -48,6 +49,37 @@ function failed(id: string, extra: Partial<EvaluatedRequirement> & Obj = {}, opt
 
 function at(ref: string, line: number): Obj {
   return { sourceLocation: { ref, line } };
+}
+
+/** A GitLab vulnerability on the first result, as gitlab-to-hdf writes it. */
+function record(content: string, extra: Obj = {}): (r: EvaluatedRequirement) => EvaluatedRequirement {
+  return (r) => {
+    const [first, ...rest] = r.results;
+    const rawSourceRecord = { content, encoding: 'utf-8', mediaType: 'application/json', pointer: '/vulnerabilities/0', ...extra };
+    return { ...r, results: [{ ...first, rawSourceRecord }, ...rest] } as EvaluatedRequirement;
+  };
+}
+
+function gitlabScan(kind: Kind, start = '2020-01-02T03:04:05'): Obj {
+  return {
+    gitlab: {
+      scan: {
+        type: kind,
+        status: 'success',
+        start_time: start,
+        end_time: '2020-01-02T03:05:05',
+        scanner: { id: 's', name: 's', version: '1', vendor: { name: 'GitLab' } },
+        analyzer: { id: 's', name: 's', version: '1', vendor: { name: 'GitLab' } },
+      },
+    },
+  };
+}
+
+/** A document gitlab-to-hdf wrote from a report of type kind. */
+function fromGitLab(kind: Kind, ...reqs: EvaluatedRequirement[]): HDFResults {
+  const document = results(...reqs);
+  document.extensions = { passthrough: gitlabScan(kind) };
+  return document;
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -112,7 +144,7 @@ describe('what is written', () => {
       tags: { 'sarif-results': [{ location: { ref: 'package-lock.json' } }, { location: { ref: 'yarn.lock' } }] },
     });
     const ds = await buildReport(JSON.stringify(results_(twoPlaces)), 'dependency_scanning', CONVERTER, '', {}, ds1507);
-    expect(ds.skipped).toEqual({ 'no package': 2 });
+    expect(ds.skipped).toEqual({ 'no GitLab Dependency Scanning record': 1 });
   });
 
   it('writes only requirements whose effective status is failed', async () => {
@@ -267,7 +299,7 @@ describe('severity', () => {
   };
   const cases: Array<[string, Obj, Parameters<typeof req>[1], string]> = [
     ['impact override in force wins', reScored, { impact: 0.3 }, 'Critical'],
-    ['GitLab-origin severity next', {}, { impact: 0.7, code: origin }, 'Info'],
+    ['GitLab-origin severity next', {}, { impact: 0.7 }, 'Info'],
     ['structured severity next', {}, { impact: 0.3, severity: 'high' }, 'High'],
     ['unrated marker is Unknown', {}, { impact: 0.5, tags: { severity_rating: 'unrated' } }, 'Unknown'],
     ['impact 0.9 is Critical', {}, { impact: 0.9 }, 'Critical'],
@@ -276,8 +308,9 @@ describe('severity', () => {
     ['impact 0.3 is Low', {}, { impact: 0.3 }, 'Low'],
     ['impact 0 is Info', {}, { impact: 0 }, 'Info'],
   ];
-  it.each(cases)('%s', async (_name, extra, opts, want) => {
-    const v = await vulns('sast', results(failed('R', extra, opts)));
+  it.each(cases)('%s', async (name, extra, opts, want) => {
+    const r = failed('R', extra, opts);
+    const v = await vulns('sast', fromGitLab('sast', name === 'GitLab-origin severity next' ? record(origin)(r) : r));
     expect(v).toHaveLength(1);
     expect(v[0]?.severity).toBe(want);
   });
@@ -286,7 +319,7 @@ describe('severity', () => {
 describe('untrusted severity', () => {
   it('ignores a GitLab-origin severity the scale does not hold, inherited names included', async () => {
     const origin = '{"id":"abc","severity":"constructor","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';
-    const v = await vulns('sast', results(failed('R', {}, { impact: 0.7, code: origin })));
+    const v = await vulns('sast', fromGitLab('sast', record(origin)(failed('R', {}, { impact: 0.7 }))));
     expect(v[0]?.severity).toBe('High');
   });
 });
@@ -413,27 +446,14 @@ describe('locations', () => {
 });
 
 describe('dependency scanning', () => {
-  it('writes one finding per package', async () => {
-    const r = failed('CVE-2021-23337', {
-      ...at('yarn.lock', 0),
-      affectedPackages: [
-        { purl: 'pkg:npm/%40babel/code-frame@7.0.0' },
-        { name: 'lodash', version: '4.17.20', ecosystem: 'npm' },
-        { name: 'no-version', ecosystem: 'npm', purl: 'pkg:npm/no-version' },
-      ],
-    });
-    const v = await vulns('dependency_scanning', results(r));
-    expect(v.map((x) => x.location)).toEqual([
-      { file: 'yarn.lock', dependency: { package: { name: '@babel/code-frame' }, version: '7.0.0' } },
-      { file: 'yarn.lock', dependency: { package: { name: 'lodash' }, version: '4.17.20' } },
-    ]);
-    expect(v[0]?.id).not.toBe(v[1]?.id);
-  });
-
-  it('skips a failure with no package or no file', async () => {
+  it('writes only GitLab-origin findings: nothing else names the manifest', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    expect(await vulns('dependency_scanning', results(failed('R'), req('NOFILE', { status: 'failed' })))).toEqual([]);
-    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no package');
+    const trivy = failed('CVE-2021-23337', {
+      ...at('home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar', 0),
+      affectedPackages: [{ name: 'lodash', version: '4.17.20', ecosystem: 'npm' }],
+    });
+    expect(await vulns('dependency_scanning', results(trivy, failed('R'), req('NOFILE', { status: 'failed' })))).toEqual([]);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with no GitLab Dependency Scanning record');
   });
 
   it('writes dependency_files only at 15.0.7', async () => {
@@ -455,14 +475,14 @@ describe('GitLab origin', () => {
       location: { file: 'yarn.lock', dependency: { package: { name: 'debug' }, version: '1.0.5' } },
     });
     const scan = {
-      type: 'sast',
+      type: 'dependency_scanning',
       status: 'success',
       start_time: '2020-01-02T03:04:05',
       end_time: '2020-01-02T03:05:05',
       scanner: { id: 'gemnasium', name: 'gemnasium', version: '3.10.7', vendor: { name: 'GitLab' } },
       analyzer: { id: 'gemnasium', name: 'gemnasium', version: '3.10.7', vendor: { name: 'GitLab' } },
     };
-    const document = results(failed('8bcd5e3c-6f6e-4a39-a1ea-1b0a2c4f0001', {}, { code: origin, impact: 0.5 }));
+    const document = results(record(origin)(failed('8bcd5e3c-6f6e-4a39-a1ea-1b0a2c4f0001', {}, { impact: 0.5 })));
     document.extensions = { passthrough: { gitlab: { scan } } };
     const report = await exported('dependency_scanning', document);
     const v = report.vulnerabilities as Obj[];
@@ -481,12 +501,45 @@ describe('GitLab origin', () => {
     ['invalid JSON', '{not json'],
     ['no identifiers', '{"id":"a","identifiers":[],"location":{"file":"a.py"}}'],
     ['no file', '{"id":"a","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{}}'],
-    ['SAST origin in DS', '{"id":"a","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}'],
-  ])('falls back to HDF when the origin is unusable: %s', async (_name, code) => {
-    const v = await vulns('dependency_scanning', results(failed('R', { affectedPackages: [{ purl: 'pkg:npm/x@1' }] }, { code })));
-    expect(v).toHaveLength(1);
-    expect(v[0]?.id).not.toBe('a');
-    expect((v[0]?.identifiers as Obj[])[0]?.type).toBe('hdf_requirement');
+    ['SAST record in DS', '{"id":"a","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}'],
+  ])('skips a Dependency Scanning finding whose record is unusable: %s', async (_name, content) => {
+    const r = record(content)(failed('R', { affectedPackages: [{ purl: 'pkg:npm/x@1' }] }));
+    const built = await buildReport(JSON.stringify(fromGitLab('dependency_scanning', r)), 'dependency_scanning', CONVERTER, '', {}, ds1507);
+    expect(built.document.vulnerabilities).toEqual([]);
+    expect(built.skipped).toEqual({ 'no GitLab Dependency Scanning record': 1 });
+  });
+
+  const lowRecord = '{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';
+
+  it('reads the record from results[].rawSourceRecord, never from code', async () => {
+    expect((await vulns('sast', fromGitLab('sast', record(lowRecord)(failed('R')))))[0]?.id).toBe('o');
+    expect((await vulns('sast', fromGitLab('sast', failed('R', {}, { code: lowRecord }))))[0]?.id).not.toBe('o');
+  });
+
+  it('restores a record only into its own report type, and the scan with it', async () => {
+    const report = await exported('sast', fromGitLab('dependency_scanning', record(lowRecord)(failed('R'))));
+    expect((report.vulnerabilities as Obj[])[0]?.id).not.toBe('o');
+    expect(((report.scan as Obj).analyzer as Obj).id).toBe('hdf');
+  });
+
+  it("does not read another importer's rawSourceRecord as a GitLab record", async () => {
+    expect((await vulns('sast', results(record(lowRecord)(failed('R')))))[0]?.id).not.toBe('o');
+    const document = results(record(lowRecord)(failed('R')));
+    document.extensions = { passthrough: { gitlab: { dependency_files: [] } } };
+    expect((await vulns('sast', document))[0]?.id).not.toBe('o');
+  });
+
+  it.each([
+    ['base64', { encoding: 'base64' }],
+    ['not JSON', { mediaType: 'text/plain' }],
+  ])('reads only a UTF-8 JSON record: %s', async (_name, extra) => {
+    expect((await vulns('sast', fromGitLab('sast', record(lowRecord, extra)(failed('R')))))[0]?.id).not.toBe('o');
+  });
+
+  it('reads the first result carrying a record', async () => {
+    const r = record(lowRecord)(failed('R'));
+    const second = { ...r, results: [{ status: 'failed', codeDesc: 'first', startTime: '2020-01-01T00:00:00Z' }, ...r.results] } as EvaluatedRequirement;
+    expect((await vulns('sast', fromGitLab('sast', second)))[0]?.id).toBe('o');
   });
 });
 
@@ -556,10 +609,9 @@ describe('behaviours pinned after the second mutation run', () => {
         { version: '2.0.0', purl: 'pkg:npm/versionless' },
       ],
     });
-    const v = await vulns('dependency_scanning', results(r));
-    expect(v.map((x) => (x.location as Obj).dependency)).toEqual([
-      { package: { name: 'right-name' }, version: '1.2.3' },
-      { package: { name: 'versionless' }, version: '2.0.0' },
+    expect(packages(r as unknown as Obj)).toEqual([
+      { name: 'right-name', version: '1.2.3' },
+      { name: 'versionless', version: '2.0.0' },
     ]);
   });
 
@@ -607,20 +659,24 @@ describe('behaviours pinned after the second mutation run', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const r = failed('R', {
       results: ['failed', 'failed'].map((status, i) => ({ status, codeDesc: String(i), startTime: '2020-01-01T00:00:00Z' })),
-      tags: { 'sarif-results': [{ location: { region: { startLine: 2 } } }, { location: { ref: 'yarn.lock' } }] },
+      tags: { 'sarif-results': [{ location: { ref: 'https://example.com/a' } }, { location: { region: { startLine: 2 } } }] },
     });
-    await exported('dependency_scanning', results(r));
-    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no package');
+    await exported('sast', results(r));
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a location that is not a file, 1 with no file'
+    );
   });
 
   it('lists skip reasons sorted, whatever order they were met in', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const r = failed('R', {
       results: ['failed', 'failed'].map((status, i) => ({ status, codeDesc: String(i), startTime: '2020-01-01T00:00:00Z' })),
-      tags: { 'sarif-results': [{ location: { ref: 'yarn.lock' } }, { location: { region: { startLine: 2 } } }] },
+      tags: { 'sarif-results': [{ location: { region: { startLine: 2 } } }, { location: { ref: 'https://example.com/a' } }] },
     });
-    await exported('dependency_scanning', results(r));
-    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no package');
+    await exported('sast', results(r));
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a location that is not a file, 1 with no file'
+    );
   });
 });
 
@@ -687,8 +743,8 @@ describe("behaviours pinned after review #7's mutation run", () => {
         },
       ],
     };
-    expect((await vulns('sast', results(failed('R', reScored, { code: lowOrigin }))))[0]?.severity).toBe('Critical');
-    expect((await vulns('sast', results(failed('R', {}, { code: lowOrigin, severity: 'high' }))))[0]?.severity).toBe('Low');
+    expect((await vulns('sast', fromGitLab('sast', record(lowOrigin)(failed('R', reScored)))))[0]?.severity).toBe('Critical');
+    expect((await vulns('sast', fromGitLab('sast', record(lowOrigin)(failed('R', {}, { severity: 'high' })))))[0]?.severity).toBe('Low');
   });
 
   it('writes one finding for an origin, whatever the locations or packages', async () => {
@@ -696,11 +752,11 @@ describe("behaviours pinned after review #7's mutation run", () => {
       results: ['failed', 'failed'].map((status, i) => ({ status, codeDesc: String(i), startTime: '2020-01-01T00:00:00Z' })),
       tags: { 'sarif-results': [{ location: { ref: 'b.py' } }, { location: { ref: 'c.py' } }] },
     };
-    expect((await vulns('sast', results(failed('R', several, { code: lowOrigin })))).map((x) => x.id)).toEqual(['o']);
+    expect((await vulns('sast', fromGitLab('sast', record(lowOrigin)(failed('R', several))))).map((x) => x.id)).toEqual(['o']);
     const dsOrigin =
       '{"id":"d","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"yarn.lock","dependency":{"package":{"name":"debug"},"version":"1.0.5"}}}';
     const packages = { affectedPackages: [{ purl: 'pkg:npm/a@1' }, { purl: 'pkg:npm/b@2' }] };
-    expect((await vulns('dependency_scanning', results(failed('R', packages, { code: dsOrigin })))).map((x) => x.id)).toEqual(['d']);
+    expect((await vulns('dependency_scanning', fromGitLab('dependency_scanning', record(dsOrigin)(failed('R', packages))))).map((x) => x.id)).toEqual(['d']);
   });
 
   it('keeps a name at exactly the limit, counted in code points', async () => {
@@ -741,6 +797,7 @@ describe("behaviours pinned after review #7's mutation run", () => {
       passthrough: {
         gitlab: {
           scan: {
+            type: 'sast',
             status: 'success',
             start_time: 'yesterday',
             end_time: '2020-01-02T03:05:05',
@@ -776,7 +833,7 @@ describe('pinned after the end-to-end run of review #8', () => {
     `"descriptions":[{"label":"default","data":"d"}],"sourceLocation":{"ref":"a.py","line":1},"results":${results}}]}]}`;
   const scanOf = async (input: string) => (JSON.parse(await exportReport(input, 'sast', CONVERTER, '', {}, SCHEMAS.sast)) as { scan: Record<string, unknown> }).scan;
   const carried = (start: string) =>
-    `,"extensions":{"passthrough":{"gitlab":{"scan":{"status":"success","start_time":"${start}","end_time":"2020-01-02T03:05:05",` +
+    `,"extensions":{"passthrough":{"gitlab":{"scan":{"type":"sast","status":"success","start_time":"${start}","end_time":"2020-01-02T03:05:05",` +
     `"scanner":{"id":"s","name":"s","version":"1","vendor":{"name":"GitLab"}},"analyzer":{"id":"s","name":"s","version":"1","vendor":{"name":"GitLab"}}}}}}`;
   const one = '[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]';
 
@@ -953,7 +1010,7 @@ describe('Code Quality', () => {
   };
   it.each<[string, Obj, Parameters<typeof req>[1], string]>([
     ['impact override in force wins', reScored, { impact: 0.3 }, 'blocker'],
-    ['GitLab-origin severity next', {}, { impact: 0.9, code: origin }, 'minor'],
+    ['GitLab-origin severity next', {}, { impact: 0.9 }, 'minor'],
     ['structured severity next', {}, { impact: 0.3, severity: 'high' }, 'critical'],
     ['unrated marker is info', {}, { impact: 0.5, tags: { severity_rating: 'unrated' } }, 'info'],
     ['impact 1 is blocker', {}, { impact: 1 }, 'blocker'],
@@ -965,8 +1022,21 @@ describe('Code Quality', () => {
     ['impact 0.3999 is minor', {}, { impact: 0.3999 }, 'minor'],
     ['impact 0.0001 is minor', {}, { impact: 0.0001 }, 'minor'],
     ['impact 0 is info', {}, { impact: 0 }, 'info'],
-  ])('severity: %s', async (_name, extra, opts, want) => {
-    const got = await issuesOf(results(failed('R', extra, opts)));
+  ])('severity: %s', async (name, extra, opts, want) => {
+    const r = failed('R', extra, opts);
+    const got = await issuesOf(fromGitLab('sast', name === 'GitLab-origin severity next' ? record(origin)(r) : r));
+    expect(got).toHaveLength(1);
+    expect(got[0]?.severity).toBe(want);
+  });
+
+  const dependency =
+    '{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"go.sum","dependency":{"package":{"name":"p"},"version":"1"}}}';
+  it.each<[string, () => HDFResults, string]>([
+    ['a record from any GitLab security report', () => fromGitLab('dependency_scanning', record(dependency)(failed('R', {}, { impact: 0.9 }))), 'minor'],
+    ['a record with no GitLab scan is not GitLab-origin', () => results(record(origin)(failed('R', {}, { impact: 0.9 }))), 'blocker'],
+    ['the record left in code is not read', () => fromGitLab('sast', failed('R', {}, { impact: 0.9, code: origin })), 'blocker'],
+  ])('severity from a GitLab-origin record only: %s', async (_name, build, want) => {
+    const got = await issuesOf(build());
     expect(got).toHaveLength(1);
     expect(got[0]?.severity).toBe(want);
   });

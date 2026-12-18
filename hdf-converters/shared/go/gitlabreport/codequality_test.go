@@ -168,7 +168,7 @@ func TestCodeQuality_SeverityIsTheADRLadderOneStepDown(t *testing.T) {
 		want string
 	}{
 		{"impact override in force wins", []testhdf.ReqOption{testhdf.Impact(0.3), reScored}, "blocker"},
-		{"GitLab-origin severity next", []testhdf.ReqOption{testhdf.Impact(0.9), testhdf.Code(origin)}, "minor"},
+		{"GitLab-origin severity next", []testhdf.ReqOption{testhdf.Impact(0.9), record(origin)}, "minor"},
 		{"structured severity next", []testhdf.ReqOption{testhdf.Impact(0.3), testhdf.Severity("high")}, "critical"},
 		{"unrated marker is info", []testhdf.ReqOption{testhdf.Impact(0.5), testhdf.Tag("severity_rating", "unrated")}, "info"},
 		{"impact 1 is blocker", []testhdf.ReqOption{testhdf.Impact(1)}, "blocker"},
@@ -183,7 +183,28 @@ func TestCodeQuality_SeverityIsTheADRLadderOneStepDown(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := issues(t, testhdf.Results(failed("R", c.opts...)), Options{})
+			got := issues(t, fromGitLab(SAST, failed("R", c.opts...)), Options{})
+			require.Len(t, got, 1)
+			assert.Equal(t, c.want, got[0]["severity"])
+		})
+	}
+}
+
+func TestCodeQuality_SeverityFromAGitLabOriginRecordOnly(t *testing.T) {
+	origin := `{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}`
+	dependency := `{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"go.sum","dependency":{"package":{"name":"p"},"version":"1"}}}`
+	cases := []struct {
+		name string
+		doc  hdf.HDFResults
+		want string
+	}{
+		{"a record from any GitLab security report", fromGitLab(DependencyScanning, failed("R", testhdf.Impact(0.9), record(dependency))), "minor"},
+		{"a record with no GitLab scan is not GitLab-origin", testhdf.Results(failed("R", testhdf.Impact(0.9), record(origin))), "blocker"},
+		{"the record left in code is not read", fromGitLab(SAST, failed("R", testhdf.Impact(0.9), testhdf.Code(origin))), "blocker"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := issues(t, c.doc, Options{})
 			require.Len(t, got, 1)
 			assert.Equal(t, c.want, got[0]["severity"])
 		})

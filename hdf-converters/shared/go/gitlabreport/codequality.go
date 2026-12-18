@@ -51,17 +51,22 @@ func ExportCodeQuality(input []byte, converterName string, opts Options) ([]byte
 // BuildCodeQuality assembles a Code Quality report without checking it: one
 // issue per place a requirement failed, written once per fingerprint.
 func BuildCodeQuality(input []byte, converterName, baseline string) (CodeQualityReport, error) {
-	_, _, considered, err := selection(input, converterName, baseline)
+	doc, _, considered, err := selection(input, converterName, baseline)
 	if err != nil {
 		return CodeQualityReport{}, err
 	}
 	report := CodeQualityReport{Issues: []interface{}{}, Skipped: map[string]int{}}
 	seen := map[string]bool{}
+	kind := recordKind(doc)
 	for _, f := range considered {
 		if f.cleared != "" {
 			continue
 		}
-		level := codeQualitySeverities[severity(f.req, originVulnerability(f.req, SAST))]
+		var origin map[string]interface{}
+		if kind != "" {
+			origin = originVulnerability(f.req, kind)
+		}
+		level := codeQualitySeverities[severity(f.req, origin)]
 		for _, p := range places(f.req) {
 			path := repoPath(p.file)
 			switch {

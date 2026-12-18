@@ -36,10 +36,15 @@ const gitlabExportInput = `{
 // runGitLabExport runs `hdf convert` through cobra and returns the parsed report.
 func runGitLabExport(t *testing.T, args ...string) (map[string]any, error) {
 	t.Helper()
+	return runGitLabExportOf(t, []byte(gitlabExportInput), args...)
+}
+
+func runGitLabExportOf(t *testing.T, input []byte, args ...string) (map[string]any, error) {
+	t.Helper()
 	dir := t.TempDir()
 	inputPath := filepath.Join(dir, "input.json")
 	outputPath := filepath.Join(dir, "out.json")
-	require.NoError(t, os.WriteFile(inputPath, []byte(gitlabExportInput), 0o600))
+	require.NoError(t, os.WriteFile(inputPath, input, 0o600))
 
 	cmd := NewRootCmd()
 	cmd.SetArgs(append([]string{"convert", "--from", "hdf", inputPath, "-o", outputPath}, args...))
