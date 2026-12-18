@@ -82,6 +82,30 @@ pct := hdfengine.CalculateCompliance(counts)
 
 `notApplicable` is excluded from the denominator: a requirement that does not apply is not evidence of compliance either way.
 
+### Count amendments
+
+How much of a result's posture comes from amendments rather than from the scan:
+
+```ts
+import { countAmendments } from '@mitre/hdf-engine';
+
+const amendments = countAmendments(results, statusOf, now, 30);
+// { applied, byType, byEffectiveStatus: { passed: { total, byType }, ... },
+//   expired, expiringWithin: { days: 30, count }, rawCompliance }
+```
+
+```go
+amendments := hdfengine.CountAmendments(results, statusOf, ref, 30)
+```
+
+`applied` and `byType` count each requirement under the amendment that governs it, which is the rule the `disposition` filter uses: overrides and `poams[]` as one set, the most recently applied unexpired entry winning, never the stored `disposition` field. So each `byType` count equals the number of matches for that `disposition` filter.
+
+`byEffectiveStatus` credits each status to the amendment that set it: the governing override that carries a status, which is where the effective status comes from. A requirement no such override decided is credited to its governing amendment, so a POA&M on a failed requirement counts under `failed`. The two rules differ only when a newer entry that sets no status governs, such as a POA&M or an impact-only `riskAdjustment`. A POA&M added after a false positive, for example, counts under `poam` in `byType` and under `falsePositive` in `byEffectiveStatus.notApplicable`.
+
+`applied` and the status totals count requirements. `expired` counts override and POA&M entries lapsed at the reference instant. `expiringWithin` counts governing amendments that lapse within the window, the far edge included. `rawCompliance` is `calculateCompliance` over raw result statuses. `statusOf` resolves effective status, injected as for `countControlsByStatus`.
+
+For one requirement, `governingAmendmentType` / `GoverningAmendmentType` gives the type that governs it and `statusAmendmentType` / `StatusAmendmentType` the type its status is credited to. `countBaselineAmendments` counts one baseline. `countAmendmentGroups` / `CountAmendmentGroups` counts several groups of baselines as one set, each judged at its own reference instant, as a report over documents assessed at different times needs. `DEFAULT_EXPIRING_WITHIN_DAYS` / `DefaultExpiringWithinDays` is the default window, 30 days.
+
 ### Apply a threshold
 
 A threshold is a policy of bounds over those counts. `validateThresholds` returns one message per breached bound, and an empty list when the document passes:
@@ -149,6 +173,7 @@ The `fetch` function is supplied by the caller, so this package never reads the 
 - `countControlsByStatusSeverity` / `CountControlsByStatusSeverity` — counts by status and severity
 - `countControlsByStatus` / `CountControlsByStatus` — counts with a caller-supplied status resolver; an optional `now` (TypeScript) or `CountControlsByStatusAt` (Go) judges override expiry at a reference time instead of the clock
 - `calculateCompliance` / `CalculateCompliance` — the percentage
+- `countAmendments`, `countBaselineAmendments` / `CountAmendments`, `CountBaselineAmendments` — amendment counts for a document or one baseline (see [Count amendments](#count-amendments))
 - `deriveSeverity` / `DeriveSeverity` — a requirement's severity, explicit or derived from impact
 - `filterValues`, `filterAliases`, `advertisedFilterValues` / `FilterValues`, `FilterAliases`, `AdvertisedFilterValues` — a field's closed vocabulary, the non-canonical forms accepted for it, and the subset a help string or tool schema should NAME. Each alias carries `advertise`: a separator variant of the canonical name is taught, a name a release retired is honoured and never taught. Callers build help text from these rather than keeping their own list
 - `severityBucket` / `SeverityBucket` — the counting bucket a severity falls in; anything outside the schema enum lands in `informational`, so a caller assembling its own control map buckets the way the counts do
