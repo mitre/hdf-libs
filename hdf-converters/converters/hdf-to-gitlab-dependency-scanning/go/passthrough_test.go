@@ -19,7 +19,7 @@ func TestPassthrough_OneRequirementTwoPackages(t *testing.T) {
 "sourceLocation":{"ref":"package-lock.json"},
 "affectedPackages":[{"name":"lodash","version":"4.17.20","ecosystem":"npm"},{"purl":"pkg:npm/lodash@4.17.15"}],
 "results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`)
-	report, err := ConvertHDFToGitLabDependencyScanning(input, "1.0.0", gitlabreport.Options{})
+	report, err := ConvertHDFToGitLabDependencyScanning(input, "1.0.0", gitlabreport.Options{HDFDetails: true})
 	require.NoError(t, err)
 	var parsed struct{ Vulnerabilities []any }
 	require.NoError(t, json.Unmarshal(report, &parsed))

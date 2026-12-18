@@ -36,10 +36,10 @@ describe('hdf-to-gitlab-sast round trip', () => {
       return doc;
     };
     const first = await convertGitlabToHdf(report, '1.0.0');
-    const exported = await convertHdfToGitLabSast(first, '1.0.0');
+    const exported = await convertHdfToGitLabSast(first, '1.0.0', { hdfDetails: true });
     const second = await convertGitlabToHdf(exported, '1.0.0');
     expect((JSON.parse(second) as { baselines: Array<{ requirements: unknown[] }> }).baselines[0]!.requirements).toHaveLength(8);
     expect(withoutChecksums(second)).toEqual(withoutChecksums(first));
-    expect(await convertHdfToGitLabSast(second, '1.0.0')).toBe(exported);
+    expect(await convertHdfToGitLabSast(second, '1.0.0', { hdfDetails: true })).toBe(exported);
   });
 });

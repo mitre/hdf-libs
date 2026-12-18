@@ -45,8 +45,17 @@ const dependencyFilesVersion = "15.0.7"
 // Reasons a failed requirement produced no finding (ADR-0027 §2).
 const (
 	SkipNoFile    = "no file"
+	SkipNotAFile  = "a location that is not a file"
 	SkipNoPackage = "no package"
 )
+
+// rxURIScheme is RFC 3986 §3.1's scheme, two characters or more so that a
+// Windows drive letter such as C:\ is still read as a path.
+var rxURIScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]+:`)
+
+// configPathGenerators write sourceLocation refs that are configuration paths,
+// which nothing in the string tells apart from a file name (ADR-0027 §2).
+var configPathGenerators = []string{"scoutsuite-to-hdf"}
 
 // Options select what one conversion writes.
 type Options struct {
@@ -54,6 +63,9 @@ type Options struct {
 	Version string
 	// Baseline names the one baseline to export; empty means all of them.
 	Baseline string
+	// HDFDetails writes each requirement into details["hdf"] on its first
+	// finding (ADR-0027 §5); off by default for size and exposure.
+	HDFDetails bool
 }
 
 // Report is a built report and the findings that could not be written.
@@ -124,20 +136,39 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if err != nil {
 		return Report{}, err
 	}
+	generator, _ := exportmap.AsMap(doc["generator"])
+	refsAreFiles := !slices.Contains(configPathGenerators, exportmap.GetStr(generator, "name"))
 	vulns := []interface{}{}
 	skipped := map[string]int{}
 	for _, baseline := range selected {
 		reqs, _ := exportmap.AsSlice(baseline["requirements"])
 		for _, rawReq := range reqs {
 			req, ok := exportmap.AsMap(rawReq)
-			if !ok || exportmap.StatusOf(req).Rollup != "failed" {
+			if !ok {
 				continue
 			}
-			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors)
-			vulns = append(vulns, found...)
+			cleared, exported := selection(req)
+			if !exported {
+				continue
+			}
+			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors, refsAreFiles)
 			for reason, n := range skips {
 				skipped[reason] += n
 			}
+			switch cleared {
+			case "":
+			case falsePositive:
+				for _, f := range found {
+					flagFalsePositive(f.(map[string]interface{}), req)
+				}
+			default:
+				skipped[clearedReason(cleared)] += len(found)
+				continue
+			}
+			if opts.HDFDetails && len(found) > 0 {
+				found[0].(map[string]interface{})["details"] = details(req)
+			}
+			vulns = append(vulns, found...)
 		}
 	}
 	version := versionOf(opts)
@@ -156,9 +187,50 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	return Report{Document: document, Skipped: skipped}, nil
 }
 
+const falsePositive = "falsePositive"
+
+// selection is ADR-0027 §2: a requirement still failing is exported; one an
+// override drove non-failing is considered too, and cleared names that
+// override's type, which decides whether it is flagged or omitted.
+func selection(req map[string]interface{}) (cleared string, considered bool) {
+	status := exportmap.StatusOf(req)
+	if status.Rollup == "failed" {
+		return "", true
+	}
+	if !status.Suppressed {
+		return "", false
+	}
+	overrides, _ := exportmap.AsSlice(req["statusOverrides"])
+	governing, _ := exportmap.GoverningOverride(overrides, time.Time{})
+	return exportmap.GetStr(governing, "type"), true
+}
+
+// clearedReason names an omitted override type in the skipped-findings warning.
+func clearedReason(overrideType string) string {
+	article := "a"
+	if strings.ContainsRune("aeiou", rune(overrideType[0])) {
+		article = "an"
+	}
+	return fmt.Sprintf("%s %s in force", article, overrideType)
+}
+
+func flagFalsePositive(vuln, req map[string]interface{}) {
+	overrides, _ := exportmap.AsSlice(req["statusOverrides"])
+	governing, _ := exportmap.GoverningOverride(overrides, time.Time{})
+	description := exportmap.GetStr(governing, "reason")
+	if description == "" {
+		description = "HDF falsePositive override"
+	}
+	vuln["flags"] = []interface{}{map[string]interface{}{
+		"type":        "flagged-as-likely-false-positive",
+		"origin":      "hdf",
+		"description": description,
+	}}
+}
+
 // findings maps one failed requirement onto its vulnerabilities, one per
 // location, and counts by reason each location that could not be written.
-func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern) ([]interface{}, map[string]int) {
+func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern, refsAreFiles bool) ([]interface{}, map[string]int) {
 	if origin := originVulnerability(req, kind); origin != nil {
 		return []interface{}{fromOrigin(req, origin, vectors)}, nil
 	}
@@ -167,6 +239,10 @@ func findings(req map[string]interface{}, baseline string, kind Kind, vectors []
 	for _, loc := range locations(req) {
 		if loc.file == "" {
 			skipped[SkipNoFile]++
+			continue
+		}
+		if !refsAreFiles || rxURIScheme.MatchString(loc.file) {
+			skipped[SkipNotAFile]++
 			continue
 		}
 		if kind == SAST {
@@ -299,7 +375,6 @@ func vulnerability(req map[string]interface{}, name string, loc, origin map[stri
 		"location":    loc,
 		"name":        capped(title(req), maxName),
 		"severity":    severity(req, origin),
-		"details":     details(req),
 	}
 	exportmap.SetIf(vuln, "description", exportmap.DefaultDescription(req))
 	exportmap.SetIf(vuln, "solution", capped(labelled(req, "fix"), maxSolution))

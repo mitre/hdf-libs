@@ -14,8 +14,9 @@ const gitlabWrapperInput = `{"generator":{"name":"t","version":"1"},"baselines":
 "sourceLocation":{"ref":"yarn.lock","line":3},"affectedPackages":[{"purl":"pkg:npm/y@2"}],
 "results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
 
-// The wrappers pass --to <target>@<version> and --baseline through, an empty
-// value restoring the default, and name their converter in a failure.
+// The wrappers pass --to <target>@<version>, --baseline and --gitlab-hdf-details
+// through, an empty value restoring the default, and name their converter in a
+// failure.
 func TestGitLabWrappers_VersionBaselineAndErrors(t *testing.T) {
 	for _, target := range []string{"gitlab-sast", "gitlab-dependency-scanning"} {
 		t.Run(target, func(t *testing.T) {
@@ -28,12 +29,14 @@ func TestGitLabWrappers_VersionBaselineAndErrors(t *testing.T) {
 			}
 			c.(OutputVersionSetter).SetOutputVersion("15.2.5")
 			c.(BaselineSetter).SetBaseline("b")
-			if got, want := convertReport(t, c), (reportSummary{"15.2.5", 1}); got != want {
+			c.(HDFDetailsSetter).SetHDFDetails(true)
+			if got, want := convertReport(t, c), (reportSummary{"15.2.5", 1, 1}); got != want {
 				t.Errorf("with version and baseline: %+v, want %+v", got, want)
 			}
 			c.(OutputVersionSetter).SetOutputVersion("")
 			c.(BaselineSetter).SetBaseline("")
-			if got, want := convertReport(t, c), (reportSummary{"15.0.7", 2}); got != want {
+			c.(HDFDetailsSetter).SetHDFDetails(false)
+			if got, want := convertReport(t, c), (reportSummary{"15.0.7", 2, 0}); got != want {
 				t.Errorf("defaults restored: %+v, want %+v", got, want)
 			}
 			if _, err := c.Convert([]byte(`not json`)); err == nil || !strings.Contains(err.Error(), "hdf-to-"+target+" conversion failed") {
@@ -46,6 +49,7 @@ func TestGitLabWrappers_VersionBaselineAndErrors(t *testing.T) {
 type reportSummary struct {
 	Version string
 	Count   int
+	Details int
 }
 
 func convertReport(t *testing.T, c Converter) reportSummary {
@@ -55,11 +59,17 @@ func convertReport(t *testing.T, c Converter) reportSummary {
 		t.Fatal(err)
 	}
 	var r struct {
-		Version         string `json:"version"`
-		Vulnerabilities []any  `json:"vulnerabilities"`
+		Version         string           `json:"version"`
+		Vulnerabilities []map[string]any `json:"vulnerabilities"`
 	}
 	if err := json.Unmarshal(out, &r); err != nil {
 		t.Fatal(err)
 	}
-	return reportSummary{r.Version, len(r.Vulnerabilities)}
+	details := 0
+	for _, v := range r.Vulnerabilities {
+		if _, ok := v["details"]; ok {
+			details++
+		}
+	}
+	return reportSummary{r.Version, len(r.Vulnerabilities), details}
 }

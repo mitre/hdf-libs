@@ -134,3 +134,30 @@ func TestExpectedRequirementCount_CountsACarriedRequirementOnce(t *testing.T) {
 	assert.Equal(t, 3, count)
 	assert.Len(t, result.Baselines[0].Requirements, count)
 }
+
+// followingVuln is a later finding of a requirement, as hdf-to-gitlab-* writes it
+// with --gitlab-hdf-details: no details, the requirement id as primary identifier.
+func followingVuln(id, requirementID string) string {
+	return `{"id":"` + id + `","severity":"Low","identifiers":[{"type":"hdf_requirement","name":"` + requirementID + `","value":"` + requirementID + `"}],` +
+		`"location":{"file":"b.py","start_line":7}}`
+}
+
+func TestDetails_LaterFindingsAttachByPrimaryIdentifier(t *testing.T) {
+	input := []byte(`{"scan":{"type":"sast"},"vulnerabilities":[` +
+		followingVuln("v0", "RULE-1") + `,` +
+		carriedVuln("v1", carriedRequirementJSON) + `,` +
+		followingVuln("v2", "RULE-1") + `,` +
+		followingVuln("v3", "OTHER") + `]}`)
+	result, err := ConvertGitlabToHDF(input, testVersion)
+	require.NoError(t, err)
+	reqs := result.Baselines[0].Requirements
+	ids := make([]string, 0, len(reqs))
+	for _, r := range reqs {
+		ids = append(ids, r.ID)
+	}
+	assert.Equal(t, []string{"v0", "RULE-1", "v3"}, ids,
+		"v2 belongs to the RULE-1 restored before it; v0 precedes it and v3 names another requirement, so both are mapped from the report")
+	count, _, err := ExpectedRequirementCount(input)
+	require.NoError(t, err)
+	assert.Equal(t, 3, count, "the fidelity count follows the same rule")
+}

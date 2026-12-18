@@ -136,3 +136,40 @@ func decodeCarried(vuln GitLabVulnerability) (*hdf.EvaluatedRequirement, string,
 	}
 	return &req, value, true
 }
+
+// carriagePlan decides, finding by finding, which vulnerabilities become
+// requirements (ADR-0027 §5): a carried requirement is restored once, and a
+// later finding with no details whose primary identifier names a requirement
+// restored before it belongs to that requirement.
+type carriagePlan struct {
+	restoredKeys map[string]bool
+	restoredIDs  map[string]bool
+}
+
+func newCarriagePlan() carriagePlan {
+	return carriagePlan{restoredKeys: map[string]bool{}, restoredIDs: map[string]bool{}}
+}
+
+// converts reports whether vuln produces a requirement of its own. req and key
+// are its carried requirement and canonical text, nil and "" when it has none.
+func (p carriagePlan) converts(vuln GitLabVulnerability, req *hdf.EvaluatedRequirement, key string) bool {
+	if req != nil {
+		if p.restoredKeys[key] {
+			return false
+		}
+		p.restoredKeys[key] = true
+		p.restoredIDs[req.ID] = true
+		return true
+	}
+	if vuln.Details.HDF != nil {
+		return true // an invalid carried requirement: mapped from the report, finding by finding
+	}
+	if len(vuln.Identifiers) > 0 && vuln.Identifiers[0].Type == hdfRequirementIdentifier {
+		return !p.restoredIDs[vuln.Identifiers[0].Value]
+	}
+	return true
+}
+
+// hdfRequirementIdentifier is the identifier type hdf-to-gitlab-* writes first,
+// naming the requirement a finding came from.
+const hdfRequirementIdentifier = "hdf_requirement"

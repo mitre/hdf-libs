@@ -68,6 +68,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().Int("nist-rev", 0, "NIST 800-53 revision for emitted control tags (4 or 5; default 5)")
 	cmd.Flags().String("report-type", "", "Detail level for --to html: executive, manager or administrator (default administrator)")
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
+	cmd.Flags().Bool("gitlab-hdf-details", false, "With --to gitlab-sast or gitlab-dependency-scanning, carry each requirement in details[\"hdf\"] on its first finding, so the report converts back to the same HDF; GitLab shows it on the vulnerability page")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
 
@@ -165,6 +166,22 @@ func applyBaseline(cmd *cobra.Command, converter Converter, toFormat string) err
 		return nil
 	}
 	setter.SetBaseline(name)
+	return nil
+}
+
+// applyHDFDetails hands --gitlab-hdf-details to a GitLab report exporter, always,
+// so an earlier conversion's choice does not carry over; for any other target
+// the flag is a mistake rather than a no-op.
+func applyHDFDetails(cmd *cobra.Command, converter Converter, toFormat string) error {
+	on, _ := cmd.Flags().GetBool("gitlab-hdf-details")
+	setter, ok := converter.(HDFDetailsSetter)
+	if !ok {
+		if on {
+			return fmt.Errorf("--gitlab-hdf-details does not apply to --to %s", toFormat)
+		}
+		return nil
+	}
+	setter.SetHDFDetails(on)
 	return nil
 }
 
@@ -401,6 +418,9 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 		return err
 	}
 	if err := applyBaseline(cmd, converter, toFormat); err != nil {
+		return err
+	}
+	if err := applyHDFDetails(cmd, converter, toFormat); err != nil {
 		return err
 	}
 

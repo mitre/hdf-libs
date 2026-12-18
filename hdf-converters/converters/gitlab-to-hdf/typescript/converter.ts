@@ -20,7 +20,7 @@ import {
   DEFAULT_STATIC_ANALYSIS_NIST_TAGS,
 } from '@mitre/hdf-mappings';
 import {parseJSON, parseTimestamp} from '@mitre/hdf-utilities';
-import {type CarriedDetails, ReportCarriage, carriedRequirement} from './carriage.js';
+import {type CarriedDetails, CarriagePlan, ReportCarriage, carriedRequirement} from './carriage.js';
 import {buildNoFindingsRequirement, ensureDefaultDescription, inputChecksum, buildNistCciTags, deriveControlTypeFromTags, limitArray, markUnratedSeverity, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
 
 // --- GitLab Security Report input types ---
@@ -310,15 +310,13 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
 
   const carriage = new ReportCarriage(report.scan, report.dependency_files);
   const requirements: EvaluatedRequirement[] = [];
-  const restored = new Set<string>();
+  const plan = new CarriagePlan();
 
   for (const vuln of limitedVulns) {
     const carried = carriedRequirement(vuln.id, vuln.details);
+    if (!plan.converts(vuln.details, vuln.identifiers, carried)) continue;
     if (carried) {
-      if (!restored.has(carried.key)) {
-        restored.add(carried.key);
-        requirements.push(carried.req);
-      }
+      requirements.push(carried.req);
       continue;
     }
     const identifiers = vuln.identifiers ?? [];

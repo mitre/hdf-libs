@@ -13,6 +13,7 @@ import {
   canonicalize,
   defaultDescription,
   getStr,
+  governingOverrideOf,
   impactOverrideInForce,
   resultLocation,
   setIf,
@@ -38,7 +39,14 @@ const DEPENDENCY_FILES_VERSION = '15.0.7';
 
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
+export const SKIP_NOT_A_FILE = 'a location that is not a file';
 export const SKIP_NO_PACKAGE = 'no package';
+
+/** RFC 3986 §3.1's scheme, 2+ characters so a Windows drive letter stays a path. */
+const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]+:/;
+
+/** Generators whose sourceLocation refs are configuration paths, not files. */
+const CONFIG_PATH_GENERATORS = new Set(['scoutsuite-to-hdf']);
 
 /** What one conversion writes. */
 export interface Options {
@@ -46,6 +54,8 @@ export interface Options {
   version?: string;
   /** The one baseline to export; empty means all of them. */
   baseline?: string;
+  /** Write each requirement into details["hdf"] on its first finding; off by default. */
+  hdfDetails?: boolean;
 }
 
 /** A built report and the findings that could not be written. */
@@ -115,19 +125,29 @@ export async function buildReport(
   }
   const { doc, items } = requireHdfResults(input, converterName);
   const selected = selectBaselines(items, options.baseline ?? '', converterName);
+  const refsAreFiles = !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name'));
   const skipped: Record<string, number> = {};
   const vulnerabilities: Obj[] = [];
-  const pending: Promise<{ found: Obj[]; skips: Record<string, number> }>[] = [];
+  const pending: Promise<{ req: Obj; cleared: string; found: Obj[]; skips: Record<string, number> }>[] = [];
   for (const baseline of selected) {
     const name = getStr(baseline, 'name');
     for (const raw of asArr(baseline.requirements) ?? []) {
       const req = asMap(raw);
-      if (req && statusOf(req).rollup === 'failed') pending.push(findings(req, name, kind, vectors));
+      const picked = req ? selection(req) : undefined;
+      if (req && picked) pending.push(findings(req, name, kind, vectors, refsAreFiles).then((f) => ({ req, cleared: picked.cleared, ...f })));
     }
   }
-  for (const { found, skips } of await Promise.all(pending)) {
-    vulnerabilities.push(...found);
+  for (const { req, cleared, found, skips } of await Promise.all(pending)) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
+    if (cleared === FALSE_POSITIVE) {
+      for (const f of found) flagFalsePositive(f, req);
+    } else if (cleared !== '') {
+      const reason = clearedReason(cleared);
+      skipped[reason] = (skipped[reason] ?? 0) + found.length;
+      continue;
+    }
+    if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
+    vulnerabilities.push(...found);
   }
   const scan = buildScan(doc, selected, kind, converterName, converterVersion);
   const document: Obj = { version, scan, vulnerabilities };
@@ -135,6 +155,30 @@ export async function buildReport(
     document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
   }
   return { document, skipped };
+}
+
+const FALSE_POSITIVE = 'falsePositive';
+
+/**
+ * ADR-0027 §2: a requirement still failing is exported; one an override drove
+ * non-failing is considered too, and cleared names that override's type, which
+ * decides whether it is flagged or omitted.
+ */
+function selection(req: Obj): { cleared: string } | undefined {
+  const status = statusOf(req);
+  if (status.rollup === 'failed') return { cleared: '' };
+  if (!status.suppressed) return undefined;
+  return { cleared: getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'type') };
+}
+
+/** Names an omitted override type in the skipped-findings warning. */
+function clearedReason(overrideType: string): string {
+  return `${'aeiou'.includes(overrideType.charAt(0)) ? 'an' : 'a'} ${overrideType} in force`;
+}
+
+function flagFalsePositive(vuln: Obj, req: Obj): void {
+  const description = getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'reason') || 'HDF falsePositive override';
+  vuln.flags = [{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description }];
 }
 
 /** extensions.passthrough.gitlab, which gitlab-to-hdf writes. */
@@ -163,7 +207,8 @@ async function findings(
   req: Obj,
   baseline: string,
   kind: Kind,
-  vectors: VectorPattern[]
+  vectors: VectorPattern[],
+  refsAreFiles: boolean
 ): Promise<{ found: Obj[]; skips: Record<string, number> }> {
   const origin = originVulnerability(req, kind);
   if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {} };
@@ -175,6 +220,10 @@ async function findings(
   for (const loc of locations(req)) {
     if (loc.file === '') {
       skip(SKIP_NO_FILE);
+      continue;
+    }
+    if (!refsAreFiles || URI_SCHEME.test(loc.file)) {
+      skip(SKIP_NOT_A_FILE);
       continue;
     }
     if (kind === 'sast') {
@@ -207,7 +256,6 @@ async function vulnerability(
     identifiers: identifiers(req),
     location,
     severity: severity(req, origin),
-    details: details(req),
   };
   setIf(vuln, 'description', defaultDescription(req));
   setIf(vuln, 'solution', capped(labelled(req, 'fix'), MAX_SOLUTION));

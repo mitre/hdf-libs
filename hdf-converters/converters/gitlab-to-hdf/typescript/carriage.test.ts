@@ -107,6 +107,21 @@ describe('details["hdf"]', () => {
     expect(reqs[0]).toMatchObject({ id: 'RULE-1', title: 'Original title', impact: 0.95, tags: { nist: ['SI-10'] } });
   });
 
+  it("attaches a later finding to the requirement restored before it, by primary identifier", async () => {
+    const following = (id: string, requirementId: string) => ({
+      id,
+      severity: 'Low',
+      identifiers: [{ type: 'hdf_requirement', name: requirementId, value: requirementId }],
+      location: { file: 'b.py', start_line: 7 },
+    });
+    const input = JSON.stringify({
+      scan: { type: 'sast' },
+      vulnerabilities: [following('v0', 'RULE-1'), carriedVuln('v1', requirement), following('v2', 'RULE-1'), following('v3', 'OTHER')],
+    });
+    const reqs = (await convert(input)).baselines[0]!.requirements;
+    expect(reqs.map((r) => r.id)).toEqual(['v0', 'RULE-1', 'v3']);
+  });
+
   it('ignores an invalid requirement with a warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const input = JSON.stringify({

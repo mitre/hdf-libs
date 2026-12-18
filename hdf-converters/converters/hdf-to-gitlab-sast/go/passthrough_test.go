@@ -37,7 +37,7 @@ func requirementsOf(t *testing.T, doc any) []any {
 func TestPassthrough_NonGitLabHDFSurvivesTheTrip(t *testing.T) {
 	input, err := os.ReadFile(filepath.Join("..", "..", "sarif-to-hdf", "fixtures", "expected", "sarif_input.sarif.hdf.json"))
 	require.NoError(t, err)
-	report, err := ConvertHDFToGitLabSAST(input, "1.0.0", gitlabreport.Options{})
+	report, err := ConvertHDFToGitLabSAST(input, "1.0.0", gitlabreport.Options{HDFDetails: true})
 	require.NoError(t, err)
 
 	back, err := gitlabtohdf.ConvertGitlabToHDF(report, "1.0.0")
