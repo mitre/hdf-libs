@@ -1,0 +1,22 @@
+{
+  "schemas": [
+    {
+      "file": "sast-report-format-15.0.7.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.0.7/dist/sast-report-format.json",
+      "sha256": "38e5d41cea595af2abf67aeb0edaba1668c5f6ecad6ffa76a85ce3b9eb874332",
+      "retrieved": "2026-12-09"
+    },
+    {
+      "file": "sast-report-format-15.1.4.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.1.4/dist/sast-report-format.json",
+      "sha256": "2d488750975f48c816dffb81a0a582c0579843f9b52b86b61791d8c0c157304c",
+      "retrieved": "2026-12-09"
+    },
+    {
+      "file": "sast-report-format-15.2.5.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.2.5/dist/sast-report-format.json",
+      "sha256": "1d2d2717fe7bd7bc5f3428bcfc4c3f2b7d60dbe27482602f99041da57afc33d8",
+      "retrieved": "2026-12-09"
+    }
+  ]
+}
