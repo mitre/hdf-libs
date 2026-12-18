@@ -82,6 +82,14 @@ type HDFDetailsSetter interface {
 	SetHDFDetails(on bool)
 }
 
+// TrustReportOverridesSetter is an optional interface for the GitLab report
+// reader, which drops the overrides a requirement carried in details["hdf"]
+// brings unless trusted (--trust-report-overrides, ADR-0027 §5). It is called
+// for every conversion.
+type TrustReportOverridesSetter interface {
+	SetTrustReportOverrides(on bool)
+}
+
 // ReportTypeSetter is an optional interface for converters whose output comes
 // at selectable levels of detail (the HTML report). It returns an error for a
 // level the converter does not offer; an empty value selects its default.

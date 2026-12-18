@@ -396,8 +396,21 @@ func ExpectedRequirementCount(input []byte) (int, string, error) {
 	return count, unit, nil
 }
 
-// ConvertGitlabToHDF converts a GitLab Security Report JSON to HDF Results.
+// Options are the reader's choices.
+type Options struct {
+	// TrustReportOverrides keeps the override fields of a requirement carried in
+	// details["hdf"], which are otherwise dropped (ADR-0027 §5).
+	TrustReportOverrides bool
+}
+
+// ConvertGitlabToHDF converts a GitLab Security Report JSON to HDF Results,
+// dropping the overrides a carried requirement brings.
 func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults, error) {
+	return ConvertGitlabToHDFWithOptions(input, converterVersion, Options{})
+}
+
+// ConvertGitlabToHDFWithOptions is ConvertGitlabToHDF with the reader's options.
+func ConvertGitlabToHDFWithOptions(input []byte, converterVersion string, opts Options) (*hdf.HDFResults, error) {
 	report, err := parseInput(input)
 	if err != nil {
 		return nil, err
@@ -430,6 +443,7 @@ func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults,
 
 	var requirements []hdf.EvaluatedRequirement
 	plan := newCarriagePlan()
+	dropped := droppedOverrides{}
 
 	for n, vuln := range limitedVulns {
 		carried, key := carriedRequirement(vuln)
@@ -437,6 +451,9 @@ func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults,
 			continue
 		}
 		if carried != nil {
+			if !opts.TrustReportOverrides {
+				dropped.from(carried)
+			}
 			requirements = append(requirements, *carried)
 			continue
 		}
@@ -558,6 +575,7 @@ func ConvertGitlabToHDF(input []byte, converterVersion string) (*hdf.HDFResults,
 	targets := []hdf.Component{
 		{Name: scannerName, Type: targetType},
 	}
+	dropped.warn()
 
 	// Compute timestamp before building results
 	var timestamp *time.Time

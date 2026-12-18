@@ -21,7 +21,7 @@ import {
 } from '@mitre/hdf-mappings';
 import {parseJSON, parseTimestamp} from '@mitre/hdf-utilities';
 import {buildJsonRawSourceRecord, parseJSONPreservingNumbers} from '../../../shared/typescript/exportmap.js';
-import {type CarriedDetails, CarriagePlan, ReportCarriage, carriedRequirement} from './carriage.js';
+import {type CarriedDetails, CarriagePlan, DroppedOverrides, ReportCarriage, carriedRequirement} from './carriage.js';
 import {buildNoFindingsRequirement, ensureDefaultDescription, inputChecksum, buildNistCciTags, deriveControlTypeFromTags, limitArray, markUnratedSeverity, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
 
 // --- GitLab Security Report input types ---
@@ -288,7 +288,13 @@ function buildCodeDesc(scanType: string, location?: GitLabLocation): string {
 
 // --- Main converter ---
 
-export async function convertGitlabToHdf(input: string, converterVersion = '1.0.0'): Promise<string> {
+/** The reader's choices. */
+export interface Options {
+  /** Keep a carried requirement's overrides, otherwise dropped (ADR-0027 §5). */
+  trustReportOverrides?: boolean;
+}
+
+export async function convertGitlabToHdf(input: string, converterVersion = '1.0.0', options: Options = {}): Promise<string> {
   validateInputSize(input, 'gitlab');
   const resultsChecksum: Checksum = await inputChecksum(input);
 
@@ -312,6 +318,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
   const carriage = new ReportCarriage(report.scan, report.dependency_files);
   const requirements: EvaluatedRequirement[] = [];
   const plan = new CarriagePlan();
+  const dropped = new DroppedOverrides();
 
   // Number tokens kept as written, so the record matches Go's byte for byte.
   const preserved = asRecordList((parseJSONPreservingNumbers(input) as {vulnerabilities?: unknown} | null)?.vulnerabilities);
@@ -319,7 +326,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     const carried = carriedRequirement(vuln.id, vuln.details);
     if (!plan.converts(vuln.details, vuln.identifiers, carried)) continue;
     if (carried) {
-      requirements.push(carried.req);
+      requirements.push(options.trustReportOverrides ? carried.req : dropped.from(carried.req));
       continue;
     }
     const identifiers = vuln.identifiers ?? [];
@@ -424,6 +431,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
   }
 
   // Build components based on scan type
+  dropped.warn();
   const components: Component[] = [];
   const targetType = scanTypeToTargetType(scanType);
   components.push({name: scannerName, type: targetType});

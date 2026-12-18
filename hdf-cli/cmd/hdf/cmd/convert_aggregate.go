@@ -127,6 +127,9 @@ func runConvertAggregate(cmd *cobra.Command, multi MultiInputConverter, converte
 	if err := applyHDFDetails(cmd, converter, toFormat); err != nil {
 		return err
 	}
+	if err := applyTrustReportOverrides(cmd, converter, fromFormat); err != nil {
+		return err
+	}
 	writesFile := outputPath != "" && outputPath != "-"
 	if force, _ := cmd.Flags().GetBool("force"); writesFile && !force {
 		if err := checkOutputOverwritesAnyInput(files, outputPath); err != nil {

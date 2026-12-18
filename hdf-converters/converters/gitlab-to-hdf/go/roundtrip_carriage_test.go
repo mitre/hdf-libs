@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"log"
+	"strings"
 	"testing"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
@@ -160,4 +161,84 @@ func TestDetails_LaterFindingsAttachByPrimaryIdentifier(t *testing.T) {
 	count, _, err := ExpectedRequirementCount(input)
 	require.NoError(t, err)
 	assert.Equal(t, 3, count, "the fidelity count follows the same rule")
+}
+
+// overriddenRequirementJSON carries every override field the reader drops.
+const overriddenRequirementJSON = `{"id":"RULE-2","impact":0.7,"tags":{},"descriptions":[{"label":"default","data":"d"}],` +
+	`"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}],` +
+	`"statusOverrides":[{"type":"waiver","status":"passed","reason":"accepted","appliedAt":"2024-03-01T10:00:00Z",` +
+	`"expiresAt":"2099-12-31T00:00:00Z","appliedBy":{"type":"simple","identifier":"someone"}}],` +
+	`"disposition":"waiver","effectiveStatus":"passed","effectiveImpact":0.7}`
+
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev, flags := log.Writer(), log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(prev); log.SetFlags(flags) })
+	return &buf
+}
+
+func TestDetails_OverridesAreDroppedWithOneWarning(t *testing.T) {
+	buf := captureLog(t)
+	input := []byte(`{"scan":{"type":"sast"},"vulnerabilities":[` + carriedVuln("v1", overriddenRequirementJSON) + `,` +
+		carriedVuln("v2", strings.Replace(overriddenRequirementJSON, "RULE-2", "RULE-3", 1)) + `,` +
+		carriedVuln("v3", carriedRequirementJSON) + `]}`)
+	result, err := ConvertGitlabToHDF(input, testVersion)
+	require.NoError(t, err)
+	reqs := result.Baselines[0].Requirements
+	require.Len(t, reqs, 3)
+	for _, r := range reqs[:2] {
+		assert.Empty(t, r.StatusOverrides, r.ID)
+		assert.Nil(t, r.Disposition, r.ID)
+		assert.Nil(t, r.EffectiveStatus, r.ID)
+		assert.Nil(t, r.EffectiveImpact, r.ID)
+	}
+	assert.InDelta(t, 0.7, reqs[0].Impact, 1e-9, "the rest of the requirement is restored")
+	assert.Equal(t, "WARNING: gitlab-to-hdf: dropped statusOverrides, disposition, effectiveStatus, effectiveImpact from 2 "+
+		"requirement(s) carried in details[\"hdf\"]: a report is untrusted, and an override belongs in an HDF amendments "+
+		"document; --trust-report-overrides keeps them\n", buf.String())
+}
+
+func TestDetails_OnlyTheOverrideFieldsPresentAreNamed(t *testing.T) {
+	buf := captureLog(t)
+	only := `{"id":"RULE-4","impact":0.7,"tags":{},"descriptions":[{"label":"default","data":"d"}],"effectiveImpact":0.2,` +
+		`"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}`
+	_, err := ConvertGitlabToHDF([]byte(`{"scan":{"type":"sast"},"vulnerabilities":[`+carriedVuln("v1", only)+`]}`), testVersion)
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "dropped effectiveImpact from 1 requirement(s)")
+}
+
+func TestDetails_NoWarningWhenNothingIsDropped(t *testing.T) {
+	buf := captureLog(t)
+	_, err := ConvertGitlabToHDF([]byte(`{"scan":{"type":"sast"},"vulnerabilities":[`+carriedVuln("v1", carriedRequirementJSON)+`]}`), testVersion)
+	require.NoError(t, err)
+	assert.Empty(t, buf.String())
+}
+
+func TestDetails_TrustReportOverridesKeepsThem(t *testing.T) {
+	buf := captureLog(t)
+	input := []byte(`{"scan":{"type":"sast"},"vulnerabilities":[` + carriedVuln("v1", overriddenRequirementJSON) + `]}`)
+	result, err := ConvertGitlabToHDFWithOptions(input, testVersion, Options{TrustReportOverrides: true})
+	require.NoError(t, err)
+	r := result.Baselines[0].Requirements[0]
+	require.Len(t, r.StatusOverrides, 1)
+	assert.Equal(t, "accepted", r.StatusOverrides[0].Reason)
+	assert.Equal(t, hdf.OverrideTypeWaiver, *r.Disposition)
+	assert.Equal(t, hdf.Passed, *r.EffectiveStatus)
+	assert.InDelta(t, 0.7, *r.EffectiveImpact, 1e-9)
+	assert.Empty(t, buf.String())
+}
+
+// The schema has no impactOverrides: an impact override is statusOverrides[].impact,
+// and Evaluated_Requirement is closed, so such a requirement is not valid HDF.
+func TestDetails_AnImpactOverridesKeyIsNotValidHDF(t *testing.T) {
+	buf := captureLog(t)
+	bad := `{"id":"RULE-5","impact":0.7,"tags":{},"descriptions":[{"label":"default","data":"d"}],"impactOverrides":[],` +
+		`"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}`
+	result, err := ConvertGitlabToHDF([]byte(`{"scan":{"type":"sast"},"vulnerabilities":[`+carriedVuln("v1", bad)+`]}`), testVersion)
+	require.NoError(t, err)
+	assert.Equal(t, "v1", result.Baselines[0].Requirements[0].ID, "mapped from the report instead")
+	assert.Contains(t, buf.String(), "not valid HDF")
 }
