@@ -130,11 +130,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if err != nil {
 		return Report{}, fmt.Errorf("%s: reading the cvss_vectors patterns of schema %s: %w", converterName, versionOf(opts), err)
 	}
-	doc, baselines, err := shared.RequireHDFResults(input, converterName)
-	if err != nil {
-		return Report{}, err
-	}
-	selected, err := selectBaselines(baselines, opts.Baseline, converterName)
+	doc, selected, considered, err := selection(input, converterName, opts.Baseline)
 	if err != nil {
 		return Report{}, err
 	}
@@ -143,36 +139,25 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	ownRecords := recordKind(doc) == kind
 	vulns := []interface{}{}
 	skipped := map[string]int{}
-	for _, baseline := range selected {
-		reqs, _ := exportmap.AsSlice(baseline["requirements"])
-		for _, rawReq := range reqs {
-			req, ok := exportmap.AsMap(rawReq)
-			if !ok {
-				continue
-			}
-			cleared, exported := selection(req)
-			if !exported {
-				continue
-			}
-			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors, refsAreFiles, ownRecords)
-			for reason, n := range skips {
-				skipped[reason] += n
-			}
-			switch cleared {
-			case "":
-			case falsePositive:
-				for _, f := range found {
-					flagFalsePositive(f.(map[string]interface{}), req)
-				}
-			default:
-				skipped[clearedReason(cleared)] += len(found)
-				continue
-			}
-			if opts.HDFDetails && len(found) > 0 {
-				found[0].(map[string]interface{})["details"] = details(req)
-			}
-			vulns = append(vulns, found...)
+	for _, c := range considered {
+		found, skips := findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords)
+		for reason, n := range skips {
+			skipped[reason] += n
 		}
+		switch c.cleared {
+		case "":
+		case falsePositive:
+			for _, f := range found {
+				flagFalsePositive(f.(map[string]interface{}), c.req)
+			}
+		default:
+			skipped[clearedReason(c.cleared)] += len(found)
+			continue
+		}
+		if opts.HDFDetails && len(found) > 0 {
+			found[0].(map[string]interface{})["details"] = details(c.req)
+		}
+		vulns = append(vulns, found...)
 	}
 	version := versionOf(opts)
 	document := map[string]interface{}{
@@ -192,10 +177,10 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 
 const falsePositive = "falsePositive"
 
-// selection is ADR-0027 §2: a requirement still failing is exported; one an
+// consideration is ADR-0027 §2: a requirement still failing is exported; one an
 // override drove non-failing is considered too, and cleared names that
 // override's type, which decides whether it is flagged or omitted.
-func selection(req map[string]interface{}) (cleared string, considered bool) {
+func consideration(req map[string]interface{}) (cleared string, considered bool) {
 	status := exportmap.StatusOf(req)
 	if status.Rollup == "failed" {
 		return "", true
@@ -265,9 +250,15 @@ type location struct {
 	start, end float64
 }
 
-// locations are where the requirement failed: each failed result's own carried
-// location, or the requirement's sourceLocation, without repeats.
-func locations(req map[string]interface{}) []location {
+// place is one failed result's location and message.
+type place struct {
+	location
+	message string
+}
+
+// places are where the requirement failed, without repeats: each failed result's
+// own carried location and message, or the requirement's sourceLocation.
+func places(req map[string]interface{}) []place {
 	results, _ := exportmap.AsSlice(req["results"])
 	var ordinals []int
 	for i, raw := range results {
@@ -278,14 +269,29 @@ func locations(req map[string]interface{}) []location {
 	if len(ordinals) == 0 {
 		ordinals = []int{-1}
 	}
-	var out []location
+	var out []place
 	for _, ordinal := range ordinals {
 		source, region := exportmap.ResultLocation(req, ordinal)
-		loc := location{file: exportmap.GetStr(source, "ref")}
-		loc.start, _ = region["startLine"].(float64)
-		loc.end, _ = region["endLine"].(float64)
-		if !slices.Contains(out, loc) {
-			out = append(out, loc)
+		p := place{location: location{file: exportmap.GetStr(source, "ref")}}
+		p.start, _ = region["startLine"].(float64)
+		p.end, _ = region["endLine"].(float64)
+		if ordinal >= 0 {
+			result, _ := exportmap.AsMap(results[ordinal])
+			p.message = exportmap.GetStr(result, "message")
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// locations are the requirement's places without their messages, without repeats.
+func locations(req map[string]interface{}) []location {
+	var out []location
+	for _, p := range places(req) {
+		if !slices.Contains(out, p.location) {
+			out = append(out, p.location)
 		}
 	}
 	return out
@@ -380,6 +386,39 @@ func carriedBlock(doc map[string]interface{}) map[string]interface{} {
 	pass, _ := exportmap.AsMap(ext["passthrough"])
 	block, _ := exportmap.AsMap(pass["gitlab"])
 	return block
+}
+
+type consideredRequirement struct {
+	baseline string
+	req      map[string]interface{}
+	cleared  string
+}
+
+// selection is the document, the baselines chosen for export, and their
+// requirements that consideration admits (ADR-0027 §2 and §3).
+func selection(input []byte, converterName, want string) (map[string]interface{}, []map[string]interface{}, []consideredRequirement, error) {
+	doc, baselines, err := shared.RequireHDFResults(input, converterName)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	selected, err := selectBaselines(baselines, want, converterName)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var considered []consideredRequirement
+	for _, baseline := range selected {
+		reqs, _ := exportmap.AsSlice(baseline["requirements"])
+		for _, rawReq := range reqs {
+			req, ok := exportmap.AsMap(rawReq)
+			if !ok {
+				continue
+			}
+			if cleared, admitted := consideration(req); admitted {
+				considered = append(considered, consideredRequirement{exportmap.GetStr(baseline, "name"), req, cleared})
+			}
+		}
+	}
+	return doc, selected, considered, nil
 }
 
 // recordKind is the report type gitlab-to-hdf read the document from, or empty
