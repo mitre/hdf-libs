@@ -1,0 +1,27 @@
+{
+  "dependency_files": [],
+  "scan": {
+    "analyzer": {
+      "id": "hdf",
+      "name": "hdf-to-gitlab-dependency-scanning",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "1.0.0"
+    },
+    "end_time": "2022-02-18T23:31:42",
+    "scanner": {
+      "id": "dependency-track",
+      "name": "Dependency-Track",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "unknown"
+    },
+    "start_time": "2022-02-18T23:31:42",
+    "status": "success",
+    "type": "dependency_scanning"
+  },
+  "version": "15.0.7",
+  "vulnerabilities": []
+}

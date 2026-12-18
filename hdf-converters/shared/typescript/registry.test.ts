@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  hdfResultsInput,
   registerFingerprint,
   getFingerprints,
   getIngestFingerprints,
@@ -97,5 +98,16 @@ describe('registry', () => {
       _resetRegistry();
       expect(getFingerprints()).toHaveLength(0);
     });
+  });
+});
+
+// Mirrors TestHDFResultsInput in registry/fingerprint_test.go.
+describe('hdfResultsInput', () => {
+  it('matches an object with a baselines array, and nothing else', () => {
+    expect(hdfResultsInput({ baselines: [] })).toBe(0.5);
+    expect(hdfResultsInput({ baselines: 'x' })).toBe(0);
+    expect(hdfResultsInput({})).toBe(0);
+    expect(hdfResultsInput(null)).toBe(0);
+    expect(hdfResultsInput('x')).toBe(0);
   });
 });

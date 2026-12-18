@@ -20,6 +20,8 @@ import {
   DEFAULT_STATIC_ANALYSIS_NIST_TAGS,
 } from '@mitre/hdf-mappings';
 import {parseJSON, parseTimestamp} from '@mitre/hdf-utilities';
+import {buildJsonRawSourceRecord, parseJSONPreservingNumbers} from '../../../shared/typescript/exportmap.js';
+import {type CarriedDetails, CarriagePlan, DroppedOverrides, ReportCarriage, carriedRequirement} from './carriage.js';
 import {buildNoFindingsRequirement, ensureDefaultDescription, inputChecksum, buildNistCciTags, deriveControlTypeFromTags, limitArray, markUnratedSeverity, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
 
 // --- GitLab Security Report input types ---
@@ -29,6 +31,7 @@ interface GitLabReport {
   scan?: GitLabScan;
   vulnerabilities?: GitLabVulnerability[];
   remediations?: GitLabRemediation[];
+  dependency_files?: unknown;
 }
 
 interface GitLabScan {
@@ -55,6 +58,7 @@ interface GitLabVulnerability {
   identifiers?: GitLabIdentifier[];
   location?: GitLabLocation;
   links?: Array<{url?: string}>;
+  details?: CarriedDetails;
 }
 
 interface GitLabIdentifier {
@@ -284,7 +288,13 @@ function buildCodeDesc(scanType: string, location?: GitLabLocation): string {
 
 // --- Main converter ---
 
-export async function convertGitlabToHdf(input: string, converterVersion = '1.0.0'): Promise<string> {
+/** The reader's choices. */
+export interface Options {
+  /** Keep a carried requirement's overrides, otherwise dropped (ADR-0027 §5). */
+  trustReportOverrides?: boolean;
+}
+
+export async function convertGitlabToHdf(input: string, converterVersion = '1.0.0', options: Options = {}): Promise<string> {
   validateInputSize(input, 'gitlab');
   const resultsChecksum: Checksum = await inputChecksum(input);
 
@@ -305,9 +315,20 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     console.warn(`WARNING: Input truncated at ${limitedVulns.length} vulnerabilities (original: ${vulns.length})`);
   }
 
+  const carriage = new ReportCarriage(report.scan, report.dependency_files);
   const requirements: EvaluatedRequirement[] = [];
+  const plan = new CarriagePlan();
+  const dropped = new DroppedOverrides();
 
-  for (const vuln of limitedVulns) {
+  // Number tokens kept as written, so the record matches Go's byte for byte.
+  const preserved = asRecordList((parseJSONPreservingNumbers(input) as {vulnerabilities?: unknown} | null)?.vulnerabilities);
+  for (const [n, vuln] of limitedVulns.entries()) {
+    const carried = carriedRequirement(vuln.id, vuln.details);
+    if (!plan.converts(vuln.details, vuln.identifiers, carried)) continue;
+    if (carried) {
+      requirements.push(options.trustReportOverrides ? carried.req : dropped.from(carried.req));
+      continue;
+    }
     const identifiers = vuln.identifiers ?? [];
 
     // Build NIST tags
@@ -344,17 +365,15 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
       codeDesc: buildCodeDesc(scanType, vuln.location),
       startTime: startTime ? (parseTimestamp(startTime) ?? new Date('0001-01-01T00:00:00Z')) : new Date('0001-01-01T00:00:00Z'),
     };
+    const record = buildJsonRawSourceRecord(preserved[n], `/vulnerabilities/${n}`, 'indented');
+    if (record) result.rawSourceRecord = record;
 
     const impact = gitlabSeverityToImpact(vuln.severity ?? 'Unknown');
 
-    // GitLab carries no literal source snippet, so code holds the whole
-    // vulnerability serialized as indented JSON (byte-identical to the Go twin's
-    // json.Indent output — same source key order, same dropped fields preserved).
     const req: EvaluatedRequirement = {
       id: vuln.id,
       title: vuln.name ?? vuln.id,
       impact,
-      code: JSON.stringify(vuln, null, 2),
       results: [result],
       tags,
       // The default description stays empty, not vuln.name: the source carried none.
@@ -375,6 +394,11 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     const sourceLocation = buildSourceLocation(vuln.location);
     if (sourceLocation) {
       req.sourceLocation = sourceLocation;
+    }
+
+    const affectedPackages = carriage.affectedPackages(vuln.location);
+    if (affectedPackages) {
+      req.affectedPackages = affectedPackages;
     }
 
     requirements.push(req);
@@ -407,6 +431,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
   }
 
   // Build components based on scan type
+  dropped.warn();
   const components: Component[] = [];
   const targetType = scanTypeToTargetType(scanType);
   components.push({name: scannerName, type: targetType});
@@ -428,5 +453,14 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     }
   }
 
+  const extensions = carriage.passthrough();
+  if (extensions) {
+    hdf.extensions = extensions;
+  }
+
   return serializeHdf(hdf);
+}
+
+function asRecordList(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
 }

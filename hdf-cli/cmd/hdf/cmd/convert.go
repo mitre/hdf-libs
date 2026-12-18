@@ -67,6 +67,9 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().String(convertComponentIDFlag, "", "Set componentId (a UUID) on all components in the output, --to hdf only")
 	cmd.Flags().Int("nist-rev", 0, "NIST 800-53 revision for emitted control tags (4 or 5; default 5)")
 	cmd.Flags().String("report-type", "", "Detail level for --to html: executive, manager or administrator (default administrator)")
+	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
+	cmd.Flags().Bool("trust-report-overrides", false, "With --from gitlab, keep the overrides (statusOverrides, disposition, effectiveStatus, effectiveImpact) of a requirement carried in details[\"hdf\"], which are otherwise dropped because a report is untrusted; for a pipeline that reads back its own reports")
+	cmd.Flags().Bool("gitlab-hdf-details", false, "With --to gitlab-sast or gitlab-dependency-scanning, carry each requirement in details[\"hdf\"] on its first finding, so the report converts back to the same HDF; GitLab shows it on the vulnerability page")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
 
@@ -150,6 +153,55 @@ func applyReportType(cmd *cobra.Command, converter Converter, toFormat string) e
 	return nil
 }
 
+// applyBaseline hands --baseline to a converter that can export one baseline. As
+// with applyReportType it is always called for such a converter, so an earlier
+// conversion's choice does not carry over, and for any other target the flag is
+// a mistake rather than a no-op.
+func applyBaseline(cmd *cobra.Command, converter Converter, toFormat string) error {
+	name, _ := cmd.Flags().GetString("baseline")
+	setter, ok := converter.(BaselineSetter)
+	if !ok {
+		if name != "" {
+			return fmt.Errorf("--baseline does not apply to --to %s", toFormat)
+		}
+		return nil
+	}
+	setter.SetBaseline(name)
+	return nil
+}
+
+// applyHDFDetails hands --gitlab-hdf-details to a GitLab report exporter, always,
+// so an earlier conversion's choice does not carry over; for any other target
+// the flag is a mistake rather than a no-op.
+func applyHDFDetails(cmd *cobra.Command, converter Converter, toFormat string) error {
+	on, _ := cmd.Flags().GetBool("gitlab-hdf-details")
+	setter, ok := converter.(HDFDetailsSetter)
+	if !ok {
+		if on {
+			return fmt.Errorf("--gitlab-hdf-details does not apply to --to %s", toFormat)
+		}
+		return nil
+	}
+	setter.SetHDFDetails(on)
+	return nil
+}
+
+// applyTrustReportOverrides hands --trust-report-overrides to the GitLab report
+// reader, always, so an earlier conversion's choice does not carry over; for any
+// other source the flag is a mistake rather than a no-op.
+func applyTrustReportOverrides(cmd *cobra.Command, converter Converter, fromFormat string) error {
+	on, _ := cmd.Flags().GetBool("trust-report-overrides")
+	setter, ok := converter.(TrustReportOverridesSetter)
+	if !ok {
+		if on {
+			return fmt.Errorf("--trust-report-overrides does not apply to --from %s", fromFormat)
+		}
+		return nil
+	}
+	setter.SetTrustReportOverrides(on)
+	return nil
+}
+
 // parseFormatVersion splits a format@version specifier on the last '@'.
 // Returns (format, version). If there is no '@' or only a leading '@', version
 // is empty. An empty version string after '@' is treated as no version.
@@ -192,6 +244,15 @@ Use format@version to specify a format version:
   --to hdf@2          Legacy Heimdall HDF schema (InSpec exec-json shape; loads in Heimdall2)
   --from hdf@2        Convert from the legacy Heimdall HDF schema
   (hdf@1 is not a distinct schema — raw InSpec; use --from inspec)
+
+GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning; add
+@15.0.7, @15.1.4 or @15.2.5 for the schema version, 15.0.7 by default):
+  --to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a
+  GitLab Dependency Scanning report, because nothing else in HDF names the manifest
+  a package came from. Other findings are counted in a warning, not written.
+  --from gitlab drops the overrides (waivers, false positives and the like) of a
+  requirement a report carries in details["hdf"], because anyone can edit a report;
+  --trust-report-overrides keeps them, for a pipeline reading back its own reports.
 
 Examples:
   hdf convert scan.nessus                              # Auto-detect, convert to HDF
@@ -380,6 +441,15 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 	printDebug("Using converter: %s", converter.Name())
 
 	if err := applyReportType(cmd, converter, toFormat); err != nil {
+		return err
+	}
+	if err := applyBaseline(cmd, converter, toFormat); err != nil {
+		return err
+	}
+	if err := applyHDFDetails(cmd, converter, toFormat); err != nil {
+		return err
+	}
+	if err := applyTrustReportOverrides(cmd, converter, fromFormat); err != nil {
 		return err
 	}
 
@@ -643,11 +713,10 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		}
 	}
 
-	// Pass output version to converters that support it (e.g. hdf→hdf)
-	if toVersion != "" {
-		if ovs, ok := converter.(OutputVersionSetter); ok {
-			ovs.SetOutputVersion(toVersion)
-		}
+	// Pass the output version to converters that offer versions, empty
+	// included, so an earlier conversion's choice does not carry over.
+	if ovs, ok := converter.(OutputVersionSetter); ok {
+		ovs.SetOutputVersion(toVersion)
 	}
 
 	// Convert

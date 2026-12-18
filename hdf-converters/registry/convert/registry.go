@@ -60,10 +60,34 @@ type VersionedConverter interface {
 }
 
 // OutputVersionSetter is an optional interface for converters that support
-// setting the output schema version. Used by the HDF version converter
-// when --to hdf@N specifies a version.
+// setting the output schema version, from --to <format>@<version>. It is called
+// for every conversion, an empty version meaning the converter's default,
+// because the registry holds one instance and a choice must not carry over.
 type OutputVersionSetter interface {
 	SetOutputVersion(version string)
+}
+
+// BaselineSetter is an optional interface for converters that can export one
+// baseline of a document (--baseline). An empty name selects every baseline.
+// Like OutputVersionSetter it is called for every conversion.
+type BaselineSetter interface {
+	SetBaseline(name string)
+}
+
+// HDFDetailsSetter is an optional interface for the GitLab report exporters,
+// which write each requirement into details["hdf"] only when asked
+// (--gitlab-hdf-details, ADR-0027 §5). Like BaselineSetter it is called for
+// every conversion.
+type HDFDetailsSetter interface {
+	SetHDFDetails(on bool)
+}
+
+// TrustReportOverridesSetter is an optional interface for the GitLab report
+// reader, which drops the overrides a requirement carried in details["hdf"]
+// brings unless trusted (--trust-report-overrides, ADR-0027 §5). It is called
+// for every conversion.
+type TrustReportOverridesSetter interface {
+	SetTrustReportOverrides(on bool)
 }
 
 // ReportTypeSetter is an optional interface for converters whose output comes
@@ -413,11 +437,11 @@ var oscalCatalogPath string
 // SetOSCALCatalogPath sets the catalog path the oscal-profile converter reads.
 func SetOSCALCatalogPath(p string) { oscalCatalogPath = p }
 
-// HandlesOutputVersionInternally reports whether c performs HDF output-version
-// transforms itself (the hdf→hdf version converter), so callers should skip
-// external version post-processing for it. Kept as a predicate so the concrete
-// converter type stays unexported.
+// HandlesOutputVersionInternally reports whether c takes the output version
+// itself (it is an OutputVersionSetter: the hdf→hdf version converter, and
+// exporters whose target format has versions), so callers skip the HDF version
+// post-processing that is otherwise applied to an HDF result.
 func HandlesOutputVersionInternally(c Converter) bool {
-	_, ok := c.(*hdfVersionConverter)
+	_, ok := c.(OutputVersionSetter)
 	return ok
 }

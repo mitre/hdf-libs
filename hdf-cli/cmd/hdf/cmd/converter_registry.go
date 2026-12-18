@@ -17,17 +17,20 @@ func init() { convreg.SetVersion(version) }
 
 // Relocated types — aliased so cmd call sites and tests compile unchanged.
 type (
-	Converter                = convreg.Converter
-	VersionedConverter       = convreg.VersionedConverter
-	OutputVersionSetter      = convreg.OutputVersionSetter
-	ReportTypeSetter         = convreg.ReportTypeSetter
-	MultiInputConverter      = convreg.MultiInputConverter
-	NamedInput               = convreg.NamedInput
-	EmptyInputAccepting      = convreg.EmptyInputAccepting
-	RequirementCountExpecter = convreg.RequirementCountExpecter
-	ResultCountExpecter      = convreg.ResultCountExpecter
-	FormatPair               = convreg.FormatPair
-	ConverterOption          = convreg.ConverterOption
+	Converter                  = convreg.Converter
+	VersionedConverter         = convreg.VersionedConverter
+	OutputVersionSetter        = convreg.OutputVersionSetter
+	BaselineSetter             = convreg.BaselineSetter
+	HDFDetailsSetter           = convreg.HDFDetailsSetter
+	TrustReportOverridesSetter = convreg.TrustReportOverridesSetter
+	ReportTypeSetter           = convreg.ReportTypeSetter
+	MultiInputConverter        = convreg.MultiInputConverter
+	NamedInput                 = convreg.NamedInput
+	EmptyInputAccepting        = convreg.EmptyInputAccepting
+	RequirementCountExpecter   = convreg.RequirementCountExpecter
+	ResultCountExpecter        = convreg.ResultCountExpecter
+	FormatPair                 = convreg.FormatPair
+	ConverterOption            = convreg.ConverterOption
 )
 
 // ErrConverterNotFound is re-exported from the lifted registry.

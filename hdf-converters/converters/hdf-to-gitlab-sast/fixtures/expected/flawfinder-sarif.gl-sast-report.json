@@ -1,0 +1,1268 @@
+{
+  "scan": {
+    "analyzer": {
+      "id": "hdf",
+      "name": "hdf-to-gitlab-sast",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "1.0.0"
+    },
+    "end_time": "2026-10-14T01:18:11",
+    "scanner": {
+      "id": "flawfinder",
+      "name": "Flawfinder",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "2.0.15"
+    },
+    "start_time": "2026-10-14T01:18:11",
+    "status": "success",
+    "type": "sast"
+  },
+  "version": "15.0.7",
+  "vulnerabilities": [
+    {
+      "description": "buffer/gets: Does not check for buffer overflows (CWE-120, CWE-20).",
+      "id": "395d6d07-10f9-854e-895b-da10015236e9",
+      "identifiers": [
+        {
+          "name": "FF1014",
+          "type": "hdf_requirement",
+          "value": "FF1014"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 36
+      },
+      "name": "buffer/gets",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/gets: Does not check for buffer overflows (CWE-120, CWE-20).",
+      "id": "5fac4725-5c74-897c-a905-379937acb3de",
+      "identifiers": [
+        {
+          "name": "FF1014",
+          "type": "hdf_requirement",
+          "value": "FF1014"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 32
+      },
+      "name": "buffer/gets",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strncat: Easily used incorrectly (e.g., incorrectly computing the correct maximum size to add) [MS-banned] (CWE-120).",
+      "id": "e36d273b-56e9-85cc-8ae8-b8829b4f2ad2",
+      "identifiers": [
+        {
+          "name": "FF1010",
+          "type": "hdf_requirement",
+          "value": "FF1010"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 60
+      },
+      "name": "buffer/strncat",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strncat: Easily used incorrectly (e.g., incorrectly computing the correct maximum size to add) [MS-banned] (CWE-120).",
+      "id": "0b0eebea-ec18-851f-9b3d-72b301869c33",
+      "identifiers": [
+        {
+          "name": "FF1010",
+          "type": "hdf_requirement",
+          "value": "FF1010"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 60
+      },
+      "name": "buffer/strncat",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strncat: Easily used incorrectly (e.g., incorrectly computing the correct maximum size to add) [MS-banned] (CWE-120).",
+      "id": "54c03b8d-2032-8bd5-995e-adc9773efc40",
+      "identifiers": [
+        {
+          "name": "FF1010",
+          "type": "hdf_requirement",
+          "value": "FF1010"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 59
+      },
+      "name": "buffer/strncat",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strncat: Easily used incorrectly (e.g., incorrectly computing the correct maximum size to add) [MS-banned] (CWE-120).",
+      "id": "a6a05664-af0d-8822-abfc-5d7e33b8454c",
+      "identifiers": [
+        {
+          "name": "FF1010",
+          "type": "hdf_requirement",
+          "value": "FF1010"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 59
+      },
+      "name": "buffer/strncat",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/_tcsncat: Easily used incorrectly (e.g., incorrectly computing the correct maximum size to add) [MS-banned] (CWE-120).",
+      "id": "b93807c3-07ce-8629-8b03-b798a28870d2",
+      "identifiers": [
+        {
+          "name": "FF1011",
+          "type": "hdf_requirement",
+          "value": "FF1011"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 61
+      },
+      "name": "buffer/_tcsncat",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/_tcsncat: Easily used incorrectly (e.g., incorrectly computing the correct maximum size to add) [MS-banned] (CWE-120).",
+      "id": "9331d00b-c6fb-8271-939e-9530b7674b5c",
+      "identifiers": [
+        {
+          "name": "FF1011",
+          "type": "hdf_requirement",
+          "value": "FF1011"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 61
+      },
+      "name": "buffer/_tcsncat",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "9fa1e25c-b7e7-8d9b-96b9-ede1740d56aa",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 64
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "4cd9f0d7-6999-83ed-90ea-eba29e425e20",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 66
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "50d95954-a8b8-82a2-9c9a-15971fb88a5d",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 64
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "4c924fb3-0334-8832-bdd2-18a57783b46b",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 66
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "e259d3ca-9612-8dc2-840a-a0b2087bf908",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 68
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "84f432fb-07dd-8af5-b130-1a1e97aeeadc",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 70
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "96decc02-d571-832c-b3f4-356b0d714d91",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 68
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/MultiByteToWideChar: Requires maximum length in CHARACTERS, not bytes (CWE-120).",
+      "id": "d4ae715c-bc2e-8a98-92ef-24d8c34977ba",
+      "identifiers": [
+        {
+          "name": "FF1023",
+          "type": "hdf_requirement",
+          "value": "FF1023"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 70
+      },
+      "name": "buffer/MultiByteToWideChar",
+      "severity": "High"
+    },
+    {
+      "description": "misc/SetSecurityDescriptorDacl: Never create NULL ACLs; an attacker can set it to Everyone (Deny All Access), which would even forbid administrator access (CWE-732).",
+      "id": "578438ef-ce3c-8354-a1d6-065e91a0a815",
+      "identifiers": [
+        {
+          "name": "FF1060",
+          "type": "hdf_requirement",
+          "value": "FF1060"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 77
+      },
+      "name": "misc/SetSecurityDescriptorDacl",
+      "severity": "High"
+    },
+    {
+      "description": "misc/SetSecurityDescriptorDacl: Never create NULL ACLs; an attacker can set it to Everyone (Deny All Access), which would even forbid administrator access (CWE-732).",
+      "id": "e210967c-02a9-86d7-a667-b3c3a7f5ed10",
+      "identifiers": [
+        {
+          "name": "FF1060",
+          "type": "hdf_requirement",
+          "value": "FF1060"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 77
+      },
+      "name": "misc/SetSecurityDescriptorDacl",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strcpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "2d1925bd-6613-8c36-8e89-3617c9698dd7",
+      "identifiers": [
+        {
+          "name": "FF1001",
+          "type": "hdf_requirement",
+          "value": "FF1001"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 13
+      },
+      "name": "buffer/strcpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strcpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "23f9ecee-3f06-8de0-8e25-bb27bd36ca8b",
+      "identifiers": [
+        {
+          "name": "FF1001",
+          "type": "hdf_requirement",
+          "value": "FF1001"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 21
+      },
+      "name": "buffer/strcpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strcpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "220633f7-3bf8-8675-83f7-35ee8996df9e",
+      "identifiers": [
+        {
+          "name": "FF1001",
+          "type": "hdf_requirement",
+          "value": "FF1001"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 17
+      },
+      "name": "buffer/strcpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strcpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "9f91e8f3-30b7-83a7-b9b1-27391be5aab1",
+      "identifiers": [
+        {
+          "name": "FF1001",
+          "type": "hdf_requirement",
+          "value": "FF1001"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 20
+      },
+      "name": "buffer/strcpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strcpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "52102528-200b-896f-91f4-88c4dc0dc8d7",
+      "identifiers": [
+        {
+          "name": "FF1001",
+          "type": "hdf_requirement",
+          "value": "FF1001"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 16
+      },
+      "name": "buffer/strcpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strcpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "5b671476-bbe7-8f01-8339-6a98dfa5330c",
+      "identifiers": [
+        {
+          "name": "FF1001",
+          "type": "hdf_requirement",
+          "value": "FF1001"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 19
+      },
+      "name": "buffer/strcpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/strcpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "ddfcc96d-7b3a-8600-a4bf-8232dd14e4c9",
+      "identifiers": [
+        {
+          "name": "FF1001",
+          "type": "hdf_requirement",
+          "value": "FF1001"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 15
+      },
+      "name": "buffer/strcpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "7b9cd634-7462-8b8b-ae83-1efdec093858",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 24
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "4b772590-0c58-8434-a933-204e7edb9f46",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 25
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "214cf79f-91da-84eb-94ce-7f8d0e58d763",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 26
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "65df1e30-2cb9-8826-8c48-995f63427e97",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 20
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "840b6e11-0646-8017-91fd-08048f2e6e88",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 21
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "852d04b3-afa5-85d3-ab53-39b6c605e0c8",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 22
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "7adc9489-43a5-8c80-a414-f8614de6e567",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 23
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "7ccf95cd-15c2-8bd2-ac00-143bbd99575d",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 19
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "8da829a1-0ae6-8dab-a0ad-4407ad4a68b3",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 22
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/sprintf: Does not check for buffer overflows (CWE-120).",
+      "id": "1ada49f2-41e1-8f84-a680-e915e85c284a",
+      "identifiers": [
+        {
+          "name": "FF1015",
+          "type": "hdf_requirement",
+          "value": "FF1015"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 18
+      },
+      "name": "buffer/sprintf",
+      "severity": "High"
+    },
+    {
+      "description": "format/printf: If format strings can be influenced by an attacker, they can be exploited (CWE-134).",
+      "id": "11dbd91c-2d7e-8319-a40d-fc9be5c2139d",
+      "identifiers": [
+        {
+          "name": "FF1016",
+          "type": "hdf_requirement",
+          "value": "FF1016"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 27
+      },
+      "name": "format/printf",
+      "severity": "High"
+    },
+    {
+      "description": "format/printf: If format strings can be influenced by an attacker, they can be exploited (CWE-134).",
+      "id": "a24d5569-5c3a-825a-b9b5-3a81cdd025c1",
+      "identifiers": [
+        {
+          "name": "FF1016",
+          "type": "hdf_requirement",
+          "value": "FF1016"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 23
+      },
+      "name": "format/printf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/scanf: The scanf() family's %s operation, without a limit specification, permits buffer overflows (CWE-120, CWE-20).",
+      "id": "15aef57d-bedb-8890-bf93-2a23a465c100",
+      "identifiers": [
+        {
+          "name": "FF1020",
+          "type": "hdf_requirement",
+          "value": "FF1020"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 29
+      },
+      "name": "buffer/scanf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/scanf: The scanf() family's %s operation, without a limit specification, permits buffer overflows (CWE-120, CWE-20).",
+      "id": "c92421c0-2f14-88d4-94da-0e13ea564e35",
+      "identifiers": [
+        {
+          "name": "FF1020",
+          "type": "hdf_requirement",
+          "value": "FF1020"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 31
+      },
+      "name": "buffer/scanf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/scanf: The scanf() family's %s operation, without a limit specification, permits buffer overflows (CWE-120, CWE-20).",
+      "id": "2a397379-a146-8e6b-8828-0ef57b8223e2",
+      "identifiers": [
+        {
+          "name": "FF1020",
+          "type": "hdf_requirement",
+          "value": "FF1020"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 25
+      },
+      "name": "buffer/scanf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/scanf: The scanf() family's %s operation, without a limit specification, permits buffer overflows (CWE-120, CWE-20).",
+      "id": "9e894d25-7cb8-8d5d-8de3-e279a8d9aaae",
+      "identifiers": [
+        {
+          "name": "FF1020",
+          "type": "hdf_requirement",
+          "value": "FF1020"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 27
+      },
+      "name": "buffer/scanf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/scanf: The scanf() family's %s operation, without a limit specification, permits buffer overflows (CWE-120, CWE-20).",
+      "id": "46886824-58e4-8054-8af4-0987eace4847",
+      "identifiers": [
+        {
+          "name": "FF1020",
+          "type": "hdf_requirement",
+          "value": "FF1020"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 30
+      },
+      "name": "buffer/scanf",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/scanf: The scanf() family's %s operation, without a limit specification, permits buffer overflows (CWE-120, CWE-20).",
+      "id": "1113bb01-f689-8c3b-bcc1-8aba2e026d6a",
+      "identifiers": [
+        {
+          "name": "FF1020",
+          "type": "hdf_requirement",
+          "value": "FF1020"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 26
+      },
+      "name": "buffer/scanf",
+      "severity": "High"
+    },
+    {
+      "description": "format/syslog: If syslog's format strings can be influenced by an attacker, they can be exploited (CWE-134).",
+      "id": "afe5903d-df50-8e4f-b9b0-be41248a4b1b",
+      "identifiers": [
+        {
+          "name": "FF1018",
+          "type": "hdf_requirement",
+          "value": "FF1018"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 42
+      },
+      "name": "format/syslog",
+      "severity": "High"
+    },
+    {
+      "description": "format/syslog: If syslog's format strings can be influenced by an attacker, they can be exploited (CWE-134).",
+      "id": "9529a34d-7b61-8fe8-95a1-cf690eb396d3",
+      "identifiers": [
+        {
+          "name": "FF1018",
+          "type": "hdf_requirement",
+          "value": "FF1018"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 38
+      },
+      "name": "format/syslog",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/_mbscpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "0fd2b83b-b8f0-8bea-a8c0-d2d5a5cdab72",
+      "identifiers": [
+        {
+          "name": "FF1003",
+          "type": "hdf_requirement",
+          "value": "FF1003"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 53
+      },
+      "name": "buffer/_mbscpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/_mbscpy: Does not check for buffer overflows when copying to destination [MS-banned] (CWE-120).",
+      "id": "a4e9eb31-97aa-8834-a9dd-06800ea5f786",
+      "identifiers": [
+        {
+          "name": "FF1003",
+          "type": "hdf_requirement",
+          "value": "FF1003"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 49
+      },
+      "name": "buffer/_mbscpy",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/lstrcat: Does not check for buffer overflows when concatenating to destination [MS-banned] (CWE-120).",
+      "id": "cbb3b5ca-e690-8c09-8593-c01aecf59312",
+      "identifiers": [
+        {
+          "name": "FF1006",
+          "type": "hdf_requirement",
+          "value": "FF1006"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 56
+      },
+      "name": "buffer/lstrcat",
+      "severity": "High"
+    },
+    {
+      "description": "buffer/lstrcat: Does not check for buffer overflows when concatenating to destination [MS-banned] (CWE-120).",
+      "id": "14687ff9-a670-85e3-b3c9-22af32dcde84",
+      "identifiers": [
+        {
+          "name": "FF1006",
+          "type": "hdf_requirement",
+          "value": "FF1006"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 56
+      },
+      "name": "buffer/lstrcat",
+      "severity": "High"
+    },
+    {
+      "description": "shell/CreateProcess: This causes a new process to execute and is difficult to use safely (CWE-78).",
+      "id": "271c23f3-b82b-8816-af86-fd9d14c9af41",
+      "identifiers": [
+        {
+          "name": "FF1046",
+          "type": "hdf_requirement",
+          "value": "FF1046"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 79
+      },
+      "name": "shell/CreateProcess",
+      "severity": "Medium"
+    },
+    {
+      "description": "shell/CreateProcess: This causes a new process to execute and is difficult to use safely (CWE-78).",
+      "id": "b3b3e900-f4b9-8f6c-bf5b-f0906b9893c8",
+      "identifiers": [
+        {
+          "name": "FF1046",
+          "type": "hdf_requirement",
+          "value": "FF1046"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 79
+      },
+      "name": "shell/CreateProcess",
+      "severity": "Medium"
+    },
+    {
+      "description": "buffer/getopt_long: Some older implementations do not protect against internal buffer overflows (CWE-120, CWE-20).",
+      "id": "69a5a7a5-6e25-8509-9f17-52c65633d683",
+      "identifiers": [
+        {
+          "name": "FF1027",
+          "type": "hdf_requirement",
+          "value": "FF1027"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 95
+      },
+      "name": "buffer/getopt_long",
+      "severity": "Medium"
+    },
+    {
+      "description": "buffer/getopt_long: Some older implementations do not protect against internal buffer overflows (CWE-120, CWE-20).",
+      "id": "c1d5726b-481d-8686-8ff9-abddb9dfd4d3",
+      "identifiers": [
+        {
+          "name": "FF1027",
+          "type": "hdf_requirement",
+          "value": "FF1027"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 99
+      },
+      "name": "buffer/getopt_long",
+      "severity": "Medium"
+    },
+    {
+      "description": "misc/LoadLibraryEx: Ensure that the full path to the library is specified, or current directory may be used (CWE-829, CWE-20).",
+      "id": "53c9ded8-31ed-8b51-b752-d89ad1ca1cf2",
+      "identifiers": [
+        {
+          "name": "FF1059",
+          "type": "hdf_requirement",
+          "value": "FF1059"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 81
+      },
+      "name": "misc/LoadLibraryEx",
+      "severity": "Medium"
+    },
+    {
+      "description": "buffer/char: Statically-sized arrays can be improperly restricted, leading to potential overflows or other issues (CWE-119!/CWE-120).",
+      "id": "126e5a1b-91a7-8884-83bf-151d67e7cd1b",
+      "identifiers": [
+        {
+          "name": "FF1013",
+          "type": "hdf_requirement",
+          "value": "FF1013"
+        }
+      ],
+      "location": {
+        "file": "test/no-ending-newline.c",
+        "start_line": 10
+      },
+      "name": "buffer/char",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/char: Statically-sized arrays can be improperly restricted, leading to potential overflows or other issues (CWE-119!/CWE-120).",
+      "id": "f254f405-b89b-8a12-aba8-f65ceec932e4",
+      "identifiers": [
+        {
+          "name": "FF1013",
+          "type": "hdf_requirement",
+          "value": "FF1013"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 49
+      },
+      "name": "buffer/char",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/char: Statically-sized arrays can be improperly restricted, leading to potential overflows or other issues (CWE-119!/CWE-120).",
+      "id": "ad3c2685-4d59-845f-b8ca-142912610c7e",
+      "identifiers": [
+        {
+          "name": "FF1013",
+          "type": "hdf_requirement",
+          "value": "FF1013"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 50
+      },
+      "name": "buffer/char",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/char: Statically-sized arrays can be improperly restricted, leading to potential overflows or other issues (CWE-119!/CWE-120).",
+      "id": "cb801f9c-16c1-8ce8-a1b4-bd60dcc07749",
+      "identifiers": [
+        {
+          "name": "FF1013",
+          "type": "hdf_requirement",
+          "value": "FF1013"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 45
+      },
+      "name": "buffer/char",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/char: Statically-sized arrays can be improperly restricted, leading to potential overflows or other issues (CWE-119!/CWE-120).",
+      "id": "3f2b5a67-908c-8c81-8230-ff71851db35d",
+      "identifiers": [
+        {
+          "name": "FF1013",
+          "type": "hdf_requirement",
+          "value": "FF1013"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 46
+      },
+      "name": "buffer/char",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/memcpy: Does not check for buffer overflows when copying to destination (CWE-120).",
+      "id": "491bc4d2-1a9f-8224-a166-8c810015835d",
+      "identifiers": [
+        {
+          "name": "FF1004",
+          "type": "hdf_requirement",
+          "value": "FF1004"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 54
+      },
+      "name": "buffer/memcpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/memcpy: Does not check for buffer overflows when copying to destination (CWE-120).",
+      "id": "6dd2e745-b101-8b78-aa74-6a3e95c07933",
+      "identifiers": [
+        {
+          "name": "FF1004",
+          "type": "hdf_requirement",
+          "value": "FF1004"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 55
+      },
+      "name": "buffer/memcpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/memcpy: Does not check for buffer overflows when copying to destination (CWE-120).",
+      "id": "8d4d615d-5a49-8ed3-94dc-d89691687107",
+      "identifiers": [
+        {
+          "name": "FF1004",
+          "type": "hdf_requirement",
+          "value": "FF1004"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 50
+      },
+      "name": "buffer/memcpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/memcpy: Does not check for buffer overflows when copying to destination (CWE-120).",
+      "id": "3da9b4f5-dcba-8def-9046-42480f3cb5b2",
+      "identifiers": [
+        {
+          "name": "FF1004",
+          "type": "hdf_requirement",
+          "value": "FF1004"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 53
+      },
+      "name": "buffer/memcpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/memcpy: Does not check for buffer overflows when copying to destination (CWE-120).",
+      "id": "7023d57f-47ee-81bb-a219-c6694c72da9f",
+      "identifiers": [
+        {
+          "name": "FF1004",
+          "type": "hdf_requirement",
+          "value": "FF1004"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 54
+      },
+      "name": "buffer/memcpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/memcpy: Does not check for buffer overflows when copying to destination (CWE-120).",
+      "id": "3bb82cc9-7e9c-884f-8693-cb76a74be868",
+      "identifiers": [
+        {
+          "name": "FF1004",
+          "type": "hdf_requirement",
+          "value": "FF1004"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 55
+      },
+      "name": "buffer/memcpy",
+      "severity": "Low"
+    },
+    {
+      "description": "misc/fopen: Check when opening files - can an attacker redirect it (via symlinks), force the opening of special file type (e.g., device files), move things around to create a race condition, control its ancestors, or change its contents? (CWE-362).",
+      "id": "3be3e009-57e1-875c-b617-482fe62b7c4c",
+      "identifiers": [
+        {
+          "name": "FF1040",
+          "type": "hdf_requirement",
+          "value": "FF1040"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 101
+      },
+      "name": "misc/fopen",
+      "severity": "Low"
+    },
+    {
+      "description": "misc/fopen: Check when opening files - can an attacker redirect it (via symlinks), force the opening of special file type (e.g., device files), move things around to create a race condition, control its ancestors, or change its contents? (CWE-362).",
+      "id": "e1df192d-a840-8609-b06d-1b60965ff601",
+      "identifiers": [
+        {
+          "name": "FF1040",
+          "type": "hdf_requirement",
+          "value": "FF1040"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 105
+      },
+      "name": "misc/fopen",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/strncpy: Easily used incorrectly; doesn't always \\0-terminate or check for invalid pointers [MS-banned] (CWE-120).",
+      "id": "54cfb2ca-f302-8127-9bea-cd248fca6fac",
+      "identifiers": [
+        {
+          "name": "FF1008",
+          "type": "hdf_requirement",
+          "value": "FF1008"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 57
+      },
+      "name": "buffer/strncpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/strncpy: Easily used incorrectly; doesn't always \\0-terminate or check for invalid pointers [MS-banned] (CWE-120).",
+      "id": "74e4457d-99bc-88d7-aa72-7c92fd993a1c",
+      "identifiers": [
+        {
+          "name": "FF1008",
+          "type": "hdf_requirement",
+          "value": "FF1008"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 57
+      },
+      "name": "buffer/strncpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/_tcsncpy: Easily used incorrectly; doesn't always \\0-terminate or check for invalid pointers [MS-banned] (CWE-120).",
+      "id": "a302778f-0599-8f85-a0ab-05d01b1c3bed",
+      "identifiers": [
+        {
+          "name": "FF1009",
+          "type": "hdf_requirement",
+          "value": "FF1009"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 58
+      },
+      "name": "buffer/_tcsncpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/_tcsncpy: Easily used incorrectly; doesn't always \\0-terminate or check for invalid pointers [MS-banned] (CWE-120).",
+      "id": "f8715987-de8d-840c-b43f-80e9d8137a6d",
+      "identifiers": [
+        {
+          "name": "FF1009",
+          "type": "hdf_requirement",
+          "value": "FF1009"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 58
+      },
+      "name": "buffer/_tcsncpy",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/strlen: Does not handle strings that are not \\0-terminated; if given one it may perform an over-read (it could cause a crash if unprotected) (CWE-126).",
+      "id": "0e7294fc-3f43-85c5-b9fe-58b1d2faa850",
+      "identifiers": [
+        {
+          "name": "FF1022",
+          "type": "hdf_requirement",
+          "value": "FF1022"
+        }
+      ],
+      "location": {
+        "file": "test/test-patched.c",
+        "start_line": 62
+      },
+      "name": "buffer/strlen",
+      "severity": "Low"
+    },
+    {
+      "description": "buffer/strlen: Does not handle strings that are not \\0-terminated; if given one it may perform an over-read (it could cause a crash if unprotected) (CWE-126).",
+      "id": "ea3c87c4-ed48-892c-ab3c-9bb42d6d1ce2",
+      "identifiers": [
+        {
+          "name": "FF1022",
+          "type": "hdf_requirement",
+          "value": "FF1022"
+        }
+      ],
+      "location": {
+        "file": "test/test.c",
+        "start_line": 62
+      },
+      "name": "buffer/strlen",
+      "severity": "Low"
+    }
+  ]
+}
