@@ -50,6 +50,10 @@ func TestEvidenceAddEvidence_Discovery(t *testing.T) {
 		{"directory", []string{"--from-dir", ".", "--format", "raw-log"}, []string{"a.txt", "b.txt"}, []string{"raw-log", "raw-log"}},
 		{"recursive", []string{"--from-dir", ".", "--recursive", "--format", "raw-log"}, []string{"a.txt", "b.txt", "nested/c.json"}, []string{"raw-log", "raw-log", "raw-log"}},
 		{"remote query unchanged", []string{"--uri", "https://example.test/report?x=a*&y=b?", "--file", "a.txt", "--format", "x-remote", "--format", "raw-log"}, []string{"https://example.test/report?x=a*&y=b?", "a.txt"}, []string{"x-remote", "raw-log"}},
+		// An IPv6 literal host, which is where RFC 3986 admits the brackets a glob would
+		// read as a character class. Keeps "[" and "]" in this test's coverage: they are
+		// the one filepath.Match metacharacter class "*" and "?" above do not exercise.
+		{"remote ipv6 host unchanged", []string{"--uri", "https://[::1]:8443/report?x=a*", "--file", "a.txt", "--format", "x-remote", "--format", "raw-log"}, []string{"https://[::1]:8443/report?x=a*", "a.txt"}, []string{"x-remote", "raw-log"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pkg := writeTestEvidence(t)

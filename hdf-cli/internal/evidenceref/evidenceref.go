@@ -11,6 +11,7 @@ package evidenceref
 import (
 	"errors"
 	"net/url"
+	"strings"
 	"unicode/utf8"
 
 	hdfengine "github.com/mitre/hdf-libs/hdf-engine/go/v3"
@@ -82,8 +83,9 @@ func PathFromRecorded(pkgDir, raw string) (string, error) {
 // off-schema. The inverse of Decode, and the reason a file named "bad%zzname.json" is
 // expressible at all — as "bad%25zzname.json".
 //
-// net/url does this: EscapedPath escapes a path per RFC 3986, leaving the separators
-// alone. A hand-rolled version — splitting on "/" and url.PathEscape-ing each segment —
+// net/url does most of this: EscapedPath escapes a path per RFC 3986, leaving the
+// separators alone. It does not handle the first-segment colon below. A hand-rolled
+// version — splitting on "/" and url.PathEscape-ing each segment —
 // was the first implementation, and it was both a reinvention and slightly WRONG: it
 // escaped ";" to "%3B", which RFC 3986 admits unescaped in a segment, so it wrote a
 // different reference than a standards-conforming producer would for the same filename.
@@ -97,7 +99,15 @@ func Encode(path string) (string, error) {
 	if err := Recordable(path); err != nil {
 		return "", err
 	}
-	return (&url.URL{Path: path}).EscapedPath(), nil
+	escaped := (&url.URL{Path: path}).EscapedPath()
+	// RFC 3986 §4.2 also bars a colon from a relative reference's FIRST segment, where it
+	// reads as a malformed scheme, and EscapedPath leaves it alone. Without this a
+	// package-root file named for a timestamp or a docker tag encoded to a rejected value.
+	head, tail := escaped, ""
+	if slash := strings.IndexByte(escaped, '/'); slash >= 0 {
+		head, tail = escaped[:slash], escaped[slash:]
+	}
+	return strings.ReplaceAll(head, ":", "%3A") + tail, nil
 }
 
 // ErrNameNotUTF8 is why a path Recordable refuses cannot be recorded.
