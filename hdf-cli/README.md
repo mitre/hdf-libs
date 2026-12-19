@@ -747,6 +747,9 @@ SUBCOMMANDS
            (passed, failed, notApplicable, notReviewed, error; not_applicable
            and not_reviewed also accepted) and rejects anything outside it
            before reading the input, rather than writing a draft with no stubs.
+  extract  Move the inline overrides of a results file into a chained
+           amendments document (--draft for an unchained, unappliable draft;
+           --stripped-results also writes the results without them)
   list     List amendments in an amendments file
   verify   Verify amendment structure, expiration, and chain integrity
   set      Set/unset top-level fields
@@ -754,6 +757,7 @@ SUBCOMMANDS
 EXAMPLES
   hdf amend apply --results results.json --amendments waivers.json -o merged.json
   hdf amend apply --results results.json --amendments waivers.json -o merged.json --require-match   # fail if nothing matched
+  hdf amend extract --from results.json -o amendments.json --stripped-results scan.json
   hdf amend list waivers.json
   hdf amend verify waivers.json                     # structure, expiry, chain
   hdf amend verify waivers.json results.json         # also check against results
@@ -786,6 +790,30 @@ when the `previousChecksum` chain is broken. An expired amendment is a failure,
 not a warning, and no flag makes one pass — so the command is safe to wire
 directly into CI as a gate. `apply` refuses the same documents rather than
 merging them, as does the `hdf_apply_amendment` MCP tool.
+
+`extract` is the inverse of `apply`. Each inline `statusOverrides[]` entry in
+force at the results document's own `timestamp` becomes one amendment, in
+document order, with every field unchanged plus `requirementId` and
+`baselineRef` (the baseline's name); entries already expired at that timestamp
+are left out and counted. `disposition`, `effectiveStatus` and `effectiveImpact`
+are never copied, because `apply` recomputes them. The document is chained with
+`previousChecksum`, so `verify` reports the chain as verified. `--draft` writes
+it unchained and marked `"_draft": true` instead, which `apply` refuses until a
+reviewer removes the marker. A results file with no override in force is an
+error, since an amendments document needs at least one, and an override that
+cannot form a valid amendment is reported rather than repaired. Applying the
+extracted document to the `--stripped-results` output gives back the original
+effective posture:
+
+```console
+$ hdf amend extract --from triaged.hdf.json -o amendments.json --stripped-results scan.json
+Stripped results written to scan.json
+Amendments written to amendments.json
+Extracted 8 in-force override(s) as a chained amendments document; 3 lapsed by 2026-09-21T02:31:44Z left out
+$ hdf amend apply --results scan.json --amendments amendments.json -o merged.json
+Applied 8 of 8 override(s)
+Merged output written to merged.json
+```
 
 ### enrich
 
@@ -1226,6 +1254,8 @@ Token is resolved from: `GITLAB_TOKEN` env var, `GLAB_TOKEN` env var, or glab CL
 
 With `--group`, every non-archived project in the group (subgroups included by default) is fetched and one file per project is written to `--out-dir`, named after the project path with `/` replaced by `__`. A project that cannot be fetched is reported on stderr and the command exits non-zero after the others are written.
 
+`--amendments <file>` (with `--project`) also writes the triage the report carries as a chained HDF amendments document, through the same extraction as `hdf amend extract`: each dismissal, resolution and severity change in force at the results timestamp becomes one attributed, expiring amendment. `--amendments-dir <dir>` (with `--group`) writes one per project, named like the results file with the suffix `.amendments.json` (`security-demo__juice-shop.amendments.json`). A project with nothing in force gets no amendments document and a note saying so; neither flag combines with `--format raw` or `--check`.
+
 `--check` runs the probe only and downloads no findings. With `--project` it prints that project's diagnosis. With `--group` it probes every project in the group and prints one line each, under a count of how many have a populated report, how many never did, and how many could not be probed; it needs no `--out-dir`.
 
 ```
@@ -1242,6 +1272,8 @@ FLAGS
       --format string           Output format: hdf (convert to HDF) or raw (fetched envelope) (default "hdf")
   -o, --output string           Output file path with --project (default: stdout)
       --out-dir string          Output directory with --group; one file per project
+      --amendments string       With --project, also write the report's triage as an HDF amendments document to this file
+      --amendments-dir string   With --group, also write one HDF amendments document per project to this directory
       --page-size int           Findings requested per GraphQL page (default: 25, sized to GitLab's query complexity cap)
       --max-pages int           Maximum pages per project, group listing or finding history (default: 500)
       --max-response-size int   Maximum response size in bytes per request (default: 25MB, -1 for no limit)
@@ -1251,6 +1283,8 @@ FLAGS
 EXAMPLES
   hdf fetch gitlab-vulnerabilities --project my-org/my-project -o output.json
   hdf fetch gitlab-vulnerabilities --url https://gitlab.example.com --group my-org --out-dir ./hdf/
+  hdf fetch gitlab-vulnerabilities --project my-org/my-project -o output.json --amendments output.amendments.json
+  hdf fetch gitlab-vulnerabilities --group my-org --out-dir ./hdf/ --amendments-dir ./amendments/
   hdf fetch gitlab-vulnerabilities --project my-org/my-project --state DETECTED,CONFIRMED -o open.json
   hdf fetch gitlab-vulnerabilities --project my-org/my-project --state DISMISSED -o dismissed.json
   hdf fetch gitlab-vulnerabilities --project my-org/my-project --check

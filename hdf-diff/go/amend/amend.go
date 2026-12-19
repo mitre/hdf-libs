@@ -14,6 +14,9 @@ import (
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 )
 
+// Now is the clock expiry is judged by when no document dates it; tests replace it.
+var Now = time.Now
+
 // MergeResult is the outcome of MergeAmendments: the merged document plus how
 // many overrides applied out of how many the amendments carried. Applied < Total
 // is a legitimate outcome — a fleet amendments file need not match every host —
@@ -146,7 +149,7 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 func referenceInstant(doc map[string]interface{}) (string, error) {
 	raw := doc["timestamp"]
 	if raw == nil { // absent and JSON null both mean undated, as the typed readers decode them
-		return hdfutil.NormalizeTimestamp(time.Now()).Format(time.RFC3339Nano), nil
+		return hdfutil.NormalizeTimestamp(Now()).Format(time.RFC3339Nano), nil
 	}
 	ts, isString := raw.(string)
 	if !isString || hdfutil.ParseTimestamp(ts).IsZero() {
@@ -526,7 +529,7 @@ func VerifyAmendments(amendments []byte) (*VerifyResult, error) {
 	}
 
 	result.TotalOverrides = len(ovList)
-	now := time.Now()
+	now := Now()
 
 	for i, ovRaw := range ovList {
 		ov, isObject := ovRaw.(map[string]interface{})

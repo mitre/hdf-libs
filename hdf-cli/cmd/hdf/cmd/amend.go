@@ -25,12 +25,14 @@ in HDF results. Use subcommands to apply, list, or verify amendments.
 
 Examples:
   hdf amend apply --results results.json --amendments waivers.json -o merged.json
+  hdf amend extract --from results.json -o amendments.json
   hdf amend list waivers.json
   hdf amend verify waivers.json`,
 	}
 
 	cmd.AddCommand(newAmendCreateCmd())
 	cmd.AddCommand(newAmendDraftCmd())
+	cmd.AddCommand(newAmendExtractCmd())
 	cmd.AddCommand(newAmendApplyCmd())
 	cmd.AddCommand(newAmendListCmd())
 	cmd.AddCommand(newAmendVerifyCmd())
