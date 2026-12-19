@@ -66,41 +66,46 @@ func BuildCodeQuality(input []byte, converterName, baseline string) (CodeQuality
 		if kind != "" {
 			origin = originVulnerability(f.req, kind)
 		}
-		level := codeQualitySeverities[severity(f.req, origin)]
-		for _, p := range places(f.req) {
-			path := repoPath(p.file)
-			switch {
-			case path == "":
-				report.Skipped[SkipNoFile]++
-				continue
-			case !isLine(p.start):
-				report.Skipped[SkipNoLine]++
-				continue
-			}
-			description := p.message
-			if description == "" {
-				description = title(f.req)
-			}
-			id := exportmap.GetStr(f.req, "id")
-			fingerprint := codeQualityFingerprint(f.baseline, id, path, strconv.FormatInt(int64(p.start), 10), description)
-			if seen[fingerprint] {
-				continue
-			}
-			seen[fingerprint] = true
-			lines := map[string]interface{}{"begin": p.start}
-			if isLine(p.end) {
-				lines["end"] = p.end
-			}
-			report.Issues = append(report.Issues, map[string]interface{}{
-				"description": description,
-				"check_name":  id,
-				"fingerprint": fingerprint,
-				"severity":    level,
-				"location":    map[string]interface{}{"path": path, "lines": lines},
-			})
-		}
+		report.add(f, codeQualitySeverities[severity(f.req, origin)], seen)
 	}
 	return report, nil
+}
+
+// add writes an issue for each place of f's requirement that has a file and a
+// line, once per fingerprint, and counts the places it cannot write.
+func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[string]bool) {
+	id := exportmap.GetStr(f.req, "id")
+	for _, p := range places(f.req) {
+		path := repoPath(p.file)
+		switch {
+		case path == "":
+			r.Skipped[SkipNoFile]++
+			continue
+		case !isLine(p.start):
+			r.Skipped[SkipNoLine]++
+			continue
+		}
+		description := p.message
+		if description == "" {
+			description = title(f.req)
+		}
+		fingerprint := codeQualityFingerprint(f.baseline, id, path, strconv.FormatInt(int64(p.start), 10), description)
+		if seen[fingerprint] {
+			continue
+		}
+		seen[fingerprint] = true
+		lines := map[string]interface{}{"begin": p.start}
+		if isLine(p.end) {
+			lines["end"] = p.end
+		}
+		r.Issues = append(r.Issues, map[string]interface{}{
+			"description": description,
+			"check_name":  id,
+			"fingerprint": fingerprint,
+			"severity":    level,
+			"location":    map[string]interface{}{"path": path, "lines": lines},
+		})
+	}
 }
 
 // repoPath drops the leading "./" GitLab's field table forbids and keeps every

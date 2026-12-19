@@ -739,23 +739,11 @@ export async function buildCodeQuality(input: string, converterName: string, bas
   const { doc, considered } = selection(input, converterName, baseline);
   const kind = recordKind(doc);
   const report: CodeQualityReport = { issues: [], skipped: {} };
-  const candidates: { baseline: string; id: string; path: string; place: Place; description: string; level: string }[] = [];
+  const candidates: CodeQualityCandidate[] = [];
   for (const f of considered) {
     if (f.cleared !== '') continue;
     const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
-    const level = CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '';
-    for (const p of places(f.req)) {
-      const path = repoPath(p.file);
-      if (path === '') {
-        report.skipped[SKIP_NO_FILE] = (report.skipped[SKIP_NO_FILE] ?? 0) + 1;
-        continue;
-      }
-      if (!isLine(p.start)) {
-        report.skipped[SKIP_NO_LINE] = (report.skipped[SKIP_NO_LINE] ?? 0) + 1;
-        continue;
-      }
-      candidates.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: p, description: p.message || title(f.req), level });
-    }
+    candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped));
   }
   const hashed = await Promise.all(
     candidates.map(async (c) => ({
@@ -774,6 +762,33 @@ export async function buildCodeQuality(input: string, converterName: string, bas
     report.issues.push({ description: c.description, check_name: c.id, fingerprint: c.fingerprint, severity: c.level, location: { path: c.path, lines } });
   }
   return report;
+}
+
+interface CodeQualityCandidate {
+  baseline: string;
+  id: string;
+  path: string;
+  place: Place;
+  description: string;
+  level: string;
+}
+
+/** f's places with a file and a line; counts the rest. Mirrors Go's add. */
+function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<string, number>): CodeQualityCandidate[] {
+  const out: CodeQualityCandidate[] = [];
+  for (const p of places(f.req)) {
+    const path = repoPath(p.file);
+    if (path === '') {
+      skipped[SKIP_NO_FILE] = (skipped[SKIP_NO_FILE] ?? 0) + 1;
+      continue;
+    }
+    if (!isLine(p.start)) {
+      skipped[SKIP_NO_LINE] = (skipped[SKIP_NO_LINE] ?? 0) + 1;
+      continue;
+    }
+    out.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: p, description: p.message || title(f.req), level });
+  }
+  return out;
 }
 
 // A whole number from 1 to 2^53-1, read alike in both languages. Mirrors Go's isLine.
