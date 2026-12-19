@@ -65,7 +65,7 @@ export interface Options {
 export interface Report {
   document: Obj;
   skipped: Record<string, number>;
-  /** Written SAST findings whose absolute path was outside the root, made repo-relative. */
+  /** SAST findings written as repo-relative: an absolute path outside the root. */
   rerooted: number;
 }
 
@@ -796,6 +796,8 @@ const CODE_QUALITY_LEVELS: readonly string[] = ['info', 'minor', 'major', 'criti
 export interface CodeQualityReport {
   issues: Obj[];
   skipped: Record<string, number>;
+  /** Issues whose absolute path was written as repo-relative. */
+  rerooted: number;
 }
 
 /**
@@ -806,7 +808,7 @@ export async function exportCodeQuality(input: string, converterName: string, op
   if (options.version) {
     throw new Error(`${converterName}: GitLab Code Quality has no schema versions; drop "@${options.version}"`);
   }
-  const report = await buildCodeQuality(input, converterName, options.baseline ?? '');
+  const report = await buildCodeQuality(input, converterName, options);
   try {
     checkCodeQuality(report.issues);
   } catch (e) {
@@ -815,19 +817,24 @@ export async function exportCodeQuality(input: string, converterName: string, op
     );
   }
   warnSkipped(converterName, report.skipped);
+  warnRerooted(converterName, report.rerooted, options.projectRoot ?? '');
   return `${stringifyDocument(canonicalize(report.issues))}\n`;
 }
 
 /** Assembles a Code Quality report, unchecked. Mirrors Go's BuildCodeQuality. */
-export async function buildCodeQuality(input: string, converterName: string, baseline: string): Promise<CodeQualityReport> {
-  const { doc, considered } = selection(input, converterName, baseline);
+export async function buildCodeQuality(input: string, converterName: string, options: Options): Promise<CodeQualityReport> {
+  const { doc, considered } = selection(input, converterName, options.baseline ?? '');
   const kind = recordKind(doc);
-  const report: CodeQualityReport = { issues: [], skipped: {} };
+  const report: CodeQualityReport = { issues: [], skipped: {}, rerooted: 0 };
+  const paths: PathRule = {
+    refsAreFiles: !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name')),
+    root: options.projectRoot ?? '',
+  };
   const candidates: CodeQualityCandidate[] = [];
   for (const f of considered) {
     if (f.cleared !== '') continue;
     const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
-    candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped));
+    candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped, paths));
   }
   const hashed = await Promise.all(
     candidates.map(async (c) => ({
@@ -841,6 +848,7 @@ export async function buildCodeQuality(input: string, converterName: string, bas
   for (const c of hashed) {
     if (seen.has(c.fingerprint)) continue;
     seen.add(c.fingerprint);
+    if (c.moved) report.rerooted++;
     const lines: Obj = { begin: c.place.start };
     if (isLine(c.place.end)) lines.end = c.place.end;
     report.issues.push({ description: c.description, check_name: c.id, fingerprint: c.fingerprint, severity: c.level, location: { path: c.path, lines } });
@@ -855,22 +863,32 @@ interface CodeQualityCandidate {
   place: Place;
   description: string;
   level: string;
+  moved: boolean;
+}
+
+/** How a document's refs become repository paths (ADR-0027 §2). Mirrors Go. */
+interface PathRule {
+  refsAreFiles: boolean;
+  root: string;
 }
 
 /** f's places with a file and a line; counts the rest. Mirrors Go's add. */
-function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<string, number>): CodeQualityCandidate[] {
+function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<string, number>, paths: PathRule): CodeQualityCandidate[] {
   const out: CodeQualityCandidate[] = [];
   for (const p of places(f.req)) {
-    const path = repoPath(p.file);
-    if (path === '') {
-      skipped[SKIP_NO_FILE] = (skipped[SKIP_NO_FILE] ?? 0) + 1;
-      continue;
+    for (const ref of splitPaths(p.file)) {
+      const r = repoFile(ref, paths.refsAreFiles, paths.root);
+      if ('reason' in r) {
+        skipped[r.reason] = (skipped[r.reason] ?? 0) + 1;
+        continue;
+      }
+      if (!isLine(p.start)) {
+        skipped[SKIP_NO_LINE] = (skipped[SKIP_NO_LINE] ?? 0) + 1;
+        continue;
+      }
+      const path = repoPath(r.file);
+      out.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved });
     }
-    if (!isLine(p.start)) {
-      skipped[SKIP_NO_LINE] = (skipped[SKIP_NO_LINE] ?? 0) + 1;
-      continue;
-    }
-    out.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: p, description: p.message || title(f.req), level });
   }
   return out;
 }

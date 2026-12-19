@@ -136,20 +136,49 @@ func TestCodeQuality_SkipsNoFileAndNoLineWithOneWarning(t *testing.T) {
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no line\n", logs.String())
 }
 
-func TestCodeQuality_PathDropsALeadingDotSlashOnly(t *testing.T) {
+// ADR-0027 §2's repository paths, and a leading "./" dropped as GitLab's table asks.
+func TestCodeQuality_PathsAreRepositoryPaths(t *testing.T) {
 	for in, want := range map[string]string{
 		"./src/a.py":         "src/a.py",
 		"././src/a.py":       "src/a.py",
 		"src/./a.py":         "src/./a.py",
-		"/main.tf":           "/main.tf",
-		"file:///w/pnpm.yml": "file:///w/pnpm.yml",
+		"/main.tf":           "main.tf",
+		"file:///w/pnpm.yml": "pnpm.yml",
+		"/w/lib/b.go":        "lib/b.go",
 		"../up.py":           "../up.py",
 	} {
-		got := issues(t, testhdf.Results(failed("R", at(in, 5))), Options{})
+		got := issues(t, testhdf.Results(failed("R", at(in, 5))), Options{ProjectRoot: "/w"})
 		require.Len(t, got, 1, in)
 		assert.Equal(t, want, got[0]["location"].(map[string]any)["path"], in)
 		assert.Equal(t, fingerprintOf("test", "R", want, "5", "R"), got[0]["fingerprint"], "the fingerprint hashes the written path")
 	}
+}
+
+func TestCodeQuality_NotAFileIsSkippedAndARerootIsNamed(t *testing.T) {
+	logs := captureLog(t)
+	doc := testhdf.Results(
+		failed("URL", at("https://example.com/login", 1)),
+		failed("ARN", at("arn:aws:config:us-east-1:123456789012:config-rule/config-rule-7hytm9", 1)),
+		failed("ABS", at("/home/runner/work/x/src/a.py", 2)),
+	)
+	got := issues(t, doc, Options{})
+	require.Len(t, got, 1)
+	assert.Equal(t, "home/runner/work/x/src/a.py", got[0]["location"].(map[string]any)["path"])
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 2 with a location that is not a file\n"+
+		"WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given\n", logs.String())
+}
+
+func TestCodeQuality_ScoutSuiteLocationsAreNotFiles(t *testing.T) {
+	doc := testhdf.Results(failed("TRAIL", at("cloudtrail.regions.id.trails.id", 1)))
+	doc.Generator = &hdf.Generator{Name: "scoutsuite-to-hdf", Version: "1.0.0"}
+	assert.Empty(t, issues(t, doc, Options{}))
+}
+
+func TestCodeQuality_NewlineJoinedPathsAreOneIssueEach(t *testing.T) {
+	got := issues(t, testhdf.Results(failed("R", at("BlabController.java\nIgnoreCommand.java\nIgnoreCommand.java", 9))), Options{})
+	require.Len(t, got, 2)
+	assert.Equal(t, "BlabController.java", got[0]["location"].(map[string]any)["path"])
+	assert.Equal(t, "IgnoreCommand.java", got[1]["location"].(map[string]any)["path"])
 }
 
 func TestCodeQuality_SeverityIsTheADRLadderOneStepDown(t *testing.T) {

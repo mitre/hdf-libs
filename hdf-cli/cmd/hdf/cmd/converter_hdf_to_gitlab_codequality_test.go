@@ -70,3 +70,27 @@ func TestConvert_HDFToGitLabCodeQuality_RefusesAVersion(t *testing.T) {
 	assert.ErrorContains(t, cmd.Execute(), `GitLab Code Quality has no schema versions; drop "@15.0.7"`)
 	assert.NoFileExists(t, outputPath, "a refused conversion writes nothing")
 }
+
+// ADR-0027 §2 for Code Quality: Checkov's "/main.tf" becomes the repository path
+// GitLab links, with or without a project root.
+func TestHdfToGitLabCodeQualityConverter_RepositoryPaths(t *testing.T) {
+	t.Setenv("CI_PROJECT_DIR", "")
+	input := "../../../../hdf-converters/converters/checkov-to-hdf/fixtures/expected/multi-framework.json.hdf.json"
+	out := filepath.Join(t.TempDir(), "gl-code-quality-report.json")
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{"convert", "--from", "hdf", input, "--to", "gitlab-codequality", "--project-root", "/builds/g/p", "-o", out})
+	require.NoError(t, cmd.Execute())
+	raw, err := os.ReadFile(filepath.Clean(out))
+	require.NoError(t, err)
+	var issues []struct {
+		Location struct {
+			Path string `json:"path"`
+		} `json:"location"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &issues))
+	var paths []string
+	for _, i := range issues {
+		paths = append(paths, i.Location.Path)
+	}
+	assert.Equal(t, []string{"main.tf", "Dockerfile", "Dockerfile"}, paths)
+}

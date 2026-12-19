@@ -129,9 +129,9 @@ func TestGitLabCodeQualityWrapper(t *testing.T) {
 	}
 }
 
-// The SAST wrapper passes --project-root through; Dependency Scanning, which
-// writes only GitLab's own locations, takes none.
-func TestGitLabWrappers_ProjectRootOnlyForSAST(t *testing.T) {
+// The SAST and Code Quality wrappers pass --project-root through; Dependency
+// Scanning, which writes only GitLab's own locations, takes none.
+func TestGitLabWrappers_ProjectRootForSASTAndCodeQuality(t *testing.T) {
 	const input = `{"generator":{"name":"t","version":"1"},"baselines":[{"name":"a","requirements":[
 {"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
 "sourceLocation":{"ref":"file:///builds/g/p/src/a.go","line":2},
@@ -172,4 +172,14 @@ func TestGitLabWrappers_ProjectRootOnlyForSAST(t *testing.T) {
 	if _, ok := ds.(ProjectRootSetter); ok {
 		t.Error("Dependency Scanning takes no project root")
 	}
+	cq, err := GetConverter("hdf", "gitlab-codequality")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cq.(ProjectRootSetter).SetProjectRoot("/builds/g/p")
+	out, err := cq.Convert([]byte(input))
+	if err != nil || !strings.Contains(string(out), `"path": "src/a.go"`) {
+		t.Errorf("Code Quality with a root: %s %v", out, err)
+	}
+	cq.(ProjectRootSetter).SetProjectRoot("")
 }

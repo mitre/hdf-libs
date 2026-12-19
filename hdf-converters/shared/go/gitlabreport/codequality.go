@@ -28,6 +28,8 @@ var codeQualityLevels = []string{"info", "minor", "major", "critical", "blocker"
 type CodeQualityReport struct {
 	Issues  []interface{}
 	Skipped map[string]int
+	// Rerooted counts the issues whose absolute path was written as repo-relative.
+	Rerooted int
 }
 
 // ExportCodeQuality builds a GitLab Code Quality report (ADR-0027 §8), checks it
@@ -37,7 +39,7 @@ func ExportCodeQuality(input []byte, converterName string, opts Options) ([]byte
 	if opts.Version != "" {
 		return nil, fmt.Errorf("%s: GitLab Code Quality has no schema versions; drop %q", converterName, "@"+opts.Version)
 	}
-	report, err := BuildCodeQuality(input, converterName, opts.Baseline)
+	report, err := BuildCodeQuality(input, converterName, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -45,19 +47,22 @@ func ExportCodeQuality(input []byte, converterName string, opts Options) ([]byte
 		return nil, fmt.Errorf("%s: the report does not meet GitLab's Code Quality field table: %w", converterName, err)
 	}
 	warnSkipped(converterName, report.Skipped)
+	warnRerooted(converterName, report.Rerooted, opts.ProjectRoot)
 	return exportmap.EncodeDocument(report.Issues)
 }
 
 // BuildCodeQuality assembles a Code Quality report without checking it: one
 // issue per place a requirement failed, written once per fingerprint.
-func BuildCodeQuality(input []byte, converterName, baseline string) (CodeQualityReport, error) {
-	doc, _, considered, err := selection(input, converterName, baseline)
+func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQualityReport, error) {
+	doc, _, considered, err := selection(input, converterName, opts.Baseline)
 	if err != nil {
 		return CodeQualityReport{}, err
 	}
 	report := CodeQualityReport{Issues: []interface{}{}, Skipped: map[string]int{}}
 	seen := map[string]bool{}
 	kind := recordKind(doc)
+	generator, _ := exportmap.AsMap(doc["generator"])
+	paths := pathRule{refsAreFiles: !slices.Contains(configPathGenerators, exportmap.GetStr(generator, "name")), root: opts.ProjectRoot}
 	for _, f := range considered {
 		if f.cleared != "" {
 			continue
@@ -66,20 +71,21 @@ func BuildCodeQuality(input []byte, converterName, baseline string) (CodeQuality
 		if kind != "" {
 			origin = originVulnerability(f.req, kind)
 		}
-		report.add(f, codeQualitySeverities[severity(f.req, origin)], seen)
+		report.add(f, codeQualitySeverities[severity(f.req, origin)], seen, paths)
 	}
 	return report, nil
 }
 
 // add writes an issue for each place of f's requirement that has a file and a
 // line, once per fingerprint, and counts the places it cannot write.
-func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[string]bool) {
+func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[string]bool, paths pathRule) {
 	id := exportmap.GetStr(f.req, "id")
-	for _, p := range places(f.req) {
-		path := repoPath(p.file)
+	for _, p := range pathPlaces(places(f.req)) {
+		file, moved, reason := repoFile(p.file, paths.refsAreFiles, paths.root)
+		path := repoPath(file)
 		switch {
-		case path == "":
-			r.Skipped[SkipNoFile]++
+		case reason != "":
+			r.Skipped[reason]++
 			continue
 		case !isLine(p.start):
 			r.Skipped[SkipNoLine]++
@@ -94,6 +100,9 @@ func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[
 			continue
 		}
 		seen[fingerprint] = true
+		if moved {
+			r.Rerooted++
+		}
 		lines := map[string]interface{}{"begin": p.start}
 		if isLine(p.end) {
 			lines["end"] = p.end
@@ -106,6 +115,25 @@ func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[
 			"location":    map[string]interface{}{"path": path, "lines": lines},
 		})
 	}
+}
+
+// pathRule is how a document's refs become repository paths (ADR-0027 §2).
+type pathRule struct {
+	refsAreFiles bool
+	root         string
+}
+
+// pathPlaces are the places with each newline-joined ref split into one per path.
+func pathPlaces(in []place) []place {
+	var out []place
+	for _, p := range in {
+		for _, ref := range splitPaths(p.file) {
+			q := p
+			q.file = ref
+			out = append(out, q)
+		}
+	}
+	return out
 }
 
 // repoPath drops the leading "./" GitLab's field table forbids and keeps every

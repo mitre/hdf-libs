@@ -19,6 +19,8 @@ func (c *hdfToGitLabCodeQualityConverter) SetOutputVersion(v string) { c.opts.Ve
 
 func (c *hdfToGitLabCodeQualityConverter) SetBaseline(name string) { c.opts.Baseline = name }
 
+func (c *hdfToGitLabCodeQualityConverter) SetProjectRoot(root string) { c.opts.ProjectRoot = root }
+
 func (c *hdfToGitLabCodeQualityConverter) Convert(input []byte) ([]byte, error) {
 	out, err := hdftogitlabcodequality.ConvertHDFToGitLabCodeQuality(input, c.opts)
 	if err != nil {

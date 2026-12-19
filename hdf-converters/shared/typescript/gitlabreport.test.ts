@@ -999,11 +999,12 @@ describe('Code Quality', () => {
     ['./src/a.py', 'src/a.py'],
     ['././src/a.py', 'src/a.py'],
     ['src/./a.py', 'src/./a.py'],
-    ['/main.tf', '/main.tf'],
-    ['file:///w/pnpm.yml', 'file:///w/pnpm.yml'],
+    ['/main.tf', 'main.tf'],
+    ['file:///w/pnpm.yml', 'pnpm.yml'],
+    ['/w/lib/b.go', 'lib/b.go'],
     ['../up.py', '../up.py'],
   ])('writes path %s as %s', async (input, want) => {
-    const [issue] = await issuesOf(results(failed('R', at(input, 5))));
+    const [issue] = await issuesOf(results(failed('R', at(input, 5))), { projectRoot: '/w' });
     expect((issue?.location as Obj).path).toBe(want);
     expect(issue?.fingerprint).toBe(fingerprintOf('test', 'R', want, '5', 'R'));
   });
@@ -1052,6 +1053,32 @@ describe('Code Quality', () => {
     const got = await issuesOf(build());
     expect(got).toHaveLength(1);
     expect(got[0]?.severity).toBe(want);
+  });
+
+  it('skips what is not a file and names a path written as repo-relative', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const got = await issuesOf(
+      results(
+        failed('URL', at('https://example.com/login', 1)),
+        failed('ARN', at('arn:aws:config:us-east-1:123456789012:config-rule/config-rule-7hytm9', 1)),
+        failed('ABS', at('/home/runner/work/x/src/a.py', 2))
+      )
+    );
+    expect(got.map((i) => (i.location as Obj).path)).toEqual(['home/runner/work/x/src/a.py']);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 2 with a location that is not a file');
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given'
+    );
+  });
+
+  it("reads ScoutSuite's configuration paths as not files", async () => {
+    const document = { ...results(failed('TRAIL', at('cloudtrail.regions.id.trails.id', 1))), generator: { name: 'scoutsuite-to-hdf', version: '1.0.0' } };
+    expect(await issuesOf(document)).toEqual([]);
+  });
+
+  it('writes one issue per path a ref joins with newlines', async () => {
+    const got = await issuesOf(results(failed('R', at('BlabController.java\nIgnoreCommand.java\nIgnoreCommand.java', 9))));
+    expect(got.map((i) => (i.location as Obj).path)).toEqual(['BlabController.java', 'IgnoreCommand.java']);
   });
 
   it('writes every baseline, or the one named', async () => {

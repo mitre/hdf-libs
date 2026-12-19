@@ -34,7 +34,7 @@ func TestGoldens(t *testing.T) {
 			out, err := ConvertHDFToGitLabCodeQuality(input, gitlabreport.Options{})
 			require.NoError(t, err)
 
-			built, err := gitlabreport.BuildCodeQuality(input, converterName, "")
+			built, err := gitlabreport.BuildCodeQuality(input, converterName, gitlabreport.Options{})
 			require.NoError(t, err)
 			assert.Len(t, built.Issues, c.issues)
 			assert.Equal(t, c.skipped, built.Skipped)
