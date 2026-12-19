@@ -240,7 +240,7 @@ function parseXsd(name: string): XsdNode {
 // The sorted union of the paths both schemas admit under the coverage roots.
 function walkXccdfSchemas(): string[] {
   const union = new Set<string>();
-  for (const name of ['xccdf-1.1.4.xsd', 'xccdf_1.2.xsd']) {
+  for (const name of ['xccdf-1.1.4/xccdf-1.1.4.xsd', 'xccdf_1.2.xsd']) {
     const walker = new XsdWalker(parseXsd(name), XCCDF_COVERAGE_ROOTS);
     for (const root of XCCDF_COVERAGE_ROOTS) {
       walker.walkRoot(root);

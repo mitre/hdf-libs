@@ -40,7 +40,7 @@
 
     <!-- Import base XML namespace -->
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace"
-        schemaLocation="https://www.w3.org/2009/01/xml.xsd">
+       schemaLocation="xml.xsd">
         <xsd:annotation>
             <xsd:documentation xml:lang="en">
                 Import the XML namespace because this schema uses
@@ -51,7 +51,7 @@
 
     <!-- Import Dublin Core metadata namespace -->
     <xsd:import namespace="http://purl.org/dc/elements/1.1/" 
-        schemaLocation="http://dublincore.org/schemas/xmls/qdc/2008/02/11/dc.xsd">
+      schemaLocation="simpledc20021212.xsd">
         <xsd:annotation>
             <xsd:documentation xml:lang="en">
               Import the simple Dublin Core namespace because this
@@ -114,7 +114,7 @@
 
     <!-- Import CPE 2.0 Language namespace -->
     <xsd:import namespace="http://cpe.mitre.org/language/2.0"
-                schemaLocation="/schema/cpe/2.1/cpe-language_2.1.xsd">
+                schemaLocation="cpe-language_2.0.xsd">
         <xsd:annotation>
             <xsd:documentation xml:lang="en">
                 Import the Common Platform Enumeration language schema, 

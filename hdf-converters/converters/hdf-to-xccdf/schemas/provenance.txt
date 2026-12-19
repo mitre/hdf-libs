@@ -43,27 +43,57 @@ every leg.
 
 CKL was evaluated and excluded — DISA publishes no authoritative `.ckl` XSD.
 
-## `xccdf-1.1.4.xsd`
+## `xccdf-1.1.4/`: NIST's XCCDF 1.1.4 schema bundle
 
-| file | source | SHA-256 as retrieved | modified? | local SHA-256 |
-|---|---|---|---|---|
-| `xccdf-1.1.4.xsd` | https://csrc.nist.gov/schema/xccdf/1.1.4/xccdf-1.1.4.xsd | `d3db163244693d76d6a0899e05d0b2cc0cbffdbe744a0713d737c39e00595a78` | byte-identical | `d3db163244693d76d6a0899e05d0b2cc0cbffdbe744a0713d737c39e00595a78` |
+The nine members of
+https://csrc.nist.gov/schema/xccdf/1.1.4/xccdf-1.1.4-schema-bundle-20071011.zip,
+byte for byte, retrieved 2026-11-23. SHA-256 of the zip as retrieved:
+`9fa7bcbac4fef7e288d26073c59fa9bce44a681d7a02f56a48a3da17327c38c7` (the same
+hash recorded for it on 2026-10-28 and 2026-11-20).
 
-Retrieved 2026-10-28 (server `Last-Modified: Sun, 29 Sep 2024 23:20:59 GMT`).
+| member | bytes | line endings | SHA-256 |
+|---|---|---|---|
+| `xccdf-1.1.4.xsd` | 93,782 | CRLF | `bf0c4a1bf2bf44856a1ba22ed59e273f3b5180d0927d1381c04f70d37c97759e` |
+| `xccdfp-1.1.xsd` | 12,517 | CRLF | `e59f22b2371558edbab4834404f136ca35918f57704c7575b8c043b96b98b18c` |
+| `platform-0.2.3.xsd` | 19,493 | CRLF | `a9dd947b6bd9071361b8a9ea907567637f907da8b19be48de61f0b1408b59480` |
+| `cpe-1.0.xsd` | 7,237 | CRLF | `74fa3268b2b9fcf36a427f1c1cf55cc416773ac589d023c432bdf7b006fd4d1c` |
+| `cpe-language_2.0.xsd` | 8,325 | CRLF | `fe913b0a157dec5a8b7f61375606c49f8831174b91747a369e22d898a9f60585` |
+| `simpledc20021212.xsd` | 2,779 | LF | `69a5535c19b69bc0cbe7f483c561e0335e65f36b5ec1067695fb81a2aa51d8e7` |
+| `xml.xsd` | 4,726 | LF | `0ed94db44402526e7a683424d0bd4b65e5bc50e65d9b9a762b11b30bae06d0c8` |
+| `XMLSchema.dtd` | 16,018 | LF | `c69f01c9bc174fef53908e322e8e294b1f54f9f3430242b02ad8237322eae4b1` |
+| `datatypes.dtd` | 6,357 | LF | `6946432ca7af2e9584f91b48564111fd2c73c8debbbcd9a0e3f5ddd382eeb51c` |
+
 Schema version 1.1.4.3, dated 2007-10-10 in its own annotation. DISA ships its
-STIG benchmarks as XCCDF 1.1, so this is vendored for the input side of
-`xccdf-results-to-hdf`, to be walked as plain XML. It is not used to validate any
-output and is not handed to libxml2.
+manual STIG benchmarks as XCCDF 1.1, so this is the schema for the input side
+of `xccdf-results-to-hdf`. It has two uses there: the coverage test walks
+`xccdf-1.1.4.xsd` as plain XML, and the schema validation tests compile it
+(Go through `shared/go/xsdvalidate`, TypeScript through
+`shared/typescript/xsd-validation.ts`). It is not used to validate any output.
 
-**Line endings:** NIST publishes it with CRLF on every line (2,012 of 2,012).
-They are kept; `.gitattributes` marks this directory `-text`, and the hash above
-is of the CRLF bytes.
+**Nothing is rewritten.** Every import in the bundle names a file beside it,
+so the schema compiles with no network as published. `xml.xsd` carries a
+DOCTYPE naming `XMLSchema.dtd`, which names `datatypes.dtd`; both DTDs are
+members and are kept. Line endings are kept as published; `.gitattributes`
+marks this directory `-text`, and the hashes above are of the bytes as they
+sit here.
 
-**Imports left as published:** it imports `xml.xsd` and the Dublin Core schema
-by absolute URL, and `platform-0.2.3.xsd`, `xccdfp-1.1.xsd`, `cpe-1.0.xsd` and
-`/schema/cpe/2.1/cpe-language_2.1.xsd` by relative or server-root path. None of
-those companions is vendored and no `schemaLocation` is rewritten, because
-nothing compiles this schema.
+**Its own directory**, because the bundle's `xml.xsd` (2004) is not the 2009
+`xml.xsd` that sits beside `xccdf_1.2.xsd`.
+
+**`provenance.json` in that directory** lists each member with the zip as its
+`source`, the member's path as `archive_member` and the zip's hash as
+`archive_sha256`; the opt-in network check downloads the zip and compares
+both.
+
+**It replaces the single file.** Until 2026-11-23 this directory held NIST's
+standalone `xccdf-1.1.4.xsd`
+(https://csrc.nist.gov/schema/xccdf/1.1.4/xccdf-1.1.4.xsd, SHA-256
+`d3db163244693d76d6a0899e05d0b2cc0cbffdbe744a0713d737c39e00595a78`), which
+imports its companions by web address and server path and so could not
+compile offline. The bundle's copy differs from it in three `schemaLocation`
+values only (lines 43, 54 and 117: `xml.xsd`, the Dublin Core schema and the
+CPE language schema). One copy is kept, the bundle's (owner decision
+2026-11-23).
 
 **Not the `mitre/cis-bench` copy:** `cis-bench/schemas/xccdf-1.1.4.xsd` has LF
 line endings, trailing whitespace stripped from 179 lines and the final blank

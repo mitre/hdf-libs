@@ -200,7 +200,10 @@ in `check/@system`); on other families `@system` is the check language and is no
 A test in each language fails when the schemas allow something the converter neither maps nor explicitly skips:
 
 1. NIST's `xccdf-1.1.4.xsd` is vendored, byte for byte (CRLF; `.gitattributes` already marks schemas `-text`),
-   beside the existing `xccdf_1.2.xsd` under `hdf-to-xccdf/schemas/`, with provenance.
+   under `hdf-to-xccdf/schemas/`, with provenance. It was first the single file NIST publishes, beside
+   `xccdf_1.2.xsd`; since 2026-11-23 it is the copy in NIST's complete bundle for that release, in
+   `hdf-to-xccdf/schemas/xccdf-1.1.4/`, whose imports resolve to files beside it, so the same file is walked here
+   and compiled by the schema validation tests.
 2. One shared allowlist, `hdf-converters/converters/xccdf-results-to-hdf/fixtures/xccdf-coverage.json`, read by both
    suites. Keys are prefix-free local-name paths in the walker's output form (`Rule/check/check-content-ref/@href`,
    `Rule/ident/@*`, `Rule/metadata/*`), never type names, because inherited fields repeat under `Group`, `Rule` and

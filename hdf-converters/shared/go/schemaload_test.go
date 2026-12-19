@@ -1,8 +1,11 @@
 package shared_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -49,6 +52,137 @@ type provenanceEntry struct {
 	Retrieved      string `json:"retrieved"`
 	Modified       string `json:"modified,omitempty"`
 	UpstreamSHA256 string `json:"upstream_sha256,omitempty"`
+	// ArchiveMember is set when Source names a zip: the path of this file
+	// inside it. ArchiveSHA256 is then the hash of the zip as retrieved.
+	ArchiveMember string `json:"archive_member,omitempty"`
+	ArchiveSHA256 string `json:"archive_sha256,omitempty"`
+}
+
+// archiveFieldsProblem reports an entry that names an archive member without
+// the archive's hash, or the hash without a member; "" when the pair is whole.
+func archiveFieldsProblem(e provenanceEntry) string {
+	switch {
+	case e.ArchiveMember != "" && e.ArchiveSHA256 == "":
+		return "archive_member is set but archive_sha256 is not"
+	case e.ArchiveMember == "" && e.ArchiveSHA256 != "":
+		return "archive_sha256 is set but archive_member is not"
+	}
+	return ""
+}
+
+// maxArchiveMemberBytes bounds how much of one zip member is read. The largest
+// member of NIST's XCCDF 1.1.4 bundle is far below it.
+const maxArchiveMemberBytes = 8 << 20
+
+// verifyArchiveEntry checks a retrieved archive against an entry: the archive
+// must hash to archive_sha256 and its member to want.
+func verifyArchiveEntry(archive []byte, e provenanceEntry, want string) error {
+	if got := fmt.Sprintf("%x", sha256.Sum256(archive)); got != e.ArchiveSHA256 {
+		return fmt.Errorf("archive hashes to %s, archive_sha256 records %s", got, e.ArchiveSHA256)
+	}
+	got, err := archiveMemberSHA256(archive, e.ArchiveMember)
+	if err != nil {
+		return err
+	}
+	if got != want {
+		return fmt.Errorf("archive member %s hashes to %s, provenance records %s", e.ArchiveMember, got, want)
+	}
+	return nil
+}
+
+// archiveMemberSHA256 returns the SHA-256 of one member of a zip.
+func archiveMemberSHA256(archive []byte, member string) (string, error) {
+	r, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return "", fmt.Errorf("reading the archive: %w", err)
+	}
+	f, err := r.Open(member)
+	if err != nil {
+		return "", fmt.Errorf("archive member %s: %w", member, err)
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	n, err := io.CopyN(h, f, maxArchiveMemberBytes+1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("archive member %s: %w", member, err)
+	}
+	if n > maxArchiveMemberBytes {
+		return "", fmt.Errorf("archive member %s exceeds %d bytes", member, maxArchiveMemberBytes)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+func zipOf(t *testing.T, members map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for name, body := range members {
+		f, err := w.Create(name)
+		require.NoError(t, err)
+		_, err = f.Write([]byte(body))
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.Close())
+	return buf.Bytes()
+}
+
+// A vendored file that came out of an archive is checked against the archive:
+// the member's bytes must hash to what was recorded, a member the archive does
+// not hold is an error, and bytes that are not a zip are an error.
+func TestSchemaLoadArchiveMemberHash(t *testing.T) {
+	archive := zipOf(t, map[string]string{"a.xsd": "alpha", "b.dtd": "beta"})
+
+	got, err := archiveMemberSHA256(archive, "a.xsd")
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf("%x", sha256.Sum256([]byte("alpha"))), got)
+
+	other, err := archiveMemberSHA256(archive, "b.dtd")
+	require.NoError(t, err)
+	assert.NotEqual(t, got, other, "each member hashes its own bytes")
+
+	_, err = archiveMemberSHA256(archive, "absent.xsd")
+	require.ErrorContains(t, err, "absent.xsd")
+
+	_, err = archiveMemberSHA256([]byte("not a zip"), "a.xsd")
+	require.Error(t, err)
+}
+
+// A member larger than the read bound is refused rather than hashed.
+func TestSchemaLoadArchiveMemberOverLimit(t *testing.T) {
+	archive := zipOf(t, map[string]string{"big.xsd": strings.Repeat("x", maxArchiveMemberBytes+1)})
+	_, err := archiveMemberSHA256(archive, "big.xsd")
+	require.ErrorContains(t, err, "exceeds")
+}
+
+// A retrieved archive is accepted only when both recorded hashes match and the
+// member exists.
+func TestSchemaLoadArchiveEntryVerification(t *testing.T) {
+	archive := zipOf(t, map[string]string{"a.xsd": "alpha"})
+	archiveHash := fmt.Sprintf("%x", sha256.Sum256(archive))
+	memberHash := fmt.Sprintf("%x", sha256.Sum256([]byte("alpha")))
+	wrong := strings.Repeat("0", 64)
+	entry := provenanceEntry{File: "a.xsd", ArchiveMember: "a.xsd", ArchiveSHA256: archiveHash}
+
+	require.NoError(t, verifyArchiveEntry(archive, entry, memberHash))
+
+	badArchive := entry
+	badArchive.ArchiveSHA256 = wrong
+	require.ErrorContains(t, verifyArchiveEntry(archive, badArchive, memberHash), "archive_sha256")
+
+	require.ErrorContains(t, verifyArchiveEntry(archive, entry, wrong), "member a.xsd")
+
+	missing := entry
+	missing.ArchiveMember = "absent.xsd"
+	require.ErrorContains(t, verifyArchiveEntry(archive, missing, memberHash), "absent.xsd")
+}
+
+// The two archive fields travel together: a member with no archive hash leaves
+// the archive unverified, and an archive hash with no member names nothing.
+func TestSchemaLoadArchiveFieldsTravelTogether(t *testing.T) {
+	assert.Empty(t, archiveFieldsProblem(provenanceEntry{File: "plain.xsd"}))
+	assert.Empty(t, archiveFieldsProblem(provenanceEntry{File: "m.xsd", ArchiveMember: "m.xsd", ArchiveSHA256: "ab"}))
+	assert.Contains(t, archiveFieldsProblem(provenanceEntry{File: "m.xsd", ArchiveMember: "m.xsd"}), "archive_sha256")
+	assert.Contains(t, archiveFieldsProblem(provenanceEntry{File: "m.xsd", ArchiveSHA256: "ab"}), "archive_member")
 }
 
 type provenanceDoc struct {
@@ -228,6 +362,7 @@ func TestSchemaLoadEveryProvenanceEntryHashesAsRecorded(t *testing.T) {
 		for _, e := range doc.Schemas {
 			t.Run(label+"/"+e.File, func(t *testing.T) {
 				require.NotEmpty(t, e.Source, "no source URL recorded")
+				require.Empty(t, archiveFieldsProblem(e))
 				raw, err := os.ReadFile(filepath.Join(dir, e.File)) // #nosec G304 -- repo-relative
 				require.NoError(t, err, "provenance.json names a file that is not there")
 				assert.Equal(t, e.SHA256, fmt.Sprintf("%x", sha256.Sum256(raw)),
@@ -453,6 +588,11 @@ func TestSchemaLoadProvenanceSourcesStillResolve(t *testing.T) {
 				require.Equal(t, http.StatusOK, resp.StatusCode)
 				body, err := io.ReadAll(resp.Body)
 				require.NoError(t, err)
+				if e.ArchiveMember != "" {
+					require.NoError(t, verifyArchiveEntry(body, e, want),
+						"upstream no longer serves the archive recorded in provenance.json")
+					return
+				}
 				assert.Equal(t, want, fmt.Sprintf("%x", sha256.Sum256(body)),
 					"upstream no longer serves the bytes recorded in provenance.json")
 			})
