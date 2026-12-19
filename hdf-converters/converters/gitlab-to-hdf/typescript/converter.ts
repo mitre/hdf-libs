@@ -417,10 +417,12 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
 
   const baselineTitle = `GitLab ${label} Security Scan`;
 
+  let summary = `Scanner: ${meta.scannerName}`;
+  if (meta.scannerVersion) summary += ` v${meta.scannerVersion}`;
   const baseline: EvaluatedBaseline = createMinimalBaseline('GitLab Security Scan', requirements, {
     resultsChecksum,
     title: baselineTitle,
-    summary: `Scanner: ${meta.scannerName}${meta.scannerVersion ? ` v${meta.scannerVersion}` : ''}`,
+    summary,
   }) as EvaluatedBaseline;
 
   const tool: Tool = {
