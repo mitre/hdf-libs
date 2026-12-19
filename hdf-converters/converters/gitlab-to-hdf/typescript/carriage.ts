@@ -4,16 +4,35 @@
  * in extensions.passthrough.gitlab, and a requirement hdf-to-gitlab-* carried in
  * details["hdf"]. Mirrors go/carriage.go.
  */
-import type { AffectedPackage, EvaluatedRequirement, Extensions } from '@mitre/hdf-schema';
+import { Ecosystem, type AffectedPackage, type EvaluatedRequirement, type Extensions } from '@mitre/hdf-schema';
 import { validateResults } from '@mitre/hdf-validators';
 import { emitConverterWarning, parseHdf } from '../../../shared/typescript/converterutil.js';
 import ecosystems from '../go/ecosystems.json';
 
-type Ecosystem = NonNullable<AffectedPackage['ecosystem']>;
-// Maps, not object lookups: a report's names are untrusted, and "constructor"
-// must not find Object.prototype's.
-const PACKAGE_MANAGERS = new Map(Object.entries(ecosystems.packageManagers)) as ReadonlyMap<string, Ecosystem>;
-const MANIFESTS = new Map(Object.entries(ecosystems.manifests)) as ReadonlyMap<string, Ecosystem>;
+const ECOSYSTEMS: ReadonlySet<string> = new Set(Object.values(Ecosystem));
+
+function isEcosystem(value: unknown): value is Ecosystem {
+  return typeof value === 'string' && ECOSYSTEMS.has(value) && value !== Ecosystem.Generic;
+}
+
+/**
+ * One of ecosystems.json's tables, each value checked as an HDF ecosystem other
+ * than generic. A Map, not an object lookup: a report's names are untrusted, and
+ * "constructor" must not find Object.prototype's.
+ */
+export function ecosystemTable(table: Record<string, unknown>): ReadonlyMap<string, Ecosystem> {
+  const out = new Map<string, Ecosystem>();
+  for (const [name, value] of Object.entries(table)) {
+    if (!isEcosystem(value)) {
+      throw new Error(`gitlab-to-hdf: ecosystems.json: ${name} maps to ${JSON.stringify(value)}, not an HDF ecosystem other than generic`);
+    }
+    out.set(name, value);
+  }
+  return out;
+}
+
+const PACKAGE_MANAGERS = ecosystemTable(ecosystems.packageManagers);
+const MANIFESTS = ecosystemTable(ecosystems.manifests);
 
 export interface CarriageLocation {
   file?: string;

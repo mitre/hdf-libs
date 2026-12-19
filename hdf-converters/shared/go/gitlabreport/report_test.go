@@ -1190,3 +1190,19 @@ func TestSAST_NewlineJoinedPathsAreOneFindingEach(t *testing.T) {
 	assert.Equal(t, "IgnoreCommand.java", fileOf(v[1]))
 	assert.NotEqual(t, v[0]["id"], v[1]["id"])
 }
+
+// Decision 2: an override that leaves the failure in place exports it at the
+// effective impact, here a POAM that re-scores 0.3 (Low) to 0.95 (Critical).
+func TestOverrides_StillFailingIsWrittenAtTheEffectiveImpact(t *testing.T) {
+	poam := failed("POAM", testhdf.Impact(0.3), func(r *hdf.EvaluatedRequirement) {
+		r.StatusOverrides = []hdf.StatusOverride{{
+			Type: hdf.Poam, Status: ptr(hdf.Failed), Impact: &hdf.ImpactOverride{Value: 0.95}, Reason: "fix scheduled",
+			AppliedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2099, 12, 31, 0, 0, 0, 0, time.UTC),
+			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
+		}}
+	})
+	v := vulns(t, export(t, SAST, testhdf.Results(poam), Options{}))
+	require.Len(t, v, 1)
+	assert.Equal(t, "Critical", v[0]["severity"])
+	assert.NotContains(t, v[0], "flags")
+}
