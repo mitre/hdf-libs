@@ -1,8 +1,10 @@
 {
   "extensions": {
     "passthrough": {
+      "benchmarkFamily": "cis",
       "benchmarkStatus": "draft",
       "benchmarkStatusDate": "2021-12-09",
+      "documentShape": "benchmark",
       "notices": [
         {
           "id": "terms-of-use",
@@ -63,7 +65,8 @@
           ],
           "title": "Level 2 (L2) - High Security/Sensitive Data Environment (limited functionality)"
         }
-      ]
+      ],
+      "xccdfVersion": "1.2"
     }
   },
   "generator": {

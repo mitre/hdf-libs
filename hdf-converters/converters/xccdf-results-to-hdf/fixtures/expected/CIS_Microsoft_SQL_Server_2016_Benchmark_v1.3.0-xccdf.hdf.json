@@ -1,8 +1,10 @@
 {
   "extensions": {
     "passthrough": {
+      "benchmarkFamily": "cis",
       "benchmarkStatus": "draft",
       "benchmarkStatusDate": "2021-04-22",
+      "documentShape": "benchmark",
       "notices": [
         {
           "id": "terms-of-use",
@@ -52,7 +54,8 @@
           ],
           "title": "Level 1 - AWS RDS"
         }
-      ]
+      ],
+      "xccdfVersion": "1.2"
     }
   },
   "generator": {

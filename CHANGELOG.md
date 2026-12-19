@@ -4,9 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`xmlRootOffset` (`@mitre/hdf-utilities`) gives the offset of an XML document's root start tag,** after the declaration, comments, processing instructions and DOCTYPE that may precede it, or -1 when there is no root element. It is the prologue scan `inspectXmlPrologue` already uses.
+- **`xccdf-results-to-hdf` identifies every document before reading it and records what it found.** One identification step per language (Go `Identify`, TypeScript `identifyXccdf`) decides the document's shape, its XCCDF version and its benchmark family, and every Baseline and results document now carries them under `extensions.passthrough`: `documentShape` (`benchmark`, `results`, `arf`), `xccdfVersion` (`1.1`, `1.2`) and `benchmarkFamily` (`disa-stig`, `cis`, `ssg`, `unknown`). DISA needs both a `release-info` plain-text and a `VulnDiscussion` in a rule description; CIS is the Benchmark id prefix or a `cisecurity.org` namespace in use; SCAP Security Guide is the id prefix or a ComplianceAsCode `version/@update`. The rules and one shared case file (`hdf-converters/shared/xccdf-identify-cases.json`) are ADR-0024 decision 6. No tag changes yet; later work scopes the tags to the family.
+- **BEHAVIOR CHANGE — `xccdf-results-to-hdf` refuses a document that matches two benchmark families, and the TypeScript converter now requires the XCCDF and ARF namespaces as the Go converter always has.** A file satisfying two families' rules fails with `XCCDF document matches more than one benchmark family` instead of being read under a guess; none exists in the measured corpora. TypeScript used to accept a `Benchmark` or `asset-report-collection` root in any namespace or none; it now answers `Input is not an XCCDF or ARF document`, and the format fingerprint in both languages no longer claims such a file. A `TestResult` with no `id` now makes a document results in both languages (Go read it as a benchmark and dropped the results).
+
 ### Changed
 
 - **Go toolchain floor raised to 1.27.5.** The `go` directive in `go.work`, every module's `go.mod` and the generated `hdf-schema/dist/go` module moved from 1.27.4 to 1.27.5, and `mise.lock` installs that release on every platform it covers, to pick up the standard-library fixes for four advisories govulncheck reports as reachable from `hdf-cli`: GO-2026-7052 (CPU in `httputil.ReverseProxy` forwarding many trailers), GO-2026-7051 (CPU in IDNA processing in `net/http`), GO-2026-7049 (an HTTPS-proxied HTTP/2 connection pooled under the target authority) and GO-2026-7038 (memory held by unused JSON decode errors in `encoding/json`). `hdf-cli` is the module the pre-commit gate scans, so they failed that gate and CI on any change. Go consumers need 1.27.5 or newer.
+
+### Fixed
+
+- **`@mitre/hdf-utilities` reads an XML document whose DOCTYPE internal subset holds `>` or `]>` inside a comment or a quoted literal.** `parseXml`, `parseXmlWithArrays` and `isValidXml` ran the well-formedness validator first, and it ended the DOCTYPE at the first `>` it met, so a document the parser itself reads (and Go's decoder reads) was refused with `Invalid XML`. The DOCTYPE is now set aside for that validation only; the element content is still validated and the parser still receives the original text. Every TypeScript XML converter is affected.
 
 ## [3.9.0] - 2026-12-06
 

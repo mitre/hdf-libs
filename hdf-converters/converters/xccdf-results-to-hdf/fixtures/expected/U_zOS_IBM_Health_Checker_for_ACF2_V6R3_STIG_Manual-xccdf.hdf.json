@@ -2,10 +2,12 @@
   "extensions": {
     "passthrough": {
       "benchmarkDate": "23 Nov 2022",
+      "benchmarkFamily": "disa-stig",
       "benchmarkRelease": "3",
       "benchmarkStatus": "accepted",
       "benchmarkStatusDate": "2022-10-06",
       "conventionsVersion": "1.10.0",
+      "documentShape": "benchmark",
       "generatorVersion": "3.4.0.34222",
       "notices": [
         {
@@ -89,7 +91,8 @@
       ],
       "publisher": "DISA",
       "releaseInfo": "Release: 3 Benchmark Date: 23 Nov 2022",
-      "source": "STIG.DOD.MIL"
+      "source": "STIG.DOD.MIL",
+      "xccdfVersion": "1.1"
     }
   },
   "generator": {

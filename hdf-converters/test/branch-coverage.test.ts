@@ -1036,7 +1036,7 @@ describe('XCCDF branch coverage', () => {
     const endTime = opts.hasEndTime !== false ? 'end-time="2025-01-01T01:00:00"' : '';
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test-benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test-benchmark">
         ${titleEl}
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="high">
@@ -1048,7 +1048,7 @@ describe('XCCDF branch coverage', () => {
             <check system="C-1"><check-content>Verify the setting</check-content></check>
           </Rule>
         </Group>
-        <TestResult id="TR-1" ${startTime} ${endTime}>
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" ${startTime} ${endTime}>
           ${targetEl}
           ${targetAddr}
           ${rrXml}
@@ -1143,7 +1143,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should convert benchmark-only to baseline', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark_v1">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark_v1">
         <title>Test Benchmark</title>
         <description>Benchmark description</description>
         <version>1.0</version>
@@ -1165,7 +1165,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark rule with no severity', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1">
@@ -1180,7 +1180,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark rule with no description', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="low">
@@ -1195,7 +1195,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark rule with no version (fallback to rule id)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="medium">
@@ -1209,7 +1209,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark with top-level rules (not in groups)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Rule id="top_rule_1" severity="high">
           <title>Top Level Rule</title>
@@ -1224,7 +1224,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark rule with no fixtext', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="medium">
@@ -1242,7 +1242,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark rule with no check-content', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="medium">
@@ -1259,7 +1259,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark rule with no idents (no CCI)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="medium">
@@ -1275,7 +1275,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark rule with string fixtext (not object)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="medium">
@@ -1293,7 +1293,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle convertXccdfToHdf auto-detect for benchmark', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Auto-detect Benchmark</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low"><title>R1</title><version>SV-001</version></Rule>
@@ -1311,7 +1311,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark with rule that has no id (skipped)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule severity="medium">
@@ -1330,7 +1330,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle description with VulnDiscussion XML tags (not entity-encoded)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Group 1</title>
           <Rule id="rule_1" severity="medium">
@@ -1351,7 +1351,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should throw when results input has no TestResult', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test"><title>T</title></Benchmark>`;
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test"><title>T</title></Benchmark>`;
     await expect(convertXccdfResultsToHdf(xml)).rejects.toThrow('benchmark');
   });
 
@@ -1374,7 +1374,7 @@ describe('XCCDF branch coverage', () => {
 
   it('should handle benchmark with no id (kebabCase fallback)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark>
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2">
         <title>No ID Benchmark</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low"><title>R1</title><version>SV-001</version></Rule>
@@ -1865,13 +1865,13 @@ describe('Netsparker branch coverage', () => {
 describe('XCCDF ARF branch coverage', () => {
   it('should handle minimal ARF document with TestResult', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <report-requests>
           <report-request id="rr1">
             <content>
               <data-stream-collection>
                 <component id="comp1">
-                  <Benchmark id="test-benchmark">
+                  <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test-benchmark">
                     <title>Test Benchmark</title>
                     <Group id="G-1"><title>Group 1</title>
                       <Rule id="rule_1" severity="high">
@@ -1910,7 +1910,7 @@ describe('XCCDF ARF branch coverage', () => {
         <reports>
           <report id="report1">
             <content>
-              <TestResult id="TR-1" start-time="2025-01-01T00:00:00" end-time="2025-01-01T01:00:00">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00" end-time="2025-01-01T01:00:00">
                 <target>test-host</target>
                 <target-address>10.0.0.1</target-address>
                 <rule-result idref="rule_1"><result>fail</result></rule-result>
@@ -1927,11 +1927,11 @@ describe('XCCDF ARF branch coverage', () => {
 
   it('should handle ARF with no Benchmark in data-stream-collection', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="report1">
             <content>
-              <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
                 <target>host1</target>
                 <rule-result idref="unknown_rule"><result>pass</result></rule-result>
               </TestResult>
@@ -1945,11 +1945,11 @@ describe('XCCDF ARF branch coverage', () => {
 
   it('should auto-detect ARF format via convertXccdfToHdf', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="report1">
             <content>
-              <TestResult id="TR-1">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1">
                 <target>host1</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
@@ -1963,7 +1963,7 @@ describe('XCCDF ARF branch coverage', () => {
 
   it('should handle ARF with asset without computing-device', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <assets>
           <asset id="asset1"/>
         </assets>
@@ -1975,7 +1975,7 @@ describe('XCCDF ARF branch coverage', () => {
         <reports>
           <report id="report1">
             <content>
-              <TestResult id="TR-1">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1">
                 <target>host1</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
@@ -1989,7 +1989,7 @@ describe('XCCDF ARF branch coverage', () => {
 
   it('should handle ARF with connection having only IPv6', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <assets>
           <asset id="asset1">
             <computing-device>
@@ -2010,7 +2010,7 @@ describe('XCCDF ARF branch coverage', () => {
         <reports>
           <report id="report1">
             <content>
-              <TestResult id="TR-1">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1">
                 <target>host1</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
@@ -2024,7 +2024,7 @@ describe('XCCDF ARF branch coverage', () => {
 
   it('should handle ARF with loopback MAC (skipped)', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <assets>
           <asset id="asset1">
             <computing-device>
@@ -2045,7 +2045,7 @@ describe('XCCDF ARF branch coverage', () => {
         <reports>
           <report id="report1">
             <content>
-              <TestResult id="TR-1" start-time="2025-01-01T00:00:00" end-time="2025-01-01T00:30:00">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00" end-time="2025-01-01T00:30:00">
                 <target>host1</target>
                 <rule-result idref="rule_1"><result>fail</result></rule-result>
               </TestResult>
@@ -2064,7 +2064,7 @@ describe('XCCDF ARF branch coverage', () => {
 describe('XCCDF check-content branch coverage', () => {
   it('should handle benchmark rule with check element but no check-content', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low">
@@ -2080,7 +2080,7 @@ describe('XCCDF check-content branch coverage', () => {
 
   it('should handle rule-result with no result value', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="medium">
@@ -2088,7 +2088,7 @@ describe('XCCDF check-content branch coverage', () => {
             <version>SV-001</version>
           </Rule>
         </Group>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
           <target>host</target>
           <rule-result idref="rule_1"><result/></rule-result>
         </TestResult>
@@ -2100,7 +2100,7 @@ describe('XCCDF check-content branch coverage', () => {
 
   it('should handle benchmark with entity-encoded VulnDiscussion', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="medium">
@@ -3230,7 +3230,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
   it('should handle check-content as array with #text object — L901', async () => {
     // XCCDF where check-content parses as array of objects with #text
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="medium">
@@ -3249,7 +3249,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle rule-result with severity override — L767', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low">
@@ -3257,7 +3257,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
             <version>SV-001</version>
           </Rule>
         </Group>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00" end-time="2025-01-01T01:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00" end-time="2025-01-01T01:00:00">
           <target>host</target>
           <rule-result idref="rule_1" severity="high"><result>fail</result></rule-result>
         </TestResult>
@@ -3269,7 +3269,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle results with no start-time but has end-time (no duration) — L385-390', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low">
@@ -3277,7 +3277,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
             <version>SV-001</version>
           </Rule>
         </Group>
-        <TestResult id="TR-1" end-time="2025-01-01T01:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" end-time="2025-01-01T01:00:00">
           <target>host</target>
           <rule-result idref="rule_1"><result>pass</result></rule-result>
         </TestResult>
@@ -3289,7 +3289,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle rule-result with no description in rule def — L771-777', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="medium">
@@ -3297,7 +3297,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
             <version>SV-001</version>
           </Rule>
         </Group>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
           <target>host</target>
           <rule-result idref="rule_1"><result>pass</result></rule-result>
         </TestResult>
@@ -3309,9 +3309,9 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle rule-result with no matching rule and no severity — L761-768', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
           <target>host</target>
           <rule-result idref="nonexistent"><result>fail</result></rule-result>
         </TestResult>
@@ -3324,7 +3324,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle ARF with empty reports (throws) — L644', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="report1">
             <content>
@@ -3338,11 +3338,11 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle ARF with report that has no targets — L817', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="report1">
             <content>
-              <TestResult id="TR-1">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1">
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
             </content>
@@ -3355,7 +3355,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle benchmark top-level rule with no id (skipped) — L440', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Rule severity="medium">
           <title>No ID Top Rule</title>
@@ -3373,7 +3373,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
   it('should handle benchmark rule with title as #text object — L846', async () => {
     // This hits extractText where field is an object with #text
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low">
@@ -3389,7 +3389,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
   it('should handle benchmark rule with version as #text object — L861', async () => {
     // version may be parsed as {#text: "V-1", update: "..."}
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <version>2.0</version>
         <Group id="G-1"><title>G1</title>
@@ -3405,7 +3405,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle benchmark rule with fixtext as #text object — L876', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low">
@@ -3422,7 +3422,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle ARF report with no id for relationship matching — L632', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <assets>
           <asset id="a1"><computing-device><fqdn>test.com</fqdn></computing-device></asset>
         </assets>
@@ -3434,7 +3434,7 @@ describe('XCCDF extractCheckContent branch coverage', () => {
         <reports>
           <report>
             <content>
-              <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
                 <target>host1</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
@@ -3449,11 +3449,11 @@ describe('XCCDF extractCheckContent branch coverage', () => {
 
   it('should handle ARF baseline name fallback to TestResult title — L616-619', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="r1">
             <content>
-              <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
                 <title>TestResult Title</title>
                 <target>host1</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
@@ -3964,7 +3964,7 @@ describe('NeuVector deeper branch coverage', () => {
 describe('XCCDF second-pass branch coverage', () => {
   it('should handle benchmark group with no Rule element — L423', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Empty Group</title></Group>
         <Group id="G-2"><title>Group 2</title>
@@ -3980,7 +3980,7 @@ describe('XCCDF second-pass branch coverage', () => {
     // This is technically invalid (no id) so rule gets skipped at L425/L440
     // But to test L471-472, we need a rule where version returns empty
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low">
@@ -3995,7 +3995,7 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle benchmark rule with empty title (falls back to id) — L472', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low">
@@ -4010,14 +4010,14 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle ARF with relationship ref missing — L572', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <relationships>
           <relationship type="http://scap.nist.gov/specifications/arf/vocabulary/relationships/1.0#isAbout" subject="r1"/>
         </relationships>
         <reports>
           <report id="r1">
             <content>
-              <TestResult id="TR-1"><target>host</target>
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1"><target>host</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
             </content>
@@ -4030,17 +4030,17 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle ARF with no reports element — L582', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection/>`;
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1"/>`;
     await expect(convertXccdfResultsToHdf(xml)).rejects.toThrow();
   });
 
   it('should handle ARF report with no rule-results — L602', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="r1">
             <content>
-              <TestResult id="TR-1"><target>host</target></TestResult>
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1"><target>host</target></TestResult>
             </content>
           </report>
         </reports>
@@ -4053,11 +4053,11 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle ARF with no benchmark and no TestResult title — L619', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="r1">
             <content>
-              <TestResult id="TR-1">
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1">
                 <target>host</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
@@ -4073,11 +4073,11 @@ describe('XCCDF second-pass branch coverage', () => {
   it('should handle ARF findBenchmarkInArf with no report-requests — L671/L676', async () => {
     // No report-requests means no benchmark found
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <reports>
           <report id="r1">
             <content>
-              <TestResult id="TR-1"><target>host</target>
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1"><target>host</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
             </content>
@@ -4090,7 +4090,7 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle ARF asset with no connections — L698', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <asset-report-collection>
+      <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
         <assets>
           <asset id="a1">
             <computing-device><fqdn>test.com</fqdn></computing-device>
@@ -4104,7 +4104,7 @@ describe('XCCDF second-pass branch coverage', () => {
         <reports>
           <report id="r1">
             <content>
-              <TestResult id="TR-1"><target>host</target>
+              <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1"><target>host</target>
                 <rule-result idref="rule_1"><result>pass</result></rule-result>
               </TestResult>
             </content>
@@ -4117,10 +4117,10 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle buildRuleIndex with groups having no Rule — L743', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>Empty Group</title></Group>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
           <target>host</target>
           <rule-result idref="nonexistent"><result>pass</result></rule-result>
         </TestResult>
@@ -4131,12 +4131,12 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle rule-result with empty result string (defaults to error) — L783', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="low"><title>R1</title><version>SV-001</version></Rule>
         </Group>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
           <target>host</target>
           <rule-result idref="rule_1"><result></result></rule-result>
         </TestResult>
@@ -4148,7 +4148,7 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle rule-result where idents fall back to rule def idents — L795', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="medium">
@@ -4157,7 +4157,7 @@ describe('XCCDF second-pass branch coverage', () => {
             <ident system="http://cyber.mil/cci">CCI-000001</ident>
           </Rule>
         </Group>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
           <target>host</target>
           <rule-result idref="rule_1"><result>pass</result></rule-result>
         </TestResult>
@@ -4170,7 +4170,7 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle extractCCIs with ident that has no #text — L937', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
         <Group id="G-1"><title>G1</title>
           <Rule id="rule_1" severity="medium">
@@ -4187,9 +4187,9 @@ describe('XCCDF second-pass branch coverage', () => {
 
   it('should handle TestResult with no rule-result — L357', async () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-      <Benchmark id="test_benchmark">
+      <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="test_benchmark">
         <title>Test</title>
-        <TestResult id="TR-1" start-time="2025-01-01T00:00:00">
+        <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1" start-time="2025-01-01T00:00:00">
           <target>host</target>
         </TestResult>
       </Benchmark>`;

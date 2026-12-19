@@ -1,8 +1,10 @@
 {
   "extensions": {
     "passthrough": {
+      "benchmarkFamily": "cis",
       "benchmarkStatus": "draft",
       "benchmarkStatusDate": "2021-07-21",
+      "documentShape": "benchmark",
       "notices": [
         {
           "id": "terms-of-use",
@@ -59,7 +61,8 @@
           ],
           "title": "Level 2 - MongoDB"
         }
-      ]
+      ],
+      "xccdfVersion": "1.2"
     }
   },
   "generator": {

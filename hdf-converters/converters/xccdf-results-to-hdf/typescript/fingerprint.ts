@@ -8,7 +8,7 @@
  */
 
 import { registerFingerprint, getFingerprint, type ConverterFingerprint } from '../../../shared/typescript/registry.js';
-import { extractXmlRootElement } from '../../../shared/typescript/xml-utils.js';
+import { isXccdfRoot } from './identify.js';
 
 export const xccdfFingerprint: ConverterFingerprint = {
   id: 'xccdf-results-to-hdf',
@@ -18,11 +18,9 @@ export const xccdfFingerprint: ConverterFingerprint = {
   outputType: 'results',
   source: 'xccdf',
   fingerprint: (input: unknown): number => {
-    if (typeof input !== 'string') return 0;
-    const root = extractXmlRootElement(input);
-    if (!root) return 0;
-    if (root === 'Benchmark' || root === 'asset-report-collection') return 1.0;
-    return 0;
+    // The identifier's own root rule: an XCCDF Benchmark or an ARF
+    // asset-report-collection, each in its namespace.
+    return typeof input === 'string' && isXccdfRoot(input) ? 1.0 : 0;
   },
 };
 

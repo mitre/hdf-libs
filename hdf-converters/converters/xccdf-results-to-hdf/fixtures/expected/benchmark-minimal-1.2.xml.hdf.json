@@ -1,8 +1,11 @@
 {
   "extensions": {
     "passthrough": {
+      "benchmarkFamily": "unknown",
       "benchmarkStatus": "accepted",
-      "benchmarkStatusDate": "2025-11-19"
+      "benchmarkStatusDate": "2025-11-19",
+      "documentShape": "benchmark",
+      "xccdfVersion": "1.2"
     }
   },
   "generator": {

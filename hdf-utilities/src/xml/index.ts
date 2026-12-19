@@ -64,7 +64,7 @@ export function parseXml(
   }
 
   // Validate XML first
-  const validation = XMLValidator.validate(xml);
+  const validation = XMLValidator.validate(withoutDoctype(xml));
   if (validation !== true) {
     throw new Error(`Invalid XML: ${validation.err.msg}`);
   }
@@ -161,7 +161,7 @@ export function isValidXml(xml: string): boolean {
     if (!isXmlChar(ch)) return false;
   }
 
-  const result = XMLValidator.validate(xml);
+  const result = XMLValidator.validate(withoutDoctype(xml));
   return result === true;
 }
 
@@ -193,7 +193,7 @@ export function parseXmlWithArrays(
   }
 
   // Validate XML first (consistency with parseXml)
-  const validation = XMLValidator.validate(xml);
+  const validation = XMLValidator.validate(withoutDoctype(xml));
   if (validation !== true) {
     throw new Error(`Invalid XML: ${validation.err.msg}`);
   }
@@ -342,7 +342,53 @@ function scanInternalSubset(s: string): SubsetScan {
   return fail(); // subset never closed
 }
 
-type PrologueScan = XmlPrologueDeclarations & { foundRoot: boolean };
+type PrologueScan = XmlPrologueDeclarations & {
+  foundRoot: boolean;
+  /** Offset of the root element's start tag; -1 when none was reached. */
+  rootAt: number;
+  /** The [start, end) extent of each DOCTYPE declaration. */
+  doctypes: Array<[number, number]>;
+};
+
+/**
+ * The offset of the root element's start tag, after the declaration, comments,
+ * processing instructions and DOCTYPE that may precede it; -1 when the input
+ * has no root element.
+ */
+export function xmlRootOffset(input: string): number {
+  return scanXmlPrologue(input).rootAt;
+}
+
+/** Whether the parser's own DOCTYPE reader accepts a declaration. */
+function parserReadsDoctype(doctype: string): boolean {
+  try {
+    new XMLParser({ processEntities: false }).parse(`${doctype}<x/>`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The document as the well-formedness validator should see it: each DOCTYPE
+ * declaration replaced by spaces, line breaks kept. The validator ends a
+ * DOCTYPE at the first ">" or "]>" it meets, even inside a comment or a quoted
+ * literal, and so refuses documents the parser reads. The parser's DOCTYPE
+ * reader judges the declaration instead, and still receives the original.
+ */
+function withoutDoctype(xml: string): string {
+  const { foundRoot, doctypes } = scanXmlPrologue(xml);
+  if (!foundRoot || doctypes.length === 0) return xml;
+  // A DOCTYPE the parser cannot read stays in, so the validator refuses it.
+  if (!doctypes.every(([start, end]) => parserReadsDoctype(xml.slice(start, end)))) return xml;
+  let out = '';
+  let from = 0;
+  for (const [start, end] of doctypes) {
+    out += xml.slice(from, start) + xml.slice(start, end).replace(/[^\n\r]/g, ' ');
+    from = end;
+  }
+  return out + xml.slice(from);
+}
 
 /**
  * Walks the prologue — everything before the root element, the only region where a
@@ -358,15 +404,18 @@ function scanXmlPrologue(input: string): PrologueScan {
   let hasDoctype = false;
   let hasEntityDecl = false;
   let hasExternalId = false;
+  const doctypes: Array<[number, number]> = [];
+  // One leading BOM is an encoding signature (XML 1.0 §4.3.3), not character data.
+  let i = input.startsWith('\uFEFF') ? 1 : 0;
   const out = (foundRoot: boolean): PrologueScan => ({
     hasDoctype,
     hasEntityDecl,
     hasExternalId,
     malformed: false,
     foundRoot,
+    rootAt: foundRoot ? i : -1,
+    doctypes,
   });
-  // One leading BOM is an encoding signature (XML 1.0 §4.3.3), not character data.
-  let i = input.startsWith('\uFEFF') ? 1 : 0;
   for (;;) {
     while (i < input.length && isSpace(input[i] as string)) i++;
     if (i >= input.length) return out(false);
@@ -383,6 +432,7 @@ function scanXmlPrologue(input: string): PrologueScan {
       // Recorded the moment the token is seen, so this fact is sound no matter what the
       // rest of the declaration does. Everything below only ADDS detail.
       hasDoctype = true;
+      const doctypeAt = i;
       const open = rest.indexOf('[');
       const gt = rest.indexOf('>');
       if (gt === -1 && open === -1) return out(false);
@@ -394,10 +444,12 @@ function scanXmlPrologue(input: string): PrologueScan {
         hasExternalId = hasExternalId || sub.hasExternalId;
         if (!sub.ok) return out(false);
         i += open + 1 + sub.end;
+        doctypes.push([doctypeAt, i]);
       } else {
         const head = rest.slice(0, gt).toUpperCase();
         if (head.includes('SYSTEM') || head.includes('PUBLIC')) hasExternalId = true;
         i += gt + 1;
+        doctypes.push([doctypeAt, i]);
       }
     } else if (rest.startsWith('<!')) {
       const closeAt = rest.indexOf('>');

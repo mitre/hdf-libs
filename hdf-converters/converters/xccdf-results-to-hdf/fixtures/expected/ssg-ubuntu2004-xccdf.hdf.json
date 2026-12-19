@@ -1,8 +1,10 @@
 {
   "extensions": {
     "passthrough": {
+      "benchmarkFamily": "ssg",
       "benchmarkStatus": "draft",
       "benchmarkStatusDate": "2021-10-06",
+      "documentShape": "benchmark",
       "notices": [
         {
           "id": "terms_of_use",
@@ -71,7 +73,8 @@
           ],
           "title": "Canonical Ubuntu 20.04 LTS Security Technical Implementation Guide (STIG) V1R1"
         }
-      ]
+      ],
+      "xccdfVersion": "1.1"
     }
   },
   "generator": {

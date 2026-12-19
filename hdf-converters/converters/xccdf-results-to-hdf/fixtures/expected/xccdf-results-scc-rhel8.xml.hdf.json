@@ -633,6 +633,13 @@
       "type": "host"
     }
   ],
+  "extensions": {
+    "passthrough": {
+      "benchmarkFamily": "disa-stig",
+      "documentShape": "results",
+      "xccdfVersion": "1.2"
+    }
+  },
   "generator": {
     "name": "xccdf-results-to-hdf",
     "version": "1.0.0"

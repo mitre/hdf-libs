@@ -2063,17 +2063,22 @@ func TestConvertBenchmark_PassthroughEdges(t *testing.T) {
 	baseline, err := ConvertXccdfBenchmarkToHDF(input, converterVersion)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{
+		"benchmarkFamily":     "unknown",
 		"benchmarkStatus":     "accepted",
 		"benchmarkStatusDate": "2021-02-02",
+		"documentShape":       "benchmark",
 		"notices":             []map[string]any{{"id": "n", "text": "a b"}},
 		"profiles":            []map[string]any{{"id": "p", "selectedRuleIds": []string{"SV-1", "SV-9"}, "title": "First"}},
 		"publisher":           "P2",
 		"source":              "S1",
+		"xccdfVersion":        "1.1",
 	}, passthroughOf(t, baseline))
 
 	undated, err := ConvertXccdfBenchmarkToHDF([]byte("<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"x_benchmark\"><status>draft</status><status>accepted</status><title>t</title><description>d</description><version>1</version>"+rule), converterVersion)
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"benchmarkStatus": "accepted"}, passthroughOf(t, undated))
+	require.Equal(t, map[string]any{
+		"benchmarkFamily": "unknown", "benchmarkStatus": "accepted", "documentShape": "benchmark", "xccdfVersion": "1.1",
+	}, passthroughOf(t, undated))
 }
 
 // TestRuleResultDispositions pins every rule-result the status map distinguishes.

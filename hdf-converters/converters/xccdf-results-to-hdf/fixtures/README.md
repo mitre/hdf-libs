@@ -18,6 +18,18 @@ file at the commit named in `provenance.txt`); for a trimmed fixture the
 fixture's own hash is in `provenance.txt`. Rows marked `(fixture)` have no
 retrieval record, so the hash is of the file itself.
 
+## Shape, version and family
+
+The converter identifies every document before it reads it and records the
+result under `extensions.passthrough`: `documentShape` (`benchmark`, `results`
+or `arf`), `xccdfVersion` (`1.1` or `1.2`) and `benchmarkFamily` (`disa-stig`,
+`cis`, `ssg` or `unknown`). The expected three values for every file here are
+in `hdf-converters/shared/xccdf-identify-cases.json`, which both languages'
+tests read, together with one inline document per identification rule; a
+fixture with no row there fails the suite. The sections below follow the
+family: the DISA, CIS and SCAP Security Guide benchmarks identify as
+`disa-stig`, `cis` and `ssg`.
+
 ## DISA STIG benchmarks
 
 | Fixture | Format | Era / date | Source | sha256 | Proves | Read by |
@@ -51,6 +63,11 @@ retrieval record, so the hash is of the file itself.
 | `ssg-ubuntu2004-xccdf.xml` | XCCDF 1.1 benchmark | SSG 0.1.58, 2021-10-06 (draft) | mitre/ts-inspec-objects test data (a ComplianceAsCode build; the upstream release ships no standalone XCCDF file); trimmed to 7 rules | `67ebac12…` | The older SSG shape: XCCDF 1.1, Benchmark id `UBUNTU_20-04` and bare rule ids with no prefix, identified by its ComplianceAsCode `version/@update`, not by an id prefix; CCI references; no idents; an escaped ampersand in a reference `href` | converter, cli |
 
 ## Results documents and minimal inputs
+
+The four scanner results documents and `stig-rhel7.xml` are scans of DISA
+STIGs and identify as `disa-stig`. The others in this table are hand-made and
+identify as `unknown`: the two `benchmark-minimal` files carry `VulnDiscussion`
+and no `release-info`, which is one DISA signal of the two the rule needs.
 
 | Fixture | Format | Era / date | Source | sha256 | Proves | Read by |
 |---|---|---|---|---|---|---|
