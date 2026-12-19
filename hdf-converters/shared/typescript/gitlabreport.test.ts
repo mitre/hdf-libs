@@ -1315,3 +1315,27 @@ describe('repository paths', () => {
     expect(v[0]?.id).not.toBe(v[1]?.id);
   });
 });
+
+// Mirrors Go's TestOverrides_StillFailingIsWrittenAtTheEffectiveImpact.
+it('writes a failure an override leaves in place at the effective impact', async () => {
+  const poam = failed(
+    'POAM',
+    {
+      statusOverrides: [
+        {
+          type: 'poam',
+          status: 'failed',
+          impact: { value: 0.95 },
+          reason: 'fix scheduled',
+          appliedAt: '2020-01-01T00:00:00Z',
+          expiresAt: FAR_FUTURE,
+          appliedBy: { type: 'simple', identifier: 'test' },
+        },
+      ],
+    },
+    { impact: 0.3 }
+  );
+  const v = await vulns('sast', results(poam));
+  expect(v.map((x) => x.severity)).toEqual(['Critical']);
+  expect(v[0]).not.toHaveProperty('flags');
+});

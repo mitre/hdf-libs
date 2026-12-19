@@ -270,6 +270,9 @@ GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning; add
   --to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a
   GitLab Dependency Scanning report, because nothing else in HDF names the manifest
   a package came from. Other findings are counted in a warning, not written.
+  --to gitlab-sast writes each location as a path from the repository root, which
+  is all GitLab can link: --project-root (default $CI_PROJECT_DIR) is the checkout
+  an absolute path or file: URI is made relative to.
   --from gitlab drops the overrides (waivers, false positives and the like) of a
   requirement a report carries in details["hdf"], because anyone can edit a report;
   --trust-report-overrides keeps them, for a pipeline reading back its own reports.
