@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { buildReport, SKIP_NO_FILE } from '../../../shared/typescript/gitlabreport.js';
+import v1507 from '../schemas/sast-report-format-15.0.7.json';
 import { convertGitlabToHdf } from '../../gitlab-to-hdf/typescript/converter.js';
 import { convertHdfToGitLabSast } from './converter.js';
 
@@ -12,18 +14,20 @@ const CONVERTERS = join(HERE, '..', '..');
 
 // Real HDF this repository's importers produced from real inputs (see
 // fixtures/provenance.txt), read in place.
-const CASES: Array<[string, string, number]> = [
-  ['flawfinder-sarif', 'sarif-to-hdf/fixtures/expected/sarif_input.sarif.hdf.json', 73],
-  ['nikto-web', 'nikto-to-hdf/fixtures/expected/zero.webappsecurity.json.hdf.json', 0],
-  ['gitlab-qa-sast', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-sast.hdf.json', 8],
+const CASES: Array<[string, string, number, Record<string, number>]> = [
+  ['flawfinder-sarif', 'sarif-to-hdf/fixtures/expected/sarif_input.sarif.hdf.json', 73, {}],
+  ['nikto-web', 'nikto-to-hdf/fixtures/expected/zero.webappsecurity.json.hdf.json', 0, { [SKIP_NO_FILE]: 14 }],
+  ['gitlab-qa-sast', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-sast.hdf.json', 8, {}],
 ];
 
 describe('hdf-to-gitlab-sast goldens (TS↔Go parity)', () => {
-  it.each(CASES)('%s', async (golden, input, findings) => {
+  it.each(CASES)('%s', async (golden, input, findings, skipped) => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const out = await convertHdfToGitLabSast(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0');
     expect((JSON.parse(out) as { vulnerabilities: unknown[] }).vulnerabilities).toHaveLength(findings);
     expect(out).toBe(readFileSync(join(HERE, '..', 'fixtures', 'expected', `${golden}.gl-sast-report.json`), 'utf-8'));
+    const built = await buildReport(readFileSync(join(CONVERTERS, input), 'utf-8'), 'sast', 'hdf-to-gitlab-sast', '1.0.0', {}, v1507);
+    expect(built.skipped).toEqual(skipped);
   });
 });
 

@@ -212,6 +212,47 @@ describe('overrides in details["hdf"]', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  const riskAdjusted = (id: string) => ({
+    ...base(id),
+    impact: 0.5,
+    statusOverrides: [
+      {
+        type: 'riskAdjustment',
+        impact: { value: 0.3 },
+        reason: 're-rated',
+        appliedAt: '2024-03-01T10:00:00Z',
+        expiresAt: '2099-12-31T00:00:00Z',
+        appliedBy: { type: 'simple', identifier: 'someone' },
+      },
+    ],
+    disposition: 'riskAdjustment',
+    effectiveStatus: 'failed',
+    effectiveImpact: 0.3,
+  });
+
+  it("drops an impact-only override and keeps the scanner's impact", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const [r] = (await convert(report(carriedVuln('v1', riskAdjusted('RULE-6'))))).baselines[0]!.requirements;
+    expect(r?.id).toBe('RULE-6');
+    expect(r).not.toHaveProperty('statusOverrides');
+    expect(r).not.toHaveProperty('disposition');
+    expect(r).not.toHaveProperty('effectiveStatus');
+    expect(r).not.toHaveProperty('effectiveImpact');
+    expect(r?.impact).toBe(0.5);
+    expect(String(warn.mock.calls[0]?.[0])).toContain(
+      'dropped statusOverrides, disposition, effectiveStatus, effectiveImpact from 1 requirement(s)',
+    );
+  });
+
+  it('keeps an impact-only override with trustReportOverrides', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const [r] = (await withOptions(report(carriedVuln('v1', riskAdjusted('RULE-6'))), { trustReportOverrides: true })).baselines[0]!
+      .requirements;
+    expect(r?.statusOverrides?.[0]?.impact).toEqual({ value: 0.3 });
+    expect(r?.statusOverrides?.[0]).not.toHaveProperty('status');
+    expect(r).toMatchObject({ impact: 0.5, effectiveImpact: 0.3 });
+  });
+
   it('treats an impactOverrides key as not valid HDF: the schema has none', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const [r] = (await convert(report(carriedVuln('v1', { ...base('RULE-5'), impactOverrides: [] })))).baselines[0]!.requirements;

@@ -17,6 +17,7 @@ import {
   type Kind,
   type Options,
 } from './gitlabreport.js';
+import { asMap } from './exportmap.js';
 import sast1507 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.0.7.json';
 import sast1514 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.1.4.json';
 import sast1525 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.2.5.json';
@@ -616,7 +617,9 @@ describe('behaviours pinned after the second mutation run', () => {
         { version: '2.0.0', purl: 'pkg:npm/versionless' },
       ],
     });
-    expect(packages(r as unknown as Obj)).toEqual([
+    const m = asMap(r);
+    if (!m) throw new Error('the requirement is not an object');
+    expect(packages(m)).toEqual([
       { name: 'right-name', version: '1.2.3' },
       { name: 'versionless', version: '2.0.0' },
     ]);

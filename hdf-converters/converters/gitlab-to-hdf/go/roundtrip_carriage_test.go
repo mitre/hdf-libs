@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	hdfvalidators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,6 +55,22 @@ func TestAffectedPackages_EcosystemFromPackageManagerThenManifest(t *testing.T) 
 	assert.Equal(t, []hdf.AffectedPackage{{Name: ptr("rack"), Version: ptr("2.0.1"), Ecosystem: &gem}}, reqs[1].AffectedPackages, "the manifest's name")
 	assert.Empty(t, reqs[2].AffectedPackages, "composer has no HDF ecosystem")
 	assert.Empty(t, reqs[3].AffectedPackages, "a bundled file names no ecosystem, and none is guessed")
+}
+
+// The table's values are decoded straight into hdf.Ecosystem in both languages,
+// so each must be one the schema admits, and never generic (the owner's rule).
+func TestEcosystemTable_EveryValueIsAnHDFEcosystem(t *testing.T) {
+	tables := map[string]map[string]hdf.Ecosystem{"packageManagers": ecosystems.PackageManagers, "manifests": ecosystems.Manifests}
+	for table, entries := range tables {
+		require.NotEmpty(t, entries, table)
+		for key, eco := range entries {
+			assert.NotEqual(t, hdf.Generic, eco, "%s[%q]", table, key)
+			doc := `{"baselines":[{"name":"b","requirements":[{"id":"R","impact":0.5,"tags":{},` +
+				`"descriptions":[{"label":"default","data":"d"}],"affectedPackages":[{"name":"p","version":"1","ecosystem":"` +
+				string(eco) + `"}],"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
+			assert.True(t, hdfvalidators.ValidateResults([]byte(doc)).Valid, "%s[%q] = %q", table, key, eco)
+		}
+	}
 }
 
 func TestPassthrough_CarriesScanAndDependencyFiles(t *testing.T) {
@@ -229,6 +246,41 @@ func TestDetails_TrustReportOverridesKeepsThem(t *testing.T) {
 	assert.Equal(t, hdf.Passed, *r.EffectiveStatus)
 	assert.InDelta(t, 0.7, *r.EffectiveImpact, 1e-9)
 	assert.Empty(t, buf.String())
+}
+
+// riskAdjustedRequirementJSON carries an impact-only override (it may set no status).
+const riskAdjustedRequirementJSON = `{"id":"RULE-6","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],` +
+	`"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}],` +
+	`"statusOverrides":[{"type":"riskAdjustment","impact":{"value":0.3},"reason":"re-rated","appliedAt":"2024-03-01T10:00:00Z",` +
+	`"expiresAt":"2099-12-31T00:00:00Z","appliedBy":{"type":"simple","identifier":"someone"}}],` +
+	`"disposition":"riskAdjustment","effectiveStatus":"failed","effectiveImpact":0.3}`
+
+func TestDetails_AnImpactOnlyOverrideIsDroppedAndTheScannerImpactKept(t *testing.T) {
+	buf := captureLog(t)
+	input := []byte(`{"scan":{"type":"sast"},"vulnerabilities":[` + carriedVuln("v1", riskAdjustedRequirementJSON) + `]}`)
+	result, err := ConvertGitlabToHDF(input, testVersion)
+	require.NoError(t, err)
+	r := result.Baselines[0].Requirements[0]
+	assert.Equal(t, "RULE-6", r.ID)
+	assert.Empty(t, r.StatusOverrides)
+	assert.Nil(t, r.Disposition)
+	assert.Nil(t, r.EffectiveStatus)
+	assert.Nil(t, r.EffectiveImpact)
+	assert.InDelta(t, 0.5, r.Impact, 1e-9, "the scanner's impact, not the override's")
+	assert.Contains(t, buf.String(), "dropped statusOverrides, disposition, effectiveStatus, effectiveImpact from 1 requirement(s)")
+}
+
+func TestDetails_TrustReportOverridesKeepsAnImpactOnlyOverride(t *testing.T) {
+	input := []byte(`{"scan":{"type":"sast"},"vulnerabilities":[` + carriedVuln("v1", riskAdjustedRequirementJSON) + `]}`)
+	result, err := ConvertGitlabToHDFWithOptions(input, testVersion, Options{TrustReportOverrides: true})
+	require.NoError(t, err)
+	r := result.Baselines[0].Requirements[0]
+	require.Len(t, r.StatusOverrides, 1)
+	require.NotNil(t, r.StatusOverrides[0].Impact)
+	assert.InDelta(t, 0.3, r.StatusOverrides[0].Impact.Value, 1e-9)
+	assert.Nil(t, r.StatusOverrides[0].Status)
+	assert.InDelta(t, 0.3, *r.EffectiveImpact, 1e-9)
+	assert.InDelta(t, 0.5, r.Impact, 1e-9)
 }
 
 // The schema has no impactOverrides: an impact override is statusOverrides[].impact,
