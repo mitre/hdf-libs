@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -68,12 +69,18 @@ type Options struct {
 	// HDFDetails writes each requirement into details["hdf"] on its first
 	// finding (ADR-0027 §5); off by default for size and exposure.
 	HDFDetails bool
+	// ProjectRoot is the checkout an absolute SAST path is made relative to
+	// (ADR-0027 §2); empty means none was given.
+	ProjectRoot string
 }
 
 // Report is a built report and the findings that could not be written.
 type Report struct {
 	Document map[string]interface{}
 	Skipped  map[string]int
+	// Rerooted counts the written SAST findings whose absolute path was not
+	// under the project root and was written as repo-relative.
+	Rerooted int
 }
 
 // Export builds, validates and encodes a report. schemaFor returns the vendored
@@ -95,6 +102,7 @@ func Export(input []byte, kind Kind, converterName, converterVersion string, opt
 		return nil, fmt.Errorf("%s: the report does not validate against GitLab schema %s: %w", converterName, version, err)
 	}
 	warnSkipped(converterName, report.Skipped)
+	warnRerooted(converterName, report.Rerooted, opts.ProjectRoot)
 	return exportmap.EncodeDocument(report.Document)
 }
 
@@ -114,6 +122,19 @@ func warnSkipped(converterName string, skipped map[string]int) {
 		parts = append(parts, fmt.Sprintf("%d with %s", skipped[reason], reason))
 	}
 	log.Printf("WARNING: %s: %d failed finding(s) not written: %s", converterName, total, strings.Join(parts, ", "))
+}
+
+// warnRerooted names the findings written as repo-relative, so a wrong or
+// missing project root shows.
+func warnRerooted(converterName string, n int, root string) {
+	if n == 0 {
+		return
+	}
+	if root = strings.TrimRight(root, "/"); root == "" {
+		log.Printf("WARNING: %s: %d finding(s) not under the project root, written as repo-relative: no project root was given", converterName, n)
+		return
+	}
+	log.Printf("WARNING: %s: %d finding(s) not under the project root %s, written as repo-relative", converterName, n, root)
 }
 
 func versionOf(opts Options) string {
@@ -139,14 +160,16 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	ownRecords := recordKind(doc) == kind
 	vulns := []interface{}{}
 	skipped := map[string]int{}
+	rerooted := 0
 	for _, c := range considered {
-		found, skips := findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords)
+		found, skips, moved := findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords, opts.ProjectRoot)
 		for reason, n := range skips {
 			skipped[reason] += n
 		}
 		if !written(c, found, skipped) {
 			continue
 		}
+		rerooted += moved
 		if opts.HDFDetails && len(found) > 0 {
 			found[0].(map[string]interface{})["details"] = details(c.req)
 		}
@@ -161,7 +184,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if kind == DependencyScanning && version == dependencyFilesVersion {
 		document["dependency_files"] = dependencyFiles(doc)
 	}
-	return Report{Document: document, Skipped: skipped}, nil
+	return Report{Document: document, Skipped: skipped, Rerooted: rerooted}, nil
 }
 
 // written reports whether c's findings are exported: flagged when a falsePositive
@@ -260,32 +283,126 @@ func flagFalsePositive(vuln, req map[string]interface{}) {
 }
 
 // findings maps one failed requirement onto its vulnerabilities, one per
-// location, and counts by reason each location that could not be written.
-func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern, refsAreFiles, ownRecords bool) ([]interface{}, map[string]int) {
+// location, counts by reason each location that could not be written, and
+// counts the SAST paths written as repo-relative.
+func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern, refsAreFiles, ownRecords bool, root string) ([]interface{}, map[string]int, int) {
 	var origin map[string]interface{}
 	if ownRecords {
 		origin = originVulnerability(req, kind)
 	}
 	if origin != nil {
-		return []interface{}{fromOrigin(req, origin, vectors)}, nil
+		return []interface{}{fromOrigin(req, origin, vectors)}, nil, 0
 	}
 	if kind == DependencyScanning {
-		return nil, map[string]int{SkipNotGitLabOrigin: 1}
+		return nil, map[string]int{SkipNotGitLabOrigin: 1}, 0
 	}
+	places, skipped, rerooted := sastPlaces(req, refsAreFiles, root)
 	var out []interface{}
-	skipped := map[string]int{}
-	for _, loc := range locations(req) {
-		if loc.file == "" {
-			skipped[SkipNoFile]++
-			continue
-		}
-		if !refsAreFiles || rxURIScheme.MatchString(loc.file) {
-			skipped[SkipNotAFile]++
-			continue
-		}
+	for _, loc := range places {
 		out = append(out, vulnerability(req, idName(baseline, req, loc, nil), sastLocation(loc), nil, vectors))
 	}
-	return out, skipped
+	return out, skipped, rerooted
+}
+
+// sastPlaces are the requirement's locations as repository paths GitLab can
+// link (ADR-0027 §2), without repeats, the locations skipped by reason, and
+// how many of the places were rerooted.
+func sastPlaces(req map[string]interface{}, refsAreFiles bool, root string) ([]location, map[string]int, int) {
+	var out []location
+	skipped := map[string]int{}
+	rerooted := 0
+	for _, loc := range locations(req) {
+		for _, ref := range splitPaths(loc.file) {
+			file, moved, reason := repoFile(ref, refsAreFiles, root)
+			if reason != "" {
+				skipped[reason]++
+				continue
+			}
+			place := location{file: file, start: loc.start, end: loc.end}
+			if slices.Contains(out, place) {
+				continue
+			}
+			out = append(out, place)
+			if moved {
+				rerooted++
+			}
+		}
+	}
+	return out, skipped, rerooted
+}
+
+// splitPaths are the paths a ref joins with newlines (Veracode), or the ref.
+func splitPaths(ref string) []string {
+	var out []string
+	for _, part := range strings.Split(ref, "\n") {
+		if part = strings.TrimSuffix(part, "\r"); part != "" {
+			out = append(out, part)
+		}
+	}
+	if len(out) == 0 {
+		return []string{""}
+	}
+	return out
+}
+
+// rxFileScheme is the file scheme in any case; (?i) folds no letter of "file"
+// beyond ASCII, as JavaScript's /i does not.
+var rxFileScheme = regexp.MustCompile(`(?i)^file:`)
+
+// rxDrivePath is a Windows drive at the start of a file URI's path (RFC 8089 E.2).
+var rxDrivePath = regexp.MustCompile(`^/[A-Za-z]:(/|$)`)
+
+// repoFile is ref as GitLab can link it: a path from the repository root, with
+// moved set when an absolute path outside root was written as repo-relative.
+// A ref that names no file gives the skip reason instead.
+func repoFile(ref string, refsAreFiles bool, root string) (file string, moved bool, reason string) {
+	switch {
+	case ref == "":
+		return "", false, SkipNoFile
+	case !refsAreFiles:
+		return "", false, SkipNotAFile
+	case rxFileScheme.MatchString(ref):
+		path, ok := fileURIPath(ref[5:])
+		if !ok {
+			return "", false, SkipNotAFile
+		}
+		if rxDrivePath.MatchString(path) {
+			return path[1:], false, ""
+		}
+		ref = path
+	case rxURIScheme.MatchString(ref):
+		return "", false, SkipNotAFile
+	}
+	if !strings.HasPrefix(ref, "/") {
+		return ref, false, ""
+	}
+	if root = strings.TrimRight(root, "/"); root != "" && strings.HasPrefix(ref, root+"/") && len(ref) > len(root)+1 {
+		return ref[len(root)+1:], false, ""
+	}
+	if rel := strings.TrimLeft(ref, "/"); rel != "" {
+		return rel, true, ""
+	}
+	return "", false, SkipNotAFile
+}
+
+// fileURIPath is the decoded path of a file URI after its scheme, when its
+// authority is empty or localhost (RFC 8089 §2) and the path decodes to UTF-8.
+func fileURIPath(rest string) (string, bool) {
+	if strings.HasPrefix(rest, "//") {
+		authority, path, found := strings.Cut(rest[2:], "/")
+		if !found || (authority != "" && strings.ToLower(authority) != "localhost") {
+			return "", false
+		}
+		rest = "/" + path
+	}
+	if !strings.HasPrefix(rest, "/") {
+		return "", false
+	}
+	path, err := url.PathUnescape(rest)
+	if err != nil || !utf8.ValidString(path) {
+		return "", false
+	}
+	return path, true
 }
 
 type location struct {

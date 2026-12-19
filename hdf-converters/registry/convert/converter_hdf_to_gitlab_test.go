@@ -128,3 +128,48 @@ func TestGitLabCodeQualityWrapper(t *testing.T) {
 		t.Errorf("error %v", err)
 	}
 }
+
+// The SAST wrapper passes --project-root through; Dependency Scanning, which
+// writes only GitLab's own locations, takes none.
+func TestGitLabWrappers_ProjectRootOnlyForSAST(t *testing.T) {
+	const input = `{"generator":{"name":"t","version":"1"},"baselines":[{"name":"a","requirements":[
+{"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
+"sourceLocation":{"ref":"file:///builds/g/p/src/a.go","line":2},
+"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
+	c, err := GetConverter("hdf", "gitlab-sast")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileWritten := func() string {
+		out, err := c.Convert([]byte(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r struct {
+			Vulnerabilities []struct {
+				Location struct {
+					File string `json:"file"`
+				} `json:"location"`
+			} `json:"vulnerabilities"`
+		}
+		if err := json.Unmarshal(out, &r); err != nil || len(r.Vulnerabilities) != 1 {
+			t.Fatalf("report %s: %v", out, err)
+		}
+		return r.Vulnerabilities[0].Location.File
+	}
+	c.(ProjectRootSetter).SetProjectRoot("/builds/g/p")
+	if got := fileWritten(); got != "src/a.go" {
+		t.Errorf("with a root: %q", got)
+	}
+	c.(ProjectRootSetter).SetProjectRoot("")
+	if got := fileWritten(); got != "builds/g/p/src/a.go" {
+		t.Errorf("without one: %q", got)
+	}
+	ds, err := GetConverter("hdf", "gitlab-dependency-scanning")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ds.(ProjectRootSetter); ok {
+		t.Error("Dependency Scanning takes no project root")
+	}
+}

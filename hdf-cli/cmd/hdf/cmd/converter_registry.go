@@ -22,6 +22,7 @@ type (
 	OutputVersionSetter        = convreg.OutputVersionSetter
 	BaselineSetter             = convreg.BaselineSetter
 	HDFDetailsSetter           = convreg.HDFDetailsSetter
+	ProjectRootSetter          = convreg.ProjectRootSetter
 	TrustReportOverridesSetter = convreg.TrustReportOverridesSetter
 	ReportTypeSetter           = convreg.ReportTypeSetter
 	MultiInputConverter        = convreg.MultiInputConverter

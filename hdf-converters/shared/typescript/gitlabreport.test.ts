@@ -1218,3 +1218,68 @@ describe('flags', () => {
     expect(v[0]?.flags).toEqual([vetFlag, { type: 'flagged-as-likely-false-positive', origin: 'hdf', description: 'the input is a constant' }]);
   });
 });
+
+// Mirrors Go's TestSAST_* for ADR-0027 Decision 2's repository paths.
+describe('repository paths', () => {
+  const fileOf = (v: Obj | undefined) => (v?.location as Obj).file;
+
+  it('writes each ref as the repository path GitLab links', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const v = await vulns(
+      'sast',
+      results(
+        failed('URI', at('file:///builds/group/project/src/app.js', 2)),
+        failed('UPPER', at('FILE:///builds/group/project/up.js', 2)),
+        failed('ENCODED', at('file://localhost/builds/group/project/src/my%20app.js', 3)),
+        failed('ABS', at('/builds/group/project/lib/db.py', 4)),
+        failed('CHECKOV', at('/main.tf', 5)),
+        failed('SIBLING', at('/builds/group/project2/x.go', 6)),
+        failed('RELATIVE', at('src/plain.py', 7)),
+        failed('WINURI', at('file:///C:/src/app.cs', 8))
+      ),
+      { projectRoot: '/builds/group/project/' }
+    );
+    expect(Object.fromEntries(v.map((x) => [x.name, fileOf(x)]))).toEqual({
+      URI: 'src/app.js',
+      UPPER: 'up.js',
+      ENCODED: 'src/my app.js',
+      ABS: 'lib/db.py',
+      CHECKOV: 'main.tf',
+      SIBLING: 'builds/group/project2/x.go',
+      RELATIVE: 'src/plain.py',
+      WINURI: 'C:/src/app.cs',
+    });
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 2 finding(s) not under the project root /builds/group/project, written as repo-relative'
+    );
+  });
+
+  it('writes an absolute path as repo-relative when no project root is given', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const v = await vulns('sast', results(failed('R', at('file:///home/runner/work/x/src/app.js', 1))));
+    expect(fileOf(v[0])).toBe('home/runner/work/x/src/app.js');
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given'
+    );
+  });
+
+  it('skips a file URI that names no local file or does not decode', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const document = results(
+      failed('HOST', at('file://server/share/app.js', 1)),
+      failed('LONGS', at('file://localhoſt/src/app.js', 1)),
+      failed('BADESCAPE', at('file:///src/a%zz.js', 1)),
+      failed('BADUTF8', at('file:///src/%ff.js', 1)),
+      failed('EMPTY', at('file:', 1)),
+      failed('RELURI', at('file:src/a.js', 1))
+    );
+    expect(await vulns('sast', document)).toEqual([]);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 6 failed finding(s) not written: 6 with a location that is not a file');
+  });
+
+  it('writes one finding per path a ref joins with newlines', async () => {
+    const v = await vulns('sast', results(failed('R', at('BlabController.java\nIgnoreCommand.java\nIgnoreCommand.java', 9))));
+    expect(v.map(fileOf)).toEqual(['BlabController.java', 'IgnoreCommand.java']);
+    expect(v[0]?.id).not.toBe(v[1]?.id);
+  });
+});
