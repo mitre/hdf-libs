@@ -147,6 +147,21 @@ func TestNormalizeHDFTimestampsCanonicalizesDesignatorCase(t *testing.T) {
 			`{"startTime":"2024-13-01t00:00:00z"}`,
 		},
 		{
+			"a day its month does not have is left alone",
+			`{"startTime":"2024-04-31t00:00:00z"}`,
+			`{"startTime":"2024-04-31t00:00:00z"}`,
+		},
+		{
+			"an out-of-range offset hour is left alone",
+			`{"startTime":"2024-03-01t10:00:00+24:00"}`,
+			`{"startTime":"2024-03-01t10:00:00+24:00"}`,
+		},
+		{
+			"a century that is not a leap year has no February 29",
+			`{"startTime":"0100-02-29t00:00:00z"}`,
+			`{"startTime":"0100-02-29t00:00:00z"}`,
+		},
+		{
 			"a colon-less +0000 offset is not an RFC 3339 zone and is left alone",
 			`{"startTime":"2024-03-01t10:00:00+0000"}`,
 			`{"startTime":"2024-03-01t10:00:00+0000"}`,

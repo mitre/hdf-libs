@@ -1,8 +1,8 @@
 package hdfutil
 
 import (
+	"bytes"
 	"regexp"
-	"strconv"
 	"time"
 )
 
@@ -79,10 +79,11 @@ func NormalizeHDFTimestamps(data []byte) []byte {
 	})
 }
 
-// rfc3339DateTimeInJSON matches a JSON string whose entire value has the SHAPE
-// of an RFC 3339 date-time, in either designator case. Shape only: the captured
-// fields are range-checked before anything is rewritten.
-var rfc3339DateTimeInJSON = regexp.MustCompile(`"(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))?"`)
+// rfc3339DateTimeInJSON matches a JSON string whose entire value has the shape
+// of an RFC 3339 date-time, in either designator case. Every field range the
+// format fixes is in the pattern; only the day-of-month rule needs a parse.
+var rfc3339DateTimeInJSON = regexp.MustCompile(
+	`"\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])[Tt](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)?"`)
 
 // canonicalizeDesignatorCase uppercases the t and z designators RFC 3339 §5.6
 // permits in lowercase. The schema's date-time format accepts them, but the
@@ -91,57 +92,16 @@ var rfc3339DateTimeInJSON = regexp.MustCompile(`"(\d{4})-(\d{2})-(\d{2})[Tt](\d{
 //
 // The rewrite is textual rather than a parse and re-emit: re-emitting would
 // convert an explicit offset to UTC and truncate sub-millisecond precision in
-// documents that were already canonical, changing output this fix has no
-// business touching. Only the later zone-less pass changes an instant.
+// documents that were already canonical. Only the later zone-less pass is
+// allowed to change an instant.
 func canonicalizeDesignatorCase(data []byte) []byte {
 	return rfc3339DateTimeInJSON.ReplaceAllFunc(data, func(match []byte) []byte {
-		if !realRFC3339(rfc3339DateTimeInJSON.FindSubmatch(match)) {
+		// Uppercase first: ParseTimestamp's layouts reject the lowercase forms too,
+		// and a shape-valid value can still name a day its month does not have.
+		upper := bytes.ToUpper(match)
+		if ParseTimestamp(string(upper[1 : len(upper)-1])).IsZero() {
 			return match
 		}
-		out := make([]byte, len(match))
-		copy(out, match)
-		for i, b := range out {
-			switch b {
-			case 't':
-				out[i] = 'T'
-			case 'z':
-				out[i] = 'Z'
-			}
-		}
-		return out
+		return upper
 	})
-}
-
-// realRFC3339 range-checks the captured fields, so a value that only looks like
-// a date-time is left alone exactly as prose is. The arithmetic is written out
-// rather than delegated to time.Parse because the TypeScript twin must apply the
-// identical rule, and Date rolls an impossible date over instead of refusing it.
-func realRFC3339(f [][]byte) bool {
-	if f == nil {
-		return false
-	}
-	num := func(b []byte) int { n, _ := strconv.Atoi(string(b)); return n }
-	year, month, day := num(f[1]), num(f[2]), num(f[3])
-	if month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month) {
-		return false
-	}
-	if num(f[4]) > 23 || num(f[5]) > 59 || num(f[6]) > 59 {
-		return false
-	}
-	return len(f[7]) == 0 || (num(f[7]) <= 23 && num(f[8]) <= 59)
-}
-
-func daysInMonth(year, month int) int {
-	switch month {
-	case 1, 3, 5, 7, 8, 10, 12:
-		return 31
-	case 4, 6, 9, 11:
-		return 30
-	case 2:
-		if year%4 == 0 && (year%100 != 0 || year%400 == 0) {
-			return 29
-		}
-		return 28
-	}
-	return 0
 }

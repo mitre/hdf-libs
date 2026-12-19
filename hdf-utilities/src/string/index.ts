@@ -259,34 +259,28 @@ export function encodeBase64Utf8(text: string): string {
   return btoa(binary);
 }
 
-/** A JSON string whose entire value has the shape of an RFC 3339 date-time. */
-const RFC3339_DATETIME_IN_JSON = /"(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))?"/g;
+/** A JSON string whose entire value is an RFC 3339 date-time, in either case. */
+// Field ranges are in the pattern, so only the day-of-month rule needs a check.
+const RFC3339_DATETIME_IN_JSON = /"\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])[Tt](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)?"/g;
 
-function daysInMonth(year: number, month: number): number {
-  switch (month) {
-    case 1: case 3: case 5: case 7: case 8: case 10: case 12: return 31;
-    case 4: case 6: case 9: case 11: return 30;
-    case 2: return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
-    default: return 0;
-  }
-}
-
-// Range-checked here rather than handed to Date, which rolls an impossible date
-// over instead of refusing it; this must refuse what the Go twin refuses.
-function realRfc3339(year: number, month: number, day: number, hour: number, minute: number, second: number, offsetHour?: string, offsetMinute?: string): boolean {
-  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return false;
-  if (hour > 23 || minute > 59 || second > 59) return false;
-  return offsetHour === undefined || (Number(offsetHour) <= 23 && Number(offsetMinute) <= 59);
+// Date rolls an impossible day over rather than refusing it, so read the
+// components back. setUTCFullYear, not the constructor, which reads a
+// two-digit year as 19xx and would apply the wrong leap-year rule.
+function dayExists(match: string): boolean {
+  const year = Number(match.slice(1, 5));
+  const month = Number(match.slice(6, 8));
+  const day = Number(match.slice(9, 11));
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
 }
 
 // Uppercases the t and z designators RFC 3339 permits in lowercase, which Go's
 // typed decode rejects. Mirrors canonicalizeDesignatorCase in
 // hdf-utilities/go/timestamp.go, which carries the rationale.
 function canonicalizeDesignatorCase(json: string): string {
-  return json.replace(RFC3339_DATETIME_IN_JSON, (match, y: string, mo: string, d: string, h: string, mi: string, sec: string, offH?: string, offM?: string) =>
-    realRfc3339(Number(y), Number(mo), Number(d), Number(h), Number(mi), Number(sec), offH, offM)
-      ? match.replace(/t/g, 'T').replace(/z/g, 'Z')
-      : match,
+  return json.replace(RFC3339_DATETIME_IN_JSON, (match) =>
+    dayExists(match) ? match.replace(/t/g, 'T').replace(/z/g, 'Z') : match,
   );
 }
 
