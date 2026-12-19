@@ -116,40 +116,18 @@ export async function buildReport(
   schema: object
 ): Promise<Report> {
   const version = versionOf(options);
-  let vectors: VectorPattern[];
-  try {
-    vectors = vectorPatterns(schema);
-  } catch (e) {
-    throw new Error(
-      `${converterName}: reading the cvss_vectors patterns of schema ${version}: ${e instanceof Error ? e.message : String(e)}`
-    );
-  }
-  const { doc, items } = requireHdfResults(input, converterName);
-  const selected = selectBaselines(items, options.baseline ?? '', converterName);
+  const vectors = schemaVectors(schema, converterName, version);
+  const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '');
   const refsAreFiles = !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name'));
   const ownRecords = recordKind(doc) === kind;
   const skipped: Record<string, number> = {};
   const vulnerabilities: Obj[] = [];
-  const pending: Promise<{ req: Obj; cleared: string; found: Obj[]; skips: Record<string, number> }>[] = [];
-  for (const baseline of selected) {
-    const name = getStr(baseline, 'name');
-    for (const raw of asArr(baseline.requirements) ?? []) {
-      const req = asMap(raw);
-      const picked = req ? selection(req) : undefined;
-      if (req && picked) pending.push(findings(req, name, kind, vectors, refsAreFiles, ownRecords).then((f) => ({ req, cleared: picked.cleared, ...f })));
-    }
-  }
-  for (const { req, cleared, found, skips } of await Promise.all(pending)) {
+  const perRequirement = await Promise.all(
+    considered.map((c) => findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
+  );
+  for (const { req, cleared, found, skips } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
-    if (cleared === FALSE_POSITIVE) {
-      for (const f of found) flagFalsePositive(f, req);
-    } else if (cleared !== '') {
-      if (found.length > 0) {
-        const reason = clearedReason(cleared);
-        skipped[reason] = (skipped[reason] ?? 0) + found.length;
-      }
-      continue;
-    }
+    if (!written(req, cleared, found, skipped)) continue;
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
   }
@@ -179,12 +157,40 @@ function links(req: Obj): Obj[] {
   return out;
 }
 
+/** The cvss_vectors patterns schema admits, or an error naming its version. */
+function schemaVectors(schema: object, converterName: string, version: string): VectorPattern[] {
+  try {
+    return vectorPatterns(schema);
+  } catch (e) {
+    throw new Error(
+      `${converterName}: reading the cvss_vectors patterns of schema ${version}: ${e instanceof Error ? e.message : String(e)}`
+    );
+  }
+}
+
+/**
+ * Whether a requirement's findings are exported: flagged when a falsePositive
+ * cleared it, counted in skipped when another override type did. Mirrors Go.
+ */
+function written(req: Obj, cleared: string, found: Obj[], skipped: Record<string, number>): boolean {
+  if (cleared === '') return true;
+  if (cleared === FALSE_POSITIVE) {
+    for (const f of found) flagFalsePositive(f, req);
+    return true;
+  }
+  if (found.length > 0) {
+    const reason = clearedReason(cleared);
+    skipped[reason] = (skipped[reason] ?? 0) + found.length;
+  }
+  return false;
+}
+
 /**
  * ADR-0027 §2: only a requirement whose results failed before overrides is
  * considered; cleared names the override type that drove it non-failing, if one
  * did, which decides whether it is flagged or omitted.
  */
-function selection(req: Obj): { cleared: string } | undefined {
+function consideration(req: Obj): { cleared: string } | undefined {
   const status = statusOf(req);
   if (status.raw !== 'failed') return undefined;
   if (status.rollup === 'failed') return { cleared: '' };
@@ -205,6 +211,27 @@ function flagFalsePositive(vuln: Obj, req: Obj): void {
 /** extensions.passthrough.gitlab, which gitlab-to-hdf writes. */
 function carriedBlock(doc: Obj): Obj | undefined {
   return asMap(asMap(asMap(doc.extensions)?.passthrough)?.gitlab);
+}
+
+interface ConsideredRequirement {
+  baseline: string;
+  req: Obj;
+  cleared: string;
+}
+
+/** The document, chosen baselines and requirements to consider. Mirrors Go. */
+function selection(input: string, converterName: string, want: string): { doc: Obj; selected: Obj[]; considered: ConsideredRequirement[] } {
+  const { doc, items } = requireHdfResults(input, converterName);
+  const selected = selectBaselines(items, want, converterName);
+  const considered: ConsideredRequirement[] = [];
+  for (const baseline of selected) {
+    for (const raw of asArr(baseline.requirements) ?? []) {
+      const req = asMap(raw);
+      const admitted = req ? consideration(req) : undefined;
+      if (req && admitted) considered.push({ baseline: getStr(baseline, 'name'), req, cleared: admitted.cleared });
+    }
+  }
+  return { doc, selected, considered };
 }
 
 /** The report type gitlab-to-hdf read the document from, or '' (ADR-0027 §5). */

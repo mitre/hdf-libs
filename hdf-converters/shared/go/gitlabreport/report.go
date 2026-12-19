@@ -130,11 +130,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if err != nil {
 		return Report{}, fmt.Errorf("%s: reading the cvss_vectors patterns of schema %s: %w", converterName, versionOf(opts), err)
 	}
-	doc, baselines, err := shared.RequireHDFResults(input, converterName)
-	if err != nil {
-		return Report{}, err
-	}
-	selected, err := selectBaselines(baselines, opts.Baseline, converterName)
+	doc, selected, considered, err := selection(input, converterName, opts.Baseline)
 	if err != nil {
 		return Report{}, err
 	}
@@ -143,38 +139,18 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	ownRecords := recordKind(doc) == kind
 	vulns := []interface{}{}
 	skipped := map[string]int{}
-	for _, baseline := range selected {
-		reqs, _ := exportmap.AsSlice(baseline["requirements"])
-		for _, rawReq := range reqs {
-			req, ok := exportmap.AsMap(rawReq)
-			if !ok {
-				continue
-			}
-			cleared, exported := selection(req)
-			if !exported {
-				continue
-			}
-			found, skips := findings(req, exportmap.GetStr(baseline, "name"), kind, vectors, refsAreFiles, ownRecords)
-			for reason, n := range skips {
-				skipped[reason] += n
-			}
-			switch cleared {
-			case "":
-			case falsePositive:
-				for _, f := range found {
-					flagFalsePositive(f.(map[string]interface{}), req)
-				}
-			default:
-				if len(found) > 0 {
-					skipped[clearedReason(cleared)] += len(found)
-				}
-				continue
-			}
-			if opts.HDFDetails && len(found) > 0 {
-				found[0].(map[string]interface{})["details"] = details(req)
-			}
-			vulns = append(vulns, found...)
+	for _, c := range considered {
+		found, skips := findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords)
+		for reason, n := range skips {
+			skipped[reason] += n
 		}
+		if !written(c, found, skipped) {
+			continue
+		}
+		if opts.HDFDetails && len(found) > 0 {
+			found[0].(map[string]interface{})["details"] = details(c.req)
+		}
+		vulns = append(vulns, found...)
 	}
 	version := versionOf(opts)
 	document := map[string]interface{}{
@@ -183,13 +159,36 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 		"vulnerabilities": vulns,
 	}
 	if kind == DependencyScanning && version == dependencyFilesVersion {
-		files, ok := exportmap.AsSlice(carriedBlock(doc)["dependency_files"])
-		if !ok {
-			files = []interface{}{}
-		}
-		document["dependency_files"] = files
+		document["dependency_files"] = dependencyFiles(doc)
 	}
 	return Report{Document: document, Skipped: skipped}, nil
+}
+
+// written reports whether c's findings are exported: flagged when a falsePositive
+// cleared c, counted in skipped when another override type did.
+func written(c consideredRequirement, found []interface{}, skipped map[string]int) bool {
+	switch c.cleared {
+	case "":
+		return true
+	case falsePositive:
+		for _, f := range found {
+			flagFalsePositive(f.(map[string]interface{}), c.req)
+		}
+		return true
+	}
+	if len(found) > 0 {
+		skipped[clearedReason(c.cleared)] += len(found)
+	}
+	return false
+}
+
+// dependencyFiles is the dependency_files block gitlab-to-hdf carried, or none.
+func dependencyFiles(doc map[string]interface{}) []interface{} {
+	files, ok := exportmap.AsSlice(carriedBlock(doc)["dependency_files"])
+	if !ok {
+		return []interface{}{}
+	}
+	return files
 }
 
 const falsePositive = "falsePositive"
@@ -217,10 +216,10 @@ func links(req map[string]interface{}) []interface{} {
 	return out
 }
 
-// selection is ADR-0027 §2: only a requirement whose results failed before
+// consideration is ADR-0027 §2: only a requirement whose results failed before
 // overrides is considered; cleared names the override type that drove it
 // non-failing, if one did, which decides whether it is flagged or omitted.
-func selection(req map[string]interface{}) (cleared string, considered bool) {
+func consideration(req map[string]interface{}) (cleared string, considered bool) {
 	status := exportmap.StatusOf(req)
 	if status.Raw != "failed" {
 		return "", false
@@ -409,6 +408,39 @@ func carriedBlock(doc map[string]interface{}) map[string]interface{} {
 	pass, _ := exportmap.AsMap(ext["passthrough"])
 	block, _ := exportmap.AsMap(pass["gitlab"])
 	return block
+}
+
+type consideredRequirement struct {
+	baseline string
+	req      map[string]interface{}
+	cleared  string
+}
+
+// selection is the document, the baselines chosen for export, and their
+// requirements that consideration admits (ADR-0027 §2 and §3).
+func selection(input []byte, converterName, want string) (map[string]interface{}, []map[string]interface{}, []consideredRequirement, error) {
+	doc, baselines, err := shared.RequireHDFResults(input, converterName)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	selected, err := selectBaselines(baselines, want, converterName)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var considered []consideredRequirement
+	for _, baseline := range selected {
+		reqs, _ := exportmap.AsSlice(baseline["requirements"])
+		for _, rawReq := range reqs {
+			req, ok := exportmap.AsMap(rawReq)
+			if !ok {
+				continue
+			}
+			if cleared, admitted := consideration(req); admitted {
+				considered = append(considered, consideredRequirement{exportmap.GetStr(baseline, "name"), req, cleared})
+			}
+		}
+	}
+	return doc, selected, considered, nil
 }
 
 // recordKind is the report type gitlab-to-hdf read the document from, or empty

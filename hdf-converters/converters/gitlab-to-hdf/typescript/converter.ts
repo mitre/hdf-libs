@@ -286,6 +286,89 @@ function buildCodeDesc(scanType: string, location?: GitLabLocation): string {
   }
 }
 
+/** What the report's scan says about the run, with the reader's defaults. Mirrors Go. */
+interface ScanMeta {
+  scanType: string;
+  scannerName: string;
+  scannerVersion: string | undefined;
+  startTime: string | undefined;
+}
+
+function readScanMeta(scan: GitLabScan | undefined): ScanMeta {
+  return {
+    scanType: scan?.type ?? 'sast',
+    scannerName: scan?.scanner?.name ?? 'GitLab Security Scanner',
+    scannerVersion: scan?.scanner?.version,
+    startTime: scan?.start_time,
+  };
+}
+
+/** The requirement one GitLab vulnerability becomes; raw is its record as read. */
+function vulnRequirement(
+  vuln: GitLabVulnerability,
+  n: number,
+  raw: unknown,
+  meta: ScanMeta,
+  remediations: string[],
+  carriage: ReportCarriage,
+): EvaluatedRequirement {
+  const nistTags = buildNistTags(vuln.identifiers ?? []);
+  const result: RequirementResult = {
+    status: ResultStatus.Failed,
+    codeDesc: buildCodeDesc(meta.scanType, vuln.location),
+    startTime: (meta.startTime ? parseTimestamp(meta.startTime) : undefined) ?? new Date('0001-01-01T00:00:00Z'),
+  };
+  const record = buildJsonRawSourceRecord(raw, `/vulnerabilities/${n}`, 'indented');
+  if (record) result.rawSourceRecord = record;
+
+  const req: EvaluatedRequirement = {
+    id: vuln.id,
+    title: vuln.name ?? vuln.id,
+    impact: gitlabSeverityToImpact(vuln.severity ?? 'Unknown'),
+    results: [result],
+    tags: vulnTags(vuln, nistTags),
+    // The default description stays empty, not vuln.name: the source carried none.
+    descriptions: ensureDefaultDescription(vulnDescriptions(vuln, remediations)),
+    verificationMethod: VerificationMethodEnum.Automated,
+  };
+  const refs = buildRefs(vuln);
+  if (refs) req.refs = refs;
+  const controlType = deriveControlTypeFromTags(nistTags);
+  if (controlType !== undefined) req.controlType = controlType;
+  const sourceLocation = buildSourceLocation(vuln.location);
+  if (sourceLocation) req.sourceLocation = sourceLocation;
+  const affectedPackages = carriage.affectedPackages(vuln.location);
+  if (affectedPackages) req.affectedPackages = affectedPackages;
+  return req;
+}
+
+function vulnTags(vuln: GitLabVulnerability, nistTags: string[]): Record<string, unknown> {
+  const extras: Record<string, unknown> = {};
+  for (const [key, values] of Object.entries(collectIdentifierTags(vuln.identifiers ?? []))) {
+    extras[key] = values;
+  }
+  const tags = buildNistCciTags(nistTags, nistToCci(nistTags), Object.keys(extras).length > 0 ? extras : undefined);
+  markUnratedSeverity(tags, vuln.severity);
+  return tags;
+}
+
+/** The description, the solution as fix, and each distinct remediation summary. */
+function vulnDescriptions(vuln: GitLabVulnerability, remediations: string[]): Array<{label: string; data: string}> {
+  const descriptions: Array<{label: string; data: string}> = [];
+  if (vuln.description) descriptions.push({label: 'default', data: vuln.description});
+  if (vuln.solution) descriptions.push({label: 'fix', data: vuln.solution});
+  for (const summary of new Set(remediations)) descriptions.push({label: 'remediation', data: summary});
+  return descriptions;
+}
+
+function noFindings(meta: ScanMeta, label: string): EvaluatedRequirement {
+  return buildNoFindingsRequirement(
+    'gitlab-no-findings',
+    `GitLab ${label} scan via ${meta.scannerName} reported zero findings.`,
+    (meta.startTime ? parseTimestamp(meta.startTime) : undefined) ?? new Date(),
+  );
+}
+
 // --- Main converter ---
 
 /** The reader's choices. */
@@ -300,10 +383,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
 
   const report = parseJSON<GitLabReport>(input);
 
-  const scanType = report.scan?.type ?? 'sast';
-  const scannerName = report.scan?.scanner?.name ?? 'GitLab Security Scanner';
-  const scannerVersion = report.scan?.scanner?.version;
-  const startTime = report.scan?.start_time;
+  const meta = readScanMeta(report.scan);
 
   const remediationMap = buildRemediationMap(report.remediations ?? []);
 
@@ -329,112 +409,31 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
       requirements.push(options.trustReportOverrides ? carried.req : dropped.from(carried.req));
       continue;
     }
-    const identifiers = vuln.identifiers ?? [];
-
-    // Build NIST tags
-    const nistTags = buildNistTags(identifiers);
-    const cciTags = nistToCci(nistTags);
-
-    // Build extra tags from identifiers
-    const idTags = collectIdentifierTags(identifiers);
-    const extras: Record<string, unknown> = {};
-    for (const [key, values] of Object.entries(idTags)) {
-      extras[key] = values;
-    }
-    const tags = buildNistCciTags(nistTags, cciTags, Object.keys(extras).length > 0 ? extras : undefined);
-    markUnratedSeverity(tags, vuln.severity);
-
-    // Build descriptions
-    const descriptions: Array<{label: string; data: string}> = [];
-    if (vuln.description) {
-      descriptions.push({label: 'default', data: vuln.description});
-    }
-    if (vuln.solution) {
-      descriptions.push({label: 'fix', data: vuln.solution});
-    }
-    const seenRem = new Set<string>();
-    for (const summary of remediationMap[vuln.id] ?? []) {
-      if (seenRem.has(summary)) continue;
-      seenRem.add(summary);
-      descriptions.push({label: 'remediation', data: summary});
-    }
-
-    // Build result
-    const result: RequirementResult = {
-      status: ResultStatus.Failed,
-      codeDesc: buildCodeDesc(scanType, vuln.location),
-      startTime: startTime ? (parseTimestamp(startTime) ?? new Date('0001-01-01T00:00:00Z')) : new Date('0001-01-01T00:00:00Z'),
-    };
-    const record = buildJsonRawSourceRecord(preserved[n], `/vulnerabilities/${n}`, 'indented');
-    if (record) result.rawSourceRecord = record;
-
-    const impact = gitlabSeverityToImpact(vuln.severity ?? 'Unknown');
-
-    const req: EvaluatedRequirement = {
-      id: vuln.id,
-      title: vuln.name ?? vuln.id,
-      impact,
-      results: [result],
-      tags,
-      // The default description stays empty, not vuln.name: the source carried none.
-      descriptions: ensureDefaultDescription(descriptions),
-      verificationMethod: VerificationMethodEnum.Automated,
-    };
-
-    const refs = buildRefs(vuln);
-    if (refs) {
-      req.refs = refs;
-    }
-
-    const controlType = deriveControlTypeFromTags(nistTags);
-    if (controlType !== undefined) {
-      req.controlType = controlType;
-    }
-
-    const sourceLocation = buildSourceLocation(vuln.location);
-    if (sourceLocation) {
-      req.sourceLocation = sourceLocation;
-    }
-
-    const affectedPackages = carriage.affectedPackages(vuln.location);
-    if (affectedPackages) {
-      req.affectedPackages = affectedPackages;
-    }
-
-    requirements.push(req);
+    requirements.push(vulnRequirement(vuln, n, preserved[n], meta, remediationMap[vuln.id] ?? [], carriage));
   }
 
-  const label = scanTypeLabel(scanType);
-
-  if (requirements.length === 0) {
-    const ts = startTime ? (parseTimestamp(startTime) ?? new Date()) : new Date();
-    requirements.push(buildNoFindingsRequirement(
-      'gitlab-no-findings',
-      `GitLab ${label} scan via ${scannerName} reported zero findings.`,
-      ts,
-    ));
-  }
+  const label = scanTypeLabel(meta.scanType);
+  if (requirements.length === 0) requirements.push(noFindings(meta, label));
 
   const baselineTitle = `GitLab ${label} Security Scan`;
 
   const baseline: EvaluatedBaseline = createMinimalBaseline('GitLab Security Scan', requirements, {
     resultsChecksum,
     title: baselineTitle,
-    summary: `Scanner: ${scannerName}${scannerVersion ? ` v${scannerVersion}` : ''}`,
+    summary: `Scanner: ${meta.scannerName}${meta.scannerVersion ? ` v${meta.scannerVersion}` : ''}`,
   }) as EvaluatedBaseline;
 
   const tool: Tool = {
-    name: scannerName,
+    name: meta.scannerName,
   };
-  if (scannerVersion) {
-    tool.version = scannerVersion;
+  if (meta.scannerVersion) {
+    tool.version = meta.scannerVersion;
   }
 
   // Build components based on scan type
   dropped.warn();
   const components: Component[] = [];
-  const targetType = scanTypeToTargetType(scanType);
-  components.push({name: scannerName, type: targetType});
+  components.push({name: meta.scannerName, type: scanTypeToTargetType(meta.scanType)});
 
   const hdf: HDFResults = {
     baselines: [baseline],
@@ -446,12 +445,8 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     tool,
   };
 
-  if (report.scan?.end_time) {
-    const endTime = parseTimestamp(report.scan.end_time);
-    if (endTime) {
-      hdf.timestamp = endTime;
-    }
-  }
+  const endTime = report.scan?.end_time ? parseTimestamp(report.scan.end_time) : undefined;
+  if (endTime) hdf.timestamp = endTime;
 
   const extensions = carriage.passthrough();
   if (extensions) {
