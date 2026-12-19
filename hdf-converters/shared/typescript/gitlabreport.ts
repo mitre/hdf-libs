@@ -164,12 +164,13 @@ export async function buildReport(
 const FALSE_POSITIVE = 'falsePositive';
 
 /**
- * ADR-0027 §2: a requirement still failing is exported; one an override drove
- * non-failing is considered too, and cleared names that override's type, which
- * decides whether it is flagged or omitted.
+ * ADR-0027 §2: only a requirement whose results failed before overrides is
+ * considered; cleared names the override type that drove it non-failing, if one
+ * did, which decides whether it is flagged or omitted.
  */
 function selection(req: Obj): { cleared: string } | undefined {
   const status = statusOf(req);
+  if (status.raw !== 'failed') return undefined;
   if (status.rollup === 'failed') return { cleared: '' };
   if (!status.suppressed) return undefined;
   return { cleared: getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'type') };
@@ -310,7 +311,6 @@ function locations(req: Obj): Location[] {
   (asArr(req.results) ?? []).forEach((raw, i) => {
     if (getStr(asMap(raw), 'status') === 'failed') ordinals.push(i);
   });
-  if (ordinals.length === 0) ordinals.push(-1);
   const out: Location[] = [];
   for (const ordinal of ordinals) {
     const { source, region } = resultLocation(req, ordinal);

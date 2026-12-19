@@ -662,8 +662,8 @@ func TestScan_AnalyzerVersionUnknownWhenUnset(t *testing.T) {
 	assert.Equal(t, "unknown", report["scan"].(map[string]any)["analyzer"].(map[string]any)["version"])
 }
 
-// Failed by an override, with no failed result: the requirement's own place.
-func TestLocations_FailedByOverrideUsesTheRequirementPlace(t *testing.T) {
+// ADR-0027 Decision 2: only results failed before overrides produce findings.
+func TestOverrides_FailedOnlyByAnOverrideIsNotWritten(t *testing.T) {
 	overridden := failed("R", testhdf.Status(hdf.Passed), func(r *hdf.EvaluatedRequirement) {
 		r.StatusOverrides = []hdf.StatusOverride{{
 			Type: hdf.OperationalRequirement, Status: ptr(hdf.Failed), Reason: "policy",
@@ -671,9 +671,10 @@ func TestLocations_FailedByOverrideUsesTheRequirementPlace(t *testing.T) {
 			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
 		}}
 	})
-	v := vulns(t, export(t, SAST, testhdf.Results(overridden), Options{}))
-	require.Len(t, v, 1)
-	assert.Equal(t, map[string]any{"file": "src/app.py", "start_line": 1.0}, v[0]["location"])
+	built, err := Build(marshal(t, testhdf.Results(overridden)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Equal(t, []interface{}{}, built.Document["vulnerabilities"])
+	assert.Equal(t, map[string]int{}, built.Skipped)
 }
 
 // A vector shorter than a form's minLength is not that form, even if the

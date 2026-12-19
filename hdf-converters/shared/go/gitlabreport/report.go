@@ -194,11 +194,14 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 
 const falsePositive = "falsePositive"
 
-// selection is ADR-0027 §2: a requirement still failing is exported; one an
-// override drove non-failing is considered too, and cleared names that
-// override's type, which decides whether it is flagged or omitted.
+// selection is ADR-0027 §2: only a requirement whose results failed before
+// overrides is considered; cleared names the override type that drove it
+// non-failing, if one did, which decides whether it is flagged or omitted.
 func selection(req map[string]interface{}) (cleared string, considered bool) {
 	status := exportmap.StatusOf(req)
+	if status.Raw != "failed" {
+		return "", false
+	}
 	if status.Rollup == "failed" {
 		return "", true
 	}
@@ -276,9 +279,6 @@ func locations(req map[string]interface{}) []location {
 		if r, ok := exportmap.AsMap(raw); ok && exportmap.GetStr(r, "status") == "failed" {
 			ordinals = append(ordinals, i)
 		}
-	}
-	if len(ordinals) == 0 {
-		ordinals = []int{-1}
 	}
 	var out []location
 	for _, ordinal := range ordinals {

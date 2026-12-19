@@ -573,7 +573,7 @@ describe('behaviours pinned after mutation testing', () => {
     expect(((out.scan as Obj).analyzer as Obj).version).toBe('unknown');
   });
 
-  it("uses the requirement's place when an override failed it with no failed result", async () => {
+  it('writes nothing for a requirement only an override failed (ADR-0027 Decision 2)', async () => {
     const overridden = failed(
       'R',
       {
@@ -590,8 +590,9 @@ describe('behaviours pinned after mutation testing', () => {
       },
       { status: 'passed' }
     );
-    const v = await vulns('sast', results(overridden));
-    expect(v.map((x) => x.location)).toEqual([{ file: 'src/app.py', start_line: 1 }]);
+    const built = await buildReport(JSON.stringify(results(overridden)), 'sast', CONVERTER, '', {}, sast1507);
+    expect(built.document.vulnerabilities).toEqual([]);
+    expect(built.skipped).toEqual({});
   });
 
   it("applies a form's length bounds, not only its pattern", async () => {
