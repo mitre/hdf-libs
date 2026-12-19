@@ -350,7 +350,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
       descriptions.push({label: 'default', data: vuln.description});
     }
     if (vuln.solution) {
-      descriptions.push({label: 'check', data: vuln.solution});
+      descriptions.push({label: 'fix', data: vuln.solution});
     }
     const seenRem = new Set<string>();
     for (const summary of remediationMap[vuln.id] ?? []) {

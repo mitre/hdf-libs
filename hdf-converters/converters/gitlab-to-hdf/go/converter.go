@@ -483,7 +483,7 @@ func ConvertGitlabToHDFWithOptions(input []byte, converterVersion string, opts O
 		}
 		if vuln.Solution != "" {
 			descriptions = append(descriptions, hdf.Description{
-				Label: "check",
+				Label: "fix",
 				Data:  vuln.Solution,
 			})
 		}

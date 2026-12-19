@@ -10,7 +10,7 @@
             },
             {
               "data": "Use safe APIs that do not invoke a shell, or sanitize inputs rigorously.",
-              "label": "check"
+              "label": "fix"
             },
             {
               "data": "Upgrade exec library to version 2.0",
@@ -70,7 +70,7 @@
             },
             {
               "data": "Validate and sanitize all data before deserialization. Use safe deserialization methods.",
-              "label": "check"
+              "label": "fix"
             }
           ],
           "results": [
@@ -120,7 +120,7 @@
             },
             {
               "data": "Remove or guard debug logging statements that expose sensitive data.",
-              "label": "check"
+              "label": "fix"
             }
           ],
           "results": [

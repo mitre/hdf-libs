@@ -903,3 +903,65 @@ describe('pinned after the end-to-end run of review #8', () => {
     expect(runDuration(Number.NaN)).toBe(0n);
   });
 });
+
+// Mirrors Go's TestLinks_*; the pattern guard over the shared schemas is Go's.
+describe('links', () => {
+  it('writes one link per refs URL the schema admits, in order, without repeats', async () => {
+    const r = failed('R', {
+      refs: [
+        { url: 'https://example.com/a' },
+        { url: 'ftp://example.com/b' },
+        { url: 'https://example.com/a' },
+        { url: 'mailto:security@example.com' },
+        { url: 'https://\rexample.com/d' },
+        { uri: 'urn:example:c' },
+      ],
+    });
+    const v = await vulns('sast', results(r));
+    expect(v[0]?.links).toEqual([{ url: 'https://example.com/a' }, { url: 'ftp://example.com/b' }]);
+  });
+
+  it('writes no links when no ref has a URL', async () => {
+    const v = await vulns('sast', results(failed('R', { refs: [{ uri: 'urn:example:c' }] })));
+    expect(v[0]).not.toHaveProperty('links');
+  });
+
+  it("keeps a GitLab-origin record's own links, names included, over the refs", async () => {
+    const origin =
+      '{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},' +
+      '"links":[{"name":"Advisory","url":"https://example.com/advisory"}]}';
+    const r = record(origin)(failed('R', { refs: [{ url: 'https://example.com/other' }] }));
+    const v = await vulns('sast', fromGitLab('sast', r));
+    expect(v[0]?.links).toEqual([{ name: 'Advisory', url: 'https://example.com/advisory' }]);
+  });
+});
+
+// Mirrors Go's TestFlags_*.
+describe('flags', () => {
+  const flaggedOrigin =
+    '{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},' +
+    '"flags":[{"type":"flagged-as-likely-false-positive","origin":"vet","description":"VET post-analyzer"}]}';
+  const vetFlag = { type: 'flagged-as-likely-false-positive', origin: 'vet', description: 'VET post-analyzer' };
+
+  it("keeps a GitLab-origin record's own flags", async () => {
+    const v = await vulns('sast', fromGitLab('sast', record(flaggedOrigin)(failed('R'))));
+    expect(v[0]?.flags).toEqual([vetFlag]);
+  });
+
+  it("adds an HDF false positive's flag after the record's, not over them", async () => {
+    const fp = failed('R', {
+      statusOverrides: [
+        {
+          type: 'falsePositive',
+          status: 'notApplicable',
+          reason: 'the input is a constant',
+          appliedAt: '2020-01-01T00:00:00Z',
+          expiresAt: FAR_FUTURE,
+          appliedBy: { type: 'simple', identifier: 'test' },
+        },
+      ],
+    });
+    const v = await vulns('sast', fromGitLab('sast', record(flaggedOrigin)(fp)));
+    expect(v[0]?.flags).toEqual([vetFlag, { type: 'flagged-as-likely-false-positive', origin: 'hdf', description: 'the input is a constant' }]);
+  });
+});

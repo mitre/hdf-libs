@@ -163,6 +163,22 @@ export async function buildReport(
 
 const FALSE_POSITIVE = 'falsePositive';
 
+// Every vendored schema's links[].url pattern; ECMA-262, as JSON Schema reads it.
+const LINK_URL = /^(https?|ftp):\/\/.+/u;
+
+/** One {url} per refs URL the schema admits, in order, no repeats. Mirrors Go. */
+function links(req: Obj): Obj[] {
+  const out: Obj[] = [];
+  const seen = new Set<string>();
+  for (const raw of asArr(req.refs) ?? []) {
+    const url = getStr(asMap(raw), 'url');
+    if (!LINK_URL.test(url) || seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url });
+  }
+  return out;
+}
+
 /**
  * ADR-0027 §2: only a requirement whose results failed before overrides is
  * considered; cleared names the override type that drove it non-failing, if one
@@ -183,7 +199,7 @@ function clearedReason(overrideType: string): string {
 
 function flagFalsePositive(vuln: Obj, req: Obj): void {
   const description = getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'reason') || 'HDF falsePositive override';
-  vuln.flags = [{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description }];
+  vuln.flags = [...(asArr(vuln.flags) ?? []), { type: 'flagged-as-likely-false-positive', origin: 'hdf', description }];
 }
 
 /** extensions.passthrough.gitlab, which gitlab-to-hdf writes. */
@@ -271,6 +287,8 @@ async function vulnerability(
   };
   setIf(vuln, 'description', defaultDescription(req));
   setIf(vuln, 'solution', capped(labelled(req, 'fix'), MAX_SOLUTION));
+  const linksFound = links(req);
+  if (linksFound.length > 0) vuln.links = linksFound;
   const vectorsFound = cvssVectors(req, vectors);
   if (vectorsFound.length > 0) vuln.cvss_vectors = vectorsFound;
   return vuln;
@@ -422,6 +440,11 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
   const vuln = await vulnerability(req, '', asMap(origin.location), origin, vectors);
   vuln.id = origin.id;
   vuln.identifiers = origin.identifiers;
+  delete vuln.links;
+  const carried = asArr(origin.links);
+  if (carried) vuln.links = carried;
+  const flags = asArr(origin.flags);
+  if (flags) vuln.flags = flags;
   return vuln;
 }
 

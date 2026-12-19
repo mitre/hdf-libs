@@ -10,7 +10,7 @@
             },
             {
               "data": "Use parameterized queries or prepared statements instead of string concatenation.",
-              "label": "check"
+              "label": "fix"
             }
           ],
           "results": [

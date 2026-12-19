@@ -98,7 +98,7 @@ func TestConvertGitlabToHDF_MinimalSAST_Descriptions(t *testing.T) {
 	require.Len(t, req.Descriptions, 2)
 	assert.Equal(t, "default", req.Descriptions[0].Label)
 	assert.Contains(t, req.Descriptions[0].Data, "SQL query without sanitization")
-	assert.Equal(t, "check", req.Descriptions[1].Label)
+	assert.Equal(t, "fix", req.Descriptions[1].Label)
 	assert.Contains(t, req.Descriptions[1].Data, "parameterized queries")
 }
 

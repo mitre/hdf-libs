@@ -98,6 +98,13 @@
     },
     {
       "description": "Possible unprotected redirect near line 46",
+      "flags": [
+        {
+          "description": "This vulnerability has been identified as a potential false positive by the VET post-analyzer",
+          "origin": "vet",
+          "type": "flagged-as-likely-false-positive"
+        }
+      ],
       "id": "47f7fccbb39495c68dac599833fa631a5c043025e8a50fc036f86bafde7fd987",
       "identifiers": [
         {

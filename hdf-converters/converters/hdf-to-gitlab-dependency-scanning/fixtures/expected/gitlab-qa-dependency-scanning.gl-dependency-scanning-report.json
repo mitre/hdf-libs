@@ -83,6 +83,11 @@
           "value": "CVE-2019-10746"
         }
       ],
+      "links": [
+        {
+          "url": "https://snyk.io/vuln/SNYK-JS-MIXINDEEP-450212"
+        }
+      ],
       "location": {
         "dependency": {
           "package": {
@@ -103,6 +108,17 @@
           "type": "cve",
           "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-11358",
           "value": "CVE-2019-11358"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://blog.jquery.com/2019/04/10/jquery-3-4-0-released/"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-11358"
+        },
+        {
+          "url": "https://github.com/jquery/jquery/commit/753d591aea698e57d6db58c9f722cd0808619b1b"
         }
       ],
       "location": {
@@ -128,6 +144,17 @@
           "value": "37283ed4-0380-40d7-ada7-2d994afcc62a"
         }
       ],
+      "links": [
+        {
+          "url": "https://github.com/visionmedia/debug/issues/501"
+        },
+        {
+          "url": "https://github.com/visionmedia/debug/pull/504"
+        },
+        {
+          "url": "https://nodesecurity.io/advisories/534"
+        }
+      ],
       "location": {
         "dependency": {
           "package": {
@@ -138,7 +165,8 @@
         "file": "yarn.lock"
       },
       "name": "Regular Expression Denial of Service in debug",
-      "severity": "Unknown"
+      "severity": "Unknown",
+      "solution": "Upgrade to latest versions."
     },
     {
       "description": "Some XML DOM traversal and canonicalization APIs may be inconsistent in handling of comments within XML nodes. Incorrect use of these APIs by some SAML libraries results in incorrect parsing of the inner text of XML nodes such that any inner text after the comment is lost prior to cryptographically signing the SAML message. Text after the comment therefore has no impact on the signature on the SAML message.\r\n\r\nA remote attacker can modify SAML content for a SAML service provider without invalidating the cryptographic signature, which may allow attackers to bypass primary authentication for the affected SAML service provider.",
@@ -157,6 +185,17 @@
           "value": "CVE-2017-11429"
         }
       ],
+      "links": [
+        {
+          "url": "https://github.com/Clever/saml2/commit/3546cb61fd541f219abda364c5b919633609ef3d#diff-af730f9f738de1c9ad87596df3f6de84R279"
+        },
+        {
+          "url": "https://github.com/Clever/saml2/issues/127"
+        },
+        {
+          "url": "https://www.kb.cert.org/vuls/id/475445"
+        }
+      ],
       "location": {
         "dependency": {
           "package": {
@@ -167,7 +206,8 @@
         "file": "yarn.lock"
       },
       "name": "Authentication bypass via incorrect DOM traversal and canonicalization",
-      "severity": "Unknown"
+      "severity": "Unknown",
+      "solution": "Upgrade to fixed version.\r\n"
     }
   ]
 }

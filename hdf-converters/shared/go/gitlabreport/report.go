@@ -194,6 +194,29 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 
 const falsePositive = "falsePositive"
 
+// linkPattern is the pattern every vendored schema gives links[].url.
+const linkPattern = `^(https?|ftp)://.+`
+
+// linkURL is linkPattern as ECMA-262 reads it: its "." matches no line terminator.
+var linkURL = regexp.MustCompile(`^(https?|ftp)://[^\n\r\x{2028}\x{2029}]`)
+
+// links are one {url} per refs URL the schema admits, in order, without repeats.
+func links(req map[string]interface{}) []interface{} {
+	refs, _ := exportmap.AsSlice(req["refs"])
+	var out []interface{}
+	seen := map[string]bool{}
+	for _, raw := range refs {
+		ref, _ := exportmap.AsMap(raw)
+		url := exportmap.GetStr(ref, "url")
+		if !linkURL.MatchString(url) || seen[url] {
+			continue
+		}
+		seen[url] = true
+		out = append(out, map[string]interface{}{"url": url})
+	}
+	return out
+}
+
 // selection is ADR-0027 §2: only a requirement whose results failed before
 // overrides is considered; cleared names the override type that drove it
 // non-failing, if one did, which decides whether it is flagged or omitted.
@@ -229,11 +252,12 @@ func flagFalsePositive(vuln, req map[string]interface{}) {
 	if description == "" {
 		description = "HDF falsePositive override"
 	}
-	vuln["flags"] = []interface{}{map[string]interface{}{
+	carried, _ := exportmap.AsSlice(vuln["flags"])
+	vuln["flags"] = append(slices.Clone(carried), map[string]interface{}{
 		"type":        "flagged-as-likely-false-positive",
 		"origin":      "hdf",
 		"description": description,
-	}}
+	})
 }
 
 // findings maps one failed requirement onto its vulnerabilities, one per
@@ -369,6 +393,9 @@ func vulnerability(req map[string]interface{}, name string, loc, origin map[stri
 	}
 	exportmap.SetIf(vuln, "description", exportmap.DefaultDescription(req))
 	exportmap.SetIf(vuln, "solution", capped(labelled(req, "fix"), maxSolution))
+	if found := links(req); len(found) > 0 {
+		vuln["links"] = found
+	}
 	if found := cvssVectors(req, vectors); len(found) > 0 {
 		vuln["cvss_vectors"] = found
 	}
@@ -594,6 +621,13 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 	vuln := vulnerability(req, "", loc, origin, vectors)
 	vuln["id"] = origin["id"]
 	vuln["identifiers"] = origin["identifiers"]
+	delete(vuln, "links")
+	if carried, ok := exportmap.AsSlice(origin["links"]); ok {
+		vuln["links"] = carried
+	}
+	if carried, ok := exportmap.AsSlice(origin["flags"]); ok {
+		vuln["flags"] = carried
+	}
 	return vuln
 }
 
