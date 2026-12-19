@@ -1,6 +1,26 @@
 import { runFingerprintTests } from '../../../shared/typescript/fptest.js';
 import { register, xccdfFingerprint } from './fingerprint.js';
 
+// A 1.2 Benchmark root carrying one attribute with the given name.
+const rootWithAttribute = (name: string): string =>
+  `<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" ${name}="x"/>`;
+
+// [test name, attribute name]: names Go's encoding/xml accepts, then names it refuses.
+const ACCEPTED_NAMES: [string, string][] = [
+  ['detects a root with a non-ASCII attribute name XML allows', '\u00E9tat'],
+  ['detects a root whose attribute name has a combining mark after its first letter', 'e\u0301tat'],
+  ['detects a root whose attribute name starts with a letter from a stepped range', '\u0abdx'],
+  ['detects a root whose attribute name continues with a mark from a stepped range', 'e\u05c4x'],
+];
+const REFUSED_NAMES: [string, string][] = [
+  ['does not match a root whose attribute name is not an XML name', '1bad'],
+  ['does not match a root whose attribute name starts with a character XML names exclude', '\u00D7bad'],
+  ["does not match a root whose attribute name starts with a character Go's XML names exclude", '\u0370bad'],
+  ['does not match a root whose attribute name starts with a zero-width non-joiner', '\u200Cbad'],
+  ["does not match a root whose attribute name continues with a mark Go's XML names exclude", 'e\u0346x'],
+  ['does not match a root whose attribute name starts outside the Basic Multilingual Plane', '\u{10000}bad'],
+];
+
 runFingerprintTests({
   id: 'xccdf-results-to-hdf',
   label: 'XCCDF/ARF',
@@ -36,26 +56,7 @@ runFingerprintTests({
       input: '<!DOCTYPE Benchmark [<!ATTLIST Benchmark note CDATA "]>">]><Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="b"/>',
       confidence: 1.0,
     },
-    {
-      name: 'detects a root with a non-ASCII attribute name XML allows',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" \u00E9tat="x"/>',
-      confidence: 1.0,
-    },
-    {
-      name: 'detects a root whose attribute name has a combining mark after its first letter',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" e\u0301tat="x"/>',
-      confidence: 1.0,
-    },
-    {
-      name: 'detects a root whose attribute name starts with a letter from a stepped range',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" \u0abdx="x"/>',
-      confidence: 1.0,
-    },
-    {
-      name: 'detects a root whose attribute name continues with a mark from a stepped range',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" e\u05c4x="x"/>',
-      confidence: 1.0,
-    },
+    ...ACCEPTED_NAMES.map(([name, attribute]) => ({ name, input: rootWithAttribute(attribute), confidence: 1.0 })),
   ],
   negative: [
     { name: 'does not match XML with wrong root element', input: '<?xml version="1.0"?><testsuites><testsuite/></testsuites>', confidence: 0 },
@@ -67,36 +68,7 @@ runFingerprintTests({
       confidence: 0,
     },
     { name: 'does not match a Benchmark in no namespace', input: '<Benchmark id="b"/>', confidence: 0 },
-    {
-      name: 'does not match a root whose attribute name is not an XML name',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" 1bad="x"/>',
-      confidence: 0,
-    },
-    {
-      name: 'does not match a root whose attribute name starts with a character XML names exclude',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" \u00D7bad="x"/>',
-      confidence: 0,
-    },
-    {
-      name: "does not match a root whose attribute name starts with a character Go's XML names exclude",
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" \u0370bad="x"/>',
-      confidence: 0,
-    },
-    {
-      name: 'does not match a root whose attribute name starts with a zero-width non-joiner',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" \u200Cbad="x"/>',
-      confidence: 0,
-    },
-    {
-      name: "does not match a root whose attribute name continues with a mark Go's XML names exclude",
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" e\u0346x="x"/>',
-      confidence: 0,
-    },
-    {
-      name: 'does not match a root whose attribute name starts outside the Basic Multilingual Plane',
-      input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" \u{10000}bad="x"/>',
-      confidence: 0,
-    },
+    ...REFUSED_NAMES.map(([name, attribute]) => ({ name, input: rootWithAttribute(attribute), confidence: 0 })),
     {
       name: 'does not match a root start tag that is not well-formed',
       input: '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" junk id="b"/>',
