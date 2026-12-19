@@ -231,6 +231,17 @@ func TestOverrides_FalsePositiveFlaggedOthersOmittedAndCounted(t *testing.T) {
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 4 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force, 1 with an operationalRequirement in force\n", logged.String())
 }
 
+// An override that clears a requirement with no finding to write names no count.
+func TestOverrides_ClearedWithNoFindingCountsNoOverride(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted"))
+	built, err := Build(marshal(t, doc), DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{SkipNotGitLabOrigin: 1}, built.Skipped)
+	_ = export(t, DependencyScanning, doc, Options{})
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no GitLab Dependency Scanning record\n", logged.String())
+}
+
 func TestOverrides_FalsePositiveWithNoReasonStillDescribed(t *testing.T) {
 	v := vulns(t, export(t, SAST, testhdf.Results(overridden("FP", hdf.FalsePositive, ptr(hdf.Passed), "")), Options{}))
 	require.Len(t, v, 1)
@@ -651,8 +662,8 @@ func TestScan_AnalyzerVersionUnknownWhenUnset(t *testing.T) {
 	assert.Equal(t, "unknown", report["scan"].(map[string]any)["analyzer"].(map[string]any)["version"])
 }
 
-// Failed by an override, with no failed result: the requirement's own place.
-func TestLocations_FailedByOverrideUsesTheRequirementPlace(t *testing.T) {
+// ADR-0027 Decision 2: only results failed before overrides produce findings.
+func TestOverrides_FailedOnlyByAnOverrideIsNotWritten(t *testing.T) {
 	overridden := failed("R", testhdf.Status(hdf.Passed), func(r *hdf.EvaluatedRequirement) {
 		r.StatusOverrides = []hdf.StatusOverride{{
 			Type: hdf.OperationalRequirement, Status: ptr(hdf.Failed), Reason: "policy",
@@ -660,9 +671,10 @@ func TestLocations_FailedByOverrideUsesTheRequirementPlace(t *testing.T) {
 			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
 		}}
 	})
-	v := vulns(t, export(t, SAST, testhdf.Results(overridden), Options{}))
-	require.Len(t, v, 1)
-	assert.Equal(t, map[string]any{"file": "src/app.py", "start_line": 1.0}, v[0]["location"])
+	built, err := Build(marshal(t, testhdf.Results(overridden)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Equal(t, []interface{}{}, built.Document["vulnerabilities"])
+	assert.Equal(t, map[string]int{}, built.Skipped)
 }
 
 // A vector shorter than a form's minLength is not that form, even if the
@@ -1034,4 +1046,86 @@ func TestRunDuration_TruncatesAndSaturates(t *testing.T) {
 	assert.Equal(t, time.Duration(math.MaxInt64), runDuration(1e300))
 	assert.Equal(t, time.Duration(math.MinInt64), runDuration(-1e300))
 	assert.Equal(t, time.Duration(0), runDuration(math.NaN()))
+}
+
+func withRefs(refs ...hdf.Reference) testhdf.ReqOption {
+	return func(r *hdf.EvaluatedRequirement) { r.Refs = refs }
+}
+
+// ADR-0027 Decision 4: one link per refs URL the schema admits, in order, no repeats.
+func TestLinks_FromRefsTheSchemaAdmits(t *testing.T) {
+	req := failed("R", withRefs(
+		hdf.Reference{URL: ptr("https://example.com/a")},
+		hdf.Reference{URL: ptr("ftp://example.com/b")},
+		hdf.Reference{URL: ptr("https://example.com/a")},
+		hdf.Reference{URL: ptr("mailto:security@example.com")},
+		hdf.Reference{URL: ptr("https://\rexample.com/d")},
+		hdf.Reference{URI: ptr("urn:example:c")},
+	))
+	v := vulns(t, export(t, SAST, testhdf.Results(req), Options{}))
+	assert.Equal(t, []any{map[string]any{"url": "https://example.com/a"}, map[string]any{"url": "ftp://example.com/b"}}, v[0]["links"])
+}
+
+func TestLinks_OmittedWithNoURL(t *testing.T) {
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", withRefs(hdf.Reference{URI: ptr("urn:example:c")}))), Options{}))
+	assert.NotContains(t, v[0], "links")
+}
+
+// A GitLab-origin record keeps its own links, names included, over the refs.
+func TestLinks_RestoredFromTheRecord(t *testing.T) {
+	origin := `{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},` +
+		`"links":[{"name":"Advisory","url":"https://example.com/advisory"}]}`
+	req := failed("R", record(origin), withRefs(hdf.Reference{URL: ptr("https://example.com/other")}))
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, req), Options{}))
+	assert.Equal(t, []any{map[string]any{"name": "Advisory", "url": "https://example.com/advisory"}}, v[0]["links"])
+}
+
+// The link URL pattern is GitLab's, the same in every vendored schema.
+func TestLinks_PatternIsEverySchemas(t *testing.T) {
+	for _, kind := range []Kind{SAST, DependencyScanning} {
+		for _, version := range Versions {
+			var schema struct {
+				Properties struct {
+					Vulnerabilities struct {
+						Items struct {
+							Properties struct {
+								Links struct {
+									Items struct {
+										Properties struct {
+											URL struct {
+												Pattern string `json:"pattern"`
+											} `json:"url"`
+										} `json:"properties"`
+									} `json:"items"`
+								} `json:"links"`
+							} `json:"properties"`
+						} `json:"items"`
+					} `json:"vulnerabilities"`
+				} `json:"properties"`
+			}
+			require.NoError(t, json.Unmarshal(mustSchema(t, kind, version), &schema))
+			assert.Equal(t, linkPattern, schema.Properties.Vulnerabilities.Items.Properties.Links.Items.Properties.URL.Pattern, "%s %s", kind, version)
+		}
+	}
+}
+
+const flaggedOrigin = `{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},` +
+	`"flags":[{"type":"flagged-as-likely-false-positive","origin":"vet","description":"VET post-analyzer"}]}`
+
+var vetFlag = map[string]any{"type": "flagged-as-likely-false-positive", "origin": "vet", "description": "VET post-analyzer"}
+
+// A GitLab-origin record keeps its own flags.
+func TestFlags_RestoredFromTheRecord(t *testing.T) {
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(flaggedOrigin))), Options{}))
+	assert.Equal(t, []any{vetFlag}, v[0]["flags"])
+}
+
+// An HDF false positive adds its flag after the record's, not over them.
+func TestFlags_FalsePositiveAddsToTheRecordsFlags(t *testing.T) {
+	fp := overridden("R", hdf.FalsePositive, ptr(hdf.NotApplicable), "the input is a constant")
+	record(flaggedOrigin)(&fp)
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, fp), Options{}))
+	assert.Equal(t, []any{vetFlag, map[string]any{
+		"type": "flagged-as-likely-false-positive", "origin": "hdf", "description": "the input is a constant",
+	}}, v[0]["flags"])
 }

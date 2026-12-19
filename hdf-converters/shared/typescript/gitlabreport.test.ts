@@ -20,6 +20,7 @@ import {
   type Kind,
   type Options,
 } from './gitlabreport.js';
+import { asMap } from './exportmap.js';
 import sast1507 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.0.7.json';
 import sast1514 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.1.4.json';
 import sast1525 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.2.5.json';
@@ -191,6 +192,15 @@ describe('what is written', () => {
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 4 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force, 1 with an operationalRequirement in force'
     );
+  });
+
+  it('counts no override that cleared a requirement with no finding to write', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const waived = results(overridden('WAIVED', 'waiver', 'passed', 'accepted'));
+    const built = await buildReport(JSON.stringify(waived), 'dependency_scanning', CONVERTER, '', {}, ds1507);
+    expect(built.skipped).toEqual({ 'no GitLab Dependency Scanning record': 1 });
+    await vulns('dependency_scanning', waived);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no GitLab Dependency Scanning record');
   });
 
   it('describes a false positive with no reason', async () => {
@@ -567,7 +577,7 @@ describe('behaviours pinned after mutation testing', () => {
     expect(((out.scan as Obj).analyzer as Obj).version).toBe('unknown');
   });
 
-  it("uses the requirement's place when an override failed it with no failed result", async () => {
+  it('writes nothing for a requirement only an override failed (ADR-0027 Decision 2)', async () => {
     const overridden = failed(
       'R',
       {
@@ -584,8 +594,9 @@ describe('behaviours pinned after mutation testing', () => {
       },
       { status: 'passed' }
     );
-    const v = await vulns('sast', results(overridden));
-    expect(v.map((x) => x.location)).toEqual([{ file: 'src/app.py', start_line: 1 }]);
+    const built = await buildReport(JSON.stringify(results(overridden)), 'sast', CONVERTER, '', {}, sast1507);
+    expect(built.document.vulnerabilities).toEqual([]);
+    expect(built.skipped).toEqual({});
   });
 
   it("applies a form's length bounds, not only its pattern", async () => {
@@ -609,7 +620,9 @@ describe('behaviours pinned after the second mutation run', () => {
         { version: '2.0.0', purl: 'pkg:npm/versionless' },
       ],
     });
-    expect(packages(r as unknown as Obj)).toEqual([
+    const m = asMap(r);
+    if (!m) throw new Error('the requirement is not an object');
+    expect(packages(m)).toEqual([
       { name: 'right-name', version: '1.2.3' },
       { name: 'versionless', version: '2.0.0' },
     ]);
@@ -1141,5 +1154,67 @@ describe('Code Quality', () => {
     ])('%s', (want, mutate) => {
       expect(() => checkCodeQuality([mutate(valid())])).toThrow(want);
     });
+  });
+});
+
+// Mirrors Go's TestLinks_*; the pattern guard over the shared schemas is Go's.
+describe('links', () => {
+  it('writes one link per refs URL the schema admits, in order, without repeats', async () => {
+    const r = failed('R', {
+      refs: [
+        { url: 'https://example.com/a' },
+        { url: 'ftp://example.com/b' },
+        { url: 'https://example.com/a' },
+        { url: 'mailto:security@example.com' },
+        { url: 'https://\rexample.com/d' },
+        { uri: 'urn:example:c' },
+      ],
+    });
+    const v = await vulns('sast', results(r));
+    expect(v[0]?.links).toEqual([{ url: 'https://example.com/a' }, { url: 'ftp://example.com/b' }]);
+  });
+
+  it('writes no links when no ref has a URL', async () => {
+    const v = await vulns('sast', results(failed('R', { refs: [{ uri: 'urn:example:c' }] })));
+    expect(v[0]).not.toHaveProperty('links');
+  });
+
+  it("keeps a GitLab-origin record's own links, names included, over the refs", async () => {
+    const origin =
+      '{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},' +
+      '"links":[{"name":"Advisory","url":"https://example.com/advisory"}]}';
+    const r = record(origin)(failed('R', { refs: [{ url: 'https://example.com/other' }] }));
+    const v = await vulns('sast', fromGitLab('sast', r));
+    expect(v[0]?.links).toEqual([{ name: 'Advisory', url: 'https://example.com/advisory' }]);
+  });
+});
+
+// Mirrors Go's TestFlags_*.
+describe('flags', () => {
+  const flaggedOrigin =
+    '{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},' +
+    '"flags":[{"type":"flagged-as-likely-false-positive","origin":"vet","description":"VET post-analyzer"}]}';
+  const vetFlag = { type: 'flagged-as-likely-false-positive', origin: 'vet', description: 'VET post-analyzer' };
+
+  it("keeps a GitLab-origin record's own flags", async () => {
+    const v = await vulns('sast', fromGitLab('sast', record(flaggedOrigin)(failed('R'))));
+    expect(v[0]?.flags).toEqual([vetFlag]);
+  });
+
+  it("adds an HDF false positive's flag after the record's, not over them", async () => {
+    const fp = failed('R', {
+      statusOverrides: [
+        {
+          type: 'falsePositive',
+          status: 'notApplicable',
+          reason: 'the input is a constant',
+          appliedAt: '2020-01-01T00:00:00Z',
+          expiresAt: FAR_FUTURE,
+          appliedBy: { type: 'simple', identifier: 'test' },
+        },
+      ],
+    });
+    const v = await vulns('sast', fromGitLab('sast', record(flaggedOrigin)(fp)));
+    expect(v[0]?.flags).toEqual([vetFlag, { type: 'flagged-as-likely-false-positive', origin: 'hdf', description: 'the input is a constant' }]);
   });
 });

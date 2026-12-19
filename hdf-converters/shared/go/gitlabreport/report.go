@@ -144,14 +144,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 		for reason, n := range skips {
 			skipped[reason] += n
 		}
-		switch c.cleared {
-		case "":
-		case falsePositive:
-			for _, f := range found {
-				flagFalsePositive(f.(map[string]interface{}), c.req)
-			}
-		default:
-			skipped[clearedReason(c.cleared)] += len(found)
+		if !written(c, found, skipped) {
 			continue
 		}
 		if opts.HDFDetails && len(found) > 0 {
@@ -166,22 +159,71 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 		"vulnerabilities": vulns,
 	}
 	if kind == DependencyScanning && version == dependencyFilesVersion {
-		files, ok := exportmap.AsSlice(carriedBlock(doc)["dependency_files"])
-		if !ok {
-			files = []interface{}{}
-		}
-		document["dependency_files"] = files
+		document["dependency_files"] = dependencyFiles(doc)
 	}
 	return Report{Document: document, Skipped: skipped}, nil
 }
 
+// written reports whether c's findings are exported: flagged when a falsePositive
+// cleared c, counted in skipped when another override type did.
+func written(c consideredRequirement, found []interface{}, skipped map[string]int) bool {
+	switch c.cleared {
+	case "":
+		return true
+	case falsePositive:
+		for _, f := range found {
+			flagFalsePositive(f.(map[string]interface{}), c.req)
+		}
+		return true
+	}
+	if len(found) > 0 {
+		skipped[clearedReason(c.cleared)] += len(found)
+	}
+	return false
+}
+
+// dependencyFiles is the dependency_files block gitlab-to-hdf carried, or none.
+func dependencyFiles(doc map[string]interface{}) []interface{} {
+	files, ok := exportmap.AsSlice(carriedBlock(doc)["dependency_files"])
+	if !ok {
+		return []interface{}{}
+	}
+	return files
+}
+
 const falsePositive = "falsePositive"
 
-// consideration is ADR-0027 §2: a requirement still failing is exported; one an
-// override drove non-failing is considered too, and cleared names that
-// override's type, which decides whether it is flagged or omitted.
+// linkPattern is the pattern every vendored schema gives links[].url.
+const linkPattern = `^(https?|ftp)://.+`
+
+// linkURL is linkPattern as ECMA-262 reads it: its "." matches no line terminator.
+var linkURL = regexp.MustCompile(`^(https?|ftp)://[^\n\r\x{2028}\x{2029}]`)
+
+// links are one {url} per refs URL the schema admits, in order, without repeats.
+func links(req map[string]interface{}) []interface{} {
+	refs, _ := exportmap.AsSlice(req["refs"])
+	var out []interface{}
+	seen := map[string]bool{}
+	for _, raw := range refs {
+		ref, _ := exportmap.AsMap(raw)
+		url := exportmap.GetStr(ref, "url")
+		if !linkURL.MatchString(url) || seen[url] {
+			continue
+		}
+		seen[url] = true
+		out = append(out, map[string]interface{}{"url": url})
+	}
+	return out
+}
+
+// consideration is ADR-0027 §2: only a requirement whose results failed before
+// overrides is considered; cleared names the override type that drove it
+// non-failing, if one did, which decides whether it is flagged or omitted.
 func consideration(req map[string]interface{}) (cleared string, considered bool) {
 	status := exportmap.StatusOf(req)
+	if status.Raw != "failed" {
+		return "", false
+	}
 	if status.Rollup == "failed" {
 		return "", true
 	}
@@ -209,11 +251,12 @@ func flagFalsePositive(vuln, req map[string]interface{}) {
 	if description == "" {
 		description = "HDF falsePositive override"
 	}
-	vuln["flags"] = []interface{}{map[string]interface{}{
+	carried, _ := exportmap.AsSlice(vuln["flags"])
+	vuln["flags"] = append(slices.Clone(carried), map[string]interface{}{
 		"type":        "flagged-as-likely-false-positive",
 		"origin":      "hdf",
 		"description": description,
-	}}
+	})
 }
 
 // findings maps one failed requirement onto its vulnerabilities, one per
@@ -265,9 +308,6 @@ func places(req map[string]interface{}) []place {
 		if r, ok := exportmap.AsMap(raw); ok && exportmap.GetStr(r, "status") == "failed" {
 			ordinals = append(ordinals, i)
 		}
-	}
-	if len(ordinals) == 0 {
-		ordinals = []int{-1}
 	}
 	var out []place
 	for _, ordinal := range ordinals {
@@ -373,6 +413,9 @@ func vulnerability(req map[string]interface{}, name string, loc, origin map[stri
 	}
 	exportmap.SetIf(vuln, "description", exportmap.DefaultDescription(req))
 	exportmap.SetIf(vuln, "solution", capped(labelled(req, "fix"), maxSolution))
+	if found := links(req); len(found) > 0 {
+		vuln["links"] = found
+	}
 	if found := cvssVectors(req, vectors); len(found) > 0 {
 		vuln["cvss_vectors"] = found
 	}
@@ -631,6 +674,13 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 	vuln := vulnerability(req, "", loc, origin, vectors)
 	vuln["id"] = origin["id"]
 	vuln["identifiers"] = origin["identifiers"]
+	delete(vuln, "links")
+	if carried, ok := exportmap.AsSlice(origin["links"]); ok {
+		vuln["links"] = carried
+	}
+	if carried, ok := exportmap.AsSlice(origin["flags"]); ok {
+		vuln["flags"] = carried
+	}
 	return vuln
 }
 

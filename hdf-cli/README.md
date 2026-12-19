@@ -541,6 +541,12 @@ FLAGS
       --report-type string    Detail level for --to html: executive, manager or administrator (default administrator)
       --baseline string       Export only the baseline with this name, for targets that write one report per scan such
                               as --to gitlab-sast (default: every baseline)
+      --gitlab-hdf-details    With --to gitlab-sast or gitlab-dependency-scanning, carry each requirement in
+                              details["hdf"] on its first finding, so the report converts back to the same HDF;
+                              GitLab shows it on the vulnerability page
+      --trust-report-overrides
+                              With --from gitlab, keep the overrides a report carries in details["hdf"], which are
+                              otherwise dropped because anyone can edit a report
       --nist-strict           Fail if input references rules mapped only at a different NIST revision
       --no-validate           Skip schema validation of converter output before writing
   -f, --force                 Allow overwriting the input file with output
@@ -1414,7 +1420,7 @@ One behaviour to know about: `evidence build` hashes the inputs it is handed wit
 | `defectdojo` | | DefectDojo findings export via API (JSON) |
 | `deptrack` | `dependency-track` | Dependency-Track vulnerability audit (JSON) |
 | `fortify` | | Micro Focus Fortify SAST (FVDL XML) |
-| `gitlab` | `gitlab-sast`, `gitlab-dast` | GitLab CI/CD security scan reports (JSON) |
+| `gitlab` | `gitlab-sast`, `gitlab-dast` | GitLab CI/CD security scan reports (JSON); overrides a report carries in `details["hdf"]` are dropped unless `--trust-report-overrides` |
 | `gitlab-vulnerabilities` | — | GitLab Vulnerability Report envelope from `hdf fetch gitlab-vulnerabilities` (JSON; triage state preserved) |
 | `gosec` | | gosec Go security checker (JSON or SARIF) |
 | `grype` | | Anchore Grype vulnerability scan (JSON) |
@@ -1476,7 +1482,7 @@ Auto-detection: `hdf convert <file>` identifies the input format automatically. 
 | `hdf` | `oscal-sar` | Export to OSCAL Assessment Results |
 | `hdf` | `sarif` | Export findings as SARIF 2.1.0 |
 | `hdf` | `gitlab-sast` | Export failed findings as a GitLab SAST report (`gl-sast-report.json`), validated against GitLab's schema before it is written |
-| `hdf` | `gitlab-dependency-scanning` | Export failed dependency findings as a GitLab Dependency Scanning report (`gl-dependency-scanning-report.json`), one per affected package |
+| `hdf` | `gitlab-dependency-scanning` | Write a GitLab Dependency Scanning report (`gl-dependency-scanning-report.json`) back from findings `--from gitlab` read out of one; other findings are counted, not written, because nothing else in HDF names the manifest a package came from |
 | `hdf` | `gitlab-codequality` | Export failed findings as a GitLab Code Quality report (`gl-code-quality-report.json`), checked against GitLab's documented field table before it is written |
 | `hdf` | `hdf@2` | Export to the legacy Heimdall HDF schema (InSpec exec-json shape; loads in Heimdall2) |
 | `hdf-amendments` | `csaf-vex` | Export HDF Amendments as CSAF VEX advisory (partial-fidelity round-trip) |

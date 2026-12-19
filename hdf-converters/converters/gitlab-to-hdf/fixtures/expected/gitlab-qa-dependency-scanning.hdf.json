@@ -128,7 +128,7 @@
             },
             {
               "data": "Upgrade to latest versions.",
-              "label": "check"
+              "label": "fix"
             }
           ],
           "results": [
@@ -195,7 +195,7 @@
             },
             {
               "data": "Upgrade to fixed version.\r\n",
-              "label": "check"
+              "label": "fix"
             },
             {
               "data": "Upgrade saml2-js",

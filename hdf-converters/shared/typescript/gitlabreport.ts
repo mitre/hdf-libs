@@ -116,14 +116,7 @@ export async function buildReport(
   schema: object
 ): Promise<Report> {
   const version = versionOf(options);
-  let vectors: VectorPattern[];
-  try {
-    vectors = vectorPatterns(schema);
-  } catch (e) {
-    throw new Error(
-      `${converterName}: reading the cvss_vectors patterns of schema ${version}: ${e instanceof Error ? e.message : String(e)}`
-    );
-  }
+  const vectors = schemaVectors(schema, converterName, version);
   const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '');
   const refsAreFiles = !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name'));
   const ownRecords = recordKind(doc) === kind;
@@ -134,13 +127,7 @@ export async function buildReport(
   );
   for (const { req, cleared, found, skips } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
-    if (cleared === FALSE_POSITIVE) {
-      for (const f of found) flagFalsePositive(f, req);
-    } else if (cleared !== '') {
-      const reason = clearedReason(cleared);
-      skipped[reason] = (skipped[reason] ?? 0) + found.length;
-      continue;
-    }
+    if (!written(req, cleared, found, skipped)) continue;
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
   }
@@ -154,13 +141,58 @@ export async function buildReport(
 
 const FALSE_POSITIVE = 'falsePositive';
 
+// Every vendored schema's links[].url pattern; ECMA-262, as JSON Schema reads it.
+const LINK_URL = /^(https?|ftp):\/\/.+/u;
+
+/** One {url} per refs URL the schema admits, in order, no repeats. Mirrors Go. */
+function links(req: Obj): Obj[] {
+  const out: Obj[] = [];
+  const seen = new Set<string>();
+  for (const raw of asArr(req.refs) ?? []) {
+    const url = getStr(asMap(raw), 'url');
+    if (!LINK_URL.test(url) || seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url });
+  }
+  return out;
+}
+
+/** The cvss_vectors patterns schema admits, or an error naming its version. */
+function schemaVectors(schema: object, converterName: string, version: string): VectorPattern[] {
+  try {
+    return vectorPatterns(schema);
+  } catch (e) {
+    throw new Error(
+      `${converterName}: reading the cvss_vectors patterns of schema ${version}: ${e instanceof Error ? e.message : String(e)}`
+    );
+  }
+}
+
 /**
- * ADR-0027 §2: a requirement still failing is exported; one an override drove
- * non-failing is considered too, and cleared names that override's type, which
- * decides whether it is flagged or omitted.
+ * Whether a requirement's findings are exported: flagged when a falsePositive
+ * cleared it, counted in skipped when another override type did. Mirrors Go.
+ */
+function written(req: Obj, cleared: string, found: Obj[], skipped: Record<string, number>): boolean {
+  if (cleared === '') return true;
+  if (cleared === FALSE_POSITIVE) {
+    for (const f of found) flagFalsePositive(f, req);
+    return true;
+  }
+  if (found.length > 0) {
+    const reason = clearedReason(cleared);
+    skipped[reason] = (skipped[reason] ?? 0) + found.length;
+  }
+  return false;
+}
+
+/**
+ * ADR-0027 §2: only a requirement whose results failed before overrides is
+ * considered; cleared names the override type that drove it non-failing, if one
+ * did, which decides whether it is flagged or omitted.
  */
 function consideration(req: Obj): { cleared: string } | undefined {
   const status = statusOf(req);
+  if (status.raw !== 'failed') return undefined;
   if (status.rollup === 'failed') return { cleared: '' };
   if (!status.suppressed) return undefined;
   return { cleared: getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'type') };
@@ -173,7 +205,7 @@ function clearedReason(overrideType: string): string {
 
 function flagFalsePositive(vuln: Obj, req: Obj): void {
   const description = getStr(governingOverrideOf(asArr(req.statusOverrides) ?? []), 'reason') || 'HDF falsePositive override';
-  vuln.flags = [{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description }];
+  vuln.flags = [...(asArr(vuln.flags) ?? []), { type: 'flagged-as-likely-false-positive', origin: 'hdf', description }];
 }
 
 /** extensions.passthrough.gitlab, which gitlab-to-hdf writes. */
@@ -282,6 +314,8 @@ async function vulnerability(
   };
   setIf(vuln, 'description', defaultDescription(req));
   setIf(vuln, 'solution', capped(labelled(req, 'fix'), MAX_SOLUTION));
+  const linksFound = links(req);
+  if (linksFound.length > 0) vuln.links = linksFound;
   const vectorsFound = cvssVectors(req, vectors);
   if (vectorsFound.length > 0) vuln.cvss_vectors = vectorsFound;
   return vuln;
@@ -330,7 +364,6 @@ function places(req: Obj): Place[] {
   results.forEach((raw, i) => {
     if (getStr(asMap(raw), 'status') === 'failed') ordinals.push(i);
   });
-  if (ordinals.length === 0) ordinals.push(-1);
   const out: Place[] = [];
   for (const ordinal of ordinals) {
     const { source, region } = resultLocation(req, ordinal);
@@ -452,6 +485,11 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
   const vuln = await vulnerability(req, '', asMap(origin.location), origin, vectors);
   vuln.id = origin.id;
   vuln.identifiers = origin.identifiers;
+  delete vuln.links;
+  const carried = asArr(origin.links);
+  if (carried) vuln.links = carried;
+  const flags = asArr(origin.flags);
+  if (flags) vuln.flags = flags;
   return vuln;
 }
 

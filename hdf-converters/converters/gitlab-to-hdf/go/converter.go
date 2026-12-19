@@ -417,25 +417,7 @@ func ConvertGitlabToHDFWithOptions(input []byte, converterVersion string, opts O
 	}
 
 	resultsChecksum := shared.InputChecksum(input)
-
-	scanType := "sast"
-	scannerName := "GitLab Security Scanner"
-	scannerVersion := ""
-	startTime := ""
-
-	if report.Scan != nil {
-		if report.Scan.Type != "" {
-			scanType = report.Scan.Type
-		}
-		if report.Scan.Scanner != nil {
-			if report.Scan.Scanner.Name != "" {
-				scannerName = report.Scan.Scanner.Name
-			}
-			scannerVersion = report.Scan.Scanner.Version
-		}
-		startTime = report.Scan.StartTime
-	}
-
+	meta := readScanMeta(report.Scan)
 	limitedVulns := shared.LimitSliceWithWarning(report.Vulnerabilities, 0, "vulnerability")
 
 	remediationMap := buildRemediationMap(report.Remediations)
@@ -450,115 +432,25 @@ func ConvertGitlabToHDFWithOptions(input []byte, converterVersion string, opts O
 		if !plan.converts(vuln, carried, key) {
 			continue
 		}
-		if carried != nil {
-			if !opts.TrustReportOverrides {
-				dropped.from(carried)
-			}
-			requirements = append(requirements, *carried)
+		if carried == nil {
+			requirements = append(requirements, vulnRequirement(vuln, n, meta, remediationMap[vuln.ID], carriage))
 			continue
 		}
-		identifiers := vuln.Identifiers
-
-		// Build NIST tags
-		nistTags := buildNistTags(identifiers)
-		cciTags := cci.NISTToCCI(nistTags)
-
-		// Build extra tags from identifiers
-		extras := collectIdentifierExtras(identifiers)
-		var tags map[string]interface{}
-		if len(extras) > 0 {
-			tags = shared.BuildNISTCCITagsWithExtras(nistTags, cciTags, extras)
-		} else {
-			tags = shared.BuildNISTCCITags(nistTags, cciTags)
+		if !opts.TrustReportOverrides {
+			dropped.from(carried)
 		}
-		shared.MarkUnratedSeverity(tags, vuln.Severity)
-
-		// Build descriptions
-		var descriptions []hdf.Description
-		if vuln.Description != "" {
-			descriptions = append(descriptions, hdf.Description{
-				Label: "default",
-				Data:  vuln.Description,
-			})
-		}
-		if vuln.Solution != "" {
-			descriptions = append(descriptions, hdf.Description{
-				Label: "check",
-				Data:  vuln.Solution,
-			})
-		}
-		seenRem := make(map[string]bool)
-		for _, summary := range remediationMap[vuln.ID] {
-			if seenRem[summary] {
-				continue
-			}
-			seenRem[summary] = true
-			descriptions = append(descriptions, hdf.Description{
-				Label: "remediation",
-				Data:  summary,
-			})
-		}
-
-		// Build result
-		result := hdf.RequirementResult{
-			Status:          hdf.Failed,
-			CodeDesc:        buildCodeDesc(scanType, vuln.Location),
-			RawSourceRecord: exportmap.BuildJSONRawSourceRecord(vuln.raw, fmt.Sprintf("/vulnerabilities/%d", n), exportmap.RecordIndented),
-		}
-		if startTime != "" {
-			ts := hdfutil.ParseTimestamp(startTime)
-			if !ts.IsZero() {
-				result.StartTime = ts
-			}
-		}
-
-		impact := severityToImpact(vuln.Severity)
-
-		title := vuln.Name
-		if title == "" {
-			title = vuln.ID
-		}
-
-		// The default description stays empty, not vuln.Name: the source carried none.
-		req := hdf.EvaluatedRequirement{
-			ID:                 vuln.ID,
-			Title:              &title,
-			Impact:             impact,
-			Results:            []hdf.RequirementResult{result},
-			Tags:               tags,
-			Descriptions:       shared.EnsureDefaultDescription(descriptions, ""),
-			Refs:               buildRefs(vuln),
-			ControlType:        shared.DeriveControlTypeFromTags(nistTags),
-			VerificationMethod: hdfutil.Ptr(hdf.VerificationMethodEnumAutomated),
-			SourceLocation:     buildSourceLocation(vuln.Location),
-			AffectedPackages:   carriage.affectedPackages(vuln.Location),
-		}
-
-		requirements = append(requirements, req)
+		requirements = append(requirements, *carried)
 	}
 
-	label := scanTypeLabel(scanType)
-
+	label := scanTypeLabel(meta.scanType)
 	if len(requirements) == 0 {
-		ts := time.Now().UTC()
-		if startTime != "" {
-			if parsed := hdfutil.ParseTimestamp(startTime); !parsed.IsZero() {
-				ts = parsed
-			}
-		}
-		requirements = []hdf.EvaluatedRequirement{
-			shared.BuildNoFindingsRequirement(
-				"gitlab-no-findings",
-				fmt.Sprintf("GitLab %s scan via %s reported zero findings.", label, scannerName),
-				ts,
-			),
-		}
+		requirements = []hdf.EvaluatedRequirement{noFindings(meta, label)}
 	}
 
 	baselineTitle := fmt.Sprintf("GitLab %s Security Scan", label)
-	summary := fmt.Sprintf("Scanner: %s", scannerName)
-	if scannerVersion != "" {
-		summary += fmt.Sprintf(" v%s", scannerVersion)
+	summary := fmt.Sprintf("Scanner: %s", meta.scannerName)
+	if meta.scannerVersion != "" {
+		summary += fmt.Sprintf(" v%s", meta.scannerVersion)
 	}
 	scanLabel := "GitLab Security Scan"
 
@@ -570,32 +462,138 @@ func ConvertGitlabToHDFWithOptions(input []byte, converterVersion string, opts O
 		ResultsChecksum: resultsChecksum,
 	}
 
-	// Build targets
-	targetType := scanTypeToTargetType(scanType)
 	targets := []hdf.Component{
-		{Name: scannerName, Type: targetType},
+		{Name: meta.scannerName, Type: scanTypeToTargetType(meta.scanType)},
 	}
 	dropped.warn()
-
-	// Compute timestamp before building results
-	var timestamp *time.Time
-	if report.Scan != nil && report.Scan.EndTime != "" {
-		ts := hdfutil.ParseTimestamp(report.Scan.EndTime)
-		if !ts.IsZero() {
-			timestamp = &ts
-		}
-	}
 
 	hdfResult := shared.BuildHDFResults(shared.HDFResultsOptions{
 		GeneratorName:    "gitlab-to-hdf",
 		ConverterVersion: converterVersion,
-		ToolName:         scannerName,
-		ToolVersion:      scannerVersion,
+		ToolName:         meta.scannerName,
+		ToolVersion:      meta.scannerVersion,
 		Baselines:        []hdf.EvaluatedBaseline{baseline},
 		Components:       targets,
-		Timestamp:        timestamp,
+		Timestamp:        scanEndTime(report.Scan),
 	})
 	hdfResult.Extensions = carriage.passthrough()
 
 	return hdfResult, nil
+}
+
+// scanMeta is what the report's scan says about the run, with the reader's defaults.
+type scanMeta struct {
+	scanType, scannerName, scannerVersion, startTime string
+}
+
+func readScanMeta(scan *GitLabScan) scanMeta {
+	meta := scanMeta{scanType: "sast", scannerName: "GitLab Security Scanner"}
+	if scan == nil {
+		return meta
+	}
+	if scan.Type != "" {
+		meta.scanType = scan.Type
+	}
+	if scan.Scanner != nil {
+		if scan.Scanner.Name != "" {
+			meta.scannerName = scan.Scanner.Name
+		}
+		meta.scannerVersion = scan.Scanner.Version
+	}
+	meta.startTime = scan.StartTime
+	return meta
+}
+
+// vulnRequirement is the requirement one GitLab vulnerability becomes; n is its
+// index in the report, which the raw record's pointer names.
+func vulnRequirement(vuln GitLabVulnerability, n int, meta scanMeta, remediations []string, carriage reportCarriage) hdf.EvaluatedRequirement {
+	nistTags := buildNistTags(vuln.Identifiers)
+	result := hdf.RequirementResult{
+		Status:          hdf.Failed,
+		CodeDesc:        buildCodeDesc(meta.scanType, vuln.Location),
+		RawSourceRecord: exportmap.BuildJSONRawSourceRecord(vuln.raw, fmt.Sprintf("/vulnerabilities/%d", n), exportmap.RecordIndented),
+	}
+	if meta.startTime != "" {
+		if ts := hdfutil.ParseTimestamp(meta.startTime); !ts.IsZero() {
+			result.StartTime = ts
+		}
+	}
+	title := vuln.Name
+	if title == "" {
+		title = vuln.ID
+	}
+	// The default description stays empty, not vuln.Name: the source carried none.
+	return hdf.EvaluatedRequirement{
+		ID:                 vuln.ID,
+		Title:              &title,
+		Impact:             severityToImpact(vuln.Severity),
+		Results:            []hdf.RequirementResult{result},
+		Tags:               vulnTags(vuln, nistTags),
+		Descriptions:       shared.EnsureDefaultDescription(vulnDescriptions(vuln, remediations), ""),
+		Refs:               buildRefs(vuln),
+		ControlType:        shared.DeriveControlTypeFromTags(nistTags),
+		VerificationMethod: hdfutil.Ptr(hdf.VerificationMethodEnumAutomated),
+		SourceLocation:     buildSourceLocation(vuln.Location),
+		AffectedPackages:   carriage.affectedPackages(vuln.Location),
+	}
+}
+
+func vulnTags(vuln GitLabVulnerability, nistTags []string) map[string]interface{} {
+	cciTags := cci.NISTToCCI(nistTags)
+	extras := collectIdentifierExtras(vuln.Identifiers)
+	var tags map[string]interface{}
+	if len(extras) > 0 {
+		tags = shared.BuildNISTCCITagsWithExtras(nistTags, cciTags, extras)
+	} else {
+		tags = shared.BuildNISTCCITags(nistTags, cciTags)
+	}
+	shared.MarkUnratedSeverity(tags, vuln.Severity)
+	return tags
+}
+
+// vulnDescriptions are the description, the solution as fix, and each distinct
+// remediation summary.
+func vulnDescriptions(vuln GitLabVulnerability, remediations []string) []hdf.Description {
+	var descriptions []hdf.Description
+	if vuln.Description != "" {
+		descriptions = append(descriptions, hdf.Description{Label: "default", Data: vuln.Description})
+	}
+	if vuln.Solution != "" {
+		descriptions = append(descriptions, hdf.Description{Label: "fix", Data: vuln.Solution})
+	}
+	seen := make(map[string]bool)
+	for _, summary := range remediations {
+		if seen[summary] {
+			continue
+		}
+		seen[summary] = true
+		descriptions = append(descriptions, hdf.Description{Label: "remediation", Data: summary})
+	}
+	return descriptions
+}
+
+func noFindings(meta scanMeta, label string) hdf.EvaluatedRequirement {
+	ts := time.Now().UTC()
+	if meta.startTime != "" {
+		if parsed := hdfutil.ParseTimestamp(meta.startTime); !parsed.IsZero() {
+			ts = parsed
+		}
+	}
+	return shared.BuildNoFindingsRequirement(
+		"gitlab-no-findings",
+		fmt.Sprintf("GitLab %s scan via %s reported zero findings.", label, meta.scannerName),
+		ts,
+	)
+}
+
+// scanEndTime is the scan's end time, the document timestamp, when it parses.
+func scanEndTime(scan *GitLabScan) *time.Time {
+	if scan == nil || scan.EndTime == "" {
+		return nil
+	}
+	ts := hdfutil.ParseTimestamp(scan.EndTime)
+	if ts.IsZero() {
+		return nil
+	}
+	return &ts
 }

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { buildReport, SKIP_NOT_GITLAB_ORIGIN } from '../../../shared/typescript/gitlabreport.js';
+import v1507 from '../schemas/dependency-scanning-report-format-15.0.7.json';
 import { convertGitlabToHdf } from '../../gitlab-to-hdf/typescript/converter.js';
 import { convertHdfToGitLabDependencyScanning } from './converter.js';
 
@@ -12,17 +14,19 @@ const CONVERTERS = join(HERE, '..', '..');
 
 // Real HDF this repository's importers produced from real inputs (see
 // fixtures/provenance.txt), read in place.
-const CASES: Array<[string, string, number]> = [
-  ['gitlab-qa-dependency-scanning', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json', 4],
-  ['deptrack-fpf', 'deptrack-to-hdf/fixtures/expected/fpf-default.json.hdf.json', 0],
+const CASES: Array<[string, string, number, Record<string, number>]> = [
+  ['gitlab-qa-dependency-scanning', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json', 4, {}],
+  ['deptrack-fpf', 'deptrack-to-hdf/fixtures/expected/fpf-default.json.hdf.json', 0, { [SKIP_NOT_GITLAB_ORIGIN]: 2 }],
 ];
 
 describe('hdf-to-gitlab-dependency-scanning goldens (TS↔Go parity)', () => {
-  it.each(CASES)('%s', async (golden, input, findings) => {
+  it.each(CASES)('%s', async (golden, input, findings, skipped) => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const out = await convertHdfToGitLabDependencyScanning(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0');
     expect((JSON.parse(out) as { vulnerabilities: unknown[] }).vulnerabilities).toHaveLength(findings);
     expect(out).toBe(readFileSync(join(HERE, '..', 'fixtures', 'expected', `${golden}.gl-dependency-scanning-report.json`), 'utf-8'));
+    const built = await buildReport(readFileSync(join(CONVERTERS, input), 'utf-8'), 'dependency_scanning', 'hdf-to-gitlab-dependency-scanning', '1.0.0', {}, v1507);
+    expect(built.skipped).toEqual(skipped);
   });
 });
 

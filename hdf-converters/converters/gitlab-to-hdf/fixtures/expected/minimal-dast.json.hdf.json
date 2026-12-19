@@ -10,7 +10,7 @@
             },
             {
               "data": "Encode all user input before including it in HTML responses.",
-              "label": "check"
+              "label": "fix"
             }
           ],
           "results": [

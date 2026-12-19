@@ -165,13 +165,13 @@ describe('GitLab to HDF converter', () => {
       expect(defaultDesc?.data).toContain('SQL query without sanitization');
     });
 
-    it('should set check description from solution', async () => {
+    it('should set the fix description from solution', async () => {
       const input = loadFixture('minimal-sast.json');
       const output = await convertGitlabToHdf(input);
       const hdf = parseJSON<HDFResults>(output);
 
-      const checkDesc = hdf.baselines[0].requirements[0].descriptions?.find(d => d.label === 'check');
-      expect(checkDesc?.data).toContain('parameterized queries');
+      const fixDesc = hdf.baselines[0].requirements[0].descriptions?.find(d => d.label === 'fix');
+      expect(fixDesc?.data).toContain('parameterized queries');
     });
 
     it('should set startTime from scan.start_time', async () => {
