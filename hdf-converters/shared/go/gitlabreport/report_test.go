@@ -231,6 +231,17 @@ func TestOverrides_FalsePositiveFlaggedOthersOmittedAndCounted(t *testing.T) {
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 4 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force, 1 with an operationalRequirement in force\n", logged.String())
 }
 
+// An override that clears a requirement with no finding to write names no count.
+func TestOverrides_ClearedWithNoFindingCountsNoOverride(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted"))
+	built, err := Build(marshal(t, doc), DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{SkipNotGitLabOrigin: 1}, built.Skipped)
+	_ = export(t, DependencyScanning, doc, Options{})
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no GitLab Dependency Scanning record\n", logged.String())
+}
+
 func TestOverrides_FalsePositiveWithNoReasonStillDescribed(t *testing.T) {
 	v := vulns(t, export(t, SAST, testhdf.Results(overridden("FP", hdf.FalsePositive, ptr(hdf.Passed), "")), Options{}))
 	require.Len(t, v, 1)

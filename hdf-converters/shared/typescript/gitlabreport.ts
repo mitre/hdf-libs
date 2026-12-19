@@ -144,8 +144,10 @@ export async function buildReport(
     if (cleared === FALSE_POSITIVE) {
       for (const f of found) flagFalsePositive(f, req);
     } else if (cleared !== '') {
-      const reason = clearedReason(cleared);
-      skipped[reason] = (skipped[reason] ?? 0) + found.length;
+      if (found.length > 0) {
+        const reason = clearedReason(cleared);
+        skipped[reason] = (skipped[reason] ?? 0) + found.length;
+      }
       continue;
     }
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);

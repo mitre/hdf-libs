@@ -190,6 +190,15 @@ describe('what is written', () => {
     );
   });
 
+  it('counts no override that cleared a requirement with no finding to write', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const waived = results(overridden('WAIVED', 'waiver', 'passed', 'accepted'));
+    const built = await buildReport(JSON.stringify(waived), 'dependency_scanning', CONVERTER, '', {}, ds1507);
+    expect(built.skipped).toEqual({ 'no GitLab Dependency Scanning record': 1 });
+    await vulns('dependency_scanning', waived);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no GitLab Dependency Scanning record');
+  });
+
   it('describes a false positive with no reason', async () => {
     const v = await vulns('sast', results(overridden('FP', 'falsePositive', 'passed', '')));
     expect(v[0]!.flags).toEqual([{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description: 'HDF falsePositive override' }]);

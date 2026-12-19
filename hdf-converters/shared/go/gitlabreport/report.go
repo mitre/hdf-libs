@@ -165,7 +165,9 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 					flagFalsePositive(f.(map[string]interface{}), req)
 				}
 			default:
-				skipped[clearedReason(cleared)] += len(found)
+				if len(found) > 0 {
+					skipped[clearedReason(cleared)] += len(found)
+				}
 				continue
 			}
 			if opts.HDFDetails && len(found) > 0 {
