@@ -363,3 +363,67 @@ func TestExtractOverrides_ErrorNamesEveryUnformableOverride(t *testing.T) {
 	assert.False(t, errors.Is(err, ErrNoInForceOverrides))
 	assert.True(t, strings.Contains(err.Error(), `"REQ-1"`) && strings.Contains(err.Error(), `"REQ-2"`), err.Error())
 }
+
+// schemaSignature is the Signature example the hdf schema publishes.
+const schemaSignature = `{"type": "JsonWebSignature2020", "created": "2025-12-14T10:00:00Z",
+	"creator": {"identifier": "security-team@example.com", "type": "email"},
+	"signatureValue": "eyJhbGciOiJSUzI1NiIsImI2NCI6ZmFsc2UsImNyaXQiOlsiYjY0Il19..MEYCIQDvKbtLRhWAa",
+	"proofPurpose": "attestation", "verificationMethod": {"type": "JsonWebKey2020",
+	"controller": "did:example:123456789abcdefghi", "publicKeyJwk": {"kty": "RSA",
+	"n": "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtV", "e": "AQAB"}}}`
+
+func chainedOrSignedResults() []byte {
+	override := func(extra, expires string) string {
+		return `[{"type": "waiver", "status": "passed", "reason": "r", ` + reviewer + `,
+			"appliedAt": "2026-05-01T00:00:00Z", "expiresAt": "` + expires + `"` + extra + `}]`
+	}
+	link := `, "previousChecksum": {"algorithm": "sha256", "value": "` + strings.Repeat("a", 64) + `"}`
+	return []byte(`{"timestamp": "` + extractTimestamp + `", "baselines": [{"name": "B", "requirements": [` +
+		extractRequirement("REQ-1", override(link, "2099-12-31T00:00:00Z")) + `,` +
+		extractRequirement("REQ-2", override(`, "signature": `+schemaSignature, "2099-12-31T00:00:00Z")) + `,` +
+		extractRequirement("REQ-3", override(link, "2026-05-02T00:00:00Z")) + `,` +
+		extractRequirement("REQ-4", override("", "2099-12-31T00:00:00Z")) + `]}]}`)
+}
+
+func TestExtractOverrides_RefusesToChainOverAnExistingChainOrSignature(t *testing.T) {
+	results := chainedOrSignedResults()
+	require.True(t, validators.ValidateResults(results).Valid, validators.ValidateResults(results).Error())
+
+	res, err := ExtractOverrides(results, ExtractOptions{})
+	require.Error(t, err)
+	assert.Empty(t, res.Output, "no document is written")
+	assert.Contains(t, err.Error(), `requirement "REQ-1" in baseline "B", statusOverrides[0] (waiver) carries previousChecksum`)
+	assert.Contains(t, err.Error(), `requirement "REQ-2" in baseline "B", statusOverrides[0] (waiver) carries signature`)
+	assert.NotContains(t, err.Error(), "REQ-3", "a lapsed override is not extracted, so it is not refused")
+	assert.NotContains(t, err.Error(), "REQ-4")
+}
+
+func TestExtractOverrides_DraftCarriesAnExistingChainOrSignatureUnchanged(t *testing.T) {
+	results := chainedOrSignedResults()
+	res, err := ExtractOverrides(results, ExtractOptions{Draft: true})
+	require.NoError(t, err)
+	got := extractedOverrides(t, res.Output)
+	require.Len(t, got, 3)
+	sources := inlineOverrides(t, results)
+	assert.Equal(t, sources[0].override["previousChecksum"], got[0]["previousChecksum"])
+	assert.Equal(t, sources[1].override["signature"], got[1]["signature"])
+	assert.NotContains(t, got[2], "previousChecksum", "a draft adds no chain of its own")
+}
+
+func TestStripOverrides_RemovesTheChecksumsOfAnAppliedDocument(t *testing.T) {
+	original := extractResults()
+	res, err := ExtractOverrides(original, ExtractOptions{})
+	require.NoError(t, err)
+	stripped, err := StripOverrides(original)
+	require.NoError(t, err)
+	applied, err := MergeAmendments(stripped, res.Output)
+	require.NoError(t, err)
+	require.Contains(t, string(applied.Output), `"preAmendmentChecksum"`)
+	require.Contains(t, string(applied.Output), `"effectiveChecksum"`)
+
+	restripped, err := StripOverrides(applied.Output)
+	require.NoError(t, err)
+	assert.NotContains(t, string(restripped), `"preAmendmentChecksum"`)
+	assert.NotContains(t, string(restripped), `"effectiveChecksum"`)
+	assert.True(t, validators.ValidateResults(restripped).Valid, validators.ValidateResults(restripped).Error())
+}

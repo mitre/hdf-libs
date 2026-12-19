@@ -17,7 +17,12 @@ import (
 var ErrNoInForceOverrides = errors.New("the results carry no inline override in force at their timestamp")
 
 // amendmentFields are the requirement fields an amendment writes or derives.
-var amendmentFields = []string{"statusOverrides", "disposition", "effectiveStatus", "effectiveImpact"}
+var amendmentFields = []string{
+	"statusOverrides", "disposition", "effectiveStatus", "effectiveImpact", "effectiveChecksum",
+}
+
+// priorProofFields are the override fields a new chain would overwrite or invalidate.
+var priorProofFields = []string{"previousChecksum", "signature"}
 
 // ExtractOptions selects how ExtractOverrides writes its document.
 type ExtractOptions struct {
@@ -67,7 +72,7 @@ func ExtractOverrides(results []byte, opts ExtractOptions) (ExtractResult, error
 		return ExtractResult{Lapsed: lapsed, Reference: reference}, fmt.Errorf("%w (%d lapsed by %s)", ErrNoInForceOverrides, lapsed, reference)
 	}
 	if !opts.Draft {
-		if err := ChainOverrides(overrides); err != nil {
+		if err := chainExtracted(overrides, sources); err != nil {
 			return ExtractResult{}, err
 		}
 	}
@@ -89,13 +94,32 @@ func ExtractOverrides(results []byte, opts ExtractOptions) (ExtractResult, error
 	return ExtractResult{Output: out, Extracted: len(overrides), Lapsed: lapsed, Reference: reference}, nil
 }
 
-// StripOverrides returns the results with every amendment field removed from each
-// requirement, so the scan reads as the tool reported it.
+// chainExtracted chains the overrides, refusing any that already carry a chain link or
+// a signature: rewriting previousChecksum would break both.
+func chainExtracted(overrides []map[string]interface{}, sources []overrideSource) error {
+	var carriers []string
+	for i, ov := range overrides {
+		for _, field := range priorProofFields {
+			if _, present := ov[field]; present {
+				carriers = append(carriers, fmt.Sprintf("%s (%v) carries %s", sources[i], ov["type"], field))
+			}
+		}
+	}
+	if len(carriers) > 0 {
+		return fmt.Errorf("cannot chain over an existing chain or signature; extract as a draft "+
+			"to carry them unchanged:\n  %s", strings.Join(carriers, "\n  "))
+	}
+	return ChainOverrides(overrides)
+}
+
+// StripOverrides returns the results with every amendment field and the checksums
+// describing the amended posture removed, so the scan reads as the tool reported it.
 func StripOverrides(results []byte) ([]byte, error) {
 	doc, err := decodePreservingNumbers(results)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse results JSON: %w", err)
 	}
+	delete(doc, "preAmendmentChecksum")
 	_ = eachRequirement(doc, func(_ map[string]interface{}, _ int, req map[string]interface{}) error {
 		for _, field := range amendmentFields {
 			delete(req, field)

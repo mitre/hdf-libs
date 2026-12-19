@@ -797,13 +797,18 @@ document order, with every field unchanged plus `requirementId` and
 `baselineRef` (the baseline's name); entries already expired at that timestamp
 are left out and counted. `disposition`, `effectiveStatus` and `effectiveImpact`
 are never copied, because `apply` recomputes them. The document is chained with
-`previousChecksum`, so `verify` reports the chain as verified. `--draft` writes
-it unchained and marked `"_draft": true` instead, which `apply` refuses until a
-reviewer removes the marker. A results file with no override in force is an
+`previousChecksum`, so `verify` reports the chain as verified; an override that
+already carries a `previousChecksum` or `signature` (one `apply` wrote, for
+instance) is refused by name, since a new chain would overwrite or invalidate it.
+`--draft` writes the document unchained and marked `"_draft": true` instead,
+carrying such overrides unchanged, which `apply` refuses until a reviewer
+removes the marker. A results file with no override in force is an
 error, since an amendments document needs at least one, and an override that
-cannot form a valid amendment is reported rather than repaired. Applying the
-extracted document to the `--stripped-results` output gives back the original
-effective posture:
+cannot form a valid amendment is reported rather than repaired. `--stripped-results`
+drops `statusOverrides`, `disposition`, `effectiveStatus`, `effectiveImpact` and
+`effectiveChecksum` from every requirement and `preAmendmentChecksum` from the
+root; applying the extracted document to it gives back the original effective
+posture:
 
 ```console
 $ hdf amend extract --from triaged.hdf.json -o amendments.json --stripped-results scan.json

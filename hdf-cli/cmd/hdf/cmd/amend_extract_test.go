@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -269,4 +270,87 @@ func TestAmendExtract_ReportsAnUnwritableTarget(t *testing.T) {
 	_, _, err = executeCommand("amend", "extract", "--from", source, "-o", filepath.Join(t.TempDir(), "a.json"),
 		"--stripped-results", filepath.Join(missing, "s.json"))
 	require.ErrorContains(t, err, "failed to write stripped results")
+}
+
+// triagedWithPriorProof is triaged.hdf.json with, in memory only (no real fixture
+// carries either), a chain link on one in-force override and a signature on another.
+func triagedWithPriorProof(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(gitlabVulnFixturePath("triaged.hdf.json"))
+	require.NoError(t, err)
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal(data, &doc))
+	var sig map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(`{"type": "JsonWebSignature2020",
+		"created": "2025-12-14T10:00:00Z",
+		"creator": {"identifier": "security-team@example.com", "type": "email"},
+		"signatureValue": "eyJhbGciOiJSUzI1NiIsImI2NCI6ZmFsc2UsImNyaXQiOlsiYjY0Il19..MEYCIQDvKbtLRhWAa",
+		"proofPurpose": "attestation", "verificationMethod": {"type": "JsonWebKey2020",
+		"controller": "did:example:123456789abcdefghi", "publicKeyJwk": {"kty": "RSA",
+		"n": "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtV", "e": "AQAB"}}}`), &sig))
+	added := map[string]map[string]interface{}{
+		"10ec526c-423f-5718-ad4a-4f59e8de00bf": {"previousChecksum": map[string]interface{}{
+			"algorithm": "sha256", "value": strings.Repeat("a", 64)}},
+		"4ce90930-d40c-5a64-939a-c69d534e6f7f": {"signature": sig},
+	}
+	for _, b := range doc["baselines"].([]interface{}) {
+		for _, r := range b.(map[string]interface{})["requirements"].([]interface{}) {
+			req := r.(map[string]interface{})
+			for key, value := range added[req["id"].(string)] {
+				req["statusOverrides"].([]interface{})[0].(map[string]interface{})[key] = value
+			}
+		}
+	}
+	out, err := json.Marshal(doc)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "triaged-proof.hdf.json")
+	require.NoError(t, os.WriteFile(path, out, 0o600))
+	require.True(t, validators.ValidateResults(out).Valid)
+	return path
+}
+
+func TestAmendExtract_RefusesToChainOverAnExistingChainOrSignature(t *testing.T) {
+	source := triagedWithPriorProof(t)
+	out := filepath.Join(t.TempDir(), "amendments.json")
+
+	_, _, err := executeCommand("amend", "extract", "--from", source, "-o", out)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `requirement "10ec526c-423f-5718-ad4a-4f59e8de00bf"`)
+	assert.Contains(t, err.Error(), `statusOverrides[0] (attestation) carries previousChecksum`)
+	assert.Contains(t, err.Error(), `requirement "4ce90930-d40c-5a64-939a-c69d534e6f7f"`)
+	assert.Contains(t, err.Error(), `statusOverrides[0] (riskAdjustment) carries signature`)
+	assert.NoFileExists(t, out)
+
+	_, _, err = executeCommand("amend", "extract", "--from", source, "--draft", "-o", out)
+	require.NoError(t, err, "a draft is not chained, so it carries both unchanged")
+	data, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), strings.Repeat("a", 64))
+	assert.Contains(t, string(data), `"signatureValue"`)
+}
+
+func TestAmendExtract_StripsTheChecksumsOfAnAppliedDocument(t *testing.T) {
+	pinAmendClock(t, triagedTimestamp)
+	dir := t.TempDir()
+	amendments, scan := filepath.Join(dir, "a.json"), filepath.Join(dir, "scan.json")
+	merged, restripped := filepath.Join(dir, "merged.json"), filepath.Join(dir, "restripped.json")
+	_, _, err := executeCommand("amend", "extract", "--from", gitlabVulnFixturePath("triaged.hdf.json"),
+		"-o", amendments, "--stripped-results", scan)
+	require.NoError(t, err)
+	_, _, err = executeCommand("amend", "apply", "--results", scan, "--amendments", amendments, "-o", merged)
+	require.NoError(t, err)
+	applied, err := os.ReadFile(merged)
+	require.NoError(t, err)
+	require.Contains(t, string(applied), `"preAmendmentChecksum"`)
+	require.Contains(t, string(applied), `"effectiveChecksum"`)
+
+	// Applied overrides carry the chain links apply copied in, so only a draft re-extracts.
+	_, _, err = executeCommand("amend", "extract", "--from", merged, "--draft", "-o", filepath.Join(dir, "a2.json"),
+		"--stripped-results", restripped)
+	require.NoError(t, err)
+	data, err := os.ReadFile(restripped)
+	require.NoError(t, err)
+	assertHDFOutput(t, data)
+	assert.NotContains(t, string(data), `"preAmendmentChecksum"`)
+	assert.NotContains(t, string(data), `"effectiveChecksum"`)
 }

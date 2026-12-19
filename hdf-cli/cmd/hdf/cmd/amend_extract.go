@@ -38,13 +38,17 @@ one. An override that cannot form a valid amendment is reported, not repaired.
 
 The document is chained with previousChecksum, the same tamper evidence
 'hdf amend create' writes, so 'hdf amend verify' reports "Chain: verified".
+An override that already carries a previousChecksum or a signature (as one
+written by 'hdf amend apply' does) is refused, naming each, since a new chain
+would overwrite or invalidate it; --draft carries such overrides unchanged.
 With --draft it is instead marked "_draft": true and left unchained, which
 'hdf amend apply' refuses until a reviewer removes the marker: use it when the
 results came from a source you do not trust to attribute its overrides, such
 as a report file anyone could have edited.
 
 --stripped-results also writes the results with statusOverrides, disposition,
-effectiveStatus and effectiveImpact removed from every requirement. Applying
+effectiveStatus, effectiveImpact and effectiveChecksum removed from every
+requirement and preAmendmentChecksum removed from the root. Applying
 the extracted amendments to that file gives back the original effective
 posture.
 
