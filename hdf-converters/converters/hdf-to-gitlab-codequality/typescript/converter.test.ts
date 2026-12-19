@@ -62,7 +62,7 @@ describe('hdf-to-gitlab-codequality', () => {
     const document = JSON.stringify(doc(baseline('scan', failedAt('RULE-1', 'tainted input reaches exec'), req('RULE-2', { status: 'passed' }))));
     const first = JSON.parse(await convertHdfToGitLabCodeQuality(document)) as Array<Record<string, unknown>>;
     expect(first).toHaveLength(1);
-    expect(first[0]?.fingerprint).toBe('82a1d63a6f6f39183b1d1a018a5a47ddb9f9fc939926028e441f1c2274f95e98');
+    expect(first[0]?.fingerprint).toBe('6330b581fb47ce35b124d8231dbd8bc947312df9e3e4a796a677fd717a12e542');
     expect(await convertHdfToGitLabCodeQuality(document)).toBe(await convertHdfToGitLabCodeQuality(document));
     const changed = JSON.parse(
       await convertHdfToGitLabCodeQuality(JSON.stringify(doc(baseline('scan', failedAt('RULE-1', 'tainted input reaches system')))))

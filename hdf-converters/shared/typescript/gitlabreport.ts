@@ -836,18 +836,25 @@ export async function buildCodeQuality(input: string, converterName: string, opt
     const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
     candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped, paths));
   }
+  const occurrences = new Map<string, number>();
+  const written = new Set<string>();
+  const numbered: Array<CodeQualityCandidate & { occurrence: number }> = [];
+  for (const c of candidates) {
+    const key = [c.baseline, c.id, c.path, c.description].join('\0');
+    const place = `${key}\0${c.place.start}\0${c.place.end}`;
+    if (written.has(place)) continue;
+    written.add(place);
+    const occurrence = occurrences.get(key) ?? 0;
+    occurrences.set(key, occurrence + 1);
+    numbered.push({ ...c, occurrence });
+  }
   const hashed = await Promise.all(
-    candidates.map(async (c) => ({
+    numbered.map(async (c) => ({
       ...c,
-      fingerprint: await sha256(
-        new TextEncoder().encode([c.baseline, c.id, c.path, String(c.place.start), c.description].join('\0'))
-      ),
+      fingerprint: await sha256(new TextEncoder().encode([c.baseline, c.id, c.path, c.description, String(c.occurrence)].join('\0'))),
     }))
   );
-  const seen = new Set<string>();
   for (const c of hashed) {
-    if (seen.has(c.fingerprint)) continue;
-    seen.add(c.fingerprint);
     if (c.moved) report.rerooted++;
     const lines: Obj = { begin: c.place.start };
     if (isLine(c.place.end)) lines.end = c.place.end;

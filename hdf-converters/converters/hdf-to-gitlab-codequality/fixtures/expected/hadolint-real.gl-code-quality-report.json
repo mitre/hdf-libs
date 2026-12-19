@@ -2,7 +2,7 @@
   {
     "check_name": "DL3002",
     "description": "Last USER should not be root",
-    "fingerprint": "52ab27b1d4a3ea6638a0cb273848df2126fa61ff64e18a7c8824378c93f2218e",
+    "fingerprint": "7d73e56bd7c5cadcc655f0ce6651ac4cbab246384a2dee6d552647410cd5fb3a",
     "location": {
       "lines": {
         "begin": 11
@@ -14,7 +14,7 @@
   {
     "check_name": "DL3041",
     "description": "Specify version with `dnf install -y <package>-<version>`.",
-    "fingerprint": "8b79aa53e5d712e55b1c83f0aa6c06800c3f1b1d289b0cca55d77f73e91bfb2e",
+    "fingerprint": "bb938ad8060c0080ffbb260f94128d950b8910a5f45b404ac42e3e801549d79f",
     "location": {
       "lines": {
         "begin": 15
@@ -26,7 +26,7 @@
   {
     "check_name": "DL3059",
     "description": "Multiple consecutive `RUN` instructions. Consider consolidation.",
-    "fingerprint": "eca08715cbd37b51614922b66f007165fc735d95ff5bb2f246c94bd3001706b9",
+    "fingerprint": "691b7a09f372520c6179138f65be84021ef38dd646c41112ee67632f610189a7",
     "location": {
       "lines": {
         "begin": 26

@@ -53,7 +53,7 @@ func TestCodeQuality_StableFingerprint(t *testing.T) {
 	doc := testhdf.Results(failed("R", failedWith("buffer overflow")))
 	first, second := issues(t, doc, Options{}), issues(t, doc, Options{})
 	require.Len(t, first, 1)
-	assert.Equal(t, fingerprintOf("test", "R", "src/app.py", "1", "buffer overflow"), first[0]["fingerprint"])
+	assert.Equal(t, fingerprintOf("test", "R", "src/app.py", "buffer overflow", "0"), first[0]["fingerprint"])
 	assert.Equal(t, first[0]["fingerprint"], second[0]["fingerprint"])
 
 	changed := issues(t, testhdf.Results(failed("R", failedWith("buffer overrun"))), Options{})
@@ -66,7 +66,7 @@ func TestCodeQuality_FieldsFromTheRequirement(t *testing.T) {
 	assert.Equal(t, []map[string]any{{
 		"description": "strcpy into a fixed buffer",
 		"check_name":  "RULE-1",
-		"fingerprint": fingerprintOf("test", "RULE-1", "src/copy.c", "12", "strcpy into a fixed buffer"),
+		"fingerprint": fingerprintOf("test", "RULE-1", "src/copy.c", "strcpy into a fixed buffer", "0"),
 		"severity":    "info",
 		"location":    map[string]any{"path": "src/copy.c", "lines": map[string]any{"begin": float64(12), "end": float64(14)}},
 	}}, got)
@@ -95,15 +95,24 @@ func TestCodeQuality_OneIssuePerPlaceAndMessage(t *testing.T) {
 	assert.Equal(t, []string{"a@1", "b@1", "a@2"}, keys, "a repeat of the same fingerprint is written once")
 }
 
-// The fingerprint leaves out the end line, so a second end line at the same
-// place would be a second issue GitLab shows as one: it is written once.
-func TestCodeQuality_SameFingerprintDifferentEndWrittenOnce(t *testing.T) {
+// ADR-0027 §8: repeats in one file stay distinct, numbered in document order.
+func TestCodeQuality_RepeatsInOneFileStayDistinct(t *testing.T) {
 	r := failed("R", failedWith("a", "a"),
 		carriedAt(map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 3, "endLine": 4}},
-			map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 3, "endLine": 9}}))
+			map[string]any{"ref": "x.go", "region": map[string]any{"startLine": 7}}))
 	got := issues(t, testhdf.Results(r), Options{})
-	require.Len(t, got, 1)
-	assert.Equal(t, map[string]any{"begin": float64(3), "end": float64(4)}, got[0]["location"].(map[string]any)["lines"])
+	require.Len(t, got, 2)
+	assert.Equal(t, fingerprintOf("test", "R", "x.go", "a", "0"), got[0]["fingerprint"])
+	assert.Equal(t, fingerprintOf("test", "R", "x.go", "a", "1"), got[1]["fingerprint"])
+}
+
+// The line is left out, so moving code does not make an issue look fixed and new.
+func TestCodeQuality_MovingCodeKeepsTheFingerprint(t *testing.T) {
+	before := issues(t, testhdf.Results(failed("R", failedWith("a"), at("x.go", 5))), Options{})
+	after := issues(t, testhdf.Results(failed("R", failedWith("a"), at("x.go", 9))), Options{})
+	require.Len(t, before, 1)
+	require.Len(t, after, 1)
+	assert.Equal(t, before[0]["fingerprint"], after[0]["fingerprint"])
 }
 
 func mustJSON(t *testing.T, v any) []byte {
@@ -150,7 +159,7 @@ func TestCodeQuality_PathsAreRepositoryPaths(t *testing.T) {
 		got := issues(t, testhdf.Results(failed("R", at(in, 5))), Options{ProjectRoot: "/w"})
 		require.Len(t, got, 1, in)
 		assert.Equal(t, want, got[0]["location"].(map[string]any)["path"], in)
-		assert.Equal(t, fingerprintOf("test", "R", want, "5", "R"), got[0]["fingerprint"], "the fingerprint hashes the written path")
+		assert.Equal(t, fingerprintOf("test", "R", want, "R", "0"), got[0]["fingerprint"], "the fingerprint hashes the written path")
 	}
 }
 
@@ -245,7 +254,7 @@ func TestCodeQuality_BaselineOption(t *testing.T) {
 	assert.Len(t, issues(t, doc, Options{}), 2)
 	one := issues(t, doc, Options{Baseline: "site-b"})
 	require.Len(t, one, 1)
-	assert.Equal(t, fingerprintOf("site-b", "B", "src/app.py", "1", "B"), one[0]["fingerprint"])
+	assert.Equal(t, fingerprintOf("site-b", "B", "src/app.py", "B", "0"), one[0]["fingerprint"])
 
 	_, err := ExportCodeQuality(marshal(t, doc), testConverter, Options{Baseline: "site-c"})
 	assert.EqualError(t, err, `hdf-to-gitlab-test: no baseline named "site-c"; the document has: site-a, site-b`)
@@ -269,7 +278,7 @@ func TestCodeQuality_EncodedAsSortedIndentedJSON(t *testing.T) {
   {
     "check_name": "R",
     "description": "R",
-    "fingerprint": "`+fingerprintOf("test", "R", "src/app.py", "1", "R")+`",
+    "fingerprint": "`+fingerprintOf("test", "R", "src/app.py", "R", "0")+`",
     "location": {
       "lines": {
         "begin": 1
@@ -353,7 +362,7 @@ func TestCodeQuality_LineIsAWholeNumberBothLanguagesHold(t *testing.T) {
 	}
 	got := issues(t, testhdf.Results(failed("R", atLines(9007199254740991.0, nil))), Options{})
 	require.Len(t, got, 1)
-	assert.Equal(t, fingerprintOf("test", "R", "a.go", "9007199254740991", "R"), got[0]["fingerprint"])
+	assert.Equal(t, map[string]any{"begin": 9007199254740991.0}, got[0]["location"].(map[string]any)["lines"])
 }
 
 func TestCodeQuality_EndLineOnlyWhenWhole(t *testing.T) {

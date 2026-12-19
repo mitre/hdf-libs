@@ -36,8 +36,8 @@ func TestConvert_StableFingerprint(t *testing.T) {
 	))
 	first := convert(t, doc)
 	require.Len(t, first, 1, "only the failed requirement is an issue")
-	// Python hashlib: sha256 of baseline, id, path, line and message, NUL-joined.
-	assert.Equal(t, "82a1d63a6f6f39183b1d1a018a5a47ddb9f9fc939926028e441f1c2274f95e98", first[0]["fingerprint"])
+	// Python hashlib: sha256 of baseline, id, path, message and occurrence, NUL-joined.
+	assert.Equal(t, "6330b581fb47ce35b124d8231dbd8bc947312df9e3e4a796a677fd717a12e542", first[0]["fingerprint"])
 	assert.Equal(t, first, convert(t, doc), "a second run gives the same report")
 
 	changed := convert(t, testhdf.Doc(testhdf.Baseline("scan", failedAt("RULE-1", "src/app.py", 12, "tainted input reaches system"))))

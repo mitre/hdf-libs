@@ -52,14 +52,15 @@ func ExportCodeQuality(input []byte, converterName string, opts Options) ([]byte
 }
 
 // BuildCodeQuality assembles a Code Quality report without checking it: one
-// issue per place a requirement failed, written once per fingerprint.
+// issue per distinct place a requirement failed (ADR-0027 §8).
 func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQualityReport, error) {
 	doc, _, considered, err := selection(input, converterName, opts.Baseline)
 	if err != nil {
 		return CodeQualityReport{}, err
 	}
 	report := CodeQualityReport{Issues: []interface{}{}, Skipped: map[string]int{}}
-	seen := map[string]bool{}
+	occurrences := map[string]int{}
+	written := map[string]bool{}
 	kind := recordKind(doc)
 	generator, _ := exportmap.AsMap(doc["generator"])
 	paths := pathRule{refsAreFiles: !slices.Contains(configPathGenerators, exportmap.GetStr(generator, "name")), root: opts.ProjectRoot}
@@ -71,14 +72,14 @@ func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQua
 		if kind != "" {
 			origin = originVulnerability(f.req, kind)
 		}
-		report.add(f, codeQualitySeverities[severity(f.req, origin)], seen, paths)
+		report.add(f, codeQualitySeverities[severity(f.req, origin)], issueCounts{occurrences, written}, paths)
 	}
 	return report, nil
 }
 
-// add writes an issue for each place of f's requirement that has a file and a
-// line, once per fingerprint, and counts the places it cannot write.
-func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[string]bool, paths pathRule) {
+// add writes an issue for each distinct place of f's requirement that has a file
+// and a line, and counts the places it cannot write.
+func (r *CodeQualityReport) add(f consideredRequirement, level string, counts issueCounts, paths pathRule) {
 	id := exportmap.GetStr(f.req, "id")
 	for _, p := range pathPlaces(places(f.req)) {
 		file, moved, reason := repoFile(p.file, paths.refsAreFiles, paths.root)
@@ -95,11 +96,14 @@ func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[
 		if description == "" {
 			description = title(f.req)
 		}
-		fingerprint := codeQualityFingerprint(f.baseline, id, path, strconv.FormatInt(int64(p.start), 10), description)
-		if seen[fingerprint] {
+		key := strings.Join([]string{f.baseline, id, path, description}, "\x00")
+		place := key + "\x00" + strconv.FormatFloat(p.start, 'g', -1, 64) + "\x00" + strconv.FormatFloat(p.end, 'g', -1, 64)
+		if counts.written[place] {
 			continue
 		}
-		seen[fingerprint] = true
+		counts.written[place] = true
+		fingerprint := codeQualityFingerprint(f.baseline, id, path, description, strconv.Itoa(counts.occurrences[key]))
+		counts.occurrences[key]++
 		if moved {
 			r.Rerooted++
 		}
@@ -115,6 +119,13 @@ func (r *CodeQualityReport) add(f consideredRequirement, level string, seen map[
 			"location":    map[string]interface{}{"path": path, "lines": lines},
 		})
 	}
+}
+
+// issueCounts are, across a report, how many issues each baseline, requirement,
+// path and description has had, and the exact places already written.
+type issueCounts struct {
+	occurrences map[string]int
+	written     map[string]bool
 }
 
 // pathRule is how a document's refs become repository paths (ADR-0027 §2).

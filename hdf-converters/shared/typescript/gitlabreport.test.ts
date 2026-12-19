@@ -923,7 +923,7 @@ describe('Code Quality', () => {
     const document = results(failed('R', { results: failedWith('buffer overflow') }));
     const [first] = await issuesOf(document);
     const [second] = await issuesOf(document);
-    expect(first?.fingerprint).toBe(fingerprintOf('test', 'R', 'src/app.py', '1', 'buffer overflow'));
+    expect(first?.fingerprint).toBe(fingerprintOf('test', 'R', 'src/app.py', 'buffer overflow', '0'));
     expect(second?.fingerprint).toBe(first?.fingerprint);
     const [changed] = await issuesOf(results(failed('R', { results: failedWith('buffer overrun') })));
     expect(changed?.fingerprint).not.toBe(first?.fingerprint);
@@ -938,7 +938,7 @@ describe('Code Quality', () => {
       {
         description: 'strcpy into a fixed buffer',
         check_name: 'RULE-1',
-        fingerprint: fingerprintOf('test', 'RULE-1', 'src/copy.c', '12', 'strcpy into a fixed buffer'),
+        fingerprint: fingerprintOf('test', 'RULE-1', 'src/copy.c', 'strcpy into a fixed buffer', '0'),
         severity: 'info',
         location: { path: 'src/copy.c', lines: { begin: 12, end: 14 } },
       },
@@ -960,14 +960,19 @@ describe('Code Quality', () => {
     expect(got.map((i) => `${String(i.description)}@${String(lines(i).begin)}`)).toEqual(['a@1', 'b@1', 'a@2']);
   });
 
-  it('writes a repeated fingerprint once, even with a different end line', async () => {
+  it('keeps repeats in one file distinct, numbered in document order', async () => {
     const r = failed('R', {
       results: failedWith('a', 'a'),
-      tags: carriedAt({ ref: 'x.go', region: { startLine: 3, endLine: 4 } }, { ref: 'x.go', region: { startLine: 3, endLine: 9 } }),
+      tags: carriedAt({ ref: 'x.go', region: { startLine: 3, endLine: 4 } }, { ref: 'x.go', region: { startLine: 7 } }),
     });
     const got = await issuesOf(results(r));
-    expect(got).toHaveLength(1);
-    expect(lines(got[0])).toEqual({ begin: 3, end: 4 });
+    expect(got.map((i) => i.fingerprint)).toEqual([fingerprintOf('test', 'R', 'x.go', 'a', '0'), fingerprintOf('test', 'R', 'x.go', 'a', '1')]);
+  });
+
+  it('keeps the fingerprint when the code moves', async () => {
+    const [before] = await issuesOf(results(failed('R', { results: failedWith('a'), ...at('x.go', 5) })));
+    const [after] = await issuesOf(results(failed('R', { results: failedWith('a'), ...at('x.go', 9) })));
+    expect(after?.fingerprint).toBe(before?.fingerprint);
   });
 
   it('writes only effectively failed requirements', async () => {
@@ -1006,7 +1011,7 @@ describe('Code Quality', () => {
   ])('writes path %s as %s', async (input, want) => {
     const [issue] = await issuesOf(results(failed('R', at(input, 5))), { projectRoot: '/w' });
     expect((issue?.location as Obj).path).toBe(want);
-    expect(issue?.fingerprint).toBe(fingerprintOf('test', 'R', want, '5', 'R'));
+    expect(issue?.fingerprint).toBe(fingerprintOf('test', 'R', want, 'R', '0'));
   });
 
   const origin = '{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';
@@ -1085,7 +1090,7 @@ describe('Code Quality', () => {
     const document = doc(baseline('site-a', failed('A')), baseline('site-b', failed('B')));
     expect(await issuesOf(document)).toHaveLength(2);
     const one = await issuesOf(document, { baseline: 'site-b' });
-    expect(one.map((i) => i.fingerprint)).toEqual([fingerprintOf('site-b', 'B', 'src/app.py', '1', 'B')]);
+    expect(one.map((i) => i.fingerprint)).toEqual([fingerprintOf('site-b', 'B', 'src/app.py', 'B', '0')]);
     await expect(issuesOf(document, { baseline: 'site-c' })).rejects.toThrow(
       'hdf-to-gitlab-test: no baseline named "site-c"; the document has: site-a, site-b'
     );
@@ -1106,7 +1111,7 @@ describe('Code Quality', () => {
   {
     "check_name": "R",
     "description": "R",
-    "fingerprint": "${fingerprintOf('test', 'R', 'src/app.py', '1', 'R')}",
+    "fingerprint": "${fingerprintOf('test', 'R', 'src/app.py', 'R', '0')}",
     "location": {
       "lines": {
         "begin": 1
@@ -1134,7 +1139,7 @@ describe('Code Quality', () => {
 
   it('writes the largest line both languages hold', async () => {
     const [issue] = await issuesOf(results(failed('R', { tags: atLines(2 ** 53 - 1) })));
-    expect(issue?.fingerprint).toBe(fingerprintOf('test', 'R', 'a.go', '9007199254740991', 'R'));
+    expect(lines(issue)).toEqual({ begin: 2 ** 53 - 1 });
   });
 
   it.each([4.5, 0, 2 ** 53])('leaves out end line %s', async (end) => {
