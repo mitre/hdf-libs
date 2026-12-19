@@ -1129,3 +1129,64 @@ func TestFlags_FalsePositiveAddsToTheRecordsFlags(t *testing.T) {
 		"type": "flagged-as-likely-false-positive", "origin": "hdf", "description": "the input is a constant",
 	}}, v[0]["flags"])
 }
+
+func fileOf(v map[string]any) any { return v["location"].(map[string]any)["file"] }
+
+// ADR-0027 Decision 2: a ref becomes the repository path GitLab links.
+func TestSAST_RefsBecomeRepositoryPaths(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(
+		failed("URI", at("file:///builds/group/project/src/app.js", 2)),
+		failed("UPPER", at("FILE:///builds/group/project/up.js", 2)),
+		failed("ENCODED", at("file://localhost/builds/group/project/src/my%20app.js", 3)),
+		failed("ABS", at("/builds/group/project/lib/db.py", 4)),
+		failed("CHECKOV", at("/main.tf", 5)),
+		failed("SIBLING", at("/builds/group/project2/x.go", 6)),
+		failed("RELATIVE", at("src/plain.py", 7)),
+		failed("WINURI", at("file:///C:/src/app.cs", 8)),
+	)
+	v := vulns(t, export(t, SAST, doc, Options{ProjectRoot: "/builds/group/project/"}))
+	files := map[string]any{}
+	for _, x := range v {
+		files[x["name"].(string)] = fileOf(x)
+	}
+	assert.Equal(t, map[string]any{
+		"URI": "src/app.js", "UPPER": "up.js", "ENCODED": "src/my app.js", "ABS": "lib/db.py",
+		"CHECKOV": "main.tf", "SIBLING": "builds/group/project2/x.go", "RELATIVE": "src/plain.py", "WINURI": "C:/src/app.cs",
+	}, files)
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 finding(s) not under the project root /builds/group/project, written as repo-relative\n", logged.String())
+}
+
+func TestSAST_NoProjectRootWritesAbsolutePathsRepoRelative(t *testing.T) {
+	logged := captureLog(t)
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", at("file:///home/runner/work/x/src/app.js", 1))), Options{}))
+	assert.Equal(t, "home/runner/work/x/src/app.js", fileOf(v[0]))
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given\n", logged.String())
+}
+
+// A file URI that names no local file, or does not decode, is not a file.
+func TestSAST_FileURIsThatAreNotLocalFilesAreSkipped(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(
+		failed("HOST", at("file://server/share/app.js", 1)),
+		failed("LONGS", at("file://localhoſt/src/app.js", 1)),
+		failed("BADESCAPE", at("file:///src/a%zz.js", 1)),
+		failed("BADUTF8", at("file:///src/%ff.js", 1)),
+		failed("EMPTY", at("file:", 1)),
+		failed("RELURI", at("file:src/a.js", 1)),
+	)
+	built, err := Build(marshal(t, doc), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Equal(t, []interface{}{}, built.Document["vulnerabilities"])
+	_ = export(t, SAST, doc, Options{})
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 6 failed finding(s) not written: 6 with a location that is not a file\n", logged.String())
+}
+
+// Veracode joins paths with newlines (veracode-to-hdf's golden carries this ref).
+func TestSAST_NewlineJoinedPathsAreOneFindingEach(t *testing.T) {
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", at("BlabController.java\nIgnoreCommand.java\nIgnoreCommand.java", 9))), Options{}))
+	require.Len(t, v, 2)
+	assert.Equal(t, "BlabController.java", fileOf(v[0]))
+	assert.Equal(t, "IgnoreCommand.java", fileOf(v[1]))
+	assert.NotEqual(t, v[0]["id"], v[1]["id"])
+}

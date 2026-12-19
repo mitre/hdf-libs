@@ -21,6 +21,8 @@ func (c *hdfToGitLabSASTConverter) SetBaseline(name string) { c.opts.Baseline = 
 
 func (c *hdfToGitLabSASTConverter) SetHDFDetails(on bool) { c.opts.HDFDetails = on }
 
+func (c *hdfToGitLabSASTConverter) SetProjectRoot(root string) { c.opts.ProjectRoot = root }
+
 func (c *hdfToGitLabSASTConverter) Convert(input []byte) ([]byte, error) {
 	out, err := hdftogitlabsast.ConvertHDFToGitLabSAST(input, version, c.opts)
 	if err != nil {

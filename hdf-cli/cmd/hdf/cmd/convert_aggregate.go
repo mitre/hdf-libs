@@ -127,6 +127,9 @@ func runConvertAggregate(cmd *cobra.Command, multi MultiInputConverter, converte
 	if err := applyHDFDetails(cmd, converter, toFormat); err != nil {
 		return err
 	}
+	if err := applyProjectRoot(cmd, converter, toFormat); err != nil {
+		return err
+	}
 	if err := applyTrustReportOverrides(cmd, converter, fromFormat); err != nil {
 		return err
 	}

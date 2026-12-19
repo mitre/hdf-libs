@@ -82,6 +82,13 @@ type HDFDetailsSetter interface {
 	SetHDFDetails(on bool)
 }
 
+// ProjectRootSetter is an optional interface for the GitLab SAST exporter,
+// which writes an absolute path relative to the project root (--project-root,
+// ADR-0027 §2). Like BaselineSetter it is called for every conversion.
+type ProjectRootSetter interface {
+	SetProjectRoot(root string)
+}
+
 // TrustReportOverridesSetter is an optional interface for the GitLab report
 // reader, which drops the overrides a requirement carried in details["hdf"]
 // brings unless trusted (--trust-report-overrides, ADR-0027 §5). It is called

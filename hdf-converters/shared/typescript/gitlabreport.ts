@@ -57,12 +57,16 @@ export interface Options {
   baseline?: string;
   /** Write each requirement into details["hdf"] on its first finding; off by default. */
   hdfDetails?: boolean;
+  /** The checkout an absolute SAST path is made relative to (ADR-0027 §2). */
+  projectRoot?: string;
 }
 
 /** A built report and the findings that could not be written. */
 export interface Report {
   document: Obj;
   skipped: Record<string, number>;
+  /** Written SAST findings whose absolute path was outside the root, made repo-relative. */
+  rerooted: number;
 }
 
 /** Vendored schemas by version. */
@@ -91,6 +95,7 @@ export async function exportReport(
     throw new Error(`${converterName}: the report does not validate against GitLab schema ${version}:\n${errors}`);
   }
   warnSkipped(converterName, report.skipped);
+  warnRerooted(converterName, report.rerooted, options.projectRoot ?? '');
   return `${stringifyDocument(canonicalize(report.document))}\n`;
 }
 
@@ -100,6 +105,17 @@ function warnSkipped(converterName: string, skipped: Record<string, number>): vo
   const total = reasons.reduce((n, r) => n + skipped[r]!, 0);
   const parts = reasons.map((r) => `${skipped[r]} with ${r}`);
   emitConverterWarning(`${converterName}: ${total} failed finding(s) not written: ${parts.join(', ')}`);
+}
+
+/** Names the findings written as repo-relative, so a wrong or missing root shows. */
+function warnRerooted(converterName: string, n: number, projectRoot: string): void {
+  if (n === 0) return;
+  const root = trimTrailingSlashes(projectRoot);
+  emitConverterWarning(
+    root === ''
+      ? `${converterName}: ${n} finding(s) not under the project root, written as repo-relative: no project root was given`
+      : `${converterName}: ${n} finding(s) not under the project root ${root}, written as repo-relative`
+  );
 }
 
 function versionOf(options: Options): string {
@@ -123,11 +139,13 @@ export async function buildReport(
   const skipped: Record<string, number> = {};
   const vulnerabilities: Obj[] = [];
   const perRequirement = await Promise.all(
-    considered.map((c) => findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
+    considered.map((c) => findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords, options.projectRoot ?? '').then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
   );
-  for (const { req, cleared, found, skips } of perRequirement) {
+  let rerooted = 0;
+  for (const { req, cleared, found, skips, moved } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
     if (!written(req, cleared, found, skipped)) continue;
+    rerooted += moved;
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
   }
@@ -136,7 +154,7 @@ export async function buildReport(
   if (kind === 'dependency_scanning' && version === DEPENDENCY_FILES_VERSION) {
     document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
   }
-  return { document, skipped };
+  return { document, skipped, rerooted };
 }
 
 const FALSE_POSITIVE = 'falsePositive';
@@ -273,28 +291,94 @@ async function findings(
   kind: Kind,
   vectors: VectorPattern[],
   refsAreFiles: boolean,
-  ownRecords: boolean
-): Promise<{ found: Obj[]; skips: Record<string, number> }> {
+  ownRecords: boolean,
+  root: string
+): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number }> {
   const origin = ownRecords ? originVulnerability(req, kind) : undefined;
-  if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {} };
-  if (kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 } };
-  const pending: Promise<Obj>[] = [];
+  if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {}, moved: 0 };
+  if (kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 }, moved: 0 };
+  const { places, skips, rerooted } = sastPlaces(req, refsAreFiles, root);
+  const found = await Promise.all(places.map((loc) => vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors)));
+  return { found, skips, moved: rerooted };
+}
+
+/** The requirement's locations as linkable repository paths, no repeats. Mirrors Go. */
+function sastPlaces(req: Obj, refsAreFiles: boolean, root: string): { places: Location[]; skips: Record<string, number>; rerooted: number } {
+  const places: Location[] = [];
   const skips: Record<string, number> = {};
-  const skip = (reason: string): void => {
-    skips[reason] = (skips[reason] ?? 0) + 1;
-  };
+  let rerooted = 0;
   for (const loc of locations(req)) {
-    if (loc.file === '') {
-      skip(SKIP_NO_FILE);
-      continue;
+    for (const ref of splitPaths(loc.file)) {
+      const r = repoFile(ref, refsAreFiles, root);
+      if ('reason' in r) {
+        skips[r.reason] = (skips[r.reason] ?? 0) + 1;
+        continue;
+      }
+      const place: Location = { file: r.file, start: loc.start, end: loc.end };
+      if (places.some((o) => o.file === place.file && o.start === place.start && o.end === place.end)) continue;
+      places.push(place);
+      if (r.moved) rerooted++;
     }
-    if (!refsAreFiles || URI_SCHEME.test(loc.file)) {
-      skip(SKIP_NOT_A_FILE);
-      continue;
-    }
-    pending.push(vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors));
   }
-  return { found: await Promise.all(pending), skips };
+  return { places, skips, rerooted };
+}
+
+/** The paths a ref joins with newlines (Veracode), or the ref. Mirrors Go. */
+function splitPaths(ref: string): string[] {
+  const out = ref
+    .split('\n')
+    .map((part) => (part.endsWith('\r') ? part.slice(0, -1) : part))
+    .filter((part) => part !== '');
+  return out.length > 0 ? out : [''];
+}
+
+const FILE_SCHEME = /^file:/i;
+const DRIVE_PATH = /^\/[A-Za-z]:(\/|$)/;
+
+function trimTrailingSlashes(path: string): string {
+  let out = path;
+  while (out.endsWith('/')) out = out.slice(0, -1);
+  return out;
+}
+
+/** ref as GitLab can link it, or the reason it names no file. Mirrors Go's repoFile. */
+function repoFile(ref: string, refsAreFiles: boolean, root: string): { file: string; moved: boolean } | { reason: string } {
+  if (ref === '') return { reason: SKIP_NO_FILE };
+  if (!refsAreFiles) return { reason: SKIP_NOT_A_FILE };
+  let path = ref;
+  if (FILE_SCHEME.test(ref)) {
+    const decoded = fileUriPath(ref.slice(5));
+    if (decoded === undefined) return { reason: SKIP_NOT_A_FILE };
+    if (DRIVE_PATH.test(decoded)) return { file: decoded.slice(1), moved: false };
+    path = decoded;
+  } else if (URI_SCHEME.test(ref)) {
+    return { reason: SKIP_NOT_A_FILE };
+  }
+  if (!path.startsWith('/')) return { file: path, moved: false };
+  const base = trimTrailingSlashes(root);
+  if (base !== '' && path.startsWith(`${base}/`) && path.length > base.length + 1) {
+    return { file: path.slice(base.length + 1), moved: false };
+  }
+  const rel = path.replace(/^\/+/, '');
+  return rel === '' ? { reason: SKIP_NOT_A_FILE } : { file: rel, moved: true };
+}
+
+/** A file URI's decoded path after its scheme, for an empty or localhost authority. */
+function fileUriPath(rest: string): string | undefined {
+  let path = rest;
+  if (path.startsWith('//')) {
+    const slash = path.indexOf('/', 2);
+    if (slash < 0) return undefined;
+    const authority = path.slice(2, slash);
+    if (authority !== '' && authority.toLowerCase() !== 'localhost') return undefined;
+    path = path.slice(slash);
+  }
+  if (!path.startsWith('/')) return undefined;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return undefined;
+  }
 }
 
 /** One finding. Mirrors Go's vulnerability. */

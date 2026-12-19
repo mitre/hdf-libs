@@ -158,3 +158,50 @@ func TestHdfToGitLabSASTConverter_RoundTripThroughTheCLI(t *testing.T) {
 	require.Len(t, doc.Baselines, 1)
 	assert.Len(t, doc.Baselines[0].Requirements, 21)
 }
+
+// ADR-0027 §2: --project-root, else $CI_PROJECT_DIR, turns the runner's file
+// URIs (OSV-Scanner through SARIF; the case reported on #685) into repository paths.
+func TestHdfToGitLabSASTConverter_ProjectRoot(t *testing.T) {
+	const checkout = "/home/runner/work/hdf-libs/hdf-libs"
+	input := "../../../../hdf-converters/converters/sarif-to-hdf/fixtures/expected/osv-scanner-2.5.1.sarif.hdf.json"
+	run := func(args ...string) ([]string, error) {
+		out := filepath.Join(t.TempDir(), "gl-sast-report.json")
+		cmd := NewRootCmd()
+		cmd.SetArgs(append([]string{"convert", "--from", "hdf", input, "-o", out}, args...))
+		if err := cmd.Execute(); err != nil {
+			return nil, err
+		}
+		raw, err := os.ReadFile(filepath.Clean(out))
+		require.NoError(t, err)
+		var report map[string]any
+		require.NoError(t, json.Unmarshal(raw, &report))
+		var files []string
+		for _, v := range report["vulnerabilities"].([]any) {
+			files = append(files, v.(map[string]any)["location"].(map[string]any)["file"].(string))
+		}
+		return files, nil
+	}
+	t.Setenv("CI_PROJECT_DIR", "")
+
+	byFlag, err := run("--to", "gitlab-sast", "--project-root", checkout)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"pnpm-lock.yaml", "pnpm-lock.yaml", "pnpm-lock.yaml", "pnpm-lock.yaml", "pnpm-lock.yaml"}, byFlag)
+
+	t.Setenv("CI_PROJECT_DIR", checkout)
+	byEnv, err := run("--to", "gitlab-sast")
+	require.NoError(t, err)
+	assert.Equal(t, byFlag, byEnv, "the CI job's checkout is the default")
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{"convert", "--from", "hdf", input, "--to", "csv", "-o", filepath.Join(t.TempDir(), "out.csv")})
+	require.NoError(t, cmd.Execute(), "a root from the environment is no mistake for another target")
+
+	t.Setenv("CI_PROJECT_DIR", "")
+	noRoot, err := run("--to", "gitlab-sast")
+	require.NoError(t, err)
+	require.Len(t, noRoot, 5)
+	assert.Equal(t, "home/runner/work/hdf-libs/hdf-libs/pnpm-lock.yaml", noRoot[0])
+
+	_, err = run("--to", "sarif", "--project-root", checkout)
+	require.Error(t, err)
+	assert.Equal(t, "--project-root does not apply to --to sarif", err.Error())
+}
