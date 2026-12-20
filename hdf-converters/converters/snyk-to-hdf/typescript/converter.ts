@@ -9,6 +9,7 @@ import { convertSarifToHdf } from '../../sarif-to-hdf/typescript/converter.js';
 import { buildAffectedPackage, buildNoFindingsRequirement, deriveControlTypeFromTags, ecosystemFromPurlType, inputChecksum, limitArray, mapCWEToNIST, markUnratedSeverity, validateInputSize, buildHdfResults } from '../../../shared/typescript/converterutil.js';
 import { buildCvss, cvssVersionFromVector } from '../../../shared/typescript/cvss.js';
 import type {
+  AffectedPackage,
   Cvss,
   EvaluatedBaseline,
   EvaluatedRequirement,
@@ -288,7 +289,6 @@ function formatUpgradePath(path: unknown[] | undefined): string | undefined {
 }
 
 function buildRequirement(vulnID: string, vulns: SnykVuln[], scanTime: Date, report: SnykReport): EvaluatedRequirement {
-  const packageManager = report.packageManager;
   const rep = vulns[0]!;
   const cweIDs = rep.identifiers.CWE ?? [];
   const nist = mapCWEToNIST(cweIDs, DEFAULT_STATIC_ANALYSIS_NIST_TAGS);
@@ -359,26 +359,33 @@ function buildRequirement(vulnID: string, vulns: SnykVuln[], scanTime: Date, rep
     req.refs = refs;
   }
 
-  const name = rep.packageName ?? rep.moduleName;
-  const version = rep.version;
-  if (name && version) {
-    const ecosystem = ecosystemFromSnykPackageManager(packageManager);
-    const pkg = buildAffectedPackage({
-      name,
-      version,
-      ecosystem,
-      purl: synthesizePurl(ecosystem, name, version),
-      fixedInVersion: rep.fixedIn?.[0],
-    });
-    if (pkg) {
-      if (report.displayTargetFile) {
-        pkg.locations = [{ path: report.displayTargetFile, context: PackageLocationContext.SourceTree }];
-      }
-      req.affectedPackages = [pkg];
-    }
-  }
+  const affectedPackages = snykAffectedPackages(rep, report);
+  if (affectedPackages) req.affectedPackages = affectedPackages;
 
   return req;
+}
+
+/**
+ * The vulnerability's package, at the manifest the project was resolved from,
+ * or none without a name and version. Mirrors Go's snykAffectedPackages.
+ */
+function snykAffectedPackages(rep: SnykVuln, report: SnykReport): AffectedPackage[] | undefined {
+  const name = rep.packageName ?? rep.moduleName;
+  const version = rep.version;
+  if (!name || !version) return undefined;
+  const ecosystem = ecosystemFromSnykPackageManager(report.packageManager);
+  const pkg = buildAffectedPackage({
+    name,
+    version,
+    ecosystem,
+    purl: synthesizePurl(ecosystem, name, version),
+    fixedInVersion: rep.fixedIn?.[0],
+  });
+  if (!pkg) return undefined;
+  if (report.displayTargetFile) {
+    pkg.locations = [{ path: report.displayTargetFile, context: PackageLocationContext.SourceTree }];
+  }
+  return [pkg];
 }
 
 /**

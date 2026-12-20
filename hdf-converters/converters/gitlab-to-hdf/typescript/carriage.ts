@@ -74,8 +74,9 @@ export class ReportCarriage {
   affectedPackages(loc: CarriageLocation | undefined): AffectedPackage[] | undefined {
     const name = loc?.dependency?.package?.name;
     const version = loc?.dependency?.version;
-    if (!name || !version) return undefined;
-    const file = loc.file ?? '';
+    const file = loc?.file ?? '';
+    // An empty file is no manifest, and a location path must not be empty.
+    if (!name || !version || file === '') return undefined;
     const ecosystem = PACKAGE_MANAGERS.get(this.packageManagers.get(file) ?? '') ?? MANIFESTS.get(file.split('/').pop() ?? '');
     // A Dependency Scanning location.file is the manifest, a repository path.
     return ecosystem ? [{ name, version, ecosystem, locations: [{ path: file, context: PackageLocationContext.SourceTree }] }] : undefined;

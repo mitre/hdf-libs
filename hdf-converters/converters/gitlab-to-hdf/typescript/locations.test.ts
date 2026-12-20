@@ -23,4 +23,20 @@ describe('affectedPackages locations', () => {
     ]);
     expect(reqs[1]!.affectedPackages).toBeUndefined();
   });
+
+  // No fixture has a Dependency Scanning finding with an empty location.file, so
+  // the case is debug's yarn.lock entry from gitlab-qa-dependency-scanning.json
+  // with its file emptied: no package and no empty-path location is written.
+  it('writes no location for an empty file', async () => {
+    const report = JSON.parse(readFileSync(join(__dirname, '..', 'fixtures', 'input', 'gitlab-qa-dependency-scanning.json'), 'utf-8')) as {
+      vulnerabilities: Array<{ location: { file: string } }>;
+    };
+    const debug = report.vulnerabilities[2]!;
+    expect(debug.location.file).toBe('yarn.lock');
+    debug.location.file = '';
+    report.vulnerabilities = [debug];
+    const doc = JSON.parse(await convertGitlabToHdf(JSON.stringify(report), 'test')) as HDFResults;
+    expect(doc.baselines[0]!.requirements).toHaveLength(1);
+    expect(doc.baselines[0]!.requirements[0]!.affectedPackages).toBeUndefined();
+  });
 });

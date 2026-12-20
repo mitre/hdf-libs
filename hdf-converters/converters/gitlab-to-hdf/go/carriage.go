@@ -93,8 +93,9 @@ func (c reportCarriage) affectedPackages(loc *GitLabLocation) []hdf.AffectedPack
 	if loc == nil || loc.Dependency == nil || loc.Dependency.Package == nil {
 		return nil
 	}
+	// An empty file is no manifest, and a location path must not be empty.
 	name, version := loc.Dependency.Package.Name, loc.Dependency.Version
-	if name == "" || version == "" {
+	if name == "" || version == "" || loc.File == "" {
 		return nil
 	}
 	eco, ok := ecosystems.PackageManagers[c.packageManagers[loc.File]]

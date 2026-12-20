@@ -246,7 +246,6 @@ func formatUpgradePath(path []interface{}) string {
 // buildRequirement converts a group of vulnerabilities sharing an ID into one
 // EvaluatedRequirement with multiple results.
 func buildRequirement(vulnID string, vulns []SnykVuln, now time.Time, report *SnykReport) hdf.EvaluatedRequirement {
-	packageManager := report.PackageManager
 	rep := vulns[0]
 
 	nist := shared.MapCWEToNIST(rep.Identifiers.CWE, shared.DefaultStaticAnalysisNIST)
@@ -306,30 +305,39 @@ func buildRequirement(vulnID string, vulns []SnykVuln, now time.Time, report *Sn
 		req.Refs = refs
 	}
 
+	req.AffectedPackages = snykAffectedPackages(rep, report)
+	return req
+}
+
+// snykAffectedPackages is the vulnerability's package, at the manifest the
+// project was resolved from, or none without a name and version.
+func snykAffectedPackages(rep SnykVuln, report *SnykReport) []hdf.AffectedPackage {
 	name := rep.PackageName
 	if name == "" {
 		name = rep.ModuleName
 	}
-	if name != "" && rep.Version != "" {
-		ecosystem := ecosystemFromSnykPackageManager(packageManager)
-		var fixed string
-		if len(rep.FixedIn) > 0 {
-			fixed = rep.FixedIn[0]
-		}
-		if pkg := shared.BuildAffectedPackage(shared.AffectedPackageOptions{
-			Name:           name,
-			Version:        rep.Version,
-			Ecosystem:      ecosystem,
-			Purl:           synthesizeSnykPurl(ecosystem, name, rep.Version),
-			FixedInVersion: fixed,
-		}); pkg != nil {
-			if report.DisplayTargetFile != "" {
-				pkg.Locations = []hdf.PackageLocation{{Path: report.DisplayTargetFile, Context: hdf.SourceTree}}
-			}
-			req.AffectedPackages = []hdf.AffectedPackage{*pkg}
-		}
+	if name == "" || rep.Version == "" {
+		return nil
 	}
-	return req
+	ecosystem := ecosystemFromSnykPackageManager(report.PackageManager)
+	var fixed string
+	if len(rep.FixedIn) > 0 {
+		fixed = rep.FixedIn[0]
+	}
+	pkg := shared.BuildAffectedPackage(shared.AffectedPackageOptions{
+		Name:           name,
+		Version:        rep.Version,
+		Ecosystem:      ecosystem,
+		Purl:           synthesizeSnykPurl(ecosystem, name, rep.Version),
+		FixedInVersion: fixed,
+	})
+	if pkg == nil {
+		return nil
+	}
+	if report.DisplayTargetFile != "" {
+		pkg.Locations = []hdf.PackageLocation{{Path: report.DisplayTargetFile, Context: hdf.SourceTree}}
+	}
+	return []hdf.AffectedPackage{*pkg}
 }
 
 // convertSingleProject converts a single Snyk project report to an HDF baseline.

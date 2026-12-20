@@ -333,29 +333,7 @@ func buildRequirement(vuln NeuVectorVuln, fileNames []string, scanTime time.Time
 	nist := shared.MapCWEToNIST(cweIDs, shared.DefaultRemediationNIST)
 	cciTags := cci.NISTToCCI(nist)
 
-	extras := map[string]interface{}{}
-	if len(cveIDs) > 0 {
-		extras["cve"] = hdfutil.StringsToInterfaces(cveIDs)
-	}
-	if vuln.FeedRating != "" {
-		extras["feed_rating"] = vuln.FeedRating
-	}
-	if vuln.Severity != "" {
-		extras["severity"] = vuln.Severity
-	}
-	if status := ml.status(vuln); status != "" {
-		extras["status"] = status
-	}
-	if source := ml.source(vuln); source != "" {
-		extras["source"] = source
-	}
-	if vuln.PublishedTimestamp != 0 {
-		extras["published_timestamp"] = vuln.PublishedTimestamp
-	}
-	if vuln.LastModifiedTimestamp != 0 {
-		extras["last_modified_timestamp"] = vuln.LastModifiedTimestamp
-	}
-	tags := shared.BuildNISTCCITagsWithExtras(nist, cciTags, extras)
+	tags := shared.BuildNISTCCITagsWithExtras(nist, cciTags, vulnExtras(vuln, cveIDs, ml))
 
 	descriptions := []hdf.Description{
 		{Label: "default", Data: vuln.Description},
@@ -396,6 +374,40 @@ func buildRequirement(vuln NeuVectorVuln, fileNames []string, scanTime time.Time
 		req.Refs = refs
 	}
 
+	req.AffectedPackages = affectedPackages(vuln, fileNames)
+	return req
+}
+
+// vulnExtras are the NeuVector-specific tags a vulnerability carries, each only
+// when the source sets it.
+func vulnExtras(vuln NeuVectorVuln, cveIDs []string, ml moduleLookup) map[string]interface{} {
+	extras := map[string]interface{}{}
+	if len(cveIDs) > 0 {
+		extras["cve"] = hdfutil.StringsToInterfaces(cveIDs)
+	}
+	if vuln.FeedRating != "" {
+		extras["feed_rating"] = vuln.FeedRating
+	}
+	if vuln.Severity != "" {
+		extras["severity"] = vuln.Severity
+	}
+	if status := ml.status(vuln); status != "" {
+		extras["status"] = status
+	}
+	if source := ml.source(vuln); source != "" {
+		extras["source"] = source
+	}
+	if vuln.PublishedTimestamp != 0 {
+		extras["published_timestamp"] = vuln.PublishedTimestamp
+	}
+	if vuln.LastModifiedTimestamp != 0 {
+		extras["last_modified_timestamp"] = vuln.LastModifiedTimestamp
+	}
+	return extras
+}
+
+// affectedPackages is the vulnerability's package, with its file_names.
+func affectedPackages(vuln NeuVectorVuln, fileNames []string) []hdf.AffectedPackage {
 	// NeuVector scans container images; the package ecosystem isn't
 	// disambiguated by the source format, so record `generic`.
 	// NeuVector emits CPE 2.2 URIs (`cpe:/...`); the schema requires
@@ -422,9 +434,9 @@ func buildRequirement(vuln NeuVectorVuln, fileNames []string, scanTime time.Time
 		for _, name := range fileNames {
 			pkg.Locations = append(pkg.Locations, hdf.PackageLocation{Path: name, Context: hdf.PackageLocationContextContainerImage})
 		}
-		req.AffectedPackages = []hdf.AffectedPackage{*pkg}
+		return []hdf.AffectedPackage{*pkg}
 	}
-	return req
+	return nil
 }
 
 // imageTitle constructs the baseline title from the image metadata.

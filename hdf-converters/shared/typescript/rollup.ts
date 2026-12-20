@@ -77,7 +77,8 @@ function mergeRequirement(
   // results: concatenate, in source order.
   merged.results = [...dst.results, ...src.results];
 
-  // affectedPackages: union, de-duplicated on purl where present, else name + version.
+  // affectedPackages: union, de-duplicated on purl where present, else name +
+  // version; a repeated package's locations join the first one's.
   merged.affectedPackages = mergePackages(dst.affectedPackages, src.affectedPackages);
 
   // code: first-wins.
@@ -192,15 +193,10 @@ function withoutUnratedMarker(tags: EvaluatedRequirement['tags']): EvaluatedRequ
 }
 
 /**
- * ADR-0017 §6's de-duplication key for affectedPackages: the purl where present,
- * else name + version. Joined on NUL, which no name or version contains, so a
- * name holding the separator cannot forge another package's key.
- */
-/**
  * The union of a and b on packageIdentity, in order. A package b repeats keeps
  * a's entry, with b's locations appended in order, each once. Mirrors Go.
  */
-function mergePackages(a: AffectedPackage[] | undefined, b: AffectedPackage[] | undefined): AffectedPackage[] | undefined {
+export function mergePackages(a: AffectedPackage[] | undefined, b: AffectedPackage[] | undefined): AffectedPackage[] | undefined {
   if (b === undefined || b.length === 0) return a;
   const out = [...(a ?? [])];
   const at = new Map(out.map((p, i) => [packageIdentity(p), i]));
@@ -217,6 +213,11 @@ function mergePackages(a: AffectedPackage[] | undefined, b: AffectedPackage[] | 
   return out;
 }
 
+/**
+ * ADR-0017 §6's de-duplication key for affectedPackages: the purl where present,
+ * else name + version. Joined on NUL, which no name or version contains, so a
+ * name holding the separator cannot forge another package's key.
+ */
 function packageIdentity(p: AffectedPackage): string {
   if (p.purl) return `purl\u0000${p.purl}`;
   return `nv\u0000${p.name ?? ''}\u0000${p.version ?? ''}`;
