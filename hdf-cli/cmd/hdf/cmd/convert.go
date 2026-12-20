@@ -274,13 +274,16 @@ GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning,
 version, 15.0.7 by default):
   --to gitlab-dependency-scanning writes one finding per affected package with a
   name and version and per sourceTree location of it, its manifest in the repository.
-  A path inside an image (a containerImage location) is never a manifest, so a
-  package with no sourceTree location is counted in a warning, not written. A
-  finding gitlab-to-hdf read from a Dependency Scanning report keeps its location.
+  A path inside an image (a containerImage location) is never a manifest. A finding
+  with no affected package, a package with no name or version, a package with no
+  sourceTree location, or a location with no file or that is not a file is counted
+  in a warning, not written. A finding gitlab-to-hdf read from a Dependency Scanning
+  report keeps its location.
   --to gitlab-container-scanning writes one finding per affected package with a
   version, on the document's containerImage component (with several, the one whose
   baselineRefs names the baseline) and its osName:osVersion. A finding with no
-  image, operating system or package version is counted in a warning, not written.
+  image or no one image for its baseline, no operating system, no affected package,
+  or a package with no version is counted in a warning, not written.
   --to gitlab-sast, --to gitlab-codequality and --to gitlab-dependency-scanning
   write each location as a path from the repository root, which is all GitLab can
   link: --project-root (default $CI_PROJECT_DIR) is the checkout an absolute path or

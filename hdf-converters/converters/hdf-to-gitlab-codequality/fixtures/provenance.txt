@@ -1,5 +1,5 @@
 # hdf-to-gitlab-codequality fixtures — provenance
-Recorded 2026-12-11.
+Recorded 2026-12-11; revised 2026-12-19.
 
 ## `input/`
 None. The inputs are HDF documents this repository's importers produced from

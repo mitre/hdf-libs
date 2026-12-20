@@ -393,3 +393,31 @@ func TestCodeQuality_ClearedRequirementsAreOmittedAndCounted(t *testing.T) {
 	assert.Equal(t, "POAM", got[0]["check_name"])
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a falsePositive in force, 1 with a waiver in force\n", logs.String())
 }
+
+// A cleared requirement is counted as SAST counts it: skip reasons first, then
+// the override, once per distinct place written.
+func TestCodeQuality_ClearedCountedOncePerDistinctPlace(t *testing.T) {
+	line := func(n int) map[string]any {
+		return map[string]any{"ref": "x.go", "region": map[string]any{"startLine": n}}
+	}
+	inForce := clearedReason(string(hdf.OverrideTypeWaiver))
+	cases := map[string]struct {
+		opts []testhdf.ReqOption
+		want map[string]int
+	}{
+		"two distinct places": {[]testhdf.ReqOption{failedWith("a", "a"), carriedAt(line(1), line(2))}, map[string]int{inForce: 2}},
+		"an exact repeat":     {[]testhdf.ReqOption{at("x.go\nx.go", 1)}, map[string]int{inForce: 1}},
+		"no file": {[]testhdf.ReqOption{func(r *hdf.EvaluatedRequirement) { r.SourceLocation = nil }},
+			map[string]int{SkipNoFile: 1}},
+	}
+	for name, c := range cases {
+		r := overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted")
+		for _, opt := range c.opts {
+			opt(&r)
+		}
+		report, err := BuildCodeQuality(marshal(t, testhdf.Results(r)), testConverter, Options{})
+		require.NoError(t, err, name)
+		assert.Empty(t, report.Issues, name)
+		assert.Equal(t, c.want, report.Skipped, name)
+	}
+}

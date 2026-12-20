@@ -1,4 +1,7 @@
 // Mirrors go/roundtrip_carriage_test.go.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HDFResults } from '@mitre/hdf-schema';
 import ecosystems from '../go/ecosystems.json';
@@ -78,6 +81,19 @@ describe('passthrough', () => {
     const carried = (result.extensions?.passthrough as Record<string, Record<string, unknown>>).gitlab!;
     expect((carried.scan as Record<string, unknown>).start_time).toBe('2020-01-02T03:04:05');
     expect(carried.dependency_files).toEqual(files);
+  });
+
+  it("carries GitLab's premade report's remediations verbatim, diff included", async () => {
+    const input = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'input', 'gitlab-qa-dependency-scanning.json'), 'utf8');
+    const source = (JSON.parse(input) as { remediations: unknown[] }).remediations;
+    expect(source).toHaveLength(1);
+    const carried = ((await convert(input)).extensions?.passthrough as Record<string, Record<string, unknown>>).gitlab!;
+    expect(carried.remediations).toEqual(source);
+  });
+
+  it('carries no remediations when the report has none', async () => {
+    const result = await convert(dependencyReport(undefined, dependencyVuln('a', 'yarn.lock', 'debug', '1.0.5')));
+    expect((result.extensions?.passthrough as Record<string, Record<string, unknown>>).gitlab).not.toHaveProperty('remediations');
   });
 
   it('is absent without a scan', async () => {

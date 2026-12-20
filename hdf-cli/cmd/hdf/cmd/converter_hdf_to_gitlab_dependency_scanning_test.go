@@ -69,4 +69,9 @@ func TestHdfToGitLabDependencyScanningConverter_HelpSaysSourceTreeOnly(t *testin
 	assert.Contains(t, long, "--to gitlab-dependency-scanning writes one finding per affected package with a\n"+
 		"  name and version and per sourceTree location of it, its manifest in the repository.")
 	assert.Contains(t, long, "--to gitlab-sast, --to gitlab-codequality and --to gitlab-dependency-scanning")
+	// Every skip reason the exporter counts is named.
+	for _, reason := range []string{"with no affected package", "a package with no name or version",
+		"a package with no\n  sourceTree location", "a location with no file or that is not a file"} {
+		assert.Contains(t, long, reason)
+	}
 }

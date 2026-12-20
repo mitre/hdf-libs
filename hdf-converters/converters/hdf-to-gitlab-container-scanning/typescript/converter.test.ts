@@ -43,7 +43,7 @@ describe('hdf-to-gitlab-container-scanning', () => {
       expect((v.location as Obj).image).toBe('golang@sha256:3f8e3ad3e7c128d29ac3004ac8314967c5ddbfa5bfa7caa59b0de493fc01686a');
       expect((v.location as Obj).operating_system).toBe('alpine:3.11.3');
     }
-    expect((vulns[0]!.location as Obj).dependency).toEqual({ package: { name: 'alpine/apk-tools' }, version: '2.10.4-r3' });
+    expect((vulns[0]!.location as Obj).dependency).toEqual({ package: { name: 'apk-tools' }, version: '2.10.4-r3' });
   });
 
   it('writes each supported version and refuses any other', async () => {

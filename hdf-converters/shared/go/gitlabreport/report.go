@@ -175,6 +175,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	vulns := []interface{}{}
 	skipped := map[string]int{}
 	rerooted := 0
+	keys := newFixKeys()
 	for _, c := range considered {
 		found, skips, moved := findings(c.req, c.baseline, t)
 		for reason, n := range skips {
@@ -184,6 +185,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 			continue
 		}
 		rerooted += moved
+		keys.add(c.req, found, t)
 		if opts.HDFDetails && len(found) > 0 {
 			found[0].(map[string]interface{})["details"] = details(c.req)
 		}
@@ -197,6 +199,9 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	}
 	if kind == DependencyScanning && version == dependencyFilesVersion {
 		document["dependency_files"] = dependencyFiles(doc)
+	}
+	if restored, ok := restoredRemediations(doc, keys, t.ownRecords); ok {
+		document["remediations"] = restored
 	}
 	return Report{Document: document, Skipped: skipped, Rerooted: rerooted}, nil
 }
@@ -491,13 +496,28 @@ func repoFile(ref string, refsAreFiles bool, root string) (file string, moved bo
 	if !strings.HasPrefix(ref, "/") {
 		return ref, false, ""
 	}
-	if root = strings.TrimRight(root, "/"); root != "" && strings.HasPrefix(ref, root+"/") && len(ref) > len(root)+1 {
-		return ref[len(root)+1:], false, ""
-	}
-	if rel := strings.TrimLeft(ref, "/"); rel != "" {
-		return rel, true, ""
+	if rel, moved, ok := underRoot(ref, root); ok {
+		return rel, moved, ""
 	}
 	return "", false, SkipNotAFile
+}
+
+// underRoot is an absolute path made relative to root, or, outside it or with no
+// root, without its leading "/" and moved. A root of "/" holds every absolute
+// path; a path of slashes only is no file.
+func underRoot(path, root string) (rel string, moved, ok bool) {
+	rel = strings.TrimLeft(path, "/")
+	if rel == "" {
+		return "", false, false
+	}
+	base := strings.TrimRight(root, "/")
+	if root != "" && base == "" {
+		return rel, false, true
+	}
+	if base != "" && strings.HasPrefix(path, base+"/") && len(path) > len(base)+1 {
+		return path[len(base)+1:], false, true
+	}
+	return rel, true, true
 }
 
 // fileURIPath is the decoded path of a file URI after its scheme, when its
@@ -612,15 +632,17 @@ func packages(req map[string]interface{}) []pkg {
 	return out
 }
 
-// namedPackage is a package as GitLab names it: a purl's namespace and name,
-// else name and version; ok is false without both.
+// osPurlTypes are the purl types of operating-system packages, which GitLab's
+// own Container Scanning report names without the distribution namespace.
+var osPurlTypes = []string{"apk", "deb", "rpm"}
+
+// namedPackage is a package as GitLab names it: a purl's name (with its
+// namespace unless an operating-system type), else name and version; ok is
+// false without both.
 func namedPackage(p map[string]interface{}) (pkg, bool) {
 	name, version := exportmap.GetStr(p, "name"), exportmap.GetStr(p, "version")
 	if parsed := hdfutil.ParsePurl(exportmap.GetStr(p, "purl")); parsed != nil {
-		name = parsed.Name
-		if parsed.Namespace != nil && *parsed.Namespace != "" {
-			name = *parsed.Namespace + "/" + parsed.Name
-		}
+		name = purlName(parsed)
 		if parsed.Version != nil {
 			version = *parsed.Version
 		}
@@ -709,6 +731,14 @@ func dependencyLocation(file string, p pkg) map[string]interface{} {
 	}
 }
 
+// purlName is the purl's name, after its namespace unless an operating-system type.
+func purlName(parsed *hdfutil.ParsedPurl) string {
+	if parsed.Namespace == nil || *parsed.Namespace == "" || slices.Contains(osPurlTypes, parsed.Type) {
+		return parsed.Name
+	}
+	return *parsed.Namespace + "/" + parsed.Name
+}
+
 // idName is ADR-0027 §4's id key; image is empty outside Container Scanning.
 func idName(baseline string, req map[string]interface{}, loc location, image string, p *pkg) string {
 	parts := []string{baseline, exportmap.GetStr(req, "id"), loc.file, ""}
@@ -757,7 +787,8 @@ func vulnerability(req map[string]interface{}, name string, loc, origin map[stri
 }
 
 // carriedBlock is extensions.passthrough.gitlab, which gitlab-to-hdf writes so a
-// GitLab report's scan and dependency_files survive a trip through HDF.
+// GitLab report's scan, dependency_files and remediations survive a trip
+// through HDF.
 func carriedBlock(doc map[string]interface{}) map[string]interface{} {
 	ext, _ := exportmap.AsMap(doc["extensions"])
 	pass, _ := exportmap.AsMap(ext["passthrough"])

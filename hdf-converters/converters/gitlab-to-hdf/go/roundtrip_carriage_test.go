@@ -93,6 +93,27 @@ func TestPassthrough_CarriesScanAndDependencyFiles(t *testing.T) {
 		"dependencies": []any{map[string]any{"package": map[string]any{"name": "debug"}, "version": "1.0.5"}}}}, carried["dependency_files"])
 }
 
+// GitLab's premade report's remediations, diff included, are carried as read:
+// HDF holds no patch, so the exporter can only restore them (ADR-0027 §5).
+func TestPassthrough_CarriesRemediationsVerbatim(t *testing.T) {
+	input := loadFixture(t, "input/gitlab-qa-dependency-scanning.json")
+	var source struct {
+		Remediations []any `json:"remediations"`
+	}
+	require.NoError(t, json.Unmarshal(input, &source))
+	require.Len(t, source.Remediations, 1)
+	result, err := ConvertGitlabToHDF(input, testVersion)
+	require.NoError(t, err)
+	carried := result.Extensions.Passthrough["gitlab"].(map[string]any)
+	assert.Equal(t, source.Remediations, carried["remediations"])
+}
+
+func TestPassthrough_NoRemediationsWhenTheReportHasNone(t *testing.T) {
+	result, err := ConvertGitlabToHDF(dependencyReport("", dependencyVuln("a", "yarn.lock", "debug", "1.0.5")), testVersion)
+	require.NoError(t, err)
+	assert.NotContains(t, result.Extensions.Passthrough["gitlab"], "remediations")
+}
+
 func TestPassthrough_AbsentWithoutAScan(t *testing.T) {
 	result, err := ConvertGitlabToHDF([]byte(`{"vulnerabilities":[]}`), testVersion)
 	require.NoError(t, err)

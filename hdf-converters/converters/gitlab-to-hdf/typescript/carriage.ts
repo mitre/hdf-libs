@@ -1,8 +1,8 @@
 /**
  * What ADR-0027 §5 carries so a GitLab report survives a trip through HDF and
- * back: the package as affectedPackages, the report's scan and dependency_files
- * in extensions.passthrough.gitlab, and a requirement hdf-to-gitlab-* carried in
- * details["hdf"]. Mirrors go/carriage.go.
+ * back: the package as affectedPackages, the report's scan, dependency_files and
+ * remediations in extensions.passthrough.gitlab, and a requirement
+ * hdf-to-gitlab-* carried in details["hdf"]. Mirrors go/carriage.go.
  */
 import { Ecosystem, PackageLocationContext, TargetType, type AffectedPackage, type Component, type EvaluatedRequirement, type Extensions } from '@mitre/hdf-schema';
 import { validateResults } from '@mitre/hdf-validators';
@@ -49,7 +49,8 @@ export class ReportCarriage {
 
   constructor(
     private readonly scan: unknown,
-    private readonly dependencyFiles: unknown
+    private readonly dependencyFiles: unknown,
+    private readonly remediations: unknown
   ) {
     for (const raw of Array.isArray(dependencyFiles) ? dependencyFiles : []) {
       const f = raw as { path?: unknown; package_manager?: unknown } | null;
@@ -62,8 +63,10 @@ export class ReportCarriage {
   /** extensions.passthrough.gitlab, or undefined when there is nothing to carry. */
   passthrough(): Extensions | undefined {
     const block: Record<string, unknown> = {};
-    if (this.scan !== undefined && this.scan !== null) block.scan = this.scan;
-    if (this.dependencyFiles !== undefined && this.dependencyFiles !== null) block.dependency_files = this.dependencyFiles;
+    const carried = { scan: this.scan, dependency_files: this.dependencyFiles, remediations: this.remediations };
+    for (const [key, value] of Object.entries(carried)) {
+      if (value !== undefined && value !== null) block[key] = value;
+    }
     return Object.keys(block).length > 0 ? { passthrough: { gitlab: block } } : undefined;
   }
 

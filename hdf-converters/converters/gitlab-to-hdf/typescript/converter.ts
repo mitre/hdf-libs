@@ -369,6 +369,11 @@ function noFindings(meta: ScanMeta, label: string): EvaluatedRequirement {
   );
 }
 
+/** The scan's end time, when it names one that parses. Mirrors Go. */
+function scanEndTime(scan: GitLabScan | undefined): Date | null {
+  return scan?.end_time ? parseTimestamp(scan.end_time) : null;
+}
+
 // --- Main converter ---
 
 /** The reader's choices. */
@@ -395,7 +400,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     console.warn(`WARNING: Input truncated at ${limitedVulns.length} vulnerabilities (original: ${vulns.length})`);
   }
 
-  const carriage = new ReportCarriage(report.scan, report.dependency_files);
+  const carriage = new ReportCarriage(report.scan, report.dependency_files, report.remediations);
   const requirements: EvaluatedRequirement[] = [];
   const plan = new CarriagePlan();
   const dropped = new DroppedOverrides();
@@ -446,7 +451,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     tool,
   };
 
-  const endTime = report.scan?.end_time ? parseTimestamp(report.scan.end_time) : undefined;
+  const endTime = scanEndTime(report.scan);
   if (endTime) hdf.timestamp = endTime;
 
   const extensions = carriage.passthrough();

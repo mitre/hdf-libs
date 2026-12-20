@@ -4,7 +4,7 @@
  * shared/go/gitlabreport: both work on generically parsed JSON and encode with
  * sorted keys, so they write the same bytes.
  */
-import { compareCodePoint, impactToSeverity, parsePurl, sha256 } from '@mitre/hdf-utilities';
+import { compareCodePoint, impactToSeverity, parsePurl, sha256, type ParsedPurl } from '@mitre/hdf-utilities';
 import { emitConverterWarning, parseHdf, requireHdfResults } from './converterutil.js';
 import {
   type Obj,
@@ -156,10 +156,12 @@ export async function buildReport(
     considered.map((c) => findings(c.req, c.baseline, t).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
   );
   let rerooted = 0;
+  const keys = new FixKeys();
   for (const { req, cleared, found, skips, moved } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
     if (!written(req, cleared, found, skipped)) continue;
     rerooted += moved;
+    keys.add(req, found, t);
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
   }
@@ -168,7 +170,44 @@ export async function buildReport(
   if (kind === 'dependency_scanning' && version === DEPENDENCY_FILES_VERSION) {
     document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
   }
+  const remediations = restoredRemediations(doc, keys, t.ownRecords);
+  if (remediations) document.remediations = remediations;
   return { document, skipped, rerooted };
+}
+
+/**
+ * What a carried remediation's fixes[] may name a written finding by (ADR-0027
+ * §5): its id, or exactly the legacy cve key in its own GitLab record. Mirrors Go.
+ */
+class FixKeys {
+  private readonly ids = new Set<string>();
+  private readonly cves = new Set<string>();
+
+  /** Records req's written findings, in a report of the document's own type only. */
+  add(req: Obj, found: Obj[], t: Target): void {
+    if (!t.ownRecords || found.length === 0) return;
+    for (const f of found) this.ids.add(getStr(f, 'id'));
+    this.cves.add(getStr(originVulnerability(req, t.kind), 'cve'));
+  }
+
+  /** Whether fix names a written finding; an empty key names none. */
+  names(fix: Obj | undefined): boolean {
+    const id = getStr(fix, 'id');
+    const cve = getStr(fix, 'cve');
+    return (id !== '' && this.ids.has(id)) || (cve !== '' && this.cves.has(cve));
+  }
+}
+
+/**
+ * The carried remediations, as carried and in order, whose fixes[] name a
+ * written finding: in a report of the document's own type that carried the
+ * array, an empty one too; otherwise undefined. None is ever derived from HDF,
+ * which holds no diff. Mirrors Go's restoredRemediations.
+ */
+function restoredRemediations(doc: Obj, keys: FixKeys, ownRecords: boolean): unknown[] | undefined {
+  const carried = asArr(carriedBlock(doc)?.remediations);
+  if (!carried || !ownRecords) return undefined;
+  return carried.filter((raw) => (asArr(asMap(raw)?.fixes) ?? []).some((f) => keys.names(asMap(f))));
 }
 
 const FALSE_POSITIVE = 'falsePositive';
@@ -421,12 +460,19 @@ function repoFile(ref: string, refsAreFiles: boolean, root: string): { file: str
     return { reason: SKIP_NOT_A_FILE };
   }
   if (!path.startsWith('/')) return { file: path, moved: false };
+  return underRoot(path, root) ?? { reason: SKIP_NOT_A_FILE };
+}
+
+/** An absolute path made relative to root, or repo-relative and moved. Mirrors Go. */
+function underRoot(path: string, root: string): { file: string; moved: boolean } | undefined {
+  const rel = path.replace(/^\/+/, '');
+  if (rel === '') return undefined;
   const base = trimTrailingSlashes(root);
+  if (root !== '' && base === '') return { file: rel, moved: false };
   if (base !== '' && path.startsWith(`${base}/`) && path.length > base.length + 1) {
     return { file: path.slice(base.length + 1), moved: false };
   }
-  const rel = path.replace(/^\/+/, '');
-  return rel === '' ? { reason: SKIP_NOT_A_FILE } : { file: rel, moved: true };
+  return { file: rel, moved: true };
 }
 
 /** A file URI's decoded path after its scheme, for an empty or localhost authority. */
@@ -476,6 +522,9 @@ interface Pkg {
   version: string;
 }
 
+/** Operating-system purl types, named without the distribution namespace. Mirrors Go. */
+const OS_PURL_TYPES = new Set(['apk', 'deb', 'rpm']);
+
 /** The requirement's affectedPackages entries. Mirrors Go's packageMaps. */
 function packageMaps(req: Obj): Obj[] {
   return (asArr(req.affectedPackages) ?? []).map(asMap).filter((p): p is Obj => p !== undefined);
@@ -494,7 +543,7 @@ function namedPackage(p: Obj): Pkg | undefined {
   let version = getStr(p, 'version');
   const parsed = parsePurl(getStr(p, 'purl'));
   if (parsed) {
-    name = parsed.namespace ? `${parsed.namespace}/${parsed.name}` : parsed.name;
+    name = purlName(parsed);
     if (parsed.version !== null) version = parsed.version;
   }
   return name !== '' && version !== '' ? { name, version } : undefined;
@@ -565,6 +614,11 @@ function manifestPlaces(
 
 function dependencyLocation(file: string, p: Pkg): Obj {
   return { file, dependency: { package: { name: p.name }, version: p.version } };
+}
+
+/** The purl's name, after its namespace unless an operating-system type. Mirrors Go. */
+function purlName(parsed: ParsedPurl): string {
+  return parsed.namespace && !OS_PURL_TYPES.has(parsed.type) ? `${parsed.namespace}/${parsed.name}` : parsed.name;
 }
 
 interface Location {
