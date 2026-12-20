@@ -42,9 +42,9 @@ Overrides that already carry previousChecksum links, as 'hdf amend apply'
 writes them, keep their chain unchanged when it verifies over the overrides
 extracted; a broken or missing link, including one a left-out expired override
 breaks, is refused, naming the first. An override carrying a signature is
-refused, since a chain would invalidate it. --draft carries either unchanged.
-With --draft it is instead marked "_draft": true and left unchained, which
-'hdf amend apply' refuses until a reviewer removes the marker: use it when the
+refused, since a chain would invalidate it. With --draft the document is
+instead marked "_draft": true and left unchained, carrying either unchanged,
+which 'hdf amend apply' refuses until a reviewer removes the marker: use it when the
 results came from a source you do not trust to attribute its overrides, such
 as a report file anyone could have edited.
 

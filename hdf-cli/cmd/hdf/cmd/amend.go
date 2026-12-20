@@ -301,6 +301,12 @@ func runAmendList(_ *cobra.Command, args []string) error {
 		return nil
 	}
 
+	printAmendmentsTable(name, systemRef, overrides)
+	return nil
+}
+
+// printAmendmentsTable prints the list header, then the overrides as a table.
+func printAmendmentsTable(name, systemRef string, overrides []amend.ParsedOverride) {
 	if !noHeaders {
 		fmt.Printf("Amendments: %s\n", sanitizeOutput(name))
 		if systemRef != "" {
@@ -308,14 +314,12 @@ func runAmendList(_ *cobra.Command, args []string) error {
 		}
 		fmt.Println()
 	}
-
 	if len(overrides) == 0 {
 		if !noHeaders {
 			fmt.Println("No amendments found.")
 		}
-		return nil
+		return
 	}
-
 	if !noHeaders {
 		fmt.Printf("Amendments (%d):\n", len(overrides))
 	}
@@ -339,8 +343,6 @@ func runAmendList(_ *cobra.Command, args []string) error {
 		tbl.AddRow(ov.RequirementID, ov.Type, ov.Status, impactStr, expires, ov.Reason)
 	}
 	tbl.Render()
-
-	return nil
 }
 
 func runAmendVerify(_ *cobra.Command, args []string) error {

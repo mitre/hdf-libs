@@ -183,6 +183,46 @@ func TestAmendListCommand(t *testing.T) {
 	})
 }
 
+func TestAmendListCommand_TextOutput(t *testing.T) {
+	write := func(t *testing.T, doc string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "amendments.json")
+		require.NoError(t, os.WriteFile(path, []byte(doc), 0o600))
+		return path
+	}
+	full := write(t, `{"name": "Q3 decisions", "systemRef": "payments-api", "overrides": [
+		{"type": "waiver", "requirementId": "V-230221", "status": "passed", "reason": "Accepted per ATO.",
+		 "appliedBy": {"type": "username", "identifier": "isso"}, "appliedAt": "2020-01-01T00:00:00Z",
+		 "expiresAt": "2099-12-31T00:00:00Z"},
+		{"type": "riskAdjustment", "requirementId": "V-230222", "impact": {"value": 0.3},
+		 "reason": "Not reachable.", "appliedBy": {"type": "username", "identifier": "isso"},
+		 "appliedAt": "2020-01-01T00:00:00Z"}]}`)
+	empty := write(t, `{"name": "Empty", "overrides": []}`)
+	rows := "V-230221     waiver          passed          2099-12-31  Accepted per ATO.\n" +
+		"V-230222     riskAdjustment          0.3                 Not reachable.\n"
+
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"headers, system and table", []string{full}, "Amendments: Q3 decisions\nSystem: payments-api\n\n" +
+			"Amendments (2):\n" +
+			"Requirement  Type            Status  Impact  Expires     Reason\n" +
+			"-----------  --------------  ------  ------  ----------  -----------------\n" + rows},
+		{"rows only without headers", []string{"--no-headers", full}, rows},
+		{"empty document", []string{empty}, "Amendments: Empty\n\nNo amendments found.\n"},
+		{"empty document without headers", []string{"--no-headers", empty}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, _, err := executeCommand(append([]string{"amend", "list"}, tc.args...)...)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, stdout)
+		})
+	}
+}
+
 func TestAmendVerifyCommand(t *testing.T) {
 	t.Run("verify reports valid overrides", func(t *testing.T) {
 		tmpDir := t.TempDir()
