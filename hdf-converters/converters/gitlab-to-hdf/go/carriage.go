@@ -14,9 +14,9 @@ import (
 )
 
 // What ADR-0027 §5 carries so a GitLab report survives a trip through HDF and
-// back: the package as affectedPackages, the report's scan and dependency_files
-// in extensions.passthrough.gitlab, and a requirement hdf-to-gitlab-* carried in
-// details["hdf"].
+// back: the package as affectedPackages, the report's scan, dependency_files and
+// remediations in extensions.passthrough.gitlab, and a requirement
+// hdf-to-gitlab-* carried in details["hdf"].
 
 // The table sits beside this package because go:embed cannot reach a parent
 // directory; typescript/converter.ts imports the same file.
@@ -42,6 +42,7 @@ var ecosystems = func() struct {
 type reportCarriage struct {
 	scan            interface{}
 	dependencyFiles interface{}
+	remediations    interface{}
 	// packageManagers maps a dependency file's path to its package manager.
 	packageManagers map[string]string
 }
@@ -50,9 +51,13 @@ func readCarriage(input []byte) reportCarriage {
 	var top struct {
 		Scan            interface{} `json:"scan"`
 		DependencyFiles interface{} `json:"dependency_files"`
+		Remediations    interface{} `json:"remediations"`
 	}
 	_ = json.Unmarshal(input, &top) // the input already decoded as a report
-	c := reportCarriage{scan: top.Scan, dependencyFiles: top.DependencyFiles, packageManagers: map[string]string{}}
+	c := reportCarriage{
+		scan: top.Scan, dependencyFiles: top.DependencyFiles, remediations: top.Remediations,
+		packageManagers: map[string]string{},
+	}
 	files, _ := top.DependencyFiles.([]interface{})
 	for _, raw := range files {
 		f, _ := raw.(map[string]interface{})
@@ -66,14 +71,15 @@ func readCarriage(input []byte) reportCarriage {
 }
 
 // passthrough is extensions.passthrough.gitlab, or nil when the report carried
-// neither a scan nor dependency_files.
+// none of a scan, dependency_files and remediations.
 func (c reportCarriage) passthrough() *hdf.Extensions {
 	block := map[string]interface{}{}
-	if c.scan != nil {
-		block["scan"] = c.scan
-	}
-	if c.dependencyFiles != nil {
-		block["dependency_files"] = c.dependencyFiles
+	for key, value := range map[string]interface{}{
+		"scan": c.scan, "dependency_files": c.dependencyFiles, "remediations": c.remediations,
+	} {
+		if value != nil {
+			block[key] = value
+		}
 	}
 	if len(block) == 0 {
 		return nil
