@@ -1,6 +1,6 @@
 # ADR-0027: Exporting HDF to GitLab's SAST, Dependency Scanning, Container Scanning and Code Quality reports
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-09, revised 2026-12-16 to 2026-12-20 after review
 
 ## Context
