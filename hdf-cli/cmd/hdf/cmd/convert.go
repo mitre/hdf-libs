@@ -27,6 +27,9 @@ import (
 
 const convertComponentIDFlag = "component-id"
 
+// convertProjectRootFlag is the flag naming the checkout GitLab paths are relative to.
+const convertProjectRootFlag = "project-root"
+
 // NewConvertCmd creates the convert command.
 func NewConvertCmd() *cobra.Command {
 	var (
@@ -70,7 +73,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
 	cmd.Flags().Bool("trust-report-overrides", false, "With --from gitlab, keep the overrides (statusOverrides, disposition, effectiveStatus, effectiveImpact) of a requirement carried in details[\"hdf\"], which are otherwise dropped because a report is untrusted; for a pipeline that reads back its own reports")
 	cmd.Flags().Bool("gitlab-hdf-details", false, "With --to gitlab-sast or gitlab-dependency-scanning, carry each requirement in details[\"hdf\"] on its first finding, so the report converts back to the same HDF; GitLab shows it on the vulnerability page")
-	cmd.Flags().String("project-root", "", "With --to gitlab-sast or gitlab-codequality, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / and named in a warning (default: $CI_PROJECT_DIR when set)")
+	cmd.Flags().String(convertProjectRootFlag, "", "With --to gitlab-sast or gitlab-codequality, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / and named in a warning (default: $CI_PROJECT_DIR when set)")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
 
@@ -191,15 +194,15 @@ func applyHDFDetails(cmd *cobra.Command, converter Converter, toFormat string) e
 // and Code Quality exporters, always, so an earlier conversion's root does not
 // carry over. Only the flag, not the environment, is a mistake for another target.
 func applyProjectRoot(cmd *cobra.Command, converter Converter, toFormat string) error {
-	root, _ := cmd.Flags().GetString("project-root")
+	root, _ := cmd.Flags().GetString(convertProjectRootFlag)
 	setter, ok := converter.(ProjectRootSetter)
 	if !ok {
-		if cmd.Flags().Changed("project-root") {
-			return fmt.Errorf("--project-root does not apply to --to %s", toFormat)
+		if cmd.Flags().Changed(convertProjectRootFlag) {
+			return fmt.Errorf("--%s does not apply to --to %s", convertProjectRootFlag, toFormat)
 		}
 		return nil
 	}
-	if !cmd.Flags().Changed("project-root") {
+	if !cmd.Flags().Changed(convertProjectRootFlag) {
 		root = os.Getenv("CI_PROJECT_DIR")
 	}
 	setter.SetProjectRoot(root)
