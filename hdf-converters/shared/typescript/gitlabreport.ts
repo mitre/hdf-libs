@@ -156,10 +156,12 @@ export async function buildReport(
     considered.map((c) => findings(c.req, c.baseline, t).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
   );
   let rerooted = 0;
+  const keys = new FixKeys();
   for (const { req, cleared, found, skips, moved } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
     if (!written(req, cleared, found, skipped)) continue;
     rerooted += moved;
+    keys.add(req, found, t);
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
   }
@@ -168,7 +170,44 @@ export async function buildReport(
   if (kind === 'dependency_scanning' && version === DEPENDENCY_FILES_VERSION) {
     document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
   }
+  const remediations = restoredRemediations(doc, keys, t.ownRecords);
+  if (remediations) document.remediations = remediations;
   return { document, skipped, rerooted };
+}
+
+/**
+ * What a carried remediation's fixes[] may name a written finding by (ADR-0027
+ * §5): its id, or exactly the legacy cve key in its own GitLab record. Mirrors Go.
+ */
+class FixKeys {
+  private readonly ids = new Set<string>();
+  private readonly cves = new Set<string>();
+
+  /** Records req's written findings, in a report of the document's own type only. */
+  add(req: Obj, found: Obj[], t: Target): void {
+    if (!t.ownRecords || found.length === 0) return;
+    for (const f of found) this.ids.add(getStr(f, 'id'));
+    this.cves.add(getStr(originVulnerability(req, t.kind), 'cve'));
+  }
+
+  /** Whether fix names a written finding; an empty key names none. */
+  names(fix: Obj | undefined): boolean {
+    const id = getStr(fix, 'id');
+    const cve = getStr(fix, 'cve');
+    return (id !== '' && this.ids.has(id)) || (cve !== '' && this.cves.has(cve));
+  }
+}
+
+/**
+ * The carried remediations, as carried and in order, whose fixes[] name a
+ * written finding: in a report of the document's own type that carried the
+ * array, an empty one too; otherwise undefined. None is ever derived from HDF,
+ * which holds no diff. Mirrors Go's restoredRemediations.
+ */
+function restoredRemediations(doc: Obj, keys: FixKeys, ownRecords: boolean): unknown[] | undefined {
+  const carried = asArr(carriedBlock(doc)?.remediations);
+  if (!carried || !ownRecords) return undefined;
+  return carried.filter((raw) => (asArr(asMap(raw)?.fixes) ?? []).some((f) => keys.names(asMap(f))));
 }
 
 const FALSE_POSITIVE = 'falsePositive';

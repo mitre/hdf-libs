@@ -175,6 +175,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	vulns := []interface{}{}
 	skipped := map[string]int{}
 	rerooted := 0
+	keys := newFixKeys()
 	for _, c := range considered {
 		found, skips, moved := findings(c.req, c.baseline, t)
 		for reason, n := range skips {
@@ -184,6 +185,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 			continue
 		}
 		rerooted += moved
+		keys.add(c.req, found, t)
 		if opts.HDFDetails && len(found) > 0 {
 			found[0].(map[string]interface{})["details"] = details(c.req)
 		}
@@ -197,6 +199,9 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	}
 	if kind == DependencyScanning && version == dependencyFilesVersion {
 		document["dependency_files"] = dependencyFiles(doc)
+	}
+	if restored, ok := restoredRemediations(doc, keys, t.ownRecords); ok {
+		document["remediations"] = restored
 	}
 	return Report{Document: document, Skipped: skipped, Rerooted: rerooted}, nil
 }
@@ -671,7 +676,8 @@ func vulnerability(req map[string]interface{}, name string, loc, origin map[stri
 }
 
 // carriedBlock is extensions.passthrough.gitlab, which gitlab-to-hdf writes so a
-// GitLab report's scan and dependency_files survive a trip through HDF.
+// GitLab report's scan, dependency_files and remediations survive a trip
+// through HDF.
 func carriedBlock(doc map[string]interface{}) map[string]interface{} {
 	ext, _ := exportmap.AsMap(doc["extensions"])
 	pass, _ := exportmap.AsMap(ext["passthrough"])

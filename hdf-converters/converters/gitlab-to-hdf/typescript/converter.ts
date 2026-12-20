@@ -395,7 +395,7 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     console.warn(`WARNING: Input truncated at ${limitedVulns.length} vulnerabilities (original: ${vulns.length})`);
   }
 
-  const carriage = new ReportCarriage(report.scan, report.dependency_files);
+  const carriage = new ReportCarriage(report.scan, report.dependency_files, report.remediations);
   const requirements: EvaluatedRequirement[] = [];
   const plan = new CarriagePlan();
   const dropped = new DroppedOverrides();

@@ -45,4 +45,12 @@ describe('hdf-to-gitlab-dependency-scanning round trip', () => {
     expect(withoutChecksums(second)).toEqual(withoutChecksums(first));
     expect(await convertHdfToGitLabDependencyScanning(second, '1.0.0', { hdfDetails: true })).toBe(exported);
   });
+
+  it("restores GitLab's own report's remediations without --gitlab-hdf-details", async () => {
+    const report = readFileSync(join(CONVERTERS, 'gitlab-to-hdf', 'fixtures', 'input', 'gitlab-qa-dependency-scanning.json'), 'utf-8');
+    const exported = await convertHdfToGitLabDependencyScanning(await convertGitlabToHdf(report, '1.0.0'), '1.0.0');
+    const source = (JSON.parse(report) as { remediations: unknown[] }).remediations;
+    expect(source).toHaveLength(1);
+    expect((JSON.parse(exported) as { remediations: unknown[] }).remediations).toEqual(source);
+  });
 });

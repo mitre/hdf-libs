@@ -1,4 +1,5 @@
 {
+  "remediations": [],
   "scan": {
     "analyzer": {
       "id": "gcs",
