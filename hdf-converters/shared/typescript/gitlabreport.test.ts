@@ -1386,3 +1386,11 @@ it('writes a failure an override leaves in place at the effective impact', async
   expect(v.map((x) => x.severity)).toEqual(['Critical']);
   expect(v[0]).not.toHaveProperty('flags');
 });
+
+// Mirrors Go's TestSAST_ProjectRootSlashHoldsEveryAbsolutePath.
+it('reads a project root of / as holding every absolute path, with no warning', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const v = await vulns('sast', results(failed('R', at('/main.tf', 5))), { projectRoot: '/' });
+  expect((v[0]?.location as Obj).file).toBe('main.tf');
+  expect(warn).not.toHaveBeenCalled();
+});
