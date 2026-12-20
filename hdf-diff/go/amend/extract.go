@@ -21,9 +21,6 @@ var amendmentFields = []string{
 	"statusOverrides", "disposition", "effectiveStatus", "effectiveImpact", "effectiveChecksum",
 }
 
-// priorProofFields are the override fields a new chain would overwrite or invalidate.
-var priorProofFields = []string{"previousChecksum", "signature"}
-
 // ExtractOptions selects how ExtractOverrides writes its document.
 type ExtractOptions struct {
 	// Draft marks the document _draft and leaves it unchained, for an untrusted source.
@@ -38,6 +35,8 @@ type ExtractResult struct {
 	Lapsed int
 	// Reference is the instant expiry was judged at: the results timestamp when it has one.
 	Reference string
+	// KeptChain reports that the overrides' own verified chain was written unchanged.
+	KeptChain bool
 }
 
 // overrideSource locates one inline override, so a refusal can name it.
@@ -71,8 +70,9 @@ func ExtractOverrides(results []byte, opts ExtractOptions) (ExtractResult, error
 	if len(overrides) == 0 {
 		return ExtractResult{Lapsed: lapsed, Reference: reference}, fmt.Errorf("%w (%d lapsed by %s)", ErrNoInForceOverrides, lapsed, reference)
 	}
+	kept := false
 	if !opts.Draft {
-		if err := chainExtracted(overrides, sources); err != nil {
+		if kept, err = chainExtracted(overrides, sources); err != nil {
 			return ExtractResult{}, err
 		}
 	}
@@ -91,25 +91,47 @@ func ExtractOverrides(results []byte, opts ExtractOptions) (ExtractResult, error
 	if err != nil {
 		return ExtractResult{}, fmt.Errorf("failed to serialize amendments: %w", err)
 	}
-	return ExtractResult{Output: out, Extracted: len(overrides), Lapsed: lapsed, Reference: reference}, nil
+	return ExtractResult{Output: out, Extracted: len(overrides), Lapsed: lapsed, Reference: reference,
+		KeptChain: kept}, nil
 }
 
-// chainExtracted chains the overrides, refusing any that already carry a chain link or
-// a signature: rewriting previousChecksum would break both.
-func chainExtracted(overrides []map[string]interface{}, sources []overrideSource) error {
-	var carriers []string
+// chainExtracted chains the overrides, or keeps the chain they already carry when it
+// verifies, reporting which. A signed override is refused: a chain would invalidate it.
+func chainExtracted(overrides []map[string]interface{}, sources []overrideSource) (bool, error) {
+	var signed []string
+	linked := false
 	for i, ov := range overrides {
-		for _, field := range priorProofFields {
-			if _, present := ov[field]; present {
-				carriers = append(carriers, fmt.Sprintf("%s (%v) carries %s", sources[i], ov["type"], field))
-			}
+		if _, present := ov["signature"]; present {
+			signed = append(signed, fmt.Sprintf("%s (%v) carries signature", sources[i], ov["type"]))
 		}
+		_, hasLink := ov["previousChecksum"]
+		linked = linked || hasLink
 	}
-	if len(carriers) > 0 {
-		return fmt.Errorf("cannot chain over an existing chain or signature; extract as a draft "+
-			"to carry them unchanged:\n  %s", strings.Join(carriers, "\n  "))
+	if len(signed) > 0 {
+		return false, fmt.Errorf("cannot chain over a signature; extract as a draft "+
+			"to carry it unchanged:\n  %s", strings.Join(signed, "\n  "))
 	}
-	return ChainOverrides(overrides)
+	if !linked {
+		return false, ChainOverrides(overrides)
+	}
+	return true, verifyExistingChain(overrides, sources)
+}
+
+// verifyExistingChain checks the links the overrides carry with the verifier
+// `hdf amend verify` uses, plus that the first links to nothing left out.
+func verifyExistingChain(overrides []map[string]interface{}, sources []overrideSource) error {
+	const refusal = "the existing chain does not verify, so it can be neither kept nor rewritten: "
+	if _, dangling := overrides[0]["previousChecksum"]; dangling {
+		return errors.New(refusal + sources[0].String() + " links to an override this document does not carry")
+	}
+	list := make([]interface{}, len(overrides))
+	for i, ov := range overrides {
+		list[i] = ov
+	}
+	if status := verifyOverrideChain(list); !status.Valid {
+		return errors.New(refusal + status.Breaks[0])
+	}
+	return nil
 }
 
 // StripOverrides returns the results with every amendment field and the checksums

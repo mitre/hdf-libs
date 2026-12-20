@@ -385,17 +385,93 @@ func chainedOrSignedResults() []byte {
 		extractRequirement("REQ-4", override("", "2099-12-31T00:00:00Z")) + `]}]}`)
 }
 
-func TestExtractOverrides_RefusesToChainOverAnExistingChainOrSignature(t *testing.T) {
+func TestExtractOverrides_RefusesToChainOverASignature(t *testing.T) {
 	results := chainedOrSignedResults()
 	require.True(t, validators.ValidateResults(results).Valid, validators.ValidateResults(results).Error())
 
 	res, err := ExtractOverrides(results, ExtractOptions{})
 	require.Error(t, err)
 	assert.Empty(t, res.Output, "no document is written")
-	assert.Contains(t, err.Error(), `requirement "REQ-1" in baseline "B", statusOverrides[0] (waiver) carries previousChecksum`)
 	assert.Contains(t, err.Error(), `requirement "REQ-2" in baseline "B", statusOverrides[0] (waiver) carries signature`)
-	assert.NotContains(t, err.Error(), "REQ-3", "a lapsed override is not extracted, so it is not refused")
 	assert.NotContains(t, err.Error(), "REQ-4")
+}
+
+// appliedResults runs extract, strip and apply, so its overrides carry apply's links.
+func appliedResults(t *testing.T) []byte {
+	t.Helper()
+	original := extractResults()
+	res, err := ExtractOverrides(original, ExtractOptions{})
+	require.NoError(t, err)
+	stripped, err := StripOverrides(original)
+	require.NoError(t, err)
+	merged, err := MergeAmendments(stripped, res.Output)
+	require.NoError(t, err)
+	return merged.Output
+}
+
+// editInline changes the inline override at document position index, in memory.
+func editInline(t *testing.T, results []byte, index int, edit func(map[string]interface{})) []byte {
+	t.Helper()
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal(results, &doc))
+	seen := 0
+	for _, b := range doc["baselines"].([]interface{}) {
+		for _, r := range b.(map[string]interface{})["requirements"].([]interface{}) {
+			inline, _ := r.(map[string]interface{})["statusOverrides"].([]interface{})
+			for _, ov := range inline {
+				if seen == index {
+					edit(ov.(map[string]interface{}))
+				}
+				seen++
+			}
+		}
+	}
+	out, err := json.Marshal(doc)
+	require.NoError(t, err)
+	return out
+}
+
+func TestExtractOverrides_KeepsAVerifiedExistingChain(t *testing.T) {
+	first, err := ExtractOverrides(extractResults(), ExtractOptions{})
+	require.NoError(t, err)
+
+	again, err := ExtractOverrides(appliedResults(t), ExtractOptions{})
+	require.NoError(t, err)
+	assert.True(t, again.KeptChain)
+	assert.False(t, first.KeptChain)
+	assert.Equal(t, extractedOverrides(t, first.Output), extractedOverrides(t, again.Output),
+		"the overrides, links included, are written unchanged")
+
+	setClock(t, extractTimestamp)
+	verdict, err := VerifyAmendments(again.Output)
+	require.NoError(t, err)
+	assert.True(t, verdict.Chain.Established && verdict.Chain.Valid, verdict.Chain.Breaks)
+}
+
+func TestExtractOverrides_RefusesAnExistingChainThatDoesNotVerify(t *testing.T) {
+	// No fixture carries a broken chain: each case edits an applied document in memory.
+	for _, tc := range []struct {
+		name, want string
+		index      int
+		edit       func(map[string]interface{})
+	}{
+		{"an edited override", "override 3 (REQ-3): previousChecksum does not match override 2 (REQ-2)", 1,
+			func(ov map[string]interface{}) { ov["reason"] = "edited after the chain was written" }},
+		{"a missing link", "override 3 (REQ-3): no previousChecksum", 2,
+			func(ov map[string]interface{}) { delete(ov, "previousChecksum") }},
+		{"a lapsed override left out", "override 2 (REQ-3): previousChecksum does not match override 1 (REQ-1)", 1,
+			func(ov map[string]interface{}) { ov["expiresAt"] = "2020-01-01T00:00:00Z" }},
+		{"a lapsed first override left out", `requirement "REQ-2" in baseline "Baseline A", statusOverrides[0]`, 0,
+			func(ov map[string]interface{}) { ov["expiresAt"] = "2020-01-01T00:00:00Z" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := ExtractOverrides(editInline(t, appliedResults(t), tc.index, tc.edit), ExtractOptions{})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "existing chain does not verify")
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Empty(t, res.Output)
+		})
+	}
 }
 
 func TestExtractOverrides_DraftCarriesAnExistingChainOrSignatureUnchanged(t *testing.T) {

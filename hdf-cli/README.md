@@ -797,9 +797,12 @@ document order, with every field unchanged plus `requirementId` and
 `baselineRef` (the baseline's name); entries already expired at that timestamp
 are left out and counted. `disposition`, `effectiveStatus` and `effectiveImpact`
 are never copied, because `apply` recomputes them. The document is chained with
-`previousChecksum`, so `verify` reports the chain as verified; an override that
-already carries a `previousChecksum` or `signature` (one `apply` wrote, for
-instance) is refused by name, since a new chain would overwrite or invalidate it.
+`previousChecksum`, so `verify` reports the chain as verified. Overrides that
+already carry `previousChecksum` links, as `apply` writes them, keep that chain
+unchanged when it verifies over the overrides extracted ("kept the existing
+verified chain"); a broken or missing link, including one an expired override
+left out breaks, is refused, naming the first. An override carrying a
+`signature` is refused, since a chain would invalidate it.
 `--draft` writes the document unchained and marked `"_draft": true` instead,
 carrying such overrides unchanged, which `apply` refuses until a reviewer
 removes the marker. A results file with no override in force is an

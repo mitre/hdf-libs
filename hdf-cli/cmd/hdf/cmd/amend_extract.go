@@ -38,9 +38,11 @@ one. An override that cannot form a valid amendment is reported, not repaired.
 
 The document is chained with previousChecksum, the same tamper evidence
 'hdf amend create' writes, so 'hdf amend verify' reports "Chain: verified".
-An override that already carries a previousChecksum or a signature (as one
-written by 'hdf amend apply' does) is refused, naming each, since a new chain
-would overwrite or invalidate it; --draft carries such overrides unchanged.
+Overrides that already carry previousChecksum links, as 'hdf amend apply'
+writes them, keep their chain unchanged when it verifies over the overrides
+extracted; a broken or missing link, including one a left-out expired override
+breaks, is refused, naming the first. An override carrying a signature is
+refused, since a chain would invalidate it. --draft carries either unchanged.
 With --draft it is instead marked "_draft": true and left unchained, which
 'hdf amend apply' refuses until a reviewer removes the marker: use it when the
 results came from a source you do not trust to attribute its overrides, such
@@ -99,11 +101,14 @@ func runAmendExtract(fromPath, outputPath, strippedPath string, draft bool) erro
 		return err
 	}
 
-	kind := "chained amendments document"
-	if draft {
-		kind = "draft (refused by 'hdf amend apply' until the \"_draft\" marker is removed)"
+	kind := "a chained amendments document"
+	switch {
+	case draft:
+		kind = "a draft (refused by 'hdf amend apply' until the \"_draft\" marker is removed)"
+	case res.KeptChain:
+		kind = "an amendments document that kept the existing verified chain"
 	}
-	fmt.Fprintf(os.Stderr, "Extracted %d in-force override(s) as a %s; %d lapsed by %s left out\n",
+	fmt.Fprintf(os.Stderr, "Extracted %d in-force override(s) as %s; %d lapsed by %s left out\n",
 		res.Extracted, kind, res.Lapsed, res.Reference)
 	return nil
 }
