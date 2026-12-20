@@ -1,7 +1,7 @@
 # ADR-0027: Exporting HDF to GitLab's SAST, Dependency Scanning, Container Scanning and Code Quality reports
 
-- **Status:** Proposed
-- **Date:** 2026-12-09, revised 2026-12-16 after review
+- **Status:** Accepted
+- **Date:** 2026-12-09, revised 2026-12-16 to 2026-12-20 after review
 
 ## Context
 
@@ -25,9 +25,9 @@ GitLab shows scan results in the merge request widget, the pipeline Security tab
 
 ### What HDF already carries
 
-#678 says HDF has no structured field for a dependency's package. It does: `Evaluated_Requirement.affectedPackages[]` (`purl`, or `name` + `version` + `ecosystem`, plus `fixedInVersion`), filled by the grype, trivy, snyk, CycloneDX, Dependency-Track, JFrog Xray, Prisma, Twistlock and NeuVector importers among others. `gitlab-to-hdf` is the exception: it puts the package into `codeDesc` text and leaves `affectedPackages` empty.
+#678 says HDF has no structured field for a dependency's package. It does: `Evaluated_Requirement.affectedPackages[]` (`purl`, or `name` + `version` + `ecosystem`, plus `fixedInVersion`), filled by the grype, trivy, snyk, CycloneDX, Dependency-Track, JFrog Xray, Prisma, Twistlock and NeuVector importers among others. hdf-libs-63vo5 adds `locations[]`, where a package was found (Decision 2). `gitlab-to-hdf` is the exception: it puts the package into `codeDesc` text and leaves `affectedPackages` empty.
 
-**HDF has no manifest for a package.** Across every committed importer golden (2026-12-16), 785 requirements carry `affectedPackages`, from nine converters, and none of them also carries a `sourceLocation`. The one importer that sets both, `trivy-to-hdf`, copies `PkgPath` into `sourceLocation.ref`, and for an image scan that is a file inside the image: its `image-webgoat.json` input gives `home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar` beside the maven package `com.thoughtworks.xstream:xstream`. Whether to add a manifest to `Affected_Package` is hdf-libs-63vo5.
+**HDF has no manifest for a package.** Across every committed importer golden (2026-12-16), 785 requirements carry `affectedPackages`, from nine converters, and none of them also carries a `sourceLocation`. The one importer that sets both, `trivy-to-hdf`, copies `PkgPath` into `sourceLocation.ref`, and for an image scan that is a file inside the image: its `image-webgoat.json` input gives `home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar` beside the maven package `com.thoughtworks.xstream:xstream`. hdf-libs-63vo5 adds that record, `Affected_Package.locations[]`: each a path as the scanner reported it and its context, `sourceTree` or `containerImage` (Decision 2).
 
 **A container image carries its operating system.** `components[]` of type `containerImage` has `osName` and `osVersion`. Every grype and NeuVector golden has exactly one, with both set (`alpine` `3.11.3`, `rhel` `8.10`), and none sets `baselineRefs`.
 
@@ -97,12 +97,12 @@ This replaces #678's "one report per baseline", which would need one output file
 | `links[]` | the GitLab-origin record's `links` (Decision 5); otherwise one `{url}` per `refs[]` entry whose `url` the schema's `^(https?|ftp)://.+` pattern admits, in order and without repeats, omitted when there is none. HDF keeps no link name, so a derived link has none |
 | `cvss_vectors[]` | each `cvss[].baseVector` the target version's pattern admits, read from the vendored schema itself (CVSS v2 and v3.x in every version, and v4.0 from 15.2.0), at most 10, with vendor `unknown`, the schema's own default: `cvss[].source` holds the CVE id the score belongs to, not who issued it |
 | `flags[]` | the GitLab-origin record's `flags` (Decision 5), a scanner's own false-positive marks; then, for an HDF false positive, Decision 2's flag after them |
-| `location` | Decision 2: `file`, `start_line` and `end_line` (from the carried region's `endLine`, `sarif-results` or `sarif-region`, omitted otherwise) for SAST; the record's location for a GitLab-origin Dependency Scanning finding, otherwise `file` from a `sourceTree` package location and `dependency` from the package (Decision 2); `image`, `operating_system` and `dependency` for Container Scanning, the package as `purl`, else `name`, with its `version` |
+| `location` | Decision 2: `file`, `start_line` and `end_line` (from the carried region's `endLine`, `sarif-results` or `sarif-region`, omitted otherwise) for SAST; the record's location for a GitLab-origin Dependency Scanning finding, otherwise `file` from a `sourceTree` package location and `dependency` from the package (Decision 2); `image`, `operating_system` and `dependency` for Container Scanning, the package's name from its `purl`, else `name`, without the purl's namespace for `apk`, `deb` and `rpm` (Decision 2), with its `version` |
 | `details["hdf"]` | Decision 5, only with `--gitlab-hdf-details` |
 | `tracking` | not written (Decision 5) |
 | `scan.type` | the target |
 | `scan.scanner` | the document's `tool`, its provenance for the tool that produced the findings: `name`, `version`, and a lowercase-hyphenated `name` as `id`; `vendor.name` `MITRE`. With no `tool.name`, the HDF `generator` stands in, since it is the only producer the document names. With no `tool.version`, the version is the literal `unknown`, by the owner's choice: GitLab requires one, and `unknown` says HDF recorded none rather than inventing it. |
-| `remediations[]` (report root) | Decision 5: each carried remediation whose `fixes[]` names a written finding, verbatim; none otherwise |
+| `remediations[]` (report root) | Decision 5: each carried remediation whose `fixes[]` names a written finding by `id` or by the legacy `cve` key, verbatim; `[]` when a carried list has no match; nothing when none was carried |
 | `dependency_files` (Dependency Scanning at 15.0.7 only) | the original list when `gitlab-to-hdf` carried it (Decision 5), otherwise `[]`, by the owner's choice: HDF does not record the package manager, which a purl cannot settle (yarn and npm share `pkg:npm`), and the schema admits an empty list. Omitted at 15.1.4 and 15.2.5. |
 | `scan.analyzer` | the exporter, named the way HDF's own `generator` field names the converter that wrote a document: `id` `hdf`, `name` the exporter (`hdf-to-gitlab-sast`, `hdf-to-gitlab-dependency-scanning` or `hdf-to-gitlab-container-scanning`), `version` the hdf-libs version (`unknown` if none is set), `vendor.name` `MITRE` |
 | `scan.start_time`, `end_time` | the earliest result `startTime` and the latest `startTime` plus `runTime`, in UTC without a zone, falling back to the document `timestamp`, and to HDF's own zero time (`0001-01-01T00:00:00`, what importers write when the source recorded none) when the document has neither, by the owner's choice; never the wall clock |
@@ -198,7 +198,7 @@ The first revision. **Rejected in review:** a false positive vanished as if fixe
 
 ### E: Dependency Scanning from any importer's `sourceLocation`
 
-**Rejected in review:** no importer records a manifest, and trivy's `sourceLocation` is a path inside an image. Superseded by `Affected_Package.locations` (hdf-libs-63vo5), which records where a package was found and whether that is the source tree or an image.
+**Rejected in review:** at the time no importer recorded a manifest, and trivy's `sourceLocation` is a path inside an image. Superseded by `Affected_Package.locations` (hdf-libs-63vo5), which records where a package was found and whether that is the source tree or an image.
 
 ### F: Secret Detection and DAST targets
 
@@ -220,13 +220,15 @@ The first revision. **Rejected in review:** a false positive vanished as if fixe
 
 `affectedPackages` needs an `ecosystem` alongside name and version, and GitLab's `location.dependency` carries none. By the owner's choice the reader takes it from the report's `dependency_files[].package_manager` for that file when the report lists one (15.0.x): `yarn`, `npm` and `pnpm` → `npm`; `bundler` → `gem`; `pip`, `pipenv`, `poetry` and `setuptools` → `pypi`; `go` → `go`; `maven`, `gradle` and `sbt` → `maven`; `nuget` → `nuget`; `cargo` → `cargo`. Otherwise it uses a fixed table of well-known manifest names (`package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` → `npm`; `Gemfile.lock`, `gems.locked` → `gem`; `requirements.txt`, `Pipfile.lock`, `poetry.lock`, `setup.py` → `pypi`; `go.mod`, `go.sum` → `go`; `pom.xml`, `build.gradle`, `build.gradle.kts`, `build.sbt`, `gradle.lockfile` → `maven`; `packages.lock.json` → `nuget`; `Cargo.lock` → `cargo`). Anything else, a bundled `.js` file or a `composer` or `conan` project, gets no `affectedPackages` entry rather than a guessed `generic`.
 
-**Reversible?** Yes. Everything is additive, and no schema change is made.
+**Reversible?** Yes. Everything is additive. The one schema change, `Affected_Package.locations` (hdf-libs-63vo5), is an optional field, so existing documents stay valid.
 
 ## Implementation Plan
 
 - **Part 1 (this card):** this ADR, and the vendored schemas: `hdf-converters/converters/hdf-to-gitlab-sast/schemas/`, `hdf-to-gitlab-dependency-scanning/schemas/` and `hdf-to-gitlab-container-scanning/schemas/`, versions 15.0.7, 15.1.4 and 15.2.5 at tags `v15.0.7` (`12d0c70e`), `v15.1.4` (`2338bb34`) and `v15.2.5` (`94999aa4`), with `provenance.json` and `provenance.txt`.
-- **Part 2:** the shared security-report package and the SAST, Dependency Scanning and Container Scanning exporters; the `gitlab-to-hdf` changes in Decision 5 and the `affectedPackages` fill; the premade reports from Decision 10 as fixtures, with their schemas vendored at their declared versions; and the round-trip, schema, golden and parity tests.
+- **Part 2:** the shared security-report package and the SAST and Dependency Scanning exporters; the `gitlab-to-hdf` changes in Decision 5 and the `affectedPackages` fill; the premade reports from Decision 10 as fixtures, with their schemas vendored at their declared versions; and the round-trip, schema, golden and parity tests.
+- **Part 2b:** the Container Scanning exporter and the reader's image components (hdf-libs-xp3ah.7).
 - **Part 3:** the Code Quality exporter and its documented-field check.
+- **Remediations** carried and restored (hdf-libs-xp3ah.9), and **`Affected_Package.locations`** with Dependency Scanning written from source-tree manifests (hdf-libs-63vo5).
 
 ## References
 
