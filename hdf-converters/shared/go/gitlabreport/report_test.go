@@ -1213,3 +1213,11 @@ func TestOverrides_StillFailingIsWrittenAtTheEffectiveImpact(t *testing.T) {
 	assert.Equal(t, "Critical", v[0]["severity"])
 	assert.NotContains(t, v[0], "flags")
 }
+
+// A project root of "/" holds every absolute path, so none is rerooted or warned.
+func TestSAST_ProjectRootSlashHoldsEveryAbsolutePath(t *testing.T) {
+	logged := captureLog(t)
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", at("/main.tf", 5))), Options{ProjectRoot: "/"}))
+	assert.Equal(t, "main.tf", fileOf(v[0]))
+	assert.Empty(t, logged.String())
+}

@@ -376,13 +376,28 @@ func repoFile(ref string, refsAreFiles bool, root string) (file string, moved bo
 	if !strings.HasPrefix(ref, "/") {
 		return ref, false, ""
 	}
-	if root = strings.TrimRight(root, "/"); root != "" && strings.HasPrefix(ref, root+"/") && len(ref) > len(root)+1 {
-		return ref[len(root)+1:], false, ""
-	}
-	if rel := strings.TrimLeft(ref, "/"); rel != "" {
-		return rel, true, ""
+	if rel, moved, ok := underRoot(ref, root); ok {
+		return rel, moved, ""
 	}
 	return "", false, SkipNotAFile
+}
+
+// underRoot is an absolute path made relative to root, or, outside it or with no
+// root, without its leading "/" and moved. A root of "/" holds every absolute
+// path; a path of slashes only is no file.
+func underRoot(path, root string) (rel string, moved, ok bool) {
+	rel = strings.TrimLeft(path, "/")
+	if rel == "" {
+		return "", false, false
+	}
+	base := strings.TrimRight(root, "/")
+	if root != "" && base == "" {
+		return rel, false, true
+	}
+	if base != "" && strings.HasPrefix(path, base+"/") && len(path) > len(base)+1 {
+		return path[len(base)+1:], false, true
+	}
+	return rel, true, true
 }
 
 // fileURIPath is the decoded path of a file URI after its scheme, when its
