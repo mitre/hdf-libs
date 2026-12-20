@@ -242,9 +242,9 @@ func TestOverrides_ClearedWithNoFindingCountsNoOverride(t *testing.T) {
 	doc := testhdf.Results(overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted"))
 	built, err := Build(marshal(t, doc), DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
 	require.NoError(t, err)
-	assert.Equal(t, map[string]int{SkipNotGitLabOrigin: 1}, built.Skipped)
+	assert.Equal(t, map[string]int{SkipNoPackage: 1}, built.Skipped)
 	_ = export(t, DependencyScanning, doc, Options{})
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no GitLab Dependency Scanning record\n", logged.String())
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no affected package\n", logged.String())
 }
 
 func TestOverrides_FalsePositiveWithNoReasonStillDescribed(t *testing.T) {
@@ -494,19 +494,19 @@ func TestSkipped_CountedPerFindingNotPerRequirement(t *testing.T) {
 	})
 	built, err = Build(marshal(t, testhdf.Results(twoPlaces)), DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
 	require.NoError(t, err)
-	assert.Equal(t, map[string]int{SkipNotGitLabOrigin: 1}, built.Skipped, "one GitLab record per requirement, whatever its places")
+	assert.Equal(t, map[string]int{SkipNoPackage: 1}, built.Skipped, "a Dependency Scanning finding is placed by its packages, not its results")
 }
 
-// Only a GitLab record names the manifest, so a package finding from any other
-// tool is skipped, never written as a repository manifest.
-func TestDependencyScanning_OnlyGitLabOriginFindings(t *testing.T) {
+// A requirement's sourceLocation never names a manifest, so a package with no
+// sourceTree location is skipped, never written from it.
+func TestDependencyScanning_NeverFromSourceLocation(t *testing.T) {
 	logged := captureLog(t)
 	trivy := failed("CVE-2021-23337", at("home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar", 0), withPackages(
 		hdf.AffectedPackage{Name: ptr("lodash"), Version: ptr("4.17.20"), Ecosystem: ptr(hdf.Npm)},
 	))
 	report := export(t, DependencyScanning, testhdf.Results(trivy, failed("R"), testhdf.Req("NOFILE", testhdf.Status(hdf.Failed))), Options{})
 	assert.Empty(t, vulns(t, report))
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with no GitLab Dependency Scanning record\n", logged.String())
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package\n", logged.String())
 }
 
 func TestDependencyScanning_DependencyFilesOnlyAt1507(t *testing.T) {
@@ -562,7 +562,7 @@ func TestOrigin_DependencyScanningRecordNotUsableIsSkipped(t *testing.T) {
 			built, err := Build(marshal(t, fromGitLab(DependencyScanning, req)), DependencyScanning, testConverter, "", Options{}, mustSchema(t, DependencyScanning, DefaultVersion))
 			require.NoError(t, err)
 			assert.Empty(t, built.Document["vulnerabilities"])
-			assert.Equal(t, map[string]int{SkipNotGitLabOrigin: 1}, built.Skipped)
+			assert.Equal(t, map[string]int{SkipNoSourceTreeLocation: 1}, built.Skipped)
 		})
 	}
 }

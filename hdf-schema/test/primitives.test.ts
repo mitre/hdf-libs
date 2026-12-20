@@ -4257,6 +4257,8 @@ describe('Primitive Schema Validation', () => {
     });
   });
   describe('affected-package.schema.json', () => {
+    const LOCKFILE = 'package-lock.json';
+    const SOURCE_TREE = 'sourceTree';
     describe('Affected_Package', () => {
       const validate = ajv.compile({
         ...schemaRef(affectedPackageSchema, 'Affected_Package'),
@@ -4449,6 +4451,56 @@ describe('Primitive Schema Validation', () => {
           fixedInVersion: '2.17.1',
         };
         expect(validate(valid)).toBe(true);
+      });
+
+      it('should validate Affected_Package carrying a source-tree location', () => {
+        const valid = {
+          purl: 'pkg:npm/body-parser@1.9.0',
+          locations: [{ path: LOCKFILE, context: SOURCE_TREE }],
+        };
+        expect(validate(valid)).toBe(true);
+        expect(validate.errors).toBeNull();
+      });
+
+      it('should reject Affected_Package with an empty locations array', () => {
+        expect(validate({ purl: 'pkg:npm/body-parser@1.9.0', locations: [] })).toBe(false);
+      });
+    });
+
+    describe('Package_Location', () => {
+      const validate = ajv.compile({
+        ...schemaRef(affectedPackageSchema, 'Package_Location'),
+      });
+
+      it('should validate a source-tree manifest path', () => {
+        expect(validate({ path: '/requirements.txt', context: SOURCE_TREE })).toBe(true);
+        expect(validate.errors).toBeNull();
+      });
+
+      it('should validate an in-image path with its layer', () => {
+        const valid = {
+          path: '/var/lib/rpm/Packages',
+          context: 'containerImage',
+          layerId: 'sha256:0044b36762beca646f20eb6730e3575ec671a8857b39485f38ba0e715d375483',
+        };
+        expect(validate(valid)).toBe(true);
+        expect(validate.errors).toBeNull();
+      });
+
+      it('should reject a layerId on a source-tree location', () => {
+        const invalid = { path: LOCKFILE, context: SOURCE_TREE, layerId: 'sha256:00' };
+        expect(validate(invalid)).toBe(false);
+      });
+
+      it('should reject a location without a path or a context', () => {
+        expect(validate({ context: SOURCE_TREE })).toBe(false);
+        expect(validate({ path: LOCKFILE })).toBe(false);
+      });
+
+      it('should reject an empty path, an unknown context and an extra member', () => {
+        expect(validate({ path: '', context: SOURCE_TREE })).toBe(false);
+        expect(validate({ path: 'go.mod', context: 'filesystem' })).toBe(false);
+        expect(validate({ path: 'go.mod', context: SOURCE_TREE, line: 3 })).toBe(false);
       });
     });
   });

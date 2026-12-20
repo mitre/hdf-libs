@@ -623,17 +623,22 @@ type AffectedPackage struct {
 	// 'cpe:2.3:' prefix and the part-type letter ('a' application, 'h' hardware, 'o' operating
 	// system) are enforced here. Use `hdf-utilities.parseCpe` for full-grammar parsing.
 	// Example: `cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:*`.
-	Cpe                                                                                         *string    `json:"cpe,omitempty"`
+	Cpe                                                                                         *string           `json:"cpe,omitempty"`
 	// The packaging ecosystem the package belongs to. Use 'generic' for hardware, firmware, or
 	// anything outside the listed language/OS package managers.
-	Ecosystem                                                                                   *Ecosystem `json:"ecosystem,omitempty"`
+	Ecosystem                                                                                   *Ecosystem        `json:"ecosystem,omitempty"`
 	// Optional version string identifying the first release that contains the fix for the
 	// vulnerability. Use the same version syntax as `version`. Example: '1.1.1l' fixes
 	// 'openssl@1.1.1k'.
-	FixedInVersion                                                                              *string    `json:"fixedInVersion,omitempty"`
+	FixedInVersion                                                                              *string           `json:"fixedInVersion,omitempty"`
+	// Optional list of the places the scanner found this package: a manifest or lockfile in the
+	// source tree, or a path inside a container image. One package can be found in several
+	// places (a library vendored twice, one package listed by two lockfiles), so this is a
+	// list. Each entry is carried as the scanner reported it.
+	Locations                                                                                   []PackageLocation `json:"locations,omitempty"`
 	// The package name as published in its ecosystem. Examples: 'openssl' (rpm), 'lodash'
 	// (npm), 'org.apache.logging.log4j:log4j-core' (maven, group:artifact).
-	Name                                                                                        *string    `json:"name,omitempty"`
+	Name                                                                                        *string           `json:"name,omitempty"`
 	// Optional Package URL (PURL) identifying the affected package.
 	//
 	// Validated leniently: only the 'pkg:TYPE/' scheme prefix is enforced here, where TYPE
@@ -644,11 +649,26 @@ type AffectedPackage struct {
 	// Use `parsePurl` for full PURL parsing.
 	//
 	// Example: 'pkg:rpm/redhat/openssl@1.1.1k-7.el8_4?arch=x86_64'.
-	Purl                                                                                        *string    `json:"purl,omitempty"`
+	Purl                                                                                        *string           `json:"purl,omitempty"`
 	// The exact version of the package that the vulnerability scanner observed. Use the
 	// ecosystem's native version string verbatim (e.g., '1.1.1k-7.el8_4' for rpm, '4.17.20' for
 	// npm).
-	Version                                                                                     *string    `json:"version,omitempty"`
+	Version                                                                                     *string           `json:"version,omitempty"`
+}
+
+// One place a scanner found a package: a path and what that path is relative to. A path in the
+// source tree can serve as a manifest location (GitLab Dependency Scanning's location.file); a path
+// inside a container image cannot.
+type PackageLocation struct {
+	// What the path is relative to: the scanned source tree, or a container image's filesystem.
+	Context                                                                                     PackageLocationContext `json:"context"`
+	// Optional identifier of the image layer the path was found in, as the scanner reported it
+	// (typically a 'sha256:' digest). Allowed only when context is 'containerImage'.
+	LayerID                                                                                     *string                `json:"layerId,omitempty"`
+	// The path where the package was found, verbatim as the scanner reported it: relative or
+	// absolute, with or without a leading '/'. Consumers normalize it for their own target (an
+	// exporter writing a repository path, for example); producers do not.
+	Path                                                                                        string                 `json:"path"`
 }
 
 // A CVSS (Common Vulnerability Scoring System) score record for a vulnerability finding. Captures
@@ -2602,6 +2622,16 @@ const (
 	RPM     Ecosystem = "rpm"
 )
 
+// What a Package_Location path is relative to. 'sourceTree': a file in the scanned source tree or
+// directory, such as a manifest or lockfile. 'containerImage': a path inside a container image's
+// filesystem, such as a package database or a jar in the image.
+type PackageLocationContext string
+
+const (
+	PackageLocationContextContainerImage PackageLocationContext = "containerImage"
+	SourceTree                           PackageLocationContext = "sourceTree"
+)
+
 // Whether the requirement is mandatory within its baseline.
 //
 // Distinct from severity (risk weight) and status (lifecycle state).
@@ -2831,19 +2861,19 @@ const (
 type TargetType string
 
 const (
-	AIModel           TargetType = "aiModel"
-	Application       TargetType = "application"
-	Artifact          TargetType = "artifact"
-	CloudAccount      TargetType = "cloudAccount"
-	CloudResource     TargetType = "cloudResource"
-	ContainerImage    TargetType = "containerImage"
-	ContainerInstance TargetType = "containerInstance"
-	ContainerPlatform TargetType = "containerPlatform"
-	Database          TargetType = "database"
-	Dataset           TargetType = "dataset"
-	Host              TargetType = "host"
-	Network           TargetType = "network"
-	Repository        TargetType = "repository"
+	AIModel                  TargetType = "aiModel"
+	Application              TargetType = "application"
+	Artifact                 TargetType = "artifact"
+	CloudAccount             TargetType = "cloudAccount"
+	CloudResource            TargetType = "cloudResource"
+	ContainerInstance        TargetType = "containerInstance"
+	ContainerPlatform        TargetType = "containerPlatform"
+	Database                 TargetType = "database"
+	Dataset                  TargetType = "dataset"
+	Host                     TargetType = "host"
+	Network                  TargetType = "network"
+	Repository               TargetType = "repository"
+	TargetTypeContainerImage TargetType = "containerImage"
 )
 
 // The category of an annotation attached to a comparison.
@@ -3248,3 +3278,8 @@ func marshalUnion(pi *int64, pf *float64, pb *bool, ps *string, haveArray bool, 
 	}
 	return nil, errors.New("Union must not be null")
 }
+
+// ContainerImage is TargetType containerImage.
+//
+// Deprecated: use TargetTypeContainerImage.
+const ContainerImage = TargetTypeContainerImage

@@ -428,7 +428,7 @@ func packageInstanceID(a GrypeArtifact) string {
 // exactly one entry. The first cpes[] element is used (Grype lists multiple
 // CPE variations from its alias generator; the first is the canonical form
 // matching the package's primary vendor:product identity).
-func buildAffectedPackages(match GrypeMatch) []hdf.AffectedPackage {
+func buildAffectedPackages(match GrypeMatch, sourceType string) []hdf.AffectedPackage {
 	artifact := match.Artifact
 	opts := shared.AffectedPackageOptions{
 		Name:      artifact.Name,
@@ -446,7 +446,35 @@ func buildAffectedPackages(match GrypeMatch) []hdf.AffectedPackage {
 	if pkg == nil {
 		return nil
 	}
+	pkg.Locations = buildPackageLocations(artifact.Locations, sourceType)
 	return []hdf.AffectedPackage{*pkg}
+}
+
+// buildPackageLocations maps artifact.locations by source.type: a directory
+// scan's paths are in the source tree, an image scan's inside the image. Any
+// other source type does not say which, so nothing is carried.
+func buildPackageLocations(locations []GrypeLocation, sourceType string) []hdf.PackageLocation {
+	var context hdf.PackageLocationContext
+	switch sourceType {
+	case "directory":
+		context = hdf.SourceTree
+	case "image":
+		context = hdf.PackageLocationContextContainerImage
+	default:
+		return nil
+	}
+	var out []hdf.PackageLocation
+	for _, loc := range locations {
+		if loc.Path == "" {
+			continue
+		}
+		entry := hdf.PackageLocation{Path: loc.Path, Context: context}
+		if context == hdf.PackageLocationContextContainerImage && loc.LayerID != "" {
+			entry.LayerID = hdfutil.Ptr(loc.LayerID)
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // cweIDPattern matches valid CWE-N identifiers per the MITRE catalog. N is a
@@ -512,7 +540,7 @@ func buildKev(k *GrypeKEV) *hdf.Kev {
 	return out
 }
 
-func convertMatchToRequirement(match GrypeMatch, isIgnored bool, targetName string, startTime time.Time, sourcePointer string) hdf.EvaluatedRequirement {
+func convertMatchToRequirement(match GrypeMatch, isIgnored bool, targetName, sourceType string, startTime time.Time, sourcePointer string) hdf.EvaluatedRequirement {
 	vuln := match.Vulnerability
 	cveID := vuln.ID
 	severity := vuln.Severity
@@ -610,7 +638,7 @@ func convertMatchToRequirement(match GrypeMatch, isIgnored bool, targetName stri
 		ControlType:        shared.DeriveControlTypeFromTags(shared.DefaultStaticAnalysisNIST),
 		VerificationMethod: hdfutil.Ptr(hdf.VerificationMethodEnumAutomated),
 		Cvss:               buildCvssEntries(vuln, match.RelatedVulnerabilities),
-		AffectedPackages:   buildAffectedPackages(match),
+		AffectedPackages:   buildAffectedPackages(match, sourceType),
 		Cwe:                extractCWE(vuln.CWE),
 		Epss:               buildEpss(vuln.EPSS),
 		Kev:                buildKev(vuln.KEV),
@@ -641,7 +669,7 @@ func buildComponent(report GrypeReport, targetName string) hdf.Component {
 		name = t.ImageID
 	}
 
-	component := hdf.Component{Name: name, Type: hdf.ContainerImage}
+	component := hdf.Component{Name: name, Type: hdf.TargetTypeContainerImage}
 	if t.ImageID != "" {
 		component.ImageID = hdfutil.Ptr(t.ImageID)
 	}
@@ -793,13 +821,13 @@ func ConvertGrypeToHDF(input []byte, converterVersion string) (*hdf.HDFResults, 
 	// Process regular matches
 	limitedMatches := shared.LimitSliceWithWarning(grypeData.Matches, 0, "match")
 	for i, match := range limitedMatches {
-		requirements = append(requirements, convertMatchToRequirement(match, false, targetName, resultStart, fmt.Sprintf("/matches/%d", i)))
+		requirements = append(requirements, convertMatchToRequirement(match, false, targetName, grypeData.Source.Type, resultStart, fmt.Sprintf("/matches/%d", i)))
 	}
 
 	// Process ignored matches
 	limitedIgnored := shared.LimitSliceWithWarning(grypeData.IgnoredMatches, 0, "ignored match")
 	for i, match := range limitedIgnored {
-		requirements = append(requirements, convertMatchToRequirement(match, true, targetName, resultStart, fmt.Sprintf("/ignoredMatches/%d", i)))
+		requirements = append(requirements, convertMatchToRequirement(match, true, targetName, grypeData.Source.Type, resultStart, fmt.Sprintf("/ignoredMatches/%d", i)))
 	}
 
 	// One requirement per CVE, one result per affected package: Grype reports a

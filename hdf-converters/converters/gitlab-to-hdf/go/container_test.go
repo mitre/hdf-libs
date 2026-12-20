@@ -23,7 +23,7 @@ func TestContainerScanning_ImageComponentFromTheLocations(t *testing.T) {
 	require.Len(t, result.Components, 1)
 	c := result.Components[0]
 	assert.Equal(t, premadeImage, c.Name)
-	assert.Equal(t, hdf.ContainerImage, c.Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, c.Type)
 	assert.Equal(t, "debian", *c.OSName)
 	assert.Equal(t, "9", *c.OSVersion)
 }
@@ -57,7 +57,7 @@ func TestContainerScanning_ImagesAndOperatingSystems(t *testing.T) {
 	type component struct{ name, osName, osVersion string }
 	var got []component
 	for _, c := range result.Components {
-		assert.Equal(t, hdf.ContainerImage, c.Type)
+		assert.Equal(t, hdf.TargetTypeContainerImage, c.Type)
 		got = append(got, component{c.Name, deref(c.OSName), deref(c.OSVersion)})
 	}
 	assert.Equal(t, []component{{"a", "alpine", "3.20"}, {"b", "", ""}, {"c", "", ""}, {"d", "", ""}, {"e", "", ""}}, got)
@@ -69,7 +69,7 @@ func TestContainerScanning_NoImageKeepsTheScannerComponent(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.Components, 1)
 	assert.Equal(t, "Trivy", result.Components[0].Name)
-	assert.Equal(t, hdf.ContainerImage, result.Components[0].Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, result.Components[0].Type)
 }
 
 func deref(s *string) string {

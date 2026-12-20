@@ -78,7 +78,7 @@ function mergeRequirement(
   merged.results = [...dst.results, ...src.results];
 
   // affectedPackages: union, de-duplicated on purl where present, else name + version.
-  merged.affectedPackages = unionBy(dst.affectedPackages, src.affectedPackages, packageIdentity);
+  merged.affectedPackages = mergePackages(dst.affectedPackages, src.affectedPackages);
 
   // code: first-wins.
 
@@ -196,6 +196,27 @@ function withoutUnratedMarker(tags: EvaluatedRequirement['tags']): EvaluatedRequ
  * else name + version. Joined on NUL, which no name or version contains, so a
  * name holding the separator cannot forge another package's key.
  */
+/**
+ * The union of a and b on packageIdentity, in order. A package b repeats keeps
+ * a's entry, with b's locations appended in order, each once. Mirrors Go.
+ */
+function mergePackages(a: AffectedPackage[] | undefined, b: AffectedPackage[] | undefined): AffectedPackage[] | undefined {
+  if (b === undefined || b.length === 0) return a;
+  const out = [...(a ?? [])];
+  const at = new Map(out.map((p, i) => [packageIdentity(p), i]));
+  for (const p of b) {
+    const i = at.get(packageIdentity(p));
+    if (i === undefined) {
+      at.set(packageIdentity(p), out.length);
+      out.push(p);
+      continue;
+    }
+    const locations = unionBy(out[i]!.locations, p.locations, canonical);
+    if (locations !== undefined) out[i] = { ...out[i]!, locations };
+  }
+  return out;
+}
+
 function packageIdentity(p: AffectedPackage): string {
   if (p.purl) return `purl\u0000${p.purl}`;
   return `nv\u0000${p.name ?? ''}\u0000${p.version ?? ''}`;

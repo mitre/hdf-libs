@@ -145,7 +145,7 @@ describe('what is written', () => {
       tags: { 'sarif-results': [{ location: { ref: 'package-lock.json' } }, { location: { ref: 'yarn.lock' } }] },
     });
     const ds = await buildReport(JSON.stringify(results_(twoPlaces)), 'dependency_scanning', CONVERTER, '', {}, ds1507);
-    expect(ds.skipped).toEqual({ 'no GitLab Dependency Scanning record': 1 });
+    expect(ds.skipped).toEqual({ 'no affected package': 1 });
   });
 
   it('writes only requirements whose effective status is failed', async () => {
@@ -205,9 +205,9 @@ describe('what is written', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const waived = results(overridden('WAIVED', 'waiver', 'passed', 'accepted'));
     const built = await buildReport(JSON.stringify(waived), 'dependency_scanning', CONVERTER, '', {}, ds1507);
-    expect(built.skipped).toEqual({ 'no GitLab Dependency Scanning record': 1 });
+    expect(built.skipped).toEqual({ 'no affected package': 1 });
     await vulns('dependency_scanning', waived);
-    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no GitLab Dependency Scanning record');
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no affected package');
   });
 
   it('describes a false positive with no reason', async () => {
@@ -463,14 +463,16 @@ describe('locations', () => {
 });
 
 describe('dependency scanning', () => {
-  it('writes only GitLab-origin findings: nothing else names the manifest', async () => {
+  it('never writes a manifest from a requirement sourceLocation', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const trivy = failed('CVE-2021-23337', {
       ...at('home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar', 0),
       affectedPackages: [{ name: 'lodash', version: '4.17.20', ecosystem: 'npm' }],
     });
     expect(await vulns('dependency_scanning', results(trivy, failed('R'), req('NOFILE', { status: 'failed' })))).toEqual([]);
-    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with no GitLab Dependency Scanning record');
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package'
+    );
   });
 
   it('writes dependency_files only at 15.0.7', async () => {
@@ -523,7 +525,7 @@ describe('GitLab origin', () => {
     const r = record(content)(failed('R', { affectedPackages: [{ purl: 'pkg:npm/x@1' }] }));
     const built = await buildReport(JSON.stringify(fromGitLab('dependency_scanning', r)), 'dependency_scanning', CONVERTER, '', {}, ds1507);
     expect(built.document.vulnerabilities).toEqual([]);
-    expect(built.skipped).toEqual({ 'no GitLab Dependency Scanning record': 1 });
+    expect(built.skipped).toEqual({ 'a package with no sourceTree location': 1 });
   });
 
   const lowRecord = '{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';

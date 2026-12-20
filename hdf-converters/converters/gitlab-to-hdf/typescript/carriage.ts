@@ -4,7 +4,7 @@
  * in extensions.passthrough.gitlab, and a requirement hdf-to-gitlab-* carried in
  * details["hdf"]. Mirrors go/carriage.go.
  */
-import { Ecosystem, TargetType, type AffectedPackage, type Component, type EvaluatedRequirement, type Extensions } from '@mitre/hdf-schema';
+import { Ecosystem, PackageLocationContext, TargetType, type AffectedPackage, type Component, type EvaluatedRequirement, type Extensions } from '@mitre/hdf-schema';
 import { validateResults } from '@mitre/hdf-validators';
 import { emitConverterWarning, parseHdf } from '../../../shared/typescript/converterutil.js';
 import ecosystems from '../go/ecosystems.json';
@@ -74,7 +74,8 @@ export class ReportCarriage {
     if (!name || !version) return undefined;
     const file = loc.file ?? '';
     const ecosystem = PACKAGE_MANAGERS.get(this.packageManagers.get(file) ?? '') ?? MANIFESTS.get(file.split('/').pop() ?? '');
-    return ecosystem ? [{ name, version, ecosystem }] : undefined;
+    // A Dependency Scanning location.file is the manifest, a repository path.
+    return ecosystem ? [{ name, version, ecosystem, locations: [{ path: file, context: PackageLocationContext.SourceTree }] }] : undefined;
   }
 }
 

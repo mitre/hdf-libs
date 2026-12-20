@@ -73,7 +73,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
 	cmd.Flags().Bool("trust-report-overrides", false, "With --from gitlab, keep the overrides (statusOverrides, disposition, effectiveStatus, effectiveImpact) of a requirement carried in details[\"hdf\"], which are otherwise dropped because a report is untrusted; for a pipeline that reads back its own reports")
 	cmd.Flags().Bool("gitlab-hdf-details", false, "With --to gitlab-sast, gitlab-dependency-scanning or gitlab-container-scanning, carry each requirement in details[\"hdf\"] on its first finding, so the report converts back to the same HDF; GitLab shows it on the vulnerability page")
-	cmd.Flags().String(convertProjectRootFlag, "", "With --to gitlab-sast or gitlab-codequality, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / and named in a warning (default: $CI_PROJECT_DIR when set)")
+	cmd.Flags().String(convertProjectRootFlag, "", "With --to gitlab-sast, gitlab-codequality or gitlab-dependency-scanning, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / and named in a warning (default: $CI_PROJECT_DIR when set)")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
 
@@ -190,9 +190,10 @@ func applyHDFDetails(cmd *cobra.Command, converter Converter, toFormat string) e
 	return nil
 }
 
-// applyProjectRoot hands --project-root, else $CI_PROJECT_DIR, to the GitLab SAST
-// and Code Quality exporters, always, so an earlier conversion's root does not
-// carry over. Only the flag, not the environment, is a mistake for another target.
+// applyProjectRoot hands --project-root, else $CI_PROJECT_DIR, to the GitLab
+// SAST, Code Quality and Dependency Scanning exporters, always, so an earlier
+// conversion's root does not carry over. Only the flag, not the environment, is
+// a mistake for another target.
 func applyProjectRoot(cmd *cobra.Command, converter Converter, toFormat string) error {
 	root, _ := cmd.Flags().GetString(convertProjectRootFlag)
 	setter, ok := converter.(ProjectRootSetter)
@@ -271,16 +272,19 @@ Use format@version to specify a format version:
 GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning,
 --to gitlab-container-scanning; add @15.0.7, @15.1.4 or @15.2.5 for the schema
 version, 15.0.7 by default):
-  --to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a
-  GitLab Dependency Scanning report, because nothing else in HDF names the manifest
-  a package came from. Other findings are counted in a warning, not written.
+  --to gitlab-dependency-scanning writes one finding per affected package with a
+  name and version and per sourceTree location of it, its manifest in the repository.
+  A path inside an image (a containerImage location) is never a manifest, so a
+  package with no sourceTree location is counted in a warning, not written. A
+  finding gitlab-to-hdf read from a Dependency Scanning report keeps its location.
   --to gitlab-container-scanning writes one finding per affected package with a
   version, on the document's containerImage component (with several, the one whose
   baselineRefs names the baseline) and its osName:osVersion. A finding with no
   image, operating system or package version is counted in a warning, not written.
-  --to gitlab-sast and --to gitlab-codequality write each location as a path from
-  the repository root, which is all GitLab can link: --project-root (default
-  $CI_PROJECT_DIR) is the checkout an absolute path or file: URI is made relative to.
+  --to gitlab-sast, --to gitlab-codequality and --to gitlab-dependency-scanning
+  write each location as a path from the repository root, which is all GitLab can
+  link: --project-root (default $CI_PROJECT_DIR) is the checkout an absolute path or
+  file: URI is made relative to.
   --from gitlab drops the overrides (waivers, false positives and the like) of a
   requirement a report carries in details["hdf"], because anyone can edit a report;
   --trust-report-overrides keeps them, for a pipeline reading back its own reports.

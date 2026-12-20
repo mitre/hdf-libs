@@ -17,6 +17,7 @@ import type {
 } from '@mitre/hdf-schema';
 import {
   Ecosystem,
+  PackageLocationContext,
   ResultStatus,
   TargetType,
   VerificationMethodEnum,
@@ -40,6 +41,8 @@ interface SnykReport {
   summary?: string;
   projectName?: string;
   path?: string;
+  /** The manifest or lockfile the project was resolved from. */
+  displayTargetFile?: string | null;
 }
 
 interface SnykVuln {
@@ -284,7 +287,8 @@ function formatUpgradePath(path: unknown[] | undefined): string | undefined {
   return steps.length > 0 ? steps.join(' > ') : undefined;
 }
 
-function buildRequirement(vulnID: string, vulns: SnykVuln[], scanTime: Date, packageManager?: string): EvaluatedRequirement {
+function buildRequirement(vulnID: string, vulns: SnykVuln[], scanTime: Date, report: SnykReport): EvaluatedRequirement {
+  const packageManager = report.packageManager;
   const rep = vulns[0]!;
   const cweIDs = rep.identifiers.CWE ?? [];
   const nist = mapCWEToNIST(cweIDs, DEFAULT_STATIC_ANALYSIS_NIST_TAGS);
@@ -367,6 +371,9 @@ function buildRequirement(vulnID: string, vulns: SnykVuln[], scanTime: Date, pac
       fixedInVersion: rep.fixedIn?.[0],
     });
     if (pkg) {
+      if (report.displayTargetFile) {
+        pkg.locations = [{ path: report.displayTargetFile, context: PackageLocationContext.SourceTree }];
+      }
       req.affectedPackages = [pkg];
     }
   }
@@ -401,7 +408,7 @@ function convertSingleProject(
 
   const requirements: EvaluatedRequirement[] = [];
   for (const [vulnID, vulns] of groups) {
-    requirements.push(buildRequirement(vulnID, vulns, scanTime, report.packageManager));
+    requirements.push(buildRequirement(vulnID, vulns, scanTime, report));
   }
 
   if (requirements.length === 0) {

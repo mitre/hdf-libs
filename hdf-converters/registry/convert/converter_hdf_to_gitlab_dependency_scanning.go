@@ -8,8 +8,8 @@ import (
 )
 
 // hdfToGitLabDependencyScanningConverter writes a GitLab Dependency Scanning
-// report; @<version> on the target picks the schema version and --baseline one
-// baseline (ADR-0027).
+// report; @<version> on the target picks the schema version, --baseline one
+// baseline and --project-root the checkout a manifest path is relative to (ADR-0027).
 type hdfToGitLabDependencyScanningConverter struct {
 	opts gitlabreport.Options
 }
@@ -23,6 +23,10 @@ func (c *hdfToGitLabDependencyScanningConverter) SetOutputVersion(v string) { c.
 func (c *hdfToGitLabDependencyScanningConverter) SetBaseline(name string) { c.opts.Baseline = name }
 
 func (c *hdfToGitLabDependencyScanningConverter) SetHDFDetails(on bool) { c.opts.HDFDetails = on }
+
+func (c *hdfToGitLabDependencyScanningConverter) SetProjectRoot(root string) {
+	c.opts.ProjectRoot = root
+}
 
 func (c *hdfToGitLabDependencyScanningConverter) Convert(input []byte) ([]byte, error) {
 	out, err := hdftogitlabdependencyscanning.ConvertHDFToGitLabDependencyScanning(input, version, c.opts)

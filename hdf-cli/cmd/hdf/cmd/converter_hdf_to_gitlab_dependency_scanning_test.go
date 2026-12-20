@@ -17,16 +17,18 @@ func TestHdfToGitLabDependencyScanningConverter_IsRegistered(t *testing.T) {
 	assert.True(t, ok)
 	_, ok = converter.(BaselineSetter)
 	assert.True(t, ok)
+	_, ok = converter.(ProjectRootSetter)
+	assert.True(t, ok, "--project-root reaches it")
 }
 
-// Only findings gitlab-to-hdf read from a Dependency Scanning report are written:
-// nothing else names the manifest (ADR-0027 §2).
+// A finding is written per package and per sourceTree location, its manifest;
+// a GitLab-origin finding keeps its own location (ADR-0027 §2).
 func TestHdfToGitLabDependencyScanningConverter_ConvertCommand(t *testing.T) {
 	report, err := runGitLabExport(t, "--to", "gitlab-dependency-scanning")
 	require.NoError(t, err)
 	assert.Equal(t, "15.0.7", report["version"])
 	assert.Equal(t, []any{}, report["dependency_files"], "15.0.7 requires the list; nothing carried it")
-	assert.Equal(t, []any{}, report["vulnerabilities"], "no finding here came from GitLab")
+	assert.Equal(t, []any{}, report["vulnerabilities"], "no finding here names a package in the source tree")
 	assert.Equal(t, "dependency_scanning", report["scan"].(map[string]any)["type"])
 
 	fromGitLab, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "hdf-converters", "converters", "gitlab-to-hdf",
@@ -39,7 +41,32 @@ func TestHdfToGitLabDependencyScanningConverter_ConvertCommand(t *testing.T) {
 	assert.Equal(t, "gemnasium", report["scan"].(map[string]any)["analyzer"].(map[string]any)["id"], "the GitLab scan is restored")
 }
 
-func TestHdfToGitLabDependencyScanningConverter_HelpSaysGitLabOriginOnly(t *testing.T) {
-	assert.Contains(t, buildConvertLong(),
-		"--to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a\n  GitLab Dependency Scanning report")
+// snyk-to-hdf's golden names package-lock.json; with --project-root a grype
+// directory scan's /requirements.txt is not under the root, so it is written
+// repo-relative.
+func TestHdfToGitLabDependencyScanningConverter_SourceTreeManifests(t *testing.T) {
+	converters := filepath.Join("..", "..", "..", "..", "hdf-converters", "converters")
+	snyk, err := os.ReadFile(filepath.Join(converters, "snyk-to-hdf", "fixtures", "expected", "nodejs-goof-local.json.hdf.json"))
+	require.NoError(t, err)
+	firstFile := func(report map[string]any, n int) any {
+		vulns, _ := report["vulnerabilities"].([]any)
+		require.Len(t, vulns, n)
+		return vulns[0].(map[string]any)["location"].(map[string]any)["file"]
+	}
+	report, err := runGitLabExportOf(t, snyk, "--to", "gitlab-dependency-scanning")
+	require.NoError(t, err)
+	assert.Equal(t, "package-lock.json", firstFile(report, 27))
+
+	grype, err := os.ReadFile(filepath.Join(converters, "grype-to-hdf", "fixtures", "expected", "directory_scan.json.hdf.json"))
+	require.NoError(t, err)
+	report, err = runGitLabExportOf(t, grype, "--to", "gitlab-dependency-scanning", "--project-root", "/builds/g/p")
+	require.NoError(t, err)
+	assert.Equal(t, "requirements.txt", firstFile(report, 6))
+}
+
+func TestHdfToGitLabDependencyScanningConverter_HelpSaysSourceTreeOnly(t *testing.T) {
+	long := buildConvertLong()
+	assert.Contains(t, long, "--to gitlab-dependency-scanning writes one finding per affected package with a\n"+
+		"  name and version and per sourceTree location of it, its manifest in the repository.")
+	assert.Contains(t, long, "--to gitlab-sast, --to gitlab-codequality and --to gitlab-dependency-scanning")
 }

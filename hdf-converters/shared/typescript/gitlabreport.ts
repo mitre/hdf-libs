@@ -42,8 +42,8 @@ const DEPENDENCY_FILES_VERSION = '15.0.7';
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
 export const SKIP_NOT_A_FILE = 'a location that is not a file';
-/** A Dependency Scanning finding with no GitLab record to name its manifest. */
-export const SKIP_NOT_GITLAB_ORIGIN = 'no GitLab Dependency Scanning record';
+/** A Dependency Scanning package with no sourceTree location to name as its manifest. */
+export const SKIP_NO_SOURCE_TREE_LOCATION = 'a package with no sourceTree location';
 /** Container Scanning: no image, operating system or package; never a placeholder. */
 export const SKIP_NO_IMAGE = 'no containerImage component';
 export const SKIP_AMBIGUOUS_IMAGE = 'no one containerImage component for its baseline';
@@ -313,7 +313,7 @@ interface Target {
 async function findings(req: Obj, baseline: string, t: Target): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number }> {
   const origin = t.ownRecords ? originVulnerability(req, t.kind) : undefined;
   if (origin) return { found: [await fromOrigin(req, origin, t.vectors)], skips: {}, moved: 0 };
-  if (t.kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 }, moved: 0 };
+  if (t.kind === 'dependency_scanning') return dependencyFindings(req, baseline, t);
   if (t.kind === CONTAINER_SCANNING) return { ...(await containerFindings(req, baseline, t)), moved: 0 };
   const { places, skips, rerooted } = sastPlaces(req, t.refsAreFiles, t.root);
   const found = await Promise.all(places.map((loc) => vulnerability(req, idName(baseline, req, loc, ''), sastLocation(loc), undefined, t.vectors)));
@@ -476,22 +476,95 @@ interface Pkg {
   version: string;
 }
 
+/** The requirement's affectedPackages entries. Mirrors Go's packageMaps. */
+function packageMaps(req: Obj): Obj[] {
+  return (asArr(req.affectedPackages) ?? []).map(asMap).filter((p): p is Obj => p !== undefined);
+}
+
 /** The affectedPackages GitLab can name. Mirrors Go's packages. */
 export function packages(req: Obj): Pkg[] {
-  const out: Pkg[] = [];
-  for (const raw of asArr(req.affectedPackages) ?? []) {
-    const p = asMap(raw);
-    if (!p) continue;
-    let name = getStr(p, 'name');
-    let version = getStr(p, 'version');
-    const parsed = parsePurl(getStr(p, 'purl'));
-    if (parsed) {
-      name = parsed.namespace ? `${parsed.namespace}/${parsed.name}` : parsed.name;
-      if (parsed.version !== null) version = parsed.version;
-    }
-    if (name !== '' && version !== '') out.push({ name, version });
+  return packageMaps(req)
+    .map(namedPackage)
+    .filter((p): p is Pkg => p !== undefined);
+}
+
+/** A package as GitLab names it, or undefined without a name and version. Mirrors Go. */
+function namedPackage(p: Obj): Pkg | undefined {
+  let name = getStr(p, 'name');
+  let version = getStr(p, 'version');
+  const parsed = parsePurl(getStr(p, 'purl'));
+  if (parsed) {
+    name = parsed.namespace ? `${parsed.namespace}/${parsed.name}` : parsed.name;
+    if (parsed.version !== null) version = parsed.version;
   }
-  return out;
+  return name !== '' && version !== '' ? { name, version } : undefined;
+}
+
+/** A package's sourceTree location paths, its manifests (ADR-0027 §2). Mirrors Go. */
+function sourceTreePaths(p: Obj): string[] {
+  return (asArr(p.locations) ?? [])
+    .map(asMap)
+    .filter((loc): loc is Obj => getStr(loc, 'context') === 'sourceTree')
+    .map((loc) => getStr(loc, 'path'));
+}
+
+/**
+ * One finding per package GitLab can name and per sourceTree location of it,
+ * written as a repository path by SAST's rule. Mirrors Go's dependencyFindings.
+ */
+async function dependencyFindings(
+  req: Obj,
+  baseline: string,
+  t: Target
+): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number }> {
+  const list = packageMaps(req);
+  if (list.length === 0) return { found: [], skips: { [SKIP_NO_PACKAGE]: 1 }, moved: 0 };
+  const skips: Record<string, number> = {};
+  const count = (reason: string): void => {
+    skips[reason] = (skips[reason] ?? 0) + 1;
+  };
+  const pending: Array<{ name: string; file: string; p: Pkg }> = [];
+  let moved = 0;
+  for (const raw of list) {
+    const p = namedPackage(raw);
+    const paths = sourceTreePaths(raw);
+    if (!p) count(SKIP_NO_PACKAGE_VERSION);
+    else if (paths.length === 0) count(SKIP_NO_SOURCE_TREE_LOCATION);
+    else moved += manifestPlaces(req, baseline, t, p, paths, pending, count);
+  }
+  const found = await Promise.all(
+    pending.map(({ name, file, p }) => vulnerability(req, name, dependencyLocation(file, p), undefined, t.vectors))
+  );
+  return { found, skips, moved };
+}
+
+/** Adds p at each path, once per id; returns how many were written repo-relative. */
+function manifestPlaces(
+  req: Obj,
+  baseline: string,
+  t: Target,
+  p: Pkg,
+  paths: string[],
+  pending: Array<{ name: string; file: string; p: Pkg }>,
+  count: (reason: string) => void
+): number {
+  let moved = 0;
+  for (const ref of paths.flatMap(splitPaths)) {
+    const r = repoFile(ref, t.refsAreFiles, t.root);
+    if ('reason' in r) {
+      count(r.reason);
+      continue;
+    }
+    const name = idName(baseline, req, { file: r.file, start: 0, end: 0 }, '', p);
+    if (pending.some((w) => w.name === name)) continue;
+    pending.push({ name, file: r.file, p });
+    if (r.moved) moved++;
+  }
+  return moved;
+}
+
+function dependencyLocation(file: string, p: Pkg): Obj {
+  return { file, dependency: { package: { name: p.name }, version: p.version } };
 }
 
 interface Location {

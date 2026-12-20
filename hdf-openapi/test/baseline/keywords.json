@@ -6,34 +6,34 @@
     "oapi-codegen": "2.8.0"
   },
   "keywordCounts": {
-    "$comment": 50,
-    "$ref": 246,
+    "$comment": 52,
+    "$ref": 248,
     "additionalProperties": 27,
     "allOf": 24,
     "anyOf": 14,
-    "const": 24,
+    "const": 25,
     "contains": 2,
     "contentEncoding": 1,
-    "description": 774,
+    "description": 780,
     "else": 7,
-    "enum": 47,
-    "examples": 63,
+    "enum": 48,
+    "examples": 65,
     "format": 77,
-    "if": 16,
-    "items": 86,
+    "if": 17,
+    "items": 87,
     "maximum": 18,
     "minimum": 61,
-    "minItems": 13,
-    "minLength": 5,
-    "not": 5,
+    "minItems": 14,
+    "minLength": 7,
+    "not": 6,
     "oneOf": 9,
     "pattern": 12,
-    "properties": 124,
-    "required": 130,
-    "then": 13,
-    "title": 141,
-    "type": 663,
-    "unevaluatedProperties": 76
+    "properties": 126,
+    "required": 133,
+    "then": 14,
+    "title": 143,
+    "type": 668,
+    "unevaluatedProperties": 77
   },
   "lint": {
     "redocly": {
@@ -49,7 +49,7 @@
       "waiverAbsorbs": {
         "no-empty-servers": 1,
         "no-invalid-schema-examples": 354,
-        "no-required-schema-properties-undefined": 24,
+        "no-required-schema-properties-undefined": 25,
         "no-unused-components": 8
       }
     }

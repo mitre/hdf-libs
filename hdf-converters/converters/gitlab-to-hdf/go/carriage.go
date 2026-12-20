@@ -98,7 +98,9 @@ func (c reportCarriage) affectedPackages(loc *GitLabLocation) []hdf.AffectedPack
 	if !ok {
 		return nil
 	}
-	return []hdf.AffectedPackage{{Name: &name, Version: &version, Ecosystem: &eco}}
+	// A Dependency Scanning location.file is the manifest, a repository path.
+	locations := []hdf.PackageLocation{{Path: loc.File, Context: hdf.SourceTree}}
+	return []hdf.AffectedPackage{{Name: &name, Version: &version, Ecosystem: &eco, Locations: locations}}
 }
 
 // carriedDetails is details["hdf"] as hdf-to-gitlab-* writes it.
@@ -236,7 +238,7 @@ func imageComponents(scanType string, vulns []GitLabVulnerability) []hdf.Compone
 	}
 	components := make([]hdf.Component, 0, len(order))
 	for _, image := range order {
-		c := hdf.Component{Name: image, Type: hdf.ContainerImage}
+		c := hdf.Component{Name: image, Type: hdf.TargetTypeContainerImage}
 		if osName, osVersion, ok := operatingSystem(systems[image]); ok {
 			c.OSName, c.OSVersion = &osName, &osVersion
 		}

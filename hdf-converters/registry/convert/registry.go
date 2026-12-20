@@ -82,10 +82,10 @@ type HDFDetailsSetter interface {
 	SetHDFDetails(on bool)
 }
 
-// ProjectRootSetter is an optional interface for the GitLab SAST and Code
-// Quality exporters, which write an absolute path relative to the project root
-// (--project-root, ADR-0027 §2). Like BaselineSetter it is called for every
-// conversion.
+// ProjectRootSetter is an optional interface for the GitLab SAST, Code Quality
+// and Dependency Scanning exporters, which write an absolute path relative to
+// the project root (--project-root, ADR-0027 §2). Like BaselineSetter it is
+// called for every conversion.
 type ProjectRootSetter interface {
 	SetProjectRoot(root string)
 }

@@ -48,9 +48,9 @@ const dependencyFilesVersion = "15.0.7"
 const (
 	SkipNoFile   = "no file"
 	SkipNotAFile = "a location that is not a file"
-	// SkipNotGitLabOrigin is a Dependency Scanning finding with no GitLab record
-	// to name its manifest (ADR-0027 §2).
-	SkipNotGitLabOrigin = "no GitLab Dependency Scanning record"
+	// SkipNoSourceTreeLocation is a Dependency Scanning package with no location
+	// in the source tree to name as its manifest (ADR-0027 §2).
+	SkipNoSourceTreeLocation = "a package with no sourceTree location"
 	// The Container Scanning reasons: no image, or no operating system, or no
 	// package to name; never filled with a placeholder (ADR-0027 §2).
 	SkipNoImage           = "no containerImage component"
@@ -319,7 +319,7 @@ func findings(req map[string]interface{}, baseline string, t target) ([]interfac
 		return []interface{}{fromOrigin(req, origin, t.vectors)}, nil, 0
 	}
 	if t.kind == DependencyScanning {
-		return nil, map[string]int{SkipNotGitLabOrigin: 1}, 0
+		return dependencyFindings(req, baseline, t)
 	}
 	if t.kind == ContainerScanning {
 		found, skipped := containerFindings(req, baseline, t)
@@ -584,43 +584,129 @@ const idPrefix = "https://mitre.github.io/hdf-libs/gitlab-report-id/"
 
 type pkg struct{ name, version string }
 
-// packageEntries counts the requirement's affectedPackages entries.
-func packageEntries(req map[string]interface{}) int {
+// packageMaps are the requirement's affectedPackages entries.
+func packageMaps(req map[string]interface{}) []map[string]interface{} {
 	list, _ := exportmap.AsSlice(req["affectedPackages"])
-	n := 0
+	var out []map[string]interface{}
 	for _, raw := range list {
-		if _, ok := exportmap.AsMap(raw); ok {
-			n++
-		}
-	}
-	return n
-}
-
-// packages are the requirement's affectedPackages GitLab can name: a purl's
-// namespace and name, else name and version.
-func packages(req map[string]interface{}) []pkg {
-	list, _ := exportmap.AsSlice(req["affectedPackages"])
-	var out []pkg
-	for _, raw := range list {
-		p, ok := exportmap.AsMap(raw)
-		if !ok {
-			continue
-		}
-		name, version := exportmap.GetStr(p, "name"), exportmap.GetStr(p, "version")
-		if parsed := hdfutil.ParsePurl(exportmap.GetStr(p, "purl")); parsed != nil {
-			name = parsed.Name
-			if parsed.Namespace != nil && *parsed.Namespace != "" {
-				name = *parsed.Namespace + "/" + parsed.Name
-			}
-			if parsed.Version != nil {
-				version = *parsed.Version
-			}
-		}
-		if name != "" && version != "" {
-			out = append(out, pkg{name, version})
+		if p, ok := exportmap.AsMap(raw); ok {
+			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// packageEntries counts the requirement's affectedPackages entries.
+func packageEntries(req map[string]interface{}) int {
+	return len(packageMaps(req))
+}
+
+// packages are the requirement's affectedPackages GitLab can name.
+func packages(req map[string]interface{}) []pkg {
+	var out []pkg
+	for _, p := range packageMaps(req) {
+		if named, ok := namedPackage(p); ok {
+			out = append(out, named)
+		}
+	}
+	return out
+}
+
+// namedPackage is a package as GitLab names it: a purl's namespace and name,
+// else name and version; ok is false without both.
+func namedPackage(p map[string]interface{}) (pkg, bool) {
+	name, version := exportmap.GetStr(p, "name"), exportmap.GetStr(p, "version")
+	if parsed := hdfutil.ParsePurl(exportmap.GetStr(p, "purl")); parsed != nil {
+		name = parsed.Name
+		if parsed.Namespace != nil && *parsed.Namespace != "" {
+			name = *parsed.Namespace + "/" + parsed.Name
+		}
+		if parsed.Version != nil {
+			version = *parsed.Version
+		}
+	}
+	return pkg{name, version}, name != "" && version != ""
+}
+
+// sourceTreePaths are the paths of a package's sourceTree locations, its
+// manifests; a containerImage location is never one (ADR-0027 §2).
+func sourceTreePaths(p map[string]interface{}) []string {
+	list, _ := exportmap.AsSlice(p["locations"])
+	var out []string
+	for _, raw := range list {
+		if loc, ok := exportmap.AsMap(raw); ok && exportmap.GetStr(loc, "context") == "sourceTree" {
+			out = append(out, exportmap.GetStr(loc, "path"))
+		}
+	}
+	return out
+}
+
+// dependencyFindings are one finding per package GitLab can name and per
+// sourceTree location of it (ADR-0027 §2), the packages and locations not
+// written by reason, and how many paths were written as repo-relative.
+func dependencyFindings(req map[string]interface{}, baseline string, t target) ([]interface{}, map[string]int, int) {
+	list := packageMaps(req)
+	if len(list) == 0 {
+		return nil, map[string]int{SkipNoPackage: 1}, 0
+	}
+	b := &manifestFindings{req: req, baseline: baseline, t: t, skipped: map[string]int{}}
+	for _, p := range list {
+		named, ok := namedPackage(p)
+		if !ok {
+			b.skipped[SkipNoPackageVersion]++
+			continue
+		}
+		paths := sourceTreePaths(p)
+		if len(paths) == 0 {
+			b.skipped[SkipNoSourceTreeLocation]++
+			continue
+		}
+		for _, path := range paths {
+			b.add(named, path)
+		}
+	}
+	return b.out, b.skipped, b.rerooted
+}
+
+// manifestFindings accumulates one requirement's Dependency Scanning findings.
+type manifestFindings struct {
+	req      map[string]interface{}
+	baseline string
+	t        target
+	out      []interface{}
+	ids      []string
+	skipped  map[string]int
+	rerooted int
+}
+
+// add writes p at path as a repository path by SAST's rule, once per id.
+func (b *manifestFindings) add(p pkg, path string) {
+	for _, ref := range splitPaths(path) {
+		file, moved, reason := repoFile(ref, b.t.refsAreFiles, b.t.root)
+		if reason != "" {
+			b.skipped[reason]++
+			continue
+		}
+		name := idName(b.baseline, b.req, location{file: file}, "", &p)
+		if slices.Contains(b.ids, name) {
+			continue
+		}
+		b.ids = append(b.ids, name)
+		if moved {
+			b.rerooted++
+		}
+		b.out = append(b.out, vulnerability(b.req, name, dependencyLocation(file, p), nil, b.t.vectors))
+	}
+}
+
+func dependencyLocation(file string, p pkg) map[string]interface{} {
+	return map[string]interface{}{
+		"file": file,
+		"dependency": map[string]interface{}{
+			"package": map[string]interface{}{"name": p.name},
+			"version": p.version,
+		},
+	}
 }
 
 // idName is ADR-0027 §4's id key; image is empty outside Container Scanning.

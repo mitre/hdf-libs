@@ -256,7 +256,7 @@ func convertNative(input []byte, converterVersion string) (*hdf.HDFResults, erro
 	for i := range report.Results {
 		res := report.Results[i]
 		for _, raw := range res.Vulnerabilities {
-			if req, ok := convertVuln(raw, res, startTime); ok {
+			if req, ok := convertVuln(raw, res, report.ArtifactType, startTime); ok {
 				requirements = append(requirements, req)
 			}
 		}
@@ -321,7 +321,7 @@ func convertNative(input []byte, converterVersion string) (*hdf.HDFResults, erro
 	}), nil
 }
 
-func convertVuln(raw json.RawMessage, res trivyResult, startTime time.Time) (hdf.EvaluatedRequirement, bool) {
+func convertVuln(raw json.RawMessage, res trivyResult, artifactType string, startTime time.Time) (hdf.EvaluatedRequirement, bool) {
 	var v trivyVuln
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return hdf.EvaluatedRequirement{}, false
@@ -365,6 +365,7 @@ func convertVuln(raw json.RawMessage, res trivyResult, startTime time.Time) (hdf
 		}},
 	}
 	if ap := buildAffectedPackage(v); ap != nil {
+		ap.Locations = packageLocations(v.PkgPath, artifactType)
 		req.AffectedPackages = []hdf.AffectedPackage{*ap}
 	}
 	if v.PkgPath != "" {
@@ -497,7 +498,7 @@ func buildComponent(report trivyReport) (hdf.Component, bool) {
 		return hdf.Component{Name: report.ArtifactName, Type: hdf.Artifact}, true
 	}
 
-	c := hdf.Component{Name: report.ArtifactName, Type: hdf.ContainerImage}
+	c := hdf.Component{Name: report.ArtifactName, Type: hdf.TargetTypeContainerImage}
 	md := report.Metadata
 	if md == nil {
 		return c, true
@@ -584,6 +585,15 @@ func buildCvssEntries(m map[string]trivyCVSS) []hdf.Cvss {
 		}
 	}
 	return out
+}
+
+// packageLocations carries PkgPath as a path inside the image. Only an image
+// scan says that; a filesystem or repository scan's PkgPath is not carried.
+func packageLocations(pkgPath, artifactType string) []hdf.PackageLocation {
+	if pkgPath == "" || artifactType != "container_image" {
+		return nil
+	}
+	return []hdf.PackageLocation{{Path: pkgPath, Context: hdf.PackageLocationContextContainerImage}}
 }
 
 // buildAffectedPackage returns nil when the identifiers don't satisfy the

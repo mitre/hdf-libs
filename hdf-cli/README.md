@@ -544,9 +544,10 @@ FLAGS
       --gitlab-hdf-details    With --to gitlab-sast, gitlab-dependency-scanning or gitlab-container-scanning, carry
                               each requirement in details["hdf"] on its first finding, so the report converts back
                               to the same HDF; GitLab shows it on the vulnerability page
-      --project-root string   With --to gitlab-sast or gitlab-codequality, the checkout an absolute path or file URI
-                              is written relative to, since GitLab links only repository paths; one outside it is
-                              written without its leading / and named in a warning (default: $CI_PROJECT_DIR when set)
+      --project-root string   With --to gitlab-sast, gitlab-codequality or gitlab-dependency-scanning, the checkout
+                              an absolute path or file URI is written relative to, since GitLab links only repository
+                              paths; one outside it is written without its leading / and named in a warning
+                              (default: $CI_PROJECT_DIR when set)
       --trust-report-overrides
                               With --from gitlab, keep the overrides a report carries in details["hdf"], which are
                               otherwise dropped because anyone can edit a report
@@ -1486,7 +1487,7 @@ Auto-detection: `hdf convert <file>` identifies the input format automatically. 
 | `hdf` | `oscal-sar` | Export to OSCAL Assessment Results |
 | `hdf` | `sarif` | Export findings as SARIF 2.1.0 |
 | `hdf` | `gitlab-sast` | Export failed findings as a GitLab SAST report (`gl-sast-report.json`), validated against GitLab's schema before it is written |
-| `hdf` | `gitlab-dependency-scanning` | Write a GitLab Dependency Scanning report (`gl-dependency-scanning-report.json`) back from findings `--from gitlab` read out of one; other findings are counted, not written, because nothing else in HDF names the manifest a package came from |
+| `hdf` | `gitlab-dependency-scanning` | Export failed package findings as a GitLab Dependency Scanning report (`gl-dependency-scanning-report.json`): one finding per affected package with a name and version and per `sourceTree` location of it, the manifest, written as a repository path under `--project-root`; a package with no `sourceTree` location (one found only inside an image) is counted, not written. A finding `--from gitlab` read out of a Dependency Scanning report keeps its own location |
 | `hdf` | `gitlab-container-scanning` | Export failed image-scan package findings as a GitLab Container Scanning report (`gl-container-scanning-report.json`): the image and `osName:osVersion` from the document's `containerImage` component (with several, the one whose `baselineRefs` names the baseline), one finding per affected package with a version; a finding with no image, operating system or package version is counted, not written |
 | `hdf` | `gitlab-codequality` | Export failed findings as a GitLab Code Quality report (`gl-code-quality-report.json`), checked against GitLab's documented field table before it is written |
 | `hdf` | `hdf@2` | Export to the legacy Heimdall HDF schema (InSpec exec-json shape; loads in Heimdall2) |

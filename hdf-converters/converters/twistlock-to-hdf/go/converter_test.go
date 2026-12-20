@@ -310,7 +310,7 @@ func TestConvertTwistlock_Target(t *testing.T) {
 	require.NotEmpty(t, result.Components)
 	// Target name should be the image name
 	assert.Contains(t, result.Components[0].Name, "registry.io/test")
-	assert.Equal(t, hdf.ContainerImage, result.Components[0].Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, result.Components[0].Type)
 }
 
 // ---- Empty vulnerabilities ----

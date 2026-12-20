@@ -5,7 +5,7 @@ import {
 } from '@mitre/hdf-mappings';
 import { buildAffectedPackage, buildNoFindingsRequirement, deriveControlTypeFromTags, digestToChecksums, inputChecksum, limitArray, mapCWEToNIST, extractCWEIDs, validateInputSize, buildHdfResults, packageInstanceId } from '../../../shared/typescript/converterutil.js';
 import { buildCvss, cvssVersionFromVector, cvssVersionFromString } from '../../../shared/typescript/cvss.js';
-import { Ecosystem } from '@mitre/hdf-schema';
+import { Ecosystem, PackageLocationContext } from '@mitre/hdf-schema';
 import type {
   Component,
   Cvss,
@@ -296,7 +296,7 @@ function buildRefs(vuln: NeuVectorVuln): Reference[] | undefined {
  * The scan-wide report.cmds is baseline-scope metadata and lives on
  * baseline.extensions, not per requirement.
  */
-function buildRequirement(vuln: NeuVectorVuln, scanTime: Date, ml: ModuleLookup): EvaluatedRequirement {
+function buildRequirement(vuln: NeuVectorVuln, fileNames: string[], scanTime: Date, ml: ModuleLookup): EvaluatedRequirement {
   const cweIDs = extractCWEs(vuln.description);
   const cveIDs = extractCVEs(vuln);
   const nist = mapCWEToNIST(cweIDs, DEFAULT_REMEDIATION_NIST_TAGS);
@@ -390,6 +390,10 @@ function buildRequirement(vuln: NeuVectorVuln, scanTime: Date, ml: ModuleLookup)
     fixedInVersion: vuln.fixed_version,
   });
   if (pkg) {
+    // NeuVector scans images, so file_name is a path inside the image.
+    if (fileNames.length > 0) {
+      pkg.locations = fileNames.map((path) => ({ path, context: PackageLocationContext.ContainerImage }));
+    }
     req.affectedPackages = [pkg];
   }
   return req;
@@ -511,17 +515,19 @@ export async function convertNeuvectorToHdf(input: string, converterVersion = '1
 
   const moduleLookup = new ModuleLookup(scan.report.modules ?? []);
 
-  // Deduplicate by composite ID (name/package_name/package_version)
-  const seen = new Set<string>();
-  const requirements: EvaluatedRequirement[] = [];
+  // Deduplicate by composite ID (name/package_name/package_version), keeping
+  // each id's distinct file_names in order. Mirrors Go's uniqueVulns.
+  const fileNames = new Map<string, string[]>();
+  const unique: NeuVectorVuln[] = [];
   for (const vuln of limitedVulns) {
     const id = vulnID(vuln);
-    if (seen.has(id)) {
-      continue;
-    }
-    seen.add(id);
-    requirements.push(buildRequirement(vuln, scanTime, moduleLookup));
+    const names = fileNames.get(id);
+    if (names === undefined) unique.push(vuln);
+    const list = names ?? [];
+    if (vuln.file_name && !list.includes(vuln.file_name)) list.push(vuln.file_name);
+    fileNames.set(id, list);
   }
+  const requirements = unique.map((vuln) => buildRequirement(vuln, fileNames.get(vulnID(vuln)) ?? [], scanTime, moduleLookup));
 
   const target = targetNameFromReport(scan.report);
   if (requirements.length === 0) {

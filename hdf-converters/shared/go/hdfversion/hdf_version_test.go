@@ -95,7 +95,7 @@ func TestV3ToV2ToV3PreservesComponents(t *testing.T) {
 		Components: []hdf.Component{
 			{Type: hdf.Host, Name: "web01", OSName: &osName, OSVersion: &osVersion},
 			{
-				Type:      hdf.ContainerImage,
+				Type:      hdf.TargetTypeContainerImage,
 				Name:      "nginx",
 				ImageID:   &imageID,
 				Labels:    map[string]string{"team": "sec"},

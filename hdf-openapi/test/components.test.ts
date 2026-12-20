@@ -111,9 +111,9 @@ describe('roots', () => {
 
 describe('definitions are hoisted and self-contained', () => {
   it('hoists every named definition and adds nothing else', () => {
-    // 121 named definitions across the bundles + 8 roots. Measured against the
+    // 123 named definitions across the bundles + 8 roots. Measured against the
     // tracked embed; a change here is a schema-set change and must be reviewed.
-    expect(Object.keys(schemas)).toHaveLength(121 + 8);
+    expect(Object.keys(schemas)).toHaveLength(123 + 8);
   });
 
   it('emits component keys OpenAPI accepts', () => {
@@ -342,7 +342,7 @@ describe('2020-12 features pass through untouched', () => {
       unevaluatedProperties: countKeyword('unevaluatedProperties'),
       if: countKeyword('if'),
       dependentRequired: countKeyword('dependentRequired'),
-    }).toEqual({ unevaluatedProperties: 76, if: 16, dependentRequired: 0 });
+    }).toEqual({ unevaluatedProperties: 77, if: 17, dependentRequired: 0 });
   });
 
   it('keeps the three Bom boolean-false subschemas', () => {

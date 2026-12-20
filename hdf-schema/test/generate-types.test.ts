@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { bundleSchemas } from '../src/bundle-schemas';
-import { canonicalTypeDescriptions, generateTypes, hostIdentityStringFields, insertComponentFields, normKey, normalizeSharedTypeDocs } from '../src/generate-types';
+import { appendGoDeprecatedAliases, canonicalTypeDescriptions, generateTypes, hostIdentityStringFields, insertComponentFields, normKey, normalizeSharedTypeDocs } from '../src/generate-types';
 import { createIndex } from '../src/create-index';
 
 const DIST_DIR = join(__dirname, '..', 'dist');
@@ -99,6 +99,16 @@ describe('generate-types', () => {
   });
 
   describe('Go output', () => {
+    // quicktype prefixed TargetType's containerImage once Package_Location_Context
+    // shared the value; the old name stays as a deprecated alias.
+    it('keeps ContainerImage as a deprecated alias of TargetTypeContainerImage', () => {
+      const content = readFileSync(join(DIST_DIR, 'go', 'hdf.go'), 'utf-8');
+      expect(content).toContain(
+        '// ContainerImage is TargetType containerImage.\n//\n// Deprecated: use TargetTypeContainerImage.\n' +
+          'const ContainerImage = TargetTypeContainerImage\n',
+      );
+    });
+
     it('emits generated Go without trailing horizontal whitespace', () => {
       const content = readFileSync(join(DIST_DIR, 'go', 'hdf.go'), 'utf-8');
       expect(content).not.toMatch(/[\t ]+$/m);
@@ -459,5 +469,25 @@ describe('shared-type doc normalization (nxxy)', () => {
     const block = go.match(/((?:^\/\/[^\n]*\n)+)type Checksum /m)![1];
     expect(block).toContain('baseline integrity verification');
     expect(block).not.toMatch(/amendment|referenced artifact|referenced document/);
+  });
+});
+
+describe('appendGoDeprecatedAliases', () => {
+  const alias = { name: 'Old', target: 'NewOld', type: 'Kind', value: 'old' };
+  const prefixed = 'const (\n\tNewOld Kind = "old"\n)\n';
+
+  it('appends the alias when quicktype renamed the constant', () => {
+    expect(appendGoDeprecatedAliases(prefixed, [alias])).toBe(
+      `${prefixed}\n// Old is Kind old.\n//\n// Deprecated: use NewOld.\nconst Old = NewOld\n`,
+    );
+  });
+
+  it('leaves the source alone while the old name is still generated', () => {
+    const unprefixed = 'const (\n\tOld Kind = "old"\n)\n';
+    expect(appendGoDeprecatedAliases(unprefixed, [alias])).toBe(unprefixed);
+  });
+
+  it('fails when neither name is generated, so a vanished alias is noticed', () => {
+    expect(() => appendGoDeprecatedAliases('package hdf\n', [alias])).toThrow(/neither Old nor NewOld/);
   });
 });

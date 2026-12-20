@@ -64,9 +64,17 @@
         "fixedInVersion": {
           "type": "string",
           "description": "Optional version string identifying the first release that contains the fix for the vulnerability. Use the same version syntax as `version`. Example: '1.1.1l' fixes 'openssl@1.1.1k'."
+        },
+        "locations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Package_Location"
+          },
+          "description": "Optional list of the places the scanner found this package: a manifest or lockfile in the source tree, or a path inside a container image. One package can be found in several places (a library vendored twice, one package listed by two lockfiles), so this is a list. Each entry is carried as the scanner reported it."
         }
       },
-      "$comment": "Examples, in order: 1) RPM ecosystem with full CPE + PURL — typical Grype/Trivy output for a RHEL host scan; 2) NPM ecosystem with PURL only — the JavaScript world rarely emits CPEs; PURL is the canonical identifier; 3) Minimal valid AffectedPackage — only the three required fields. Use when the scanner reports a package by name+version without emitting CPE or PURL strings; 4) Maven ecosystem with full identifiers + fixedInVersion — log4j Log4Shell-style finding showing the patch path from vulnerable to fixed; 5) purl-only — VEX import path where the source format gives a purl and we choose not to decompose it. Valid because purl encodes name/version/ecosystem implicitly; 6) cpe-only — NIST-flavored scopes where the consumer carries a CPE 2.3 string and no purl. Valid because cpe encodes vendor/product/version.",
+      "$comment": "Examples, in order: 1) RPM ecosystem with full CPE + PURL — typical Grype/Trivy output for a RHEL host scan; 2) NPM ecosystem with PURL only — the JavaScript world rarely emits CPEs; PURL is the canonical identifier; 3) Minimal valid AffectedPackage — only the three required fields. Use when the scanner reports a package by name+version without emitting CPE or PURL strings; 4) Maven ecosystem with full identifiers + fixedInVersion — log4j Log4Shell-style finding showing the patch path from vulnerable to fixed; 5) purl-only — VEX import path where the source format gives a purl and we choose not to decompose it. Valid because purl encodes name/version/ecosystem implicitly; 6) cpe-only — NIST-flavored scopes where the consumer carries a CPE 2.3 string and no purl. Valid because cpe encodes vendor/product/version; 7) npm package with a source-tree location — Snyk's displayTargetFile, the lockfile the package was resolved from.",
       "examples": [
         {
           "name": "openssl",
@@ -101,10 +109,100 @@
         },
         {
           "cpe": "cpe:2.3:a:openssl:openssl:1.1.1k:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "body-parser",
+          "version": "1.9.0",
+          "ecosystem": "npm",
+          "purl": "pkg:npm/body-parser@1.9.0",
+          "fixedInVersion": "1.20.6",
+          "locations": [
+            {
+              "path": "package-lock.json",
+              "context": "sourceTree"
+            }
+          ]
         }
       ],
       "description": "Represents a package referenced by a vulnerability finding or by an amendment's scope.\n\nOn Evaluated_Requirement.affectedPackages it says 'this CVE affects these package versions'. On Standalone_Override.affectedPackages it says 'this amendment is scoped to these packages' (used by VEX, OSCAL POA&M, FedRAMP component-aware amendments).\n\nNOT a system-level component identifier — see `components[]` on hdf-system for those.\n\nValidity requires at least one of: (name + version + ecosystem), purl alone, or cpe alone.\n\npurl and cpe are self-describing identifiers that encode name/version implicitly, so either may stand on its own; the name+version+ecosystem combination is the explicit form for sources without formal identifiers.",
       "title": "Affected Package"
+    },
+    "Package_Location": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "path",
+        "context"
+      ],
+      "if": {
+        "properties": {
+          "context": {
+            "const": "sourceTree"
+          }
+        },
+        "required": [
+          "context"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "layerId"
+          ]
+        }
+      },
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The path where the package was found, verbatim as the scanner reported it: relative or absolute, with or without a leading '/'. Consumers normalize it for their own target (an exporter writing a repository path, for example); producers do not."
+        },
+        "context": {
+          "$ref": "#/$defs/Package_Location_Context",
+          "description": "What the path is relative to: the scanned source tree, or a container image's filesystem."
+        },
+        "layerId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional identifier of the image layer the path was found in, as the scanner reported it (typically a 'sha256:' digest). Allowed only when context is 'containerImage'."
+        }
+      },
+      "$comment": "Examples, in order: 1) Grype directory scan — artifact.locations[].path for a Python requirements file, reported with a leading '/' relative to the scanned directory; 2) Snyk lockfile — displayTargetFile, a repository-relative manifest path; 3) Grype image scan — the RPM database inside the image, with the layer it came from (layerID); 4) Trivy image scan — PkgPath, a jar nested inside the application jar in the image, reported without a leading '/'.",
+      "examples": [
+        {
+          "path": "/requirements.txt",
+          "context": "sourceTree"
+        },
+        {
+          "path": "package-lock.json",
+          "context": "sourceTree"
+        },
+        {
+          "path": "/var/lib/rpm/Packages",
+          "context": "containerImage",
+          "layerId": "sha256:0044b36762beca646f20eb6730e3575ec671a8857b39485f38ba0e715d375483"
+        },
+        {
+          "path": "home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar",
+          "context": "containerImage"
+        }
+      ],
+      "description": "One place a scanner found a package: a path and what that path is relative to. A path in the source tree can serve as a manifest location (GitLab Dependency Scanning's location.file); a path inside a container image cannot.",
+      "title": "Package Location"
+    },
+    "Package_Location_Context": {
+      "type": "string",
+      "enum": [
+        "sourceTree",
+        "containerImage"
+      ],
+      "$comment": "Examples, in order: 1) a manifest or lockfile in the scanned repository or directory; 2) a package database or jar inside an image.",
+      "examples": [
+        "sourceTree",
+        "containerImage"
+      ],
+      "description": "What a Package_Location path is relative to. 'sourceTree': a file in the scanned source tree or directory, such as a manifest or lockfile. 'containerImage': a path inside a container image's filesystem, such as a package database or a jar in the image.",
+      "title": "Package Location Context"
     }
   }
 }

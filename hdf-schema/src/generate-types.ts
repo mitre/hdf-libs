@@ -250,6 +250,39 @@ function reinstateComponentIdentityFields(tsSource: string): string {
   return insertComponentFields(tsSource, hostIdentityStringFields(compSchema));
 }
 
+/** A Go constant quicktype renamed, kept under its old name. */
+export interface GoDeprecatedAlias {
+  name: string;
+  target: string;
+  type: string;
+  value: string;
+}
+
+/**
+ * Go constants quicktype prefixed when a later enum shared their value; each
+ * old name stays as a deprecated alias so consumers keep compiling.
+ */
+const GO_DEPRECATED_ALIASES: GoDeprecatedAlias[] = [
+  { name: 'ContainerImage', target: 'TargetTypeContainerImage', type: 'TargetType', value: 'containerImage' },
+];
+
+/**
+ * Append each alias whose old name quicktype no longer emits. Throws when
+ * neither name is generated, so a stale entry cannot pass unnoticed.
+ * Exported for unit testing.
+ */
+export function appendGoDeprecatedAliases(goSource: string, aliases: GoDeprecatedAlias[]): string {
+  let out = goSource;
+  for (const { name, target, type, value } of aliases) {
+    const defines = (constName: string): boolean =>
+      new RegExp(String.raw`^\t${constName} +${type} = `, 'm').test(goSource);
+    if (defines(name)) continue;
+    if (!defines(target)) throw new Error(`Go alias: neither ${name} nor ${target} is a generated ${type}`);
+    out += `\n// ${name} is ${type} ${value}.\n//\n// Deprecated: use ${target}.\nconst ${name} = ${target}\n`;
+  }
+  return out;
+}
+
 /**
  * Generate go.mod file for the Go types package.
  */
@@ -334,6 +367,8 @@ export async function generateTypes(options: GenerateTypesOptions = {}): Promise
     output = normalizeSharedTypeDocs(output, lang.name as 'go' | 'typescript');
     if (lang.name === 'typescript') {
       output = reinstateComponentIdentityFields(output);
+    } else {
+      output = appendGoDeprecatedAliases(output, GO_DEPRECATED_ALIASES);
     }
     writeFileSync(outputPath, output);
     console.log(`  → ${outputPath}`);

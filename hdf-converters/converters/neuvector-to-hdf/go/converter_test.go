@@ -599,7 +599,7 @@ func TestConvertNeuVector_Target(t *testing.T) {
 	require.NotEmpty(t, result.Components)
 	// Target name should be the image reference
 	assert.Contains(t, result.Components[0].Name, "mitre/heimdall")
-	assert.Equal(t, hdf.ContainerImage, result.Components[0].Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, result.Components[0].Type)
 }
 
 // ---- Scan-target component identity ----
@@ -614,7 +614,7 @@ func TestConvertNeuVector_ComponentIdentity(t *testing.T) {
 
 	require.Len(t, result.Components, 1)
 	comp := result.Components[0]
-	assert.Equal(t, hdf.ContainerImage, comp.Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, comp.Type)
 	assert.Equal(t, "https://registry.hub.docker.com/mitre/heimdall:latest", comp.Name)
 
 	// base_os "alpine:3.12.1" → osName "alpine", osVersion "3.12.1"
@@ -670,7 +670,7 @@ func TestConvertNeuVector_ComponentIdentityAbsent(t *testing.T) {
 
 	require.Len(t, result.Components, 1)
 	comp := result.Components[0]
-	assert.Equal(t, hdf.ContainerImage, comp.Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, comp.Type)
 	assert.Nil(t, comp.OSName, "no base_os → no osName")
 	assert.Nil(t, comp.OSVersion, "no base_os → no osVersion")
 	assert.Nil(t, comp.ImageID, "no image_id → no imageId")

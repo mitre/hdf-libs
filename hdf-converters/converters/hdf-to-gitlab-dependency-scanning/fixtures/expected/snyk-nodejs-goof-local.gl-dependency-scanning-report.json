@@ -1,0 +1,1225 @@
+{
+  "dependency_files": [],
+  "scan": {
+    "analyzer": {
+      "id": "hdf",
+      "name": "hdf-to-gitlab-dependency-scanning",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "1.0.0"
+    },
+    "end_time": "2026-08-14T16:44:10",
+    "scanner": {
+      "id": "snyk",
+      "name": "Snyk",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "unknown"
+    },
+    "start_time": "2026-08-14T16:44:10",
+    "status": "success",
+    "type": "dependency_scanning"
+  },
+  "version": "15.0.7",
+  "vulnerabilities": [
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[adm-zip](https://www.npmjs.com/package/adm-zip) is a JavaScript implementation for zip data compression for NodeJS.\n\nAffected versions of this package are vulnerable to Directory Traversal. It could extract files outside the target folder.\n\n## Details\n\nA Directory Traversal attack (also known as path traversal) aims to access files and directories that are stored outside the intended folder. By manipulating files with \"dot-dot-slash (../)\" sequences and its variations, or by using absolute file paths, it may be possible to access arbitrary files and directories stored on file system, including application source code, configuration, and other critical system files.\n\nDirectory Traversal vulnerabilities can be generally divided into two types:\n\n- **Information Disclosure**: Allows the attacker to gain information about the folder structure or read the contents of sensitive files on the system.\n\n`st` is a module for serving static files on web pages, and contains a [vulnerability of this type](https://snyk.io/vuln/npm:st:20140206). In our example, we will serve files from the `public` route.\n\nIf an attacker requests the following URL from our server, it will in turn leak the sensitive private key of the root user.\n\n```\ncurl http://localhost:8080/public/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/root/.ssh/id_rsa\n```\n**Note** `%2e` is the URL encoded version of `.` (dot).\n\n- **Writing arbitrary files**: Allows the attacker to create or replace existing files. This type of vulnerability is also known as `Zip-Slip`. \n\nOne way to achieve this is by using a malicious `zip` archive that holds path traversal filenames. When each filename in the zip archive gets concatenated to the target extraction folder, without validation, the final path ends up outside of the target folder. If an executable or a configuration file is overwritten with a file containing malicious code, the problem can turn into an arbitrary code execution issue quite easily.\n\nThe following is an example of a `zip` archive with one benign file and one malicious file. Extracting the malicious file will result in traversing out of the target folder, ending up in `/root/.ssh/` overwriting the `authorized_keys` file:\n\n```\n2018-04-15 22:04:29 .....           19           19  good.txt\n2018-04-15 22:04:42 .....           20           20  ../../../../../../root/.ssh/authorized_keys\n```\n\n## Remediation\nUpgrade `adm-zip` to version 0.5.2 or higher.\n## References\n- [GitHub Commit](https://github.com/cthackers/adm-zip/commit/119dcad6599adccc77982feb14a0c7440fa63013)\n",
+      "id": "2cd0ec13-3223-82af-8d60-ef62ff9b2344",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-ADMZIP-1065796",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-ADMZIP-1065796"
+        },
+        {
+          "name": "CWE-22",
+          "type": "cwe",
+          "value": "22"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/cthackers/adm-zip/commit/119dcad6599adccc77982feb14a0c7440fa63013"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "adm-zip"
+          },
+          "version": "0.4.7"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Directory Traversal",
+      "severity": "High"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:H/A:H/E:H/RL:O/RC:C",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\n[adm-zip](https://www.npmjs.com/package/adm-zip) is a JavaScript implementation for zip data compression for NodeJS.\n\n\nAffected versions of this package are vulnerable to Arbitrary File Write via Archive Extraction (Zip Slip).\n\n## Details\nIt is exploited using a specially crafted zip archive, that holds path traversal filenames. When exploited, a filename in a malicious archive is concatenated to the target extraction directory, which results in the final path ending up outside of the target folder. For instance, a zip may hold a file with a \"../../file.exe\" location and thus break out of the target folder. If an executable or a configuration file is overwritten with a file containing malicious code, the problem can turn into an arbitrary code execution issue quite easily.\r\n\r\nThe following is an example of a zip archive with one benign file and one malicious file. Extracting the malicous file will result in traversing out of the target folder, ending up in `/root/.ssh/` overwriting the `authorized_keys` file:\r\n\r\n```\r\n\r\n+2018-04-15 22:04:29 ..... 19 19 good.txt\r\n\r\n+2018-04-15 22:04:42 ..... 20 20 ../../../../../../root/.ssh/authorized_keys\r\n\r\n```\n\n## Remediation\n\nUpgrade `adm-zip` to version 0.4.11 or higher.\n\n\n## References\n\n- [GitHub Commit](https://github.com/cthackers/adm-zip/commit/d01fa8c80c3a5fcf5ce1eda82d96600c62910d3f)\n\n- [GitHub Commit](https://github.com/cthackers/adm-zip/pull/212/commits/6f4dfeb9a2166e93207443879988f97d88a37cde)\n\n- [Hackerone Report](https://hackerone.com/reports/362118)\n\n- [Zip Slip Advisory](https://github.com/snyk/zip-slip-vulnerability)\n\n- [Zip Slip Advisory](https://security.snyk.io/research/zip-slip-vulnerability)\n",
+      "id": "0d3ebe01-0853-8be9-aebe-da7b50dac7c5",
+      "identifiers": [
+        {
+          "name": "npm:adm-zip:20180415",
+          "type": "hdf_requirement",
+          "value": "npm:adm-zip:20180415"
+        },
+        {
+          "name": "CWE-29",
+          "type": "cwe",
+          "value": "29"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/cthackers/adm-zip/commit/d01fa8c80c3a5fcf5ce1eda82d96600c62910d3f"
+        },
+        {
+          "url": "https://github.com/cthackers/adm-zip/pull/212/commits/6f4dfeb9a2166e93207443879988f97d88a37cde"
+        },
+        {
+          "url": "https://hackerone.com/reports/362118"
+        },
+        {
+          "url": "https://github.com/snyk/zip-slip-vulnerability"
+        },
+        {
+          "url": "https://security.snyk.io/research/zip-slip-vulnerability"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "adm-zip"
+          },
+          "version": "0.4.7"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Arbitrary File Write via Archive Extraction (Zip Slip)",
+      "severity": "Critical"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[ajv](https://www.npmjs.com/package/ajv) is an Another JSON Schema Validator\n\nAffected versions of this package are vulnerable to Prototype Pollution. A carefully crafted JSON schema could be provided that allows execution of other code by prototype pollution. (While untrusted schemas are recommended against, the worst case of an untrusted schema should be a denial of service, not execution of code.)\n\n## Details\n\nPrototype Pollution is a vulnerability affecting JavaScript. Prototype Pollution refers to the ability to inject properties into existing JavaScript language construct prototypes, such as objects. JavaScript allows all Object attributes to be altered, including their magical attributes such as `__proto__`, `constructor` and `prototype`. An attacker manipulates these attributes to overwrite, or pollute, a JavaScript application object prototype of the base object by injecting other values.  Properties on the `Object.prototype` are then inherited by all the JavaScript objects through the prototype chain. When that happens, this leads to either denial of service by triggering JavaScript exceptions, or it tampers with the application source code to force the code path that the attacker injects, thereby leading to remote code execution.\n\nThere are two main ways in which the pollution of prototypes occurs:\n\n-   Unsafe `Object` recursive merge\n    \n-   Property definition by path\n    \n\n### Unsafe Object recursive merge\n\nThe logic of a vulnerable recursive merge function follows the following high-level model:\n```\nmerge (target, source)\n\n  foreach property of source\n\n    if property exists and is an object on both the target and the source\n\n      merge(target[property], source[property])\n\n    else\n\n      target[property] = source[property]\n```\n<br>  \n\nWhen the source object contains a property named `__proto__` defined with `Object.defineProperty()` , the condition that checks if the property exists and is an object on both the target and the source passes and the merge recurses with the target, being the prototype of `Object` and the source of `Object` as defined by the attacker. Properties are then copied on the `Object` prototype.\n\nClone operations are a special sub-class of unsafe recursive merges, which occur when a recursive merge is conducted on an empty object: `merge({},source)`.\n\n`lodash` and `Hoek` are examples of libraries susceptible to recursive merge attacks.\n\n### Property definition by path\n\nThere are a few JavaScript libraries that use an API to define property values on an object based on a given path. The function that is generally affected contains this signature: `theFunction(object, path, value)`\n\nIf the attacker can control the value of “path”, they can set this value to `__proto__.myValue`. `myValue` is then assigned to the prototype of the class of the object.\n\n## Types of attacks\n\nThere are a few methods by which Prototype Pollution can be manipulated:\n\n| Type |Origin  |Short description |\n|--|--|--|\n| **Denial of service (DoS)**|Client  |This is the most likely attack. <br>DoS occurs when `Object` holds generic functions that are implicitly called for various operations (for example, `toString` and `valueOf`). <br> The attacker pollutes `Object.prototype.someattr` and alters its state to an unexpected value such as `Int` or `Object`. In this case, the code fails and is likely to cause a denial of service.  <br>**For example:** if an attacker pollutes `Object.prototype.toString` by defining it as an integer, if the codebase at any point was reliant on `someobject.toString()` it would fail. |\n |**Remote Code Execution**|Client|Remote code execution is generally only possible in cases where the codebase evaluates a specific attribute of an object, and then executes that evaluation.<br>**For example:** `eval(someobject.someattr)`. In this case, if the attacker pollutes `Object.prototype.someattr` they are likely to be able to leverage this in order to execute code.|\n|**Property Injection**|Client|The attacker pollutes properties that the codebase relies on for their informative value, including security properties such as cookies or tokens.<br>  **For example:** if a codebase checks privileges for `someuser.isAdmin`, then when the attacker pollutes `Object.prototype.isAdmin` and sets it to equal `true`, they can then achieve admin privileges.|\n\n## Affected environments\n\nThe following environments are susceptible to a Prototype Pollution attack:\n\n-   Application server\n    \n-   Web server\n\n-   Web browser\n    \n\n## How to prevent\n\n1.  Freeze the prototype— use `Object.freeze (Object.prototype)`.\n    \n2.  Require schema validation of JSON input.\n    \n3.  Avoid using unsafe recursive merge functions.\n    \n4.  Consider using objects without prototypes (for example, `Object.create(null)`), breaking the prototype chain and preventing pollution.\n    \n5.  As a best practice use `Map` instead of `Object`.\n\n### For more information on this vulnerability type:\n\n[Arteau, Olivier. “JavaScript prototype pollution attack in NodeJS application.” GitHub, 26 May 2018](https://github.com/HoLyVieR/prototype-pollution-nsec18/blob/master/paper/JavaScript_prototype_pollution_attack_in_NodeJS.pdf)\n\n## Remediation\nUpgrade `ajv` to version 6.12.3 or higher.\n## References\n- [HackerOne Report](https://hackerone.com/bugs?subject=user&report_id=894259)\n",
+      "id": "28d9a832-aa84-85ac-8f97-50dae8a9bc0f",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-AJV-584908",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-AJV-584908"
+        },
+        {
+          "name": "CWE-1321",
+          "type": "cwe",
+          "value": "1321"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://hackerone.com/bugs?subject=user&report_id=894259"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "ajv"
+          },
+          "version": "6.10.2"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Prototype Pollution",
+      "severity": "High"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\n[handlebars](https://www.npmjs.com/package/handlebars) is an extension to the Mustache templating language.\n\n\nAffected versions of this package are vulnerable to Prototype Pollution.\nIt is possible to add or modify properties to the Object prototype through a malicious template. This may allow attackers to crash the application or execute Arbitrary Code in specific conditions.\n\n## Details\nPrototype Pollution is a vulnerability affecting JavaScript. Prototype Pollution refers to the ability to inject properties into existing JavaScript language construct prototypes, such as objects. JavaScript allows all Object attributes to be altered, including their magical attributes such as `_proto_`, `constructor` and `prototype`. An attacker manipulates these attributes to overwrite, or pollute, a JavaScript application object prototype of the base object by injecting other values.  Properties on the `Object.prototype` are then inherited by all the JavaScript objects through the prototype chain. When that happens, this leads to either denial of service by triggering JavaScript exceptions, or it tampers with the application source code to force the code path that the attacker injects, thereby leading to remote code execution.\r\n\r\nThere are two main ways in which the pollution of prototypes occurs:\r\n\r\n-   Unsafe `Object` recursive merge\r\n    \r\n-   Property definition by path\r\n    \r\n\r\n### Unsafe Object recursive merge\r\n\r\nThe logic of a vulnerable recursive merge function follows the following high-level model:\r\n```\r\nmerge (target, source)\r\n\r\n  foreach property of source\r\n\r\n    if property exists and is an object on both the target and the source\r\n\r\n      merge(target[property], source[property])\r\n\r\n    else\r\n\r\n      target[property] = source[property]\r\n```\r\n<br>  \r\n\r\nWhen the source object contains a property named `_proto_` defined with `Object.defineProperty()` , the condition that checks if the property exists and is an object on both the target and the source passes and the merge recurses with the target, being the prototype of `Object` and the source of `Object` as defined by the attacker. Properties are then copied on the `Object` prototype.\r\n\r\nClone operations are a special sub-class of unsafe recursive merges, which occur when a recursive merge is conducted on an empty object: `merge({},source)`.\r\n\r\n`lodash` and `Hoek` are examples of libraries susceptible to recursive merge attacks.\r\n\r\n### Property definition by path\r\n\r\nThere are a few JavaScript libraries that use an API to define property values on an object based on a given path. The function that is generally affected contains this signature: `theFunction(object, path, value)`\r\n\r\nIf the attacker can control the value of “path”, they can set this value to `_proto_.myValue`. `myValue` is then assigned to the prototype of the class of the object.\r\n\r\n## Types of attacks\r\n\r\nThere are a few methods by which Prototype Pollution can be manipulated:\r\n\r\n| Type |Origin  |Short description |\r\n|--|--|--|\r\n| **Denial of service (DoS)**|Client  |This is the most likely attack. <br>DoS occurs when `Object` holds generic functions that are implicitly called for various operations (for example, `toString` and `valueOf`). <br> The attacker pollutes `Object.prototype.someattr` and alters its state to an unexpected value such as `Int` or `Object`. In this case, the code fails and is likely to cause a denial of service.  <br>**For example:** if an attacker pollutes `Object.prototype.toString` by defining it as an integer, if the codebase at any point was reliant on `someobject.toString()` it would fail. |\r\n |**Remote Code Execution**|Client|Remote code execution is generally only possible in cases where the codebase evaluates a specific attribute of an object, and then executes that evaluation.<br>**For example:** `eval(someobject.someattr)`. In this case, if the attacker pollutes `Object.prototype.someattr` they are likely to be able to leverage this in order to execute code.|\r\n|**Property Injection**|Client|The attacker pollutes properties that the codebase relies on for their informative value, including security properties such as cookies or tokens.<br>  **For example:** if a codebase checks privileges for `someuser.isAdmin`, then when the attacker pollutes `Object.prototype.isAdmin` and sets it to equal `true`, they can then achieve admin privileges.|\r\n\r\n## Affected environments\r\n\r\nThe following environments are susceptible to a Prototype Pollution attack:\r\n\r\n-   Application server\r\n    \r\n-   Web server\r\n    \r\n\r\n## How to prevent\r\n\r\n1.  Freeze the prototype— use `Object.freeze (Object.prototype)`.\r\n    \r\n2.  Require schema validation of JSON input.\r\n    \r\n3.  Avoid using unsafe recursive merge functions.\r\n    \r\n4.  Consider using objects without prototypes (for example, `Object.create(null)`), breaking the prototype chain and preventing pollution.\r\n    \r\n5.  As a best practice use `Map` instead of `Object`.\r\n\r\n### For more information on this vulnerability type:\r\n\r\n[Arteau, Oliver. “JavaScript prototype pollution attack in NodeJS application.” GitHub, 26 May 2018](https://github.com/HoLyVieR/prototype-pollution-nsec18/blob/master/paper/JavaScript_prototype_pollution_attack_in_NodeJS.pdf)\n\n## Remediation\n\nUpgrade `handlebars` to version 3.0.8, 4.5.3 or higher.\n\n\n## References\n\n- [GitHub Commit](https://github.com/wycats/handlebars.js/commit/198887808780bbef9dba67a8af68ece091d5baa7)\n\n- [NPM Security Advisory](https://www.npmjs.com/advisories/1325)\n",
+      "id": "cf15d51e-61a9-826a-87d1-dfa2e10d82f3",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HANDLEBARS-534988",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HANDLEBARS-534988"
+        },
+        {
+          "name": "CWE-1321",
+          "type": "cwe",
+          "value": "1321"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/wycats/handlebars.js/commit/198887808780bbef9dba67a8af68ece091d5baa7"
+        },
+        {
+          "url": "https://www.npmjs.com/advisories/1325"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "handlebars"
+          },
+          "version": "4.0.14"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Prototype Pollution",
+      "severity": "Critical"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:N/A:N/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[hbs](https://www.npmjs.org/package/hbs) is an Express.js template engine plugin for Handlebars\n\nAffected versions of this package are vulnerable to Information Exposure. `hbs` mixes pure template data with engine configuration options through the `Express` render API. By overwriting internal configuration options a file disclosure vulnerability may be triggered in downstream applications.\n## Remediation\nThere is no fixed version for `hbs`.\n## References\n- [PoC and Explanation](https://securitylab.github.com/advisories/GHSL-2021-020-pillarjs-hbs/)\n",
+      "id": "f2b13113-a03d-8d2a-8863-ee37f7986b62",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HBS-1566555",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HBS-1566555"
+        },
+        {
+          "name": "CWE-200",
+          "type": "cwe",
+          "value": "200"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://securitylab.github.com/advisories/GHSL-2021-020-pillarjs-hbs/"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "hbs"
+          },
+          "version": "4.0.4"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Information Exposure",
+      "severity": "Low"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:R/S:C/C:N/I:N/A:H",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[highlight.js](https://www.npmjs.com/package/highlight.js) is a syntax highlighter written in JavaScript. It works in the browser as well as on the server. It works with pretty much any markup, doesn’t depend on any framework, and has automatic language detection.\n\nAffected versions of this package are vulnerable to Prototype Pollution. A malicious HTML code block can be crafted that will result in prototype pollution of the base object's prototype during highlighting. If you allow users to insert custom HTML code blocks into your page/app via parsing Markdown code blocks (or similar) and do not filter the language names the user can provide you may be vulnerable.\n\n## Details\n\nPrototype Pollution is a vulnerability affecting JavaScript. Prototype Pollution refers to the ability to inject properties into existing JavaScript language construct prototypes, such as objects. JavaScript allows all Object attributes to be altered, including their magical attributes such as `__proto__`, `constructor` and `prototype`. An attacker manipulates these attributes to overwrite, or pollute, a JavaScript application object prototype of the base object by injecting other values.  Properties on the `Object.prototype` are then inherited by all the JavaScript objects through the prototype chain. When that happens, this leads to either denial of service by triggering JavaScript exceptions, or it tampers with the application source code to force the code path that the attacker injects, thereby leading to remote code execution.\n\nThere are two main ways in which the pollution of prototypes occurs:\n\n-   Unsafe `Object` recursive merge\n    \n-   Property definition by path\n    \n\n### Unsafe Object recursive merge\n\nThe logic of a vulnerable recursive merge function follows the following high-level model:\n```\nmerge (target, source)\n\n  foreach property of source\n\n    if property exists and is an object on both the target and the source\n\n      merge(target[property], source[property])\n\n    else\n\n      target[property] = source[property]\n```\n<br>  \n\nWhen the source object contains a property named `__proto__` defined with `Object.defineProperty()` , the condition that checks if the property exists and is an object on both the target and the source passes and the merge recurses with the target, being the prototype of `Object` and the source of `Object` as defined by the attacker. Properties are then copied on the `Object` prototype.\n\nClone operations are a special sub-class of unsafe recursive merges, which occur when a recursive merge is conducted on an empty object: `merge({},source)`.\n\n`lodash` and `Hoek` are examples of libraries susceptible to recursive merge attacks.\n\n### Property definition by path\n\nThere are a few JavaScript libraries that use an API to define property values on an object based on a given path. The function that is generally affected contains this signature: `theFunction(object, path, value)`\n\nIf the attacker can control the value of “path”, they can set this value to `__proto__.myValue`. `myValue` is then assigned to the prototype of the class of the object.\n\n## Types of attacks\n\nThere are a few methods by which Prototype Pollution can be manipulated:\n\n| Type |Origin  |Short description |\n|--|--|--|\n| **Denial of service (DoS)**|Client  |This is the most likely attack. <br>DoS occurs when `Object` holds generic functions that are implicitly called for various operations (for example, `toString` and `valueOf`). <br> The attacker pollutes `Object.prototype.someattr` and alters its state to an unexpected value such as `Int` or `Object`. In this case, the code fails and is likely to cause a denial of service.  <br>**For example:** if an attacker pollutes `Object.prototype.toString` by defining it as an integer, if the codebase at any point was reliant on `someobject.toString()` it would fail. |\n |**Remote Code Execution**|Client|Remote code execution is generally only possible in cases where the codebase evaluates a specific attribute of an object, and then executes that evaluation.<br>**For example:** `eval(someobject.someattr)`. In this case, if the attacker pollutes `Object.prototype.someattr` they are likely to be able to leverage this in order to execute code.|\n|**Property Injection**|Client|The attacker pollutes properties that the codebase relies on for their informative value, including security properties such as cookies or tokens.<br>  **For example:** if a codebase checks privileges for `someuser.isAdmin`, then when the attacker pollutes `Object.prototype.isAdmin` and sets it to equal `true`, they can then achieve admin privileges.|\n\n## Affected environments\n\nThe following environments are susceptible to a Prototype Pollution attack:\n\n-   Application server\n    \n-   Web server\n\n-   Web browser\n    \n\n## How to prevent\n\n1.  Freeze the prototype— use `Object.freeze (Object.prototype)`.\n    \n2.  Require schema validation of JSON input.\n    \n3.  Avoid using unsafe recursive merge functions.\n    \n4.  Consider using objects without prototypes (for example, `Object.create(null)`), breaking the prototype chain and preventing pollution.\n    \n5.  As a best practice use `Map` instead of `Object`.\n\n### For more information on this vulnerability type:\n\n[Arteau, Olivier. “JavaScript prototype pollution attack in NodeJS application.” GitHub, 26 May 2018](https://github.com/HoLyVieR/prototype-pollution-nsec18/blob/master/paper/JavaScript_prototype_pollution_attack_in_NodeJS.pdf)\n\n## Remediation\nUpgrade `highlight.js` to version 9.18.2, 10.1.2 or higher.\n## References\n- [GitHub Commit](https://github.com/highlightjs/highlight.js/commit/7241013ae011a585983e176ddc0489a7a52f6bb0)\n- [GitHub PR](https://github.com/highlightjs/highlight.js/pull/2636)\n",
+      "id": "a76f4e6e-f60b-8408-85f4-65bff868f9ce",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HIGHLIGHTJS-1045326",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HIGHLIGHTJS-1045326"
+        },
+        {
+          "name": "CWE-1321",
+          "type": "cwe",
+          "value": "1321"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/highlightjs/highlight.js/commit/7241013ae011a585983e176ddc0489a7a52f6bb0"
+        },
+        {
+          "url": "https://github.com/highlightjs/highlight.js/pull/2636"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "highlight.js"
+          },
+          "version": "9.18.1"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Prototype Pollution",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[highlight.js](https://www.npmjs.com/package/highlight.js) is a syntax highlighter written in JavaScript. It works in the browser as well as on the server. It works with pretty much any markup, doesn’t depend on any framework, and has automatic language detection.\n\nAffected versions of this package are vulnerable to Regular Expression Denial of Service (ReDoS) via Exponential and Polynomial catastrophic backtracking in multiple language highlighting.\n\n## Details\n\nDenial of Service (DoS) describes a family of attacks, all aimed at making a system inaccessible to its original and legitimate users. There are many types of DoS attacks, ranging from trying to clog the network pipes to the system by generating a large volume of traffic from many machines (a Distributed Denial of Service - DDoS - attack) to sending crafted requests that cause a system to crash or take a disproportional amount of time to process.\n\nThe Regular expression Denial of Service (ReDoS) is a type of Denial of Service attack. Regular expressions are incredibly powerful, but they aren't very intuitive and can ultimately end up making it easy for attackers to take your site down.\n\nLet’s take the following regular expression as an example:\n```js\nregex = /A(B|C+)+D/\n```\n\nThis regular expression accomplishes the following:\n- `A` The string must start with the letter 'A'\n- `(B|C+)+` The string must then follow the letter A with either the letter 'B' or some number of occurrences of the letter 'C' (the `+` matches one or more times). The `+` at the end of this section states that we can look for one or more matches of this section.\n- `D` Finally, we ensure this section of the string ends with a 'D'\n\nThe expression would match inputs such as `ABBD`, `ABCCCCD`, `ABCBCCCD` and `ACCCCCD`\n\nIt most cases, it doesn't take very long for a regex engine to find a match:\n\n```bash\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCD\")'\n0.04s user 0.01s system 95% cpu 0.052 total\n\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCX\")'\n1.79s user 0.02s system 99% cpu 1.812 total\n```\n\nThe entire process of testing it against a 30 characters long string takes around ~52ms. But when given an invalid string, it takes nearly two seconds to complete the test, over ten times as long as it took to test a valid string. The dramatic difference is due to the way regular expressions get evaluated.\n\nMost Regex engines will work very similarly (with minor differences). The engine will match the first possible way to accept the current character and proceed to the next one. If it then fails to match the next one, it will backtrack and see if there was another way to digest the previous character. If it goes too far down the rabbit hole only to find out the string doesn’t match in the end, and if many characters have multiple valid regex paths, the number of backtracking steps can become very large, resulting in what is known as _catastrophic backtracking_.\n\nLet's look at how our expression runs into this problem, using a shorter string: \"ACCCX\". While it seems fairly straightforward, there are still four different ways that the engine could match those three C's:\n1. CCC\n2. CC+C\n3. C+CC\n4. C+C+C.\n\nThe engine has to try each of those combinations to see if any of them potentially match against the expression. When you combine that with the other steps the engine must take, we can use [RegEx 101 debugger](https://regex101.com/debugger) to see the engine has to take a total of 38 steps before it can determine the string doesn't match.\n\nFrom there, the number of steps the engine must use to validate a string just continues to grow.\n\n| String | Number of C's | Number of steps |\n| -------|-------------:| -----:|\n| ACCCX | 3 | 38\n| ACCCCX | 4 | 71\n| ACCCCCX | 5 | 136\n| ACCCCCCCCCCCCCCX | 14 | 65,553\n\n\nBy the time the string includes 14 C's, the engine has to take over 65,000 steps just to see if the string is valid. These extreme situations can cause them to work very slowly (exponentially related to input size, as shown above), allowing an attacker to exploit this and can cause the service to excessively consume CPU, resulting in a Denial of Service.\n\n## Remediation\nUpgrade `highlight.js` to version 10.4.1 or higher.\n## References\n- [GitHub Commit](https://github.com/highlightjs/highlight.js/commit/373b9d862401162e832ce77305e49b859e110f9c)\n",
+      "id": "18d44051-b194-84ad-9255-85334306275b",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HIGHLIGHTJS-1048676",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HIGHLIGHTJS-1048676"
+        },
+        {
+          "name": "CWE-400",
+          "type": "cwe",
+          "value": "400"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/highlightjs/highlight.js/commit/373b9d862401162e832ce77305e49b859e110f9c"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "highlight.js"
+          },
+          "version": "9.18.1"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Regular Expression Denial of Service (ReDoS)",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[moment](https://www.npmjs.com/package/moment) is a lightweight JavaScript date library for parsing, validating, manipulating, and formatting dates.\n\nAffected versions of this package are vulnerable to Regular Expression Denial of Service (ReDoS). It used a regular expression (`/[0-9]*['a-z\\u00A0-\\u05FF\\u0700-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFEF]+|[\\u0600-\\u06FF\\/]+(\\s*?[\\u0600-\\u06FF]+){1,2}/i`) in order to parse dates specified as strings. This can cause a very low impact of about 2 seconds matching time for data 50k characters long.\n\n## Details\n\nDenial of Service (DoS) describes a family of attacks, all aimed at making a system inaccessible to its original and legitimate users. There are many types of DoS attacks, ranging from trying to clog the network pipes to the system by generating a large volume of traffic from many machines (a Distributed Denial of Service - DDoS - attack) to sending crafted requests that cause a system to crash or take a disproportional amount of time to process.\n\nThe Regular expression Denial of Service (ReDoS) is a type of Denial of Service attack. Regular expressions are incredibly powerful, but they aren't very intuitive and can ultimately end up making it easy for attackers to take your site down.\n\nLet’s take the following regular expression as an example:\n```js\nregex = /A(B|C+)+D/\n```\n\nThis regular expression accomplishes the following:\n- `A` The string must start with the letter 'A'\n- `(B|C+)+` The string must then follow the letter A with either the letter 'B' or some number of occurrences of the letter 'C' (the `+` matches one or more times). The `+` at the end of this section states that we can look for one or more matches of this section.\n- `D` Finally, we ensure this section of the string ends with a 'D'\n\nThe expression would match inputs such as `ABBD`, `ABCCCCD`, `ABCBCCCD` and `ACCCCCD`\n\nIt most cases, it doesn't take very long for a regex engine to find a match:\n\n```bash\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCD\")'\n0.04s user 0.01s system 95% cpu 0.052 total\n\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCX\")'\n1.79s user 0.02s system 99% cpu 1.812 total\n```\n\nThe entire process of testing it against a 30 characters long string takes around ~52ms. But when given an invalid string, it takes nearly two seconds to complete the test, over ten times as long as it took to test a valid string. The dramatic difference is due to the way regular expressions get evaluated.\n\nMost Regex engines will work very similarly (with minor differences). The engine will match the first possible way to accept the current character and proceed to the next one. If it then fails to match the next one, it will backtrack and see if there was another way to digest the previous character. If it goes too far down the rabbit hole only to find out the string doesn’t match in the end, and if many characters have multiple valid regex paths, the number of backtracking steps can become very large, resulting in what is known as _catastrophic backtracking_.\n\nLet's look at how our expression runs into this problem, using a shorter string: \"ACCCX\". While it seems fairly straightforward, there are still four different ways that the engine could match those three C's:\n1. CCC\n2. CC+C\n3. C+CC\n4. C+C+C.\n\nThe engine has to try each of those combinations to see if any of them potentially match against the expression. When you combine that with the other steps the engine must take, we can use [RegEx 101 debugger](https://regex101.com/debugger) to see the engine has to take a total of 38 steps before it can determine the string doesn't match.\n\nFrom there, the number of steps the engine must use to validate a string just continues to grow.\n\n| String | Number of C's | Number of steps |\n| -------|-------------:| -----:|\n| ACCCX | 3 | 38\n| ACCCCX | 4 | 71\n| ACCCCCX | 5 | 136\n| ACCCCCCCCCCCCCCX | 14 | 65,553\n\n\nBy the time the string includes 14 C's, the engine has to take over 65,000 steps just to see if the string is valid. These extreme situations can cause them to work very slowly (exponentially related to input size, as shown above), allowing an attacker to exploit this and can cause the service to excessively consume CPU, resulting in a Denial of Service.\n\n## Remediation\nUpgrade `moment` to version 2.19.3 or higher.\n## References\n- [GitHub Issue](https://github.com/moment/moment/issues/4163)\n- [GitHub PR](https://github.com/moment/moment/pull/4326)\n",
+      "id": "5ef015a3-9c53-87a3-b698-33b7daab65cd",
+      "identifiers": [
+        {
+          "name": "npm:moment:20170905",
+          "type": "hdf_requirement",
+          "value": "npm:moment:20170905"
+        },
+        {
+          "name": "CWE-400",
+          "type": "cwe",
+          "value": "400"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/moment/moment/issues/4163"
+        },
+        {
+          "url": "https://github.com/moment/moment/pull/4326"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "moment"
+          },
+          "version": "2.15.1"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Regular Expression Denial of Service (ReDoS)",
+      "severity": "Low"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[adm-zip](https://www.npmjs.com/package/adm-zip) is a JavaScript implementation for zip data compression for NodeJS.\n\nAffected versions of this package are vulnerable to Allocation of Resources Without Limits or Throttling in `zipEntry.js` and `entryHeader.js`, which size a `Buffer.alloc()` call directly from the uncompressed-size field of a ZIP central directory header without validating it. An attacker can crash the process with an out-of-memory condition by supplying a small ZIP file, around 120 bytes, whose header declares a roughly 4 GB uncompressed size, triggering the oversized allocation before any CRC check.\n## Remediation\nUpgrade `adm-zip` to version 0.5.18 or higher.\n## References\n- [GitHub Commit](https://github.com/cthackers/adm-zip/commit/44da7eaa14ca13a0e8a14ff9530075c620b18bcd)\n- [GitHub Issue](https://github.com/cthackers/adm-zip/issues/568)\n- [Red Hat Bugzilla Bug](https://bugzilla.redhat.com/show_bug.cgi?id=2499083)\n",
+      "id": "a394d49d-504f-8377-89dc-856db89d9a2e",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-ADMZIP-17954277",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-ADMZIP-17954277"
+        },
+        {
+          "name": "CWE-770",
+          "type": "cwe",
+          "value": "770"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/cthackers/adm-zip/commit/44da7eaa14ca13a0e8a14ff9530075c620b18bcd"
+        },
+        {
+          "url": "https://github.com/cthackers/adm-zip/issues/568"
+        },
+        {
+          "url": "https://bugzilla.redhat.com/show_bug.cgi?id=2499083"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "adm-zip"
+          },
+          "version": "0.4.7"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Allocation of Resources Without Limits or Throttling",
+      "severity": "High"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[ajv](https://www.npmjs.com/package/ajv) is an Another JSON Schema Validator\n\nAffected versions of this package are vulnerable to Regular Expression Denial of Service (ReDoS) due to improper validation of the `pattern` keyword when combined with `$data` references. An attacker can cause the application to become unresponsive and exhaust CPU resources by submitting a specially crafted regular expression payload.\r\n\r\n**Note:**\r\n\r\nThis is only exploitable if the `$data` option is enabled.\n## PoC\n```javascript\r\nconst Ajv = require('ajv');\r\n\r\n// Vulnerable configuration — $data enables runtime pattern injection\r\nconst ajv = new Ajv({ $data: true });\r\n\r\nconst schema = {\r\n  type: 'object',\r\n  properties: {\r\n    pattern: { type: 'string' },\r\n    value: {\r\n      type: 'string',\r\n      pattern: { $data: '1/pattern' }  // Pattern comes from the data itself\r\n    }\r\n  }\r\n};\r\n\r\nconst validate = ajv.compile(schema);\r\n\r\n// Malicious payload — both the pattern and the triggering input\r\nconst maliciousPayload = {\r\n  pattern: '^(a|a)*$',           // Catastrophic backtracking pattern\r\n  value: 'a'.repeat(30) + 'X'    // 30 'a's followed by 'X' to force full backtracking\r\n};\r\n\r\nconsole.time('attack');\r\nvalidate(maliciousPayload);       // Blocks the entire Node.js process for ~44 seconds\r\nconsole.timeEnd('attack');\r\n```\n\n## Details\n\nDenial of Service (DoS) describes a family of attacks, all aimed at making a system inaccessible to its original and legitimate users. There are many types of DoS attacks, ranging from trying to clog the network pipes to the system by generating a large volume of traffic from many machines (a Distributed Denial of Service - DDoS - attack) to sending crafted requests that cause a system to crash or take a disproportional amount of time to process.\n\nThe Regular expression Denial of Service (ReDoS) is a type of Denial of Service attack. Regular expressions are incredibly powerful, but they aren't very intuitive and can ultimately end up making it easy for attackers to take your site down.\n\nLet’s take the following regular expression as an example:\n```js\nregex = /A(B|C+)+D/\n```\n\nThis regular expression accomplishes the following:\n- `A` The string must start with the letter 'A'\n- `(B|C+)+` The string must then follow the letter A with either the letter 'B' or some number of occurrences of the letter 'C' (the `+` matches one or more times). The `+` at the end of this section states that we can look for one or more matches of this section.\n- `D` Finally, we ensure this section of the string ends with a 'D'\n\nThe expression would match inputs such as `ABBD`, `ABCCCCD`, `ABCBCCCD` and `ACCCCCD`\n\nIt most cases, it doesn't take very long for a regex engine to find a match:\n\n```bash\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCD\")'\n0.04s user 0.01s system 95% cpu 0.052 total\n\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCX\")'\n1.79s user 0.02s system 99% cpu 1.812 total\n```\n\nThe entire process of testing it against a 30 characters long string takes around ~52ms. But when given an invalid string, it takes nearly two seconds to complete the test, over ten times as long as it took to test a valid string. The dramatic difference is due to the way regular expressions get evaluated.\n\nMost Regex engines will work very similarly (with minor differences). The engine will match the first possible way to accept the current character and proceed to the next one. If it then fails to match the next one, it will backtrack and see if there was another way to digest the previous character. If it goes too far down the rabbit hole only to find out the string doesn’t match in the end, and if many characters have multiple valid regex paths, the number of backtracking steps can become very large, resulting in what is known as _catastrophic backtracking_.\n\nLet's look at how our expression runs into this problem, using a shorter string: \"ACCCX\". While it seems fairly straightforward, there are still four different ways that the engine could match those three C's:\n1. CCC\n2. CC+C\n3. C+CC\n4. C+C+C.\n\nThe engine has to try each of those combinations to see if any of them potentially match against the expression. When you combine that with the other steps the engine must take, we can use [RegEx 101 debugger](https://regex101.com/debugger) to see the engine has to take a total of 38 steps before it can determine the string doesn't match.\n\nFrom there, the number of steps the engine must use to validate a string just continues to grow.\n\n| String | Number of C's | Number of steps |\n| -------|-------------:| -----:|\n| ACCCX | 3 | 38\n| ACCCCX | 4 | 71\n| ACCCCCX | 5 | 136\n| ACCCCCCCCCCCCCCX | 14 | 65,553\n\n\nBy the time the string includes 14 C's, the engine has to take over 65,000 steps just to see if the string is valid. These extreme situations can cause them to work very slowly (exponentially related to input size, as shown above), allowing an attacker to exploit this and can cause the service to excessively consume CPU, resulting in a Denial of Service.\n\n## Remediation\nUpgrade `ajv` to version 6.14.0, 8.18.0 or higher.\n## References\n- [GitHub Commit](https://github.com/ajv-validator/ajv/commit/720a23fa453ffae8340e92c9b0fe886c54cfe0d5)\n- [GitHub Issue](https://github.com/ajv-validator/ajv/issues/2581)\n- [GitHub PR](https://github.com/ajv-validator/ajv/pull/2585)\n- [GitHub PR](https://github.com/ajv-validator/ajv/pull/2588)\n- [Red Hat Bugzilla Bug](https://bugzilla.redhat.com/show_bug.cgi?id=2439070)\n- [Vulnerability Report](https://github.com/EthanKim88/ethan-cve-disclosures/blob/main/CVE-2025-69873-ajv-ReDoS.md)\n",
+      "id": "39f41b98-0626-8fd8-95a5-1ca0aaf2465d",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-AJV-15274295",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-AJV-15274295"
+        },
+        {
+          "name": "CWE-1333",
+          "type": "cwe",
+          "value": "1333"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/ajv-validator/ajv/commit/720a23fa453ffae8340e92c9b0fe886c54cfe0d5"
+        },
+        {
+          "url": "https://github.com/ajv-validator/ajv/issues/2581"
+        },
+        {
+          "url": "https://github.com/ajv-validator/ajv/pull/2585"
+        },
+        {
+          "url": "https://github.com/ajv-validator/ajv/pull/2588"
+        },
+        {
+          "url": "https://bugzilla.redhat.com/show_bug.cgi?id=2439070"
+        },
+        {
+          "url": "https://github.com/EthanKim88/ethan-cve-disclosures/blob/main/CVE-2025-69873-ajv-ReDoS.md"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "ajv"
+          },
+          "version": "6.10.2"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Regular Expression Denial of Service (ReDoS)",
+      "severity": "High"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H/E:P/RL:O/RC:C",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\nAffected versions of this package are vulnerable to Regular Expression Denial of Service (ReDoS) due to the sub-patterns` [[\\\\]()#;?]*` and `(?:;[-a-zA-Z\\\\d\\\\/#&.:=?%@~_]*)*`.\r\n\r\n\r\n### PoC\r\n```js\r\nimport ansiRegex from 'ansi-regex';\r\n\r\nfor(var i = 1; i <= 50000; i++) {\r\n    var time = Date.now();\r\n    var attack_str = \"\\u001B[\"+\";\".repeat(i*10000);\r\n    ansiRegex().test(attack_str)\r\n    var time_cost = Date.now() - time;\r\n    console.log(\"attack_str.length: \" + attack_str.length + \": \" + time_cost+\" ms\")\r\n}\r\n```\n\n## Details\n\nDenial of Service (DoS) describes a family of attacks, all aimed at making a system inaccessible to its original and legitimate users. There are many types of DoS attacks, ranging from trying to clog the network pipes to the system by generating a large volume of traffic from many machines (a Distributed Denial of Service - DDoS - attack) to sending crafted requests that cause a system to crash or take a disproportional amount of time to process.\n\nThe Regular expression Denial of Service (ReDoS) is a type of Denial of Service attack. Regular expressions are incredibly powerful, but they aren't very intuitive and can ultimately end up making it easy for attackers to take your site down.\n\nLet’s take the following regular expression as an example:\n```js\nregex = /A(B|C+)+D/\n```\n\nThis regular expression accomplishes the following:\n- `A` The string must start with the letter 'A'\n- `(B|C+)+` The string must then follow the letter A with either the letter 'B' or some number of occurrences of the letter 'C' (the `+` matches one or more times). The `+` at the end of this section states that we can look for one or more matches of this section.\n- `D` Finally, we ensure this section of the string ends with a 'D'\n\nThe expression would match inputs such as `ABBD`, `ABCCCCD`, `ABCBCCCD` and `ACCCCCD`\n\nIt most cases, it doesn't take very long for a regex engine to find a match:\n\n```bash\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCD\")'\n0.04s user 0.01s system 95% cpu 0.052 total\n\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCX\")'\n1.79s user 0.02s system 99% cpu 1.812 total\n```\n\nThe entire process of testing it against a 30 characters long string takes around ~52ms. But when given an invalid string, it takes nearly two seconds to complete the test, over ten times as long as it took to test a valid string. The dramatic difference is due to the way regular expressions get evaluated.\n\nMost Regex engines will work very similarly (with minor differences). The engine will match the first possible way to accept the current character and proceed to the next one. If it then fails to match the next one, it will backtrack and see if there was another way to digest the previous character. If it goes too far down the rabbit hole only to find out the string doesn’t match in the end, and if many characters have multiple valid regex paths, the number of backtracking steps can become very large, resulting in what is known as _catastrophic backtracking_.\n\nLet's look at how our expression runs into this problem, using a shorter string: \"ACCCX\". While it seems fairly straightforward, there are still four different ways that the engine could match those three C's:\n1. CCC\n2. CC+C\n3. C+CC\n4. C+C+C.\n\nThe engine has to try each of those combinations to see if any of them potentially match against the expression. When you combine that with the other steps the engine must take, we can use [RegEx 101 debugger](https://regex101.com/debugger) to see the engine has to take a total of 38 steps before it can determine the string doesn't match.\n\nFrom there, the number of steps the engine must use to validate a string just continues to grow.\n\n| String | Number of C's | Number of steps |\n| -------|-------------:| -----:|\n| ACCCX | 3 | 38\n| ACCCCX | 4 | 71\n| ACCCCCX | 5 | 136\n| ACCCCCCCCCCCCCCX | 14 | 65,553\n\n\nBy the time the string includes 14 C's, the engine has to take over 65,000 steps just to see if the string is valid. These extreme situations can cause them to work very slowly (exponentially related to input size, as shown above), allowing an attacker to exploit this and can cause the service to excessively consume CPU, resulting in a Denial of Service.\n\n## Remediation\nUpgrade `ansi-regex` to version 3.0.1, 4.1.1, 5.0.1, 6.0.1 or higher.\n## References\n- [GitHub Commit](https://github.com/chalk/ansi-regex/commit/419250fa510bf31b4cc672e76537a64f9332e1f1)\n- [GitHub Commit](https://github.com/chalk/ansi-regex/commit/75a657da7af875b2e2724fd6331bf0a4b23d3c9a)\n- [GitHub Commit](https://github.com/chalk/ansi-regex/commit/8d1d7cdb586269882c4bdc1b7325d0c58c8f76f9)\n- [GitHub PR](https://github.com/chalk/ansi-regex/pull/37)\n",
+      "id": "bb6d5a40-a88d-897b-bbf3-b69f533373bf",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-ANSIREGEX-1583908",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-ANSIREGEX-1583908"
+        },
+        {
+          "name": "CWE-400",
+          "type": "cwe",
+          "value": "400"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/chalk/ansi-regex/commit/419250fa510bf31b4cc672e76537a64f9332e1f1"
+        },
+        {
+          "url": "https://github.com/chalk/ansi-regex/commit/75a657da7af875b2e2724fd6331bf0a4b23d3c9a"
+        },
+        {
+          "url": "https://github.com/chalk/ansi-regex/commit/8d1d7cdb586269882c4bdc1b7325d0c58c8f76f9"
+        },
+        {
+          "url": "https://github.com/chalk/ansi-regex/pull/37"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "ansi-regex"
+          },
+          "version": "3.0.0"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Regular Expression Denial of Service (ReDoS)",
+      "severity": "High"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\nAffected versions of this package are vulnerable to Incomplete List of Disallowed Inputs when using plugins that rely on the `path.evaluate()` or `path.evaluateTruthy()` internal Babel methods. \r\n\r\n\r\n**Note:**\r\n\r\nThis is only exploitable if the attacker uses known affected plugins such as `@babel/plugin-transform-runtime`, `@babel/preset-env` when using its `useBuiltIns` option, and any \"polyfill provider\" plugin that depends on `@babel/helper-define-polyfill-provider`. No other plugins under the `@babel/` namespace are impacted, but third-party plugins might be.\r\n\r\n*Users that only compile trusted code are **not** impacted.*\r\n\r\n## Workaround\r\n\r\nUsers who are unable to upgrade the library can upgrade the affected plugins instead, to avoid triggering the vulnerable code path in affected `@babel/traverse`.\n## Remediation\nThere is no fixed version for `babel-traverse`.\n## References\n- [GitHub Commit](https://github.com/babel/babel/commit/b13376b346946e3f62fc0848c1d2a23223314c82)\n- [GitHub PR](https://github.com/babel/babel/pull/16033)\n- [GitHub Release](https://github.com/babel/babel/releases/tag/v7.23.2)\n- [GitHub Release](https://github.com/babel/babel/releases/tag/v8.0.0-alpha.4)\n- [PoC](https://steakenthusiast.github.io/2023/10/11/CVE-2023-45133-Finding-an-Arbitrary-Code-Execution-Vulnerability-In-Babel/)\n",
+      "id": "2c6a11cf-88ad-811b-8d29-9cf5a360ba85",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-BABELTRAVERSE-5962463",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-BABELTRAVERSE-5962463"
+        },
+        {
+          "name": "CWE-184",
+          "type": "cwe",
+          "value": "184"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/babel/babel/commit/b13376b346946e3f62fc0848c1d2a23223314c82"
+        },
+        {
+          "url": "https://github.com/babel/babel/pull/16033"
+        },
+        {
+          "url": "https://github.com/babel/babel/releases/tag/v7.23.2"
+        },
+        {
+          "url": "https://github.com/babel/babel/releases/tag/v8.0.0-alpha.4"
+        },
+        {
+          "url": "https://steakenthusiast.github.io/2023/10/11/CVE-2023-45133-Finding-an-Arbitrary-Code-Execution-Vulnerability-In-Babel/"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "babel-traverse"
+          },
+          "version": "6.26.0"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Incomplete List of Disallowed Inputs",
+      "severity": "Critical"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\nAffected versions of this package are vulnerable to Allocation of Resources Without Limits or Throttling due to invalid `limit` option handling in `normalizeOptions` in `lib/utils.js`. An attacker can force oversized request bodies through by supplying an application configuration value for `limit` that parses to `null`, such as an unparseable string or `NaN`. When an app relies on `limit` to cap body size, the parser skips enforcement and accepts arbitrarily large payloads, driving excessive memory and CPU usage and degrading or crashing the service.\n## Remediation\nUpgrade `body-parser` to version 1.20.6, 2.3.0 or higher.\n## References\n- [GitHub Commit](https://github.com/expressjs/body-parser/commit/2322e111cc321413ec2b7b76d01be533d3de9d7d)\n- [GitHub Commit](https://github.com/expressjs/body-parser/commit/3492672eee593d5c158f239b6e9115498a5dbeac)\n- [GitHub PR](https://github.com/expressjs/body-parser/pull/698)\n- [Maintainer's Advisory](https://github.com/expressjs/body-parser/security/advisories/GHSA-v422-hmwv-36x6)\n",
+      "id": "5ed42fe9-22f8-80eb-8e7d-8bde5e44da63",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-BODYPARSER-17906397",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-BODYPARSER-17906397"
+        },
+        {
+          "name": "CWE-770",
+          "type": "cwe",
+          "value": "770"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/expressjs/body-parser/commit/2322e111cc321413ec2b7b76d01be533d3de9d7d"
+        },
+        {
+          "url": "https://github.com/expressjs/body-parser/commit/3492672eee593d5c158f239b6e9115498a5dbeac"
+        },
+        {
+          "url": "https://github.com/expressjs/body-parser/pull/698"
+        },
+        {
+          "url": "https://github.com/expressjs/body-parser/security/advisories/GHSA-v422-hmwv-36x6"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "body-parser"
+          },
+          "version": "1.9.0"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Allocation of Resources Without Limits or Throttling",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:N/I:N/A:L/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[brace-expansion](https://github.com/juliangruber/brace-expansion) is a Brace expansion as known from sh/bash\n\nAffected versions of this package are vulnerable to Regular Expression Denial of Service (ReDoS) in the `expand()` function, which is prone to catastrophic backtracking on very long malicious inputs.\n## PoC\n```js\r\nimport index from \"./index.js\";\r\n\r\nlet str = \"{a}\" + \",\".repeat(100000) + \"\\u0000\";\r\n\r\nlet startTime = performance.now();\r\n\r\nconst result = index(str);\r\n\r\nlet endTime = performance.now();\r\n\r\nlet timeTaken = endTime - startTime;\r\n\r\nconsole.log(`匹配耗时: ${timeTaken.toFixed(3)} 毫秒`);\r\n```\n\n## Details\n\nDenial of Service (DoS) describes a family of attacks, all aimed at making a system inaccessible to its original and legitimate users. There are many types of DoS attacks, ranging from trying to clog the network pipes to the system by generating a large volume of traffic from many machines (a Distributed Denial of Service - DDoS - attack) to sending crafted requests that cause a system to crash or take a disproportional amount of time to process.\n\nThe Regular expression Denial of Service (ReDoS) is a type of Denial of Service attack. Regular expressions are incredibly powerful, but they aren't very intuitive and can ultimately end up making it easy for attackers to take your site down.\n\nLet’s take the following regular expression as an example:\n```js\nregex = /A(B|C+)+D/\n```\n\nThis regular expression accomplishes the following:\n- `A` The string must start with the letter 'A'\n- `(B|C+)+` The string must then follow the letter A with either the letter 'B' or some number of occurrences of the letter 'C' (the `+` matches one or more times). The `+` at the end of this section states that we can look for one or more matches of this section.\n- `D` Finally, we ensure this section of the string ends with a 'D'\n\nThe expression would match inputs such as `ABBD`, `ABCCCCD`, `ABCBCCCD` and `ACCCCCD`\n\nIt most cases, it doesn't take very long for a regex engine to find a match:\n\n```bash\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCD\")'\n0.04s user 0.01s system 95% cpu 0.052 total\n\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCX\")'\n1.79s user 0.02s system 99% cpu 1.812 total\n```\n\nThe entire process of testing it against a 30 characters long string takes around ~52ms. But when given an invalid string, it takes nearly two seconds to complete the test, over ten times as long as it took to test a valid string. The dramatic difference is due to the way regular expressions get evaluated.\n\nMost Regex engines will work very similarly (with minor differences). The engine will match the first possible way to accept the current character and proceed to the next one. If it then fails to match the next one, it will backtrack and see if there was another way to digest the previous character. If it goes too far down the rabbit hole only to find out the string doesn’t match in the end, and if many characters have multiple valid regex paths, the number of backtracking steps can become very large, resulting in what is known as _catastrophic backtracking_.\n\nLet's look at how our expression runs into this problem, using a shorter string: \"ACCCX\". While it seems fairly straightforward, there are still four different ways that the engine could match those three C's:\n1. CCC\n2. CC+C\n3. C+CC\n4. C+C+C.\n\nThe engine has to try each of those combinations to see if any of them potentially match against the expression. When you combine that with the other steps the engine must take, we can use [RegEx 101 debugger](https://regex101.com/debugger) to see the engine has to take a total of 38 steps before it can determine the string doesn't match.\n\nFrom there, the number of steps the engine must use to validate a string just continues to grow.\n\n| String | Number of C's | Number of steps |\n| -------|-------------:| -----:|\n| ACCCX | 3 | 38\n| ACCCCX | 4 | 71\n| ACCCCCX | 5 | 136\n| ACCCCCCCCCCCCCCX | 14 | 65,553\n\n\nBy the time the string includes 14 C's, the engine has to take over 65,000 steps just to see if the string is valid. These extreme situations can cause them to work very slowly (exponentially related to input size, as shown above), allowing an attacker to exploit this and can cause the service to excessively consume CPU, resulting in a Denial of Service.\n\n## Remediation\nUpgrade `brace-expansion` to version 1.1.12, 2.0.2, 3.0.1, 4.0.1 or higher.\n## References\n- [GitHub Advisory](https://github.com/advisories/GHSA-v6h2-p8h4-qcjw)\n- [GitHub Commit](https://github.com/juliangruber/brace-expansion/commit/0b6a9781e18e9d2769bb2931f4856d1360243ed2)\n- [GitHub Gist](https://gist.github.com/mmmsssttt404/37a40ce7d6e5ca604858fe30814d9466)\n- [GitHub PR](https://github.com/juliangruber/brace-expansion/pull/65)\n",
+      "id": "2630aa15-9292-878e-9f08-50f510371efe",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-BRACEEXPANSION-9789073",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-BRACEEXPANSION-9789073"
+        },
+        {
+          "name": "CWE-1333",
+          "type": "cwe",
+          "value": "1333"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/advisories/GHSA-v6h2-p8h4-qcjw"
+        },
+        {
+          "url": "https://github.com/juliangruber/brace-expansion/commit/0b6a9781e18e9d2769bb2931f4856d1360243ed2"
+        },
+        {
+          "url": "https://gist.github.com/mmmsssttt404/37a40ce7d6e5ca604858fe30814d9466"
+        },
+        {
+          "url": "https://github.com/juliangruber/brace-expansion/pull/65"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "brace-expansion"
+          },
+          "version": "1.1.11"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Regular Expression Denial of Service (ReDoS)",
+      "severity": "Low"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\nAffected versions of this package are vulnerable to Cross-site Scripting (XSS) via the cookie `name`, `path`, or `domain`, which can be used to set unexpected values to other cookie fields.\r\n\r\n## Workaround\r\nUsers who are not able to upgrade to the fixed version should avoid passing untrusted or arbitrary values for the cookie fields and ensure they are set by the application instead of user input.\n## Details\n\nCross-site scripting (or XSS) is a code vulnerability that occurs when an attacker “injects” a malicious script into an otherwise trusted website. The injected script gets downloaded and executed by the end user’s browser when the user interacts with the compromised website.\n\nThis is done by escaping the context of the web application; the web application then delivers that data to its users along with other trusted dynamic content, without validating it. The browser unknowingly executes malicious script on the client side (through client-side languages; usually JavaScript or HTML)  in order to perform actions that are otherwise typically blocked by the browser’s Same Origin Policy.\n\nInjecting malicious code is the most prevalent manner by which XSS is exploited; for this reason, escaping characters in order to prevent this manipulation is the top method for securing code against this vulnerability.\n\nEscaping means that the application is coded to mark key characters, and particularly key characters included in user input, to prevent those characters from being interpreted in a dangerous context. For example, in HTML, `<` can be coded as  `&lt`; and `>` can be coded as `&gt`; in order to be interpreted and displayed as themselves in text, while within the code itself, they are used for HTML tags. If malicious content is injected into an application that escapes special characters and that malicious content uses `<` and `>` as HTML tags, those characters are nonetheless not interpreted as HTML tags by the browser if they’ve been correctly escaped in the application code and in this way the attempted attack is diverted.\n \nThe most prominent use of XSS is to steal cookies (source: OWASP HttpOnly) and hijack user sessions, but XSS exploits have been used to expose sensitive information, enable access to privileged services and functionality and deliver malware. \n\n### Types of attacks\nThere are a few methods by which XSS can be manipulated:\n\n|Type|Origin|Description|\n|--|--|--|\n|**Stored**|Server|The malicious code is inserted in the application (usually as a link) by the attacker. The code is activated every time a user clicks the link.|\n|**Reflected**|Server|The attacker delivers a malicious link externally from the vulnerable web site application to a user. When clicked, malicious code is sent to the vulnerable web site, which reflects the attack back to the user’s browser.| \n|**DOM-based**|Client|The attacker forces the user’s browser to render a malicious page. The data in the page itself delivers the cross-site scripting data.|\n|**Mutated**| |The attacker injects code that appears safe, but is then rewritten and modified by the browser, while parsing the markup. An example is rebalancing unclosed quotation marks or even adding quotation marks to unquoted parameters.|\n\n### Affected environments\nThe following environments are susceptible to an XSS attack:\n\n* Web servers\n* Application servers\n* Web application environments\n\n### How to prevent\nThis section describes the top best practices designed to specifically protect your code: \n\n* Sanitize data input in an HTTP request before reflecting it back, ensuring all data is validated, filtered or escaped before echoing anything back to the user, such as the values of query parameters during searches. \n* Convert special characters such as `?`, `&`, `/`, `<`, `>` and spaces to their respective HTML or URL encoded equivalents. \n* Give users the option to disable client-side scripts.\n* Redirect invalid requests.\n* Detect simultaneous logins, including those from two separate IP addresses, and invalidate those sessions.\n* Use and enforce a Content Security Policy (source: Wikipedia) to disable any features that might be manipulated for an XSS attack.\n* Read the documentation for any of the libraries referenced in your code to understand which elements allow for embedded HTML.\n\n## Remediation\nUpgrade `cookie` to version 0.7.0 or higher.\n## References\n- [GitHub Commit](https://github.com/jshttp/cookie/commit/e10042845354fea83bd8f34af72475eed1dadf5c)\n- [GitHub PR](https://github.com/jshttp/cookie/pull/167)\n- [Red Hat Bugzilla Bug](https://bugzilla.redhat.com/show_bug.cgi?id=2316549)\n",
+      "id": "abe662c6-7ee4-8b68-98c2-54700b59d4e3",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-COOKIE-8163060",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-COOKIE-8163060"
+        },
+        {
+          "name": "CWE-79",
+          "type": "cwe",
+          "value": "79"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/jshttp/cookie/commit/e10042845354fea83bd8f34af72475eed1dadf5c"
+        },
+        {
+          "url": "https://github.com/jshttp/cookie/pull/167"
+        },
+        {
+          "url": "https://bugzilla.redhat.com/show_bug.cgi?id=2316549"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "cookie"
+          },
+          "version": "0.1.2"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Cross-site Scripting (XSS)",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[diff](https://www.npmjs.com/package/diff) is a javascript text differencing implementation.\n\nAffected versions of this package are vulnerable to Regular Expression Denial of Service (ReDoS) via the `parsePatch()` and `applyPatch()` functions if the user input passed without sanitisation. An attacker can cause the process to enter an infinite loop and exhaust system memory by providing a patch with filename headers containing `\\r`, `\\u2028`, or `\\u2029` characters or having control over patch's `patch` header for application generated patches.\n\n## Details\n\nDenial of Service (DoS) describes a family of attacks, all aimed at making a system inaccessible to its original and legitimate users. There are many types of DoS attacks, ranging from trying to clog the network pipes to the system by generating a large volume of traffic from many machines (a Distributed Denial of Service - DDoS - attack) to sending crafted requests that cause a system to crash or take a disproportional amount of time to process.\n\nThe Regular expression Denial of Service (ReDoS) is a type of Denial of Service attack. Regular expressions are incredibly powerful, but they aren't very intuitive and can ultimately end up making it easy for attackers to take your site down.\n\nLet’s take the following regular expression as an example:\n```js\nregex = /A(B|C+)+D/\n```\n\nThis regular expression accomplishes the following:\n- `A` The string must start with the letter 'A'\n- `(B|C+)+` The string must then follow the letter A with either the letter 'B' or some number of occurrences of the letter 'C' (the `+` matches one or more times). The `+` at the end of this section states that we can look for one or more matches of this section.\n- `D` Finally, we ensure this section of the string ends with a 'D'\n\nThe expression would match inputs such as `ABBD`, `ABCCCCD`, `ABCBCCCD` and `ACCCCCD`\n\nIt most cases, it doesn't take very long for a regex engine to find a match:\n\n```bash\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCD\")'\n0.04s user 0.01s system 95% cpu 0.052 total\n\n$ time node -e '/A(B|C+)+D/.test(\"ACCCCCCCCCCCCCCCCCCCCCCCCCCCCX\")'\n1.79s user 0.02s system 99% cpu 1.812 total\n```\n\nThe entire process of testing it against a 30 characters long string takes around ~52ms. But when given an invalid string, it takes nearly two seconds to complete the test, over ten times as long as it took to test a valid string. The dramatic difference is due to the way regular expressions get evaluated.\n\nMost Regex engines will work very similarly (with minor differences). The engine will match the first possible way to accept the current character and proceed to the next one. If it then fails to match the next one, it will backtrack and see if there was another way to digest the previous character. If it goes too far down the rabbit hole only to find out the string doesn’t match in the end, and if many characters have multiple valid regex paths, the number of backtracking steps can become very large, resulting in what is known as _catastrophic backtracking_.\n\nLet's look at how our expression runs into this problem, using a shorter string: \"ACCCX\". While it seems fairly straightforward, there are still four different ways that the engine could match those three C's:\n1. CCC\n2. CC+C\n3. C+CC\n4. C+C+C.\n\nThe engine has to try each of those combinations to see if any of them potentially match against the expression. When you combine that with the other steps the engine must take, we can use [RegEx 101 debugger](https://regex101.com/debugger) to see the engine has to take a total of 38 steps before it can determine the string doesn't match.\n\nFrom there, the number of steps the engine must use to validate a string just continues to grow.\n\n| String | Number of C's | Number of steps |\n| -------|-------------:| -----:|\n| ACCCX | 3 | 38\n| ACCCCX | 4 | 71\n| ACCCCCX | 5 | 136\n| ACCCCCCCCCCCCCCX | 14 | 65,553\n\n\nBy the time the string includes 14 C's, the engine has to take over 65,000 steps just to see if the string is valid. These extreme situations can cause them to work very slowly (exponentially related to input size, as shown above), allowing an attacker to exploit this and can cause the service to excessively consume CPU, resulting in a Denial of Service.\n\n## Remediation\nUpgrade `diff` to version 3.5.1, 4.0.4, 5.2.2, 8.0.3 or higher.\n## References\n- [GitHub Commit](https://github.com/kpdecker/jsdiff/commit/15a1585230748c8ae6f8274c202e0c87309142f5)\n- [GitHub Commit](https://github.com/kpdecker/jsdiff/commit/de95cca5329730cf9dcdd85c634633693b3ab3db)\n- [GitHub Issue](https://github.com/kpdecker/jsdiff/issues/644)\n",
+      "id": "b7a882db-125a-8bff-b9dc-7dde69f9ba87",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-DIFF-14917201",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-DIFF-14917201"
+        },
+        {
+          "name": "CWE-1333",
+          "type": "cwe",
+          "value": "1333"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/kpdecker/jsdiff/commit/15a1585230748c8ae6f8274c202e0c87309142f5"
+        },
+        {
+          "url": "https://github.com/kpdecker/jsdiff/commit/de95cca5329730cf9dcdd85c634633693b3ab3db"
+        },
+        {
+          "url": "https://github.com/kpdecker/jsdiff/issues/644"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "diff"
+          },
+          "version": "1.4.0"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Regular Expression Denial of Service (ReDoS)",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[ejs](https://www.npmjs.com/package/ejs) is a popular JavaScript templating engine.\n\nAffected versions of this package are vulnerable to Improper Control of Dynamically-Managed Code Resources due to the lack of certain pollution protection mechanisms. An attacker can exploit this vulnerability to manipulate object properties that should not be accessible or modifiable.\r\n\r\n**Note:**\r\n\r\nEven after updating to the fix version that adds enhanced protection against prototype pollution, it is still possible to override the `hasOwnProperty` method.\n## Remediation\nUpgrade `ejs` to version 3.1.10 or higher.\n## References\n- [GitHub Commit](https://github.com/mde/ejs/commit/e469741dca7df2eb400199e1cdb74621e3f89aa5)\n- [PoC](https://github.com/Grantzile/PoC-CVE-2024-33883)\n",
+      "id": "d8f74955-4490-8710-92c5-2efa29487d2a",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-EJS-6689533",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-EJS-6689533"
+        },
+        {
+          "name": "CWE-915",
+          "type": "cwe",
+          "value": "915"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/mde/ejs/commit/e469741dca7df2eb400199e1cdb74621e3f89aa5"
+        },
+        {
+          "url": "https://github.com/Grantzile/PoC-CVE-2024-33883"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "ejs"
+          },
+          "version": "1.0.0"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Improper Control of Dynamically-Managed Code Resources",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[`ejs`](https://www.npmjs.com/package/ejs) is a popular JavaScript templating engine.\nAffected versions of the package are vulnerable to _Cross-site Scripting_ by letting the attacker under certain conditions control and override the `filename` option causing it to render the value as is, without escaping it.\nYou can read more about this vulnerability on the [Snyk blog](https://snyk.io/blog/fixing-ejs-rce-vuln).\n\nThere's also a [Remote Code Execution](https://snyk.io/vuln/npm:ejs:20161128) & [Denial of Service](https://snyk.io/vuln/npm:ejs:20161130-1) vulnerabilities caused by the same behaviour.\n\n## Details\n`ejs` provides a few different options for you to render a template, two being very similar: `ejs.render()` and `ejs.renderFile()`. The only difference being that `render` expects a string to be used for the template and `renderFile` expects a path to a template file.\n\nBoth functions can be invoked in two ways. The first is calling them with `template`, `data`, and `options`:\n```js\nejs.render(str, data, options);\n\nejs.renderFile(filename, data, options, callback)\n```\nThe second way would be by calling only the `template` and `data`, while `ejs` lets the `options` be passed as part of the `data`:\n```js\nejs.render(str, dataAndOptions);\n\nejs.renderFile(filename, dataAndOptions, callback)\n```\n\nIf used with a variable list supplied by the user (e.g. by reading it from the URI with `qs` or equivalent), an attacker can control `ejs` options. This includes the `filename` option, which will be rendered as is when an error occurs during rendering. \n\n```js\nejs.renderFile('my-template', {filename:'<script>alert(1)</script>'}, callback);\n```\n\nThe [fix](https://github.com/mde/ejs/commit/49264e0037e313a0a3e033450b5c184112516d8f) introduced in version `2.5.3` blacklisted `root` options from options passed via the `data` object.\n\n## Disclosure Timeline\n- November 28th, 2016 - Reported the issue to package owner.\n- November 28th, 2016 - Issue acknowledged by package owner.\n- December 06th, 2016 - Issue fixed and version `2.5.5` released.\n\n## Remediation\nThe vulnerability can be resolved by either using the GitHub integration to [generate a pull-request](https://snyk.io/org/projects) from your dashboard or by running `snyk wizard` from the command-line interface.\nOtherwise, Upgrade `ejs` to version `2.5.5` or higher.\n\n## References\n- [Snyk Blog](https://snyk.io/blog/fixing-ejs-rce-vuln)\n- [Fix commit](https://github.com/mde/ejs/commit/49264e0037e313a0a3e033450b5c184112516d8f)\n",
+      "id": "47d08edf-9016-89b7-920e-8ad1da23be49",
+      "identifiers": [
+        {
+          "name": "npm:ejs:20161130",
+          "type": "hdf_requirement",
+          "value": "npm:ejs:20161130"
+        },
+        {
+          "name": "CWE-79",
+          "type": "cwe",
+          "value": "79"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/mde/ejs/commit/49264e0037e313a0a3e033450b5c184112516d8f"
+        },
+        {
+          "url": "https://snyk.io/blog/fixing-ejs-rce-vuln"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "ejs"
+          },
+          "version": "1.0.0"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Cross-site Scripting (XSS)",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[`ejs`](https://www.npmjs.com/package/ejs) is a popular JavaScript templating engine.\nAffected versions of the package are vulnerable to _Denial of Service_ by letting the attacker under certain conditions control and override the `localNames` option causing it to crash.\nYou can read more about this vulnerability on the [Snyk blog](https://snyk.io/blog/fixing-ejs-rce-vuln).\n\nThere's also a [Remote Code Execution](https://snyk.io/vuln/npm:ejs:20161128) & [Cross-site Scripting](https://snyk.io/vuln/npm:ejs:20161130) vulnerabilities caused by the same behaviour.\n\n## Details\n`ejs` provides a few different options for you to render a template, two being very similar: `ejs.render()` and `ejs.renderFile()`. The only difference being that `render` expects a string to be used for the template and `renderFile` expects a path to a template file.\n\nBoth functions can be invoked in two ways. The first is calling them with `template`, `data`, and `options`:\n```js\nejs.render(str, data, options);\n\nejs.renderFile(filename, data, options, callback)\n```\nThe second way would be by calling only the `template` and `data`, while `ejs` lets the `options` be passed as part of the `data`:\n```js\nejs.render(str, dataAndOptions);\n\nejs.renderFile(filename, dataAndOptions, callback)\n```\n\nIf used with a variable list supplied by the user (e.g. by reading it from the URI with `qs` or equivalent), an attacker can control `ejs` options. This includes the `localNames` option, which will cause the renderer to crash.\n\n```js\nejs.renderFile('my-template', {localNames:'try'}, callback);\n```\n\nThe [fix](https://github.com/mde/ejs/commit/49264e0037e313a0a3e033450b5c184112516d8f) introduced in version `2.5.3` blacklisted `root` options from options passed via the `data` object.\n\n## Disclosure Timeline\n- November 28th, 2016 - Reported the issue to package owner.\n- November 28th, 2016 - Issue acknowledged by package owner.\n- December 06th, 2016 - Issue fixed and version `2.5.5` released.\n\n## Remediation\nThe vulnerability can be resolved by either using the GitHub integration to [generate a pull-request](https://snyk.io/org/projects) from your dashboard or by running `snyk wizard` from the command-line interface.\nOtherwise, Upgrade `ejs` to version `2.5.5` or higher.\n\n## References\n- [Snyk Blog](https://snyk.io/blog/fixing-ejs-rce-vuln)\n- [Fix commit](https://github.com/mde/ejs/commit/49264e0037e313a0a3e033450b5c184112516d8f)\n",
+      "id": "3bcc4374-29e4-8f21-8e6e-4c3ec37a9a90",
+      "identifiers": [
+        {
+          "name": "npm:ejs:20161130-1",
+          "type": "hdf_requirement",
+          "value": "npm:ejs:20161130-1"
+        },
+        {
+          "name": "CWE-400",
+          "type": "cwe",
+          "value": "400"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/mde/ejs/commit/49264e0037e313a0a3e033450b5c184112516d8f"
+        },
+        {
+          "url": "https://snyk.io/blog/fixing-ejs-rce-vuln"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "ejs"
+          },
+          "version": "1.0.0"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Denial of Service (DoS)",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[express](https://github.com/expressjs/express) is a minimalist web framework.\n\nAffected versions of this package are vulnerable to Open Redirect due to the implementation of URL encoding using `encodeurl` before passing it to the `location` header. This can lead to unexpected evaluations of malformed URLs by common redirect allow list implementations in applications, allowing an attacker to bypass a properly implemented allow list and redirect users to malicious sites.\n## Remediation\nUpgrade `express` to version 4.19.2, 5.0.0-beta.3 or higher.\n## References\n- [Github Commit](https://github.com/expressjs/express/commit/0b746953c4bd8e377123527db11f9cd866e39f94)\n- [GitHub Commit](https://github.com/expressjs/express/commit/0867302ddbde0e9463d0564fea5861feb708c2dd)\n- [Github Issue](https://github.com/koajs/koa/issues/1800)\n- [GitHub PR](https://github.com/expressjs/express/pull/5551)\n",
+      "id": "fcecee11-bfee-8b77-b9a8-ae3387d451cc",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-EXPRESS-6474509",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-EXPRESS-6474509"
+        },
+        {
+          "name": "CWE-601",
+          "type": "cwe",
+          "value": "601"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/expressjs/express/commit/0b746953c4bd8e377123527db11f9cd866e39f94"
+        },
+        {
+          "url": "https://github.com/expressjs/express/commit/0867302ddbde0e9463d0564fea5861feb708c2dd"
+        },
+        {
+          "url": "https://github.com/koajs/koa/issues/1800"
+        },
+        {
+          "url": "https://github.com/expressjs/express/pull/5551"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "express"
+          },
+          "version": "4.12.4"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Open Redirect",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:L",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[express](https://github.com/expressjs/express) is a minimalist web framework.\n\nAffected versions of this package are vulnerable to Cross-site Scripting due to improper handling of user input in the `response.redirect` method. An attacker can execute arbitrary code by passing malicious input to this method.\r\n\r\n\r\n**Note**\r\n\r\nTo exploit this vulnerability, the following conditions are required:\r\n\r\n1) The attacker should be able to control the input to `response.redirect()`\r\n\r\n2) express must not redirect before the template appears\r\n\r\n3) the browser must not complete redirection before:\r\n\r\n4) the user must click on the link in the template\n## Remediation\nUpgrade `express` to version 4.20.0, 5.0.0 or higher.\n## References\n- [GitHub Commit](https://github.com/expressjs/express/commit/54271f69b511fea198471e6ff3400ab805d6b553)\n",
+      "id": "4eadc869-a1b3-8bfc-85d8-ca5a52bc95e6",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-EXPRESS-7926867",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-EXPRESS-7926867"
+        },
+        {
+          "name": "CWE-79",
+          "type": "cwe",
+          "value": "79"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/expressjs/express/commit/54271f69b511fea198471e6ff3400ab805d6b553"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "express"
+          },
+          "version": "4.12.4"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Cross-site Scripting",
+      "severity": "Medium"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:N/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\nAffected versions of this package are vulnerable to Predictable Value Range from Previous Values via the `boundary` value, which uses `Math.random()`. An attacker can manipulate HTTP request boundaries by exploiting predictable values, potentially leading to HTTP parameter pollution.\n## Remediation\nUpgrade `form-data` to version 2.5.4, 3.0.4, 4.0.4 or higher.\n## References\n- [GitHub Commit](https://github.com/form-data/form-data/commit/3d1723080e6577a66f17f163ecd345a21d8d0fd0)\n- [GitHub Commit](https://github.com/form-data/form-data/commit/b88316c94bb004323669cd3639dc8bb8262539eb)\n- [GitHub Commit](https://github.com/form-data/form-data/commit/c6ced61d4fae8f617ee2fd692133ed87baa5d0fd)\n- [POC](https://github.com/benweissmann/CVE-2025-7783-poc)\n- [Vulnerable Code](https://github.com/form-data/form-data/blob/426ba9ac440f95d1998dac9a5cd8d738043b048f/lib/form_data.js#L347)\n",
+      "id": "4be8f2e7-2827-88c2-8498-d68ac8068885",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-FORMDATA-10841150",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-FORMDATA-10841150"
+        },
+        {
+          "name": "CWE-343",
+          "type": "cwe",
+          "value": "343"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/form-data/form-data/commit/3d1723080e6577a66f17f163ecd345a21d8d0fd0"
+        },
+        {
+          "url": "https://github.com/form-data/form-data/commit/b88316c94bb004323669cd3639dc8bb8262539eb"
+        },
+        {
+          "url": "https://github.com/form-data/form-data/commit/c6ced61d4fae8f617ee2fd692133ed87baa5d0fd"
+        },
+        {
+          "url": "https://github.com/benweissmann/CVE-2025-7783-poc"
+        },
+        {
+          "url": "https://github.com/form-data/form-data/blob/426ba9ac440f95d1998dac9a5cd8d738043b048f/lib/form_data.js%23L347"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "form-data"
+          },
+          "version": "2.3.3"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Predictable Value Range from Previous Values",
+      "severity": "Critical"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:L/A:N/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[handlebars](https://www.npmjs.com/package/handlebars) is an extension to the Mustache templating language.\n\nAffected versions of this package are vulnerable to Prototype Pollution via the `resolvePartial` function. An attacker can inject malicious scripts into rendered output by polluting `Object.prototype` with a key matching a partial reference, causing unescaped content to be rendered.\r\n\r\n**Note:**\r\n\r\nThis is only exploitable if the attacker knows or can guess the name of a partial reference used in a template.\r\n\r\n## Workaround \r\n\r\nThis vulnerability can be mitigated by applying `Object.freeze(Object.prototype)` early in application startup or by using the runtime-only build, which reduces the attack surface.\n\n## Details\n\nPrototype Pollution is a vulnerability affecting JavaScript. Prototype Pollution refers to the ability to inject properties into existing JavaScript language construct prototypes, such as objects. JavaScript allows all Object attributes to be altered, including their magical attributes such as `__proto__`, `constructor` and `prototype`. An attacker manipulates these attributes to overwrite, or pollute, a JavaScript application object prototype of the base object by injecting other values.  Properties on the `Object.prototype` are then inherited by all the JavaScript objects through the prototype chain. When that happens, this leads to either denial of service by triggering JavaScript exceptions, or it tampers with the application source code to force the code path that the attacker injects, thereby leading to remote code execution.\n\nThere are two main ways in which the pollution of prototypes occurs:\n\n-   Unsafe `Object` recursive merge\n    \n-   Property definition by path\n    \n\n### Unsafe Object recursive merge\n\nThe logic of a vulnerable recursive merge function follows the following high-level model:\n```\nmerge (target, source)\n\n  foreach property of source\n\n    if property exists and is an object on both the target and the source\n\n      merge(target[property], source[property])\n\n    else\n\n      target[property] = source[property]\n```\n<br>  \n\nWhen the source object contains a property named `__proto__` defined with `Object.defineProperty()` , the condition that checks if the property exists and is an object on both the target and the source passes and the merge recurses with the target, being the prototype of `Object` and the source of `Object` as defined by the attacker. Properties are then copied on the `Object` prototype.\n\nClone operations are a special sub-class of unsafe recursive merges, which occur when a recursive merge is conducted on an empty object: `merge({},source)`.\n\n`lodash` and `Hoek` are examples of libraries susceptible to recursive merge attacks.\n\n### Property definition by path\n\nThere are a few JavaScript libraries that use an API to define property values on an object based on a given path. The function that is generally affected contains this signature: `theFunction(object, path, value)`\n\nIf the attacker can control the value of “path”, they can set this value to `__proto__.myValue`. `myValue` is then assigned to the prototype of the class of the object.\n\n## Types of attacks\n\nThere are a few methods by which Prototype Pollution can be manipulated:\n\n| Type |Origin  |Short description |\n|--|--|--|\n| **Denial of service (DoS)**|Client  |This is the most likely attack. <br>DoS occurs when `Object` holds generic functions that are implicitly called for various operations (for example, `toString` and `valueOf`). <br> The attacker pollutes `Object.prototype.someattr` and alters its state to an unexpected value such as `Int` or `Object`. In this case, the code fails and is likely to cause a denial of service.  <br>**For example:** if an attacker pollutes `Object.prototype.toString` by defining it as an integer, if the codebase at any point was reliant on `someobject.toString()` it would fail. |\n |**Remote Code Execution**|Client|Remote code execution is generally only possible in cases where the codebase evaluates a specific attribute of an object, and then executes that evaluation.<br>**For example:** `eval(someobject.someattr)`. In this case, if the attacker pollutes `Object.prototype.someattr` they are likely to be able to leverage this in order to execute code.|\n|**Property Injection**|Client|The attacker pollutes properties that the codebase relies on for their informative value, including security properties such as cookies or tokens.<br>  **For example:** if a codebase checks privileges for `someuser.isAdmin`, then when the attacker pollutes `Object.prototype.isAdmin` and sets it to equal `true`, they can then achieve admin privileges.|\n\n## Affected environments\n\nThe following environments are susceptible to a Prototype Pollution attack:\n\n-   Application server\n    \n-   Web server\n\n-   Web browser\n    \n\n## How to prevent\n\n1.  Freeze the prototype— use `Object.freeze (Object.prototype)`.\n    \n2.  Require schema validation of JSON input.\n    \n3.  Avoid using unsafe recursive merge functions.\n    \n4.  Consider using objects without prototypes (for example, `Object.create(null)`), breaking the prototype chain and preventing pollution.\n    \n5.  As a best practice use `Map` instead of `Object`.\n\n### For more information on this vulnerability type:\n\n[Arteau, Olivier. “JavaScript prototype pollution attack in NodeJS application.” GitHub, 26 May 2018](https://github.com/HoLyVieR/prototype-pollution-nsec18/blob/master/paper/JavaScript_prototype_pollution_attack_in_NodeJS.pdf)\n\n## Remediation\nUpgrade `handlebars` to version 4.7.9 or higher.\n## References\n- [GitHub Advisory](https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-2qvq-rjwj-gvw9)\n- [GitHub Commit](https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2)\n- [GitHub Release](https://github.com/handlebars-lang/handlebars.js/releases/tag/v4.7.9)\n",
+      "id": "fcad9d7c-7296-85f5-8ed7-573191fca2a5",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HANDLEBARS-15789775",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HANDLEBARS-15789775"
+        },
+        {
+          "name": "CWE-1321",
+          "type": "cwe",
+          "value": "1321"
+        },
+        {
+          "name": "CWE-79",
+          "type": "cwe",
+          "value": "79"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-2qvq-rjwj-gvw9"
+        },
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2"
+        },
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/releases/tag/v4.7.9"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "handlebars"
+          },
+          "version": "4.0.14"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Prototype Pollution",
+      "severity": "Low"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[handlebars](https://www.npmjs.com/package/handlebars) is an extension to the Mustache templating language.\n\nAffected versions of this package are vulnerable to Access of Resource Using Incompatible Type ('Type Confusion') via manipulation of the `@partial-block` variable in the template data context. An attacker can execute arbitrary JavaScript code on the server by overwriting `@partial-block` with a crafted Handlebars AST and triggering its evaluation through a subsequent invocation. \r\n\r\n**Note:** This is only exploitable if helpers that accept arbitrary objects are registered and allow mutation of the data context. \r\n\r\n## Workaround\r\nThis vulnerability can be mitigated by using the runtime-only build `require('handlebars/runtime')`, auditing registered helpers to prevent writing arbitrary values to context objects, and avoiding registration of helpers from third-party packages in contexts where templates or context data can be influenced by untrusted input.\n## Remediation\nUpgrade `handlebars` to version 4.7.9 or higher.\n## References\n- [GitHub Advisory](https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-3mfm-83xf-c92r)\n- [GitHub Commit](https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2)\n",
+      "id": "aea6cbb8-672a-8e49-a628-0839e32150e2",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HANDLEBARS-15803082",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HANDLEBARS-15803082"
+        },
+        {
+          "name": "CWE-1336",
+          "type": "cwe",
+          "value": "1336"
+        },
+        {
+          "name": "CWE-843",
+          "type": "cwe",
+          "value": "843"
+        },
+        {
+          "name": "CWE-94",
+          "type": "cwe",
+          "value": "94"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-3mfm-83xf-c92r"
+        },
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "handlebars"
+          },
+          "version": "4.0.14"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Access of Resource Using Incompatible Type ('Type Confusion')",
+      "severity": "Critical"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[handlebars](https://www.npmjs.com/package/handlebars) is an extension to the Mustache templating language.\n\nAffected versions of this package are vulnerable to Access of Resource Using Incompatible Type ('Type Confusion') via the `compile` function. An attacker can execute arbitrary code by supplying a crafted Abstract Syntax Tree (AST) object with a malicious `NumberLiteral` value, which is emitted directly into generated JavaScript code without proper sanitization. \r\n\r\n**Note:** This allows the attacker to inject and run arbitrary commands on the server. This is only exploitable if user-controlled JSON is deserialized and passed directly to the `compile` function. \r\n\r\n## Workaround\r\nThis vulnerability can be mitigated by validating that the input to the `compile` function is always a string and not a plain object or JSON-deserialized value, or by using the runtime-only build where `compile` is unavailable.\n## Remediation\nUpgrade `handlebars` to version 4.7.9 or higher.\n## References\n- [GitHub Commit](https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2)\n- [Maintainer's Advisory](https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-2w6w-674q-4c4q)\n",
+      "id": "2a9dfc2b-b1b4-8974-b597-5ab75d32c39c",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HANDLEBARS-15803084",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HANDLEBARS-15803084"
+        },
+        {
+          "name": "CWE-1321",
+          "type": "cwe",
+          "value": "1321"
+        },
+        {
+          "name": "CWE-843",
+          "type": "cwe",
+          "value": "843"
+        },
+        {
+          "name": "CWE-94",
+          "type": "cwe",
+          "value": "94"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2"
+        },
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-2w6w-674q-4c4q"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "handlebars"
+          },
+          "version": "4.0.14"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Access of Resource Using Incompatible Type ('Type Confusion')",
+      "severity": "Critical"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n[handlebars](https://www.npmjs.com/package/handlebars) is an extension to the Mustache templating language.\n\nAffected versions of this package are vulnerable to Access of Resource Using Incompatible Type ('Type Confusion') via the `resolvePartial` and `invokePartial` functions. An attacker can execute arbitrary code on the server by supplying a crafted object as a dynamic partial in the template context, which is then compiled and executed as JavaScript. \r\n\r\n**Note:** This is only exploitable if the template uses dynamic partial lookups and the attacker can control the context property used for the lookup.\r\n\r\n## Workaround \r\nThis vulnerability can be mitigated by using the runtime-only build `require('handlebars/runtime')`, sanitizing context data to prevent non-primitive objects from being passed to dynamic partials, or avoiding dynamic partial lookups when context data is user-controlled.\n## Remediation\nUpgrade `handlebars` to version 4.7.9 or higher.\n## References\n- [GitHub Advisory](https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-xhpv-hc6g-r9c6)\n- [GitHub Commit](https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2)\n",
+      "id": "74f26fd6-33ad-8b98-88f0-49a37cdeb41e",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-HANDLEBARS-15803086",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-HANDLEBARS-15803086"
+        },
+        {
+          "name": "CWE-843",
+          "type": "cwe",
+          "value": "843"
+        },
+        {
+          "name": "CWE-94",
+          "type": "cwe",
+          "value": "94"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/security/advisories/GHSA-xhpv-hc6g-r9c6"
+        },
+        {
+          "url": "https://github.com/handlebars-lang/handlebars.js/commit/68d8df5a88e0a26fe9e6084c5c6aaebe67b07da2"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "handlebars"
+          },
+          "version": "4.0.14"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Access of Resource Using Incompatible Type ('Type Confusion')",
+      "severity": "Critical"
+    },
+    {
+      "cvss_vectors": [
+        {
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:H/E:P",
+          "vendor": "unknown"
+        }
+      ],
+      "description": "## Overview\n\nAffected versions of this package are vulnerable to Function Call With Incorrect Argument Type due to missing type checks in the `update` function in the `hash.js` file. An attacker can manipulate input data by supplying crafted data that causes a hash rewind and unintended data processing.\n## PoC\n``` js\r\nconst forgeHash = (data, payload) => JSON.stringify([payload, { length: -payload.length}, [...data]])\r\n\r\nconst sha = require('sha.js')\r\nconst { randomBytes } = require('crypto')\r\n\r\nconst sha256 = (...messages) => {\r\n  const hash = sha('sha256')\r\n  messages.forEach((m) => hash.update(m))\r\n  return hash.digest('hex')\r\n}\r\n\r\nconst validMessage = [randomBytes(32), randomBytes(32), randomBytes(32)] // whatever\r\n\r\nconst payload = forgeHash(Buffer.concat(validMessage), 'Hashed input means safe')\r\nconst receivedMessage = JSON.parse(payload) // e.g. over network, whatever\r\n\r\nconsole.log(sha256(...validMessage))\r\nconsole.log(sha256(...receivedMessage))\r\nconsole.log(receivedMessage[0])\r\n```\n## Remediation\nUpgrade `sha.js` to version 2.4.12 or higher.\n## References\n- [GitHub Commit](https://github.com/browserify/sha.js/commit/f2a258e9f2d0fcd113bfbaa49706e1ac0d979ba5)\n- [GitHub PR](https://github.com/browserify/sha.js/pull/78)\n",
+      "id": "87c63b29-9f6f-80f6-ac0c-04ecf247cb22",
+      "identifiers": [
+        {
+          "name": "SNYK-JS-SHAJS-12089400",
+          "type": "hdf_requirement",
+          "value": "SNYK-JS-SHAJS-12089400"
+        },
+        {
+          "name": "CWE-686",
+          "type": "cwe",
+          "value": "686"
+        }
+      ],
+      "links": [
+        {
+          "url": "https://github.com/browserify/sha.js/commit/f2a258e9f2d0fcd113bfbaa49706e1ac0d979ba5"
+        },
+        {
+          "url": "https://github.com/browserify/sha.js/pull/78"
+        }
+      ],
+      "location": {
+        "dependency": {
+          "package": {
+            "name": "sha.js"
+          },
+          "version": "2.4.11"
+        },
+        "file": "package-lock.json"
+      },
+      "name": "Function Call With Incorrect Argument Type",
+      "severity": "Critical"
+    }
+  ]
+}

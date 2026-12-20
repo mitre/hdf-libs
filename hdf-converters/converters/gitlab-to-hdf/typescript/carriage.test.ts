@@ -51,8 +51,8 @@ describe('affectedPackages', () => {
     );
     const reqs = (await convert(input)).baselines[0]!.requirements;
     expect(reqs.map((r) => r.affectedPackages)).toEqual([
-      [{ name: 'debug', version: '1.0.5', ecosystem: 'npm' }],
-      [{ name: 'rack', version: '2.0.1', ecosystem: 'gem' }],
+      [{ name: 'debug', version: '1.0.5', ecosystem: 'npm', locations: [{ path: 'web/yarn.lock', context: 'sourceTree' }] }],
+      [{ name: 'rack', version: '2.0.1', ecosystem: 'gem', locations: [{ path: 'api/Gemfile.lock', context: 'sourceTree' }] }],
       undefined,
       undefined,
     ]);

@@ -25,6 +25,8 @@ type SnykReport struct {
 	Summary         string     `json:"summary"`
 	ProjectName     string     `json:"projectName"`
 	Path            string     `json:"path"`
+	// DisplayTargetFile is the manifest or lockfile the project was resolved from.
+	DisplayTargetFile string `json:"displayTargetFile"`
 }
 
 // SnykVuln represents a single vulnerability entry from Snyk output. Structured
@@ -243,7 +245,8 @@ func formatUpgradePath(path []interface{}) string {
 
 // buildRequirement converts a group of vulnerabilities sharing an ID into one
 // EvaluatedRequirement with multiple results.
-func buildRequirement(vulnID string, vulns []SnykVuln, now time.Time, packageManager string) hdf.EvaluatedRequirement {
+func buildRequirement(vulnID string, vulns []SnykVuln, now time.Time, report *SnykReport) hdf.EvaluatedRequirement {
+	packageManager := report.PackageManager
 	rep := vulns[0]
 
 	nist := shared.MapCWEToNIST(rep.Identifiers.CWE, shared.DefaultStaticAnalysisNIST)
@@ -320,6 +323,9 @@ func buildRequirement(vulnID string, vulns []SnykVuln, now time.Time, packageMan
 			Purl:           synthesizeSnykPurl(ecosystem, name, rep.Version),
 			FixedInVersion: fixed,
 		}); pkg != nil {
+			if report.DisplayTargetFile != "" {
+				pkg.Locations = []hdf.PackageLocation{{Path: report.DisplayTargetFile, Context: hdf.SourceTree}}
+			}
 			req.AffectedPackages = []hdf.AffectedPackage{*pkg}
 		}
 	}
@@ -331,7 +337,7 @@ func convertSingleProject(report SnykReport, checksum *hdf.Checksum, now time.Ti
 	order, groups := groupByID(report.Vulnerabilities)
 	requirements := make([]hdf.EvaluatedRequirement, len(order))
 	for i, vulnID := range order {
-		requirements[i] = buildRequirement(vulnID, groups[vulnID], now, report.PackageManager)
+		requirements[i] = buildRequirement(vulnID, groups[vulnID], now, &report)
 	}
 
 	if len(requirements) == 0 {

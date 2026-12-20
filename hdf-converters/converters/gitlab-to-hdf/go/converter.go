@@ -136,7 +136,7 @@ func scanTypeToTargetType(scanType string) hdf.TargetType {
 	case "dast":
 		return hdf.Application
 	case "container_scanning":
-		return hdf.ContainerImage
+		return hdf.TargetTypeContainerImage
 	default:
 		return hdf.Repository
 	}
