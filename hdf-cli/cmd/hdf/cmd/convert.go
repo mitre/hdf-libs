@@ -277,7 +277,8 @@ version, 15.0.7 by default):
   --to gitlab-container-scanning writes one finding per affected package with a
   version, on the document's containerImage component (with several, the one whose
   baselineRefs names the baseline) and its osName:osVersion. A finding with no
-  image, operating system or package version is counted in a warning, not written.
+  image or no one image for its baseline, no operating system, no affected package,
+  or a package with no version is counted in a warning, not written.
   --to gitlab-sast and --to gitlab-codequality write each location as a path from
   the repository root, which is all GitLab can link: --project-root (default
   $CI_PROJECT_DIR) is the checkout an absolute path or file: URI is made relative to.

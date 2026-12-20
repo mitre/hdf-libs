@@ -9,6 +9,7 @@ import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import {
   DEFAULT_VERSION,
   VERSIONS,
+  buildCodeQuality,
   buildReport,
   checkCodeQuality,
   exportCodeQuality,
@@ -1111,6 +1112,27 @@ describe('Code Quality', () => {
     );
   });
 
+  // As SAST counts: skip reasons first, then the override, once per distinct place.
+  it.each<[string, Obj, Record<string, number>]>([
+    [
+      'two distinct places',
+      { results: failedWith('a', 'a'), tags: carriedAt({ ref: 'x.go', region: { startLine: 1 } }, { ref: 'x.go', region: { startLine: 2 } }) },
+      { 'a waiver in force': 2 },
+    ],
+    ['an exact repeat', at('x.go\nx.go', 1), { 'a waiver in force': 1 }],
+    ['no file', { sourceLocation: undefined }, { 'no file': 1 }],
+  ])('counts a cleared requirement once per distinct place: %s', async (_name, extra, want) => {
+    const waived = failed('WAIVED', {
+      ...extra,
+      statusOverrides: [
+        { type: 'waiver', status: 'passed', reason: 'accepted', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+      ],
+    });
+    const report = await buildCodeQuality(JSON.stringify(results(waived)), CONVERTER, {});
+    expect(report.issues).toEqual([]);
+    expect(report.skipped).toEqual(want);
+  });
+
   it('writes every baseline, or the one named', async () => {
     const document = doc(baseline('site-a', failed('A')), baseline('site-b', failed('B')));
     expect(await issuesOf(document)).toHaveLength(2);
@@ -1363,4 +1385,12 @@ it('writes a failure an override leaves in place at the effective impact', async
   const v = await vulns('sast', results(poam));
   expect(v.map((x) => x.severity)).toEqual(['Critical']);
   expect(v[0]).not.toHaveProperty('flags');
+});
+
+// Mirrors Go's TestSAST_ProjectRootSlashHoldsEveryAbsolutePath.
+it('reads a project root of / as holding every absolute path, with no warning', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const v = await vulns('sast', results(failed('R', at('/main.tf', 5))), { projectRoot: '/' });
+  expect((v[0]?.location as Obj).file).toBe('main.tf');
+  expect(warn).not.toHaveBeenCalled();
 });

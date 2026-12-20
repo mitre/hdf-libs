@@ -130,11 +130,33 @@ describe('Container Scanning', () => {
     expect(skipped).toEqual({ [SKIP_NO_PACKAGE_VERSION]: 1, [SKIP_NO_PACKAGE]: 1 });
   });
 
+  it('skips and counts a package with a name but no version', async () => {
+    const nameOnly = { name: 'perl', ecosystem: 'generic' };
+    const { found, skipped } = await build(withImages(results(failed('R', packages(pkg('glibc', '2.24'), nameOnly))), image('img', 'debian', '9')));
+    expect(found).toHaveLength(1);
+    expect(dependencyOf(found[0])).toEqual({ package: { name: 'glibc' }, version: '2.24' });
+    expect(skipped).toEqual({ [SKIP_NO_PACKAGE_VERSION]: 1 });
+  });
+
   it('names a package by its purl and writes a repeat once', async () => {
     const purl = { purl: 'pkg:deb/debian/glibc@2.24?distro=debian-9' };
     const { found } = await build(withImages(results(failed('R', packages(purl, purl))), image('img', 'debian', '9')));
     expect(found).toHaveLength(1);
-    expect(dependencyOf(found[0])).toEqual({ package: { name: 'debian/glibc' }, version: '2.24' });
+    expect(dependencyOf(found[0])).toEqual({ package: { name: 'glibc' }, version: '2.24' });
+  });
+
+  it.each([
+    ['pkg:apk/alpine/apk-tools@2.10.4-r3?arch=x86_64', 'apk-tools'],
+    ['pkg:deb/debian/glibc@2.24', 'glibc'],
+    ['pkg:rpm/redhat/openssl@1.1.1k', 'openssl'],
+    ['pkg:RPM/redhat/curl@7.61.1', 'curl'],
+    ['pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1', 'org.apache.logging.log4j/log4j-core'],
+    ['pkg:npm/%40babel/core@7.0.0', '@babel/core'],
+    ['pkg:apk/busybox@1.31.1', 'busybox'],
+  ])('names %s as %s: an operating-system purl drops its namespace', async (purl, want) => {
+    const { found } = await build(withImages(results(failed('R', packages({ purl }))), image('img', 'alpine', '3.11.3')));
+    expect(found).toHaveLength(1);
+    expect((dependencyOf(found[0]).package as Obj).name).toBe(want);
   });
 
   it('restores a GitLab Container Scanning record\'s own location', async () => {

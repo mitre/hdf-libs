@@ -124,6 +124,19 @@ func TestContainer_PackageWithNoVersionOrNoPackageSkipped(t *testing.T) {
 	assert.Equal(t, map[string]int{SkipNoPackageVersion: 1, SkipNoPackage: 1}, skipped)
 }
 
+// A package with a name but no version is skipped and counted, not written
+// with an empty version.
+func TestContainer_PackageWithANameButNoVersionSkipped(t *testing.T) {
+	eco := hdf.Generic
+	nameOnly := hdf.AffectedPackage{Name: ptr("perl"), Ecosystem: &eco}
+	doc := withImages(testhdf.Results(failed("R", withPackages(pkgOf("glibc", "2.24"), nameOnly))),
+		containerImage("img", "debian", "9"))
+	found, skipped := buildContainer(t, doc)
+	require.Len(t, found, 1)
+	assert.Equal(t, "glibc", locationOf(found[0])["dependency"].(map[string]any)["package"].(map[string]any)["name"])
+	assert.Equal(t, map[string]int{SkipNoPackageVersion: 1}, skipped)
+}
+
 // A purl names the package, as for every security report; the same package
 // twice is one finding.
 func TestContainer_PurlNamesThePackageRepeatsWrittenOnce(t *testing.T) {
@@ -131,7 +144,29 @@ func TestContainer_PurlNamesThePackageRepeatsWrittenOnce(t *testing.T) {
 	doc := withImages(testhdf.Results(failed("R", withPackages(purl, purl))), containerImage("img", "debian", "9"))
 	found, _ := buildContainer(t, doc)
 	require.Len(t, found, 1)
-	assert.Equal(t, map[string]any{"package": map[string]any{"name": "debian/glibc"}, "version": "2.24"}, locationOf(found[0])["dependency"])
+	assert.Equal(t, map[string]any{"package": map[string]any{"name": "glibc"}, "version": "2.24"}, locationOf(found[0])["dependency"])
+}
+
+// An operating-system purl (apk, deb, rpm) names the package without its
+// namespace, as GitLab's own report writes glibc; other types keep it.
+func TestContainer_OperatingSystemPurlDropsTheNamespace(t *testing.T) {
+	for purl, want := range map[string]string{
+		"pkg:apk/alpine/apk-tools@2.10.4-r3?arch=x86_64":       "apk-tools",
+		"pkg:deb/debian/glibc@2.24":                            "glibc",
+		"pkg:rpm/redhat/openssl@1.1.1k":                        "openssl",
+		"pkg:RPM/redhat/curl@7.61.1":                           "curl",
+		"pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1": "org.apache.logging.log4j/log4j-core",
+		"pkg:npm/%40babel/core@7.0.0":                          "@babel/core",
+		"pkg:apk/busybox@1.31.1":                               "busybox",
+	} {
+		t.Run(purl, func(t *testing.T) {
+			p := hdf.AffectedPackage{Purl: ptr(purl)}
+			doc := withImages(testhdf.Results(failed("R", withPackages(p))), containerImage("img", "alpine", "3.11.3"))
+			found, _ := buildContainer(t, doc)
+			require.Len(t, found, 1)
+			assert.Equal(t, want, locationOf(found[0])["dependency"].(map[string]any)["package"].(map[string]any)["name"])
+		})
+	}
 }
 
 const containerRecord = `{"id":"c1","identifiers":[{"type":"cve","name":"CVE-1","value":"CVE-1"}],"severity":"High",` +

@@ -42,7 +42,7 @@ func TestConvert_ImageAndOperatingSystemFromTheOnlyContainerImage(t *testing.T) 
 		assert.Equal(t, "alpine:3.11.3", loc["operating_system"])
 	}
 	// Grype/CVE-2021-36159's package is pkg:apk/alpine/apk-tools@2.10.4-r3.
-	assert.Equal(t, map[string]any{"package": map[string]any{"name": "alpine/apk-tools"}, "version": "2.10.4-r3"},
+	assert.Equal(t, map[string]any{"package": map[string]any{"name": "apk-tools"}, "version": "2.10.4-r3"},
 		vulns[0]["location"].(map[string]any)["dependency"])
 }
 
