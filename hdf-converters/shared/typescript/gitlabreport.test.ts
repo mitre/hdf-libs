@@ -9,6 +9,7 @@ import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import {
   DEFAULT_VERSION,
   VERSIONS,
+  buildCodeQuality,
   buildReport,
   checkCodeQuality,
   exportCodeQuality,
@@ -1109,6 +1110,27 @@ describe('Code Quality', () => {
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a falsePositive in force, 1 with a waiver in force'
     );
+  });
+
+  // As SAST counts: skip reasons first, then the override, once per distinct place.
+  it.each<[string, Obj, Record<string, number>]>([
+    [
+      'two distinct places',
+      { results: failedWith('a', 'a'), tags: carriedAt({ ref: 'x.go', region: { startLine: 1 } }, { ref: 'x.go', region: { startLine: 2 } }) },
+      { 'a waiver in force': 2 },
+    ],
+    ['an exact repeat', at('x.go\nx.go', 1), { 'a waiver in force': 1 }],
+    ['no file', { sourceLocation: undefined }, { 'no file': 1 }],
+  ])('counts a cleared requirement once per distinct place: %s', async (_name, extra, want) => {
+    const waived = failed('WAIVED', {
+      ...extra,
+      statusOverrides: [
+        { type: 'waiver', status: 'passed', reason: 'accepted', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+      ],
+    });
+    const report = await buildCodeQuality(JSON.stringify(results(waived)), CONVERTER, {});
+    expect(report.issues).toEqual([]);
+    expect(report.skipped).toEqual(want);
   });
 
   it('writes every baseline, or the one named', async () => {
