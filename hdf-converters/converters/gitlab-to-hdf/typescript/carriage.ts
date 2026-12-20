@@ -4,7 +4,7 @@
  * in extensions.passthrough.gitlab, and a requirement hdf-to-gitlab-* carried in
  * details["hdf"]. Mirrors go/carriage.go.
  */
-import { Ecosystem, type AffectedPackage, type EvaluatedRequirement, type Extensions } from '@mitre/hdf-schema';
+import { Ecosystem, TargetType, type AffectedPackage, type Component, type EvaluatedRequirement, type Extensions } from '@mitre/hdf-schema';
 import { validateResults } from '@mitre/hdf-validators';
 import { emitConverterWarning, parseHdf } from '../../../shared/typescript/converterutil.js';
 import ecosystems from '../go/ecosystems.json';
@@ -167,4 +167,29 @@ export class DroppedOverrides {
         'a report is untrusted, and an override belongs in an HDF amendments document; --trust-report-overrides keeps them'
     );
   }
+}
+
+/**
+ * A Container Scanning report's images, one containerImage each in the order
+ * first named, with osName and osVersion when every finding on the image names
+ * one name:version operating system. Mirrors Go's imageComponents.
+ */
+export function imageComponents(scanType: string, locations: ReadonlyArray<{ image?: string; operating_system?: string } | undefined>): Component[] {
+  if (scanType !== 'container_scanning') return [];
+  const systems = new Map<string, Set<string>>();
+  for (const loc of locations) {
+    if (!loc?.image) continue;
+    const seen = systems.get(loc.image) ?? new Set<string>();
+    seen.add(loc.operating_system ?? '');
+    systems.set(loc.image, seen);
+  }
+  return [...systems].map(([name, seen]) => {
+    const component: Component = { name, type: TargetType.ContainerImage };
+    const parts = seen.size === 1 ? [...seen][0]!.split(':') : [];
+    if (parts.length === 2 && parts[0] !== '' && parts[1] !== '') {
+      component.osName = parts[0];
+      component.osVersion = parts[1];
+    }
+    return component;
+  });
 }

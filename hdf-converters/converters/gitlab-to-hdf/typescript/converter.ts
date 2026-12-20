@@ -21,7 +21,7 @@ import {
 } from '@mitre/hdf-mappings';
 import {parseJSON, parseTimestamp} from '@mitre/hdf-utilities';
 import {buildJsonRawSourceRecord, parseJSONPreservingNumbers} from '../../../shared/typescript/exportmap.js';
-import {type CarriedDetails, CarriagePlan, DroppedOverrides, ReportCarriage, carriedRequirement} from './carriage.js';
+import {type CarriedDetails, CarriagePlan, DroppedOverrides, ReportCarriage, carriedRequirement, imageComponents} from './carriage.js';
 import {buildNoFindingsRequirement, ensureDefaultDescription, inputChecksum, buildNistCciTags, deriveControlTypeFromTags, limitArray, markUnratedSeverity, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
 
 // --- GitLab Security Report input types ---
@@ -432,10 +432,9 @@ export async function convertGitlabToHdf(input: string, converterVersion = '1.0.
     tool.version = meta.scannerVersion;
   }
 
-  // Build components based on scan type
   dropped.warn();
-  const components: Component[] = [];
-  components.push({name: meta.scannerName, type: scanTypeToTargetType(meta.scanType)});
+  const components: Component[] = imageComponents(meta.scanType, limitedVulns.map((v) => v.location));
+  if (components.length === 0) components.push({name: meta.scannerName, type: scanTypeToTargetType(meta.scanType)});
 
   const hdf: HDFResults = {
     baselines: [baseline],

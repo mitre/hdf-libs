@@ -462,8 +462,9 @@ func ConvertGitlabToHDFWithOptions(input []byte, converterVersion string, opts O
 		ResultsChecksum: resultsChecksum,
 	}
 
-	targets := []hdf.Component{
-		{Name: meta.scannerName, Type: scanTypeToTargetType(meta.scanType)},
+	targets := imageComponents(meta.scanType, limitedVulns)
+	if len(targets) == 0 {
+		targets = []hdf.Component{{Name: meta.scannerName, Type: scanTypeToTargetType(meta.scanType)}}
 	}
 	dropped.warn()
 

@@ -213,3 +213,48 @@ func (d droppedOverrides) warn() {
 		"a report is untrusted, and an override belongs in an HDF amendments document; --trust-report-overrides keeps them",
 		strings.Join(names, ", "), d.requirements)
 }
+
+// imageComponents are a Container Scanning report's images, one containerImage
+// each in the order first named, with osName and osVersion when every finding on
+// the image names one name:version operating system, the form GitLab writes.
+func imageComponents(scanType string, vulns []GitLabVulnerability) []hdf.Component {
+	if scanType != "container_scanning" {
+		return nil
+	}
+	var order []string
+	systems := map[string]map[string]bool{}
+	for _, v := range vulns {
+		if v.Location == nil || v.Location.Image == "" {
+			continue
+		}
+		image := v.Location.Image
+		if systems[image] == nil {
+			order = append(order, image)
+			systems[image] = map[string]bool{}
+		}
+		systems[image][v.Location.OperatingSystem] = true
+	}
+	components := make([]hdf.Component, 0, len(order))
+	for _, image := range order {
+		c := hdf.Component{Name: image, Type: hdf.ContainerImage}
+		if osName, osVersion, ok := operatingSystem(systems[image]); ok {
+			c.OSName, c.OSVersion = &osName, &osVersion
+		}
+		components = append(components, c)
+	}
+	return components
+}
+
+// operatingSystem is the one name:version every finding on an image names.
+func operatingSystem(systems map[string]bool) (string, string, bool) {
+	if len(systems) != 1 {
+		return "", "", false
+	}
+	for system := range systems {
+		parts := strings.Split(system, ":")
+		if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+			return parts[0], parts[1], true
+		}
+	}
+	return "", "", false
+}
