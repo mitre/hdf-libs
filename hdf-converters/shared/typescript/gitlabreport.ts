@@ -421,12 +421,19 @@ function repoFile(ref: string, refsAreFiles: boolean, root: string): { file: str
     return { reason: SKIP_NOT_A_FILE };
   }
   if (!path.startsWith('/')) return { file: path, moved: false };
+  return underRoot(path, root) ?? { reason: SKIP_NOT_A_FILE };
+}
+
+/** An absolute path made relative to root, or repo-relative and moved. Mirrors Go. */
+function underRoot(path: string, root: string): { file: string; moved: boolean } | undefined {
+  const rel = path.replace(/^\/+/, '');
+  if (rel === '') return undefined;
   const base = trimTrailingSlashes(root);
+  if (root !== '' && base === '') return { file: rel, moved: false };
   if (base !== '' && path.startsWith(`${base}/`) && path.length > base.length + 1) {
     return { file: path.slice(base.length + 1), moved: false };
   }
-  const rel = path.replace(/^\/+/, '');
-  return rel === '' ? { reason: SKIP_NOT_A_FILE } : { file: rel, moved: true };
+  return { file: rel, moved: true };
 }
 
 /** A file URI's decoded path after its scheme, for an empty or localhost authority. */
