@@ -166,10 +166,17 @@ describe('what is written', () => {
     expect(v.map((x) => x.name)).toEqual(['R']);
   });
 
-  const overridden = (id: string, type: string, status: string, reason: string): EvaluatedRequirement =>
+  const overridden = (id: string, type: string, status: string | undefined, reason: string): EvaluatedRequirement =>
     failed(id, {
       statusOverrides: [
-        { type, status, reason, appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+        {
+          type,
+          ...(status === undefined ? {} : { status }),
+          reason,
+          appliedAt: '2020-01-01T00:00:00Z',
+          expiresAt: FAR_FUTURE,
+          appliedBy: { type: 'simple', identifier: 'test' },
+        },
       ],
     });
 
@@ -182,15 +189,15 @@ describe('what is written', () => {
         overridden('WAIVED', 'waiver', 'passed', 'accepted'),
         overridden('ATTESTED', 'attestation', 'passed', 'checked by hand'),
         overridden('INHERITED', 'inherited', 'passed', 'provider control'),
-        overridden('OPREQ', 'operationalRequirement', 'notApplicable', 'needed'),
+        overridden('OPREQ', 'operationalRequirement', undefined, 'needed'),
         overridden('POAM', 'poam', 'failed', 'fix scheduled')
       )
     );
-    expect(v.map((x) => x.name)).toEqual(['FP', 'POAM']);
+    expect(v.map((x) => x.name)).toEqual(['FP', 'OPREQ', 'POAM']);
     expect(v[0]!.flags).toEqual([{ type: 'flagged-as-likely-false-positive', origin: 'hdf', description: 'the input is a constant' }]);
-    expect(v[1]).not.toHaveProperty('flags');
+    expect(v[2]).not.toHaveProperty('flags');
     expect(warn).toHaveBeenCalledWith(
-      'WARNING: hdf-to-gitlab-test: 4 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force, 1 with an operationalRequirement in force'
+      'WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force'
     );
   });
 
@@ -577,26 +584,29 @@ describe('behaviours pinned after mutation testing', () => {
     expect(((out.scan as Obj).analyzer as Obj).version).toBe('unknown');
   });
 
+  // The GitLab-origin case is the one a missing raw gate would write, from its record.
   it('writes nothing for a requirement only an override failed (ADR-0027 Decision 2)', async () => {
-    const overridden = failed(
-      'R',
-      {
-        statusOverrides: [
-          {
-            type: 'operationalRequirement',
-            status: 'failed',
-            reason: 'policy',
-            appliedAt: '2020-01-01T00:00:00Z',
-            expiresAt: FAR_FUTURE,
-            appliedBy: { type: 'simple', identifier: 'test' },
-          },
-        ],
-      },
-      { status: 'passed' }
-    );
-    const built = await buildReport(JSON.stringify(results(overridden)), 'sast', CONVERTER, '', {}, sast1507);
-    expect(built.document.vulnerabilities).toEqual([]);
-    expect(built.skipped).toEqual({});
+    const failedByPoam = {
+      statusOverrides: [
+        {
+          type: 'poam',
+          status: 'failed',
+          reason: 'tracked as a POA&M item',
+          appliedAt: '2020-01-01T00:00:00Z',
+          expiresAt: FAR_FUTURE,
+          appliedBy: { type: 'simple', identifier: 'test' },
+        },
+      ],
+    };
+    const lowOrigin = '{"id":"o","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';
+    for (const document of [
+      results(failed('R', failedByPoam, { status: 'passed' })),
+      fromGitLab('sast', record(lowOrigin)(failed('R', failedByPoam, { status: 'passed' }))),
+    ]) {
+      const built = await buildReport(JSON.stringify(document), 'sast', CONVERTER, '', {}, sast1507);
+      expect(built.document.vulnerabilities).toEqual([]);
+      expect(built.skipped).toEqual({});
+    }
   });
 
   it("applies a form's length bounds, not only its pattern", async () => {
@@ -1084,6 +1094,21 @@ describe('Code Quality', () => {
   it('writes one issue per path a ref joins with newlines', async () => {
     const got = await issuesOf(results(failed('R', at('BlabController.java\nIgnoreCommand.java\nIgnoreCommand.java', 9))));
     expect(got.map((i) => (i.location as Obj).path)).toEqual(['BlabController.java', 'IgnoreCommand.java']);
+  });
+
+  it('omits and counts every override that clears a failure, a false positive included', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const cleared = (id: string, type: string, status: string): EvaluatedRequirement =>
+      failed(id, {
+        statusOverrides: [
+          { type, status, reason: 'r', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+        ],
+      });
+    const got = await issuesOf(results(cleared('FP', 'falsePositive', 'notApplicable'), cleared('WAIVED', 'waiver', 'passed'), cleared('POAM', 'poam', 'failed')));
+    expect(got.map((i) => i.check_name)).toEqual(['POAM']);
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a falsePositive in force, 1 with a waiver in force'
+    );
   });
 
   it('writes every baseline, or the one named', async () => {

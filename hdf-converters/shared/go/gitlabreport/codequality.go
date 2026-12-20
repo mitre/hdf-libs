@@ -65,9 +65,6 @@ func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQua
 	generator, _ := exportmap.AsMap(doc["generator"])
 	paths := pathRule{refsAreFiles: !slices.Contains(configPathGenerators, exportmap.GetStr(generator, "name")), root: opts.ProjectRoot}
 	for _, f := range considered {
-		if f.cleared != "" {
-			continue
-		}
 		var origin map[string]interface{}
 		if kind != "" {
 			origin = originVulnerability(f.req, kind)
@@ -102,6 +99,10 @@ func (r *CodeQualityReport) add(f consideredRequirement, level string, counts is
 			continue
 		}
 		counts.written[place] = true
+		if f.cleared != "" {
+			r.Skipped[clearedReason(f.cleared)]++
+			continue
+		}
 		fingerprint := codeQualityFingerprint(f.baseline, id, path, description, strconv.Itoa(counts.occurrences[key]))
 		counts.occurrences[key]++
 		if moved {

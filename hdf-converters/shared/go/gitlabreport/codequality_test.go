@@ -378,3 +378,18 @@ func TestCodeQuality_FailingTheFieldTableIsNeverWritten(t *testing.T) {
 	_, err := ExportCodeQuality(marshal(t, testhdf.Results(failed(""))), testConverter, Options{})
 	assert.EqualError(t, err, "hdf-to-gitlab-test: the report does not meet GitLab's Code Quality field table: issue 0: description must be a non-empty string")
 }
+
+// ADR-0027 Decision 2 with no flags: every override that clears a failure, a
+// false positive included, omits it and is counted in the warning.
+func TestCodeQuality_ClearedRequirementsAreOmittedAndCounted(t *testing.T) {
+	logs := captureLog(t)
+	doc := testhdf.Results(
+		overridden("FP", hdf.FalsePositive, ptr(hdf.NotApplicable), "the input is a constant"),
+		overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted"),
+		overridden("POAM", hdf.Poam, ptr(hdf.Failed), "fix scheduled"),
+	)
+	got := issues(t, doc, Options{})
+	require.Len(t, got, 1)
+	assert.Equal(t, "POAM", got[0]["check_name"])
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a falsePositive in force, 1 with a waiver in force\n", logs.String())
+}

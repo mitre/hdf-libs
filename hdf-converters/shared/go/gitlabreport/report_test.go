@@ -223,16 +223,17 @@ func TestOverrides_FalsePositiveFlaggedOthersOmittedAndCounted(t *testing.T) {
 		overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted"),
 		overridden("ATTESTED", hdf.Attestation, ptr(hdf.Passed), "checked by hand"),
 		overridden("INHERITED", hdf.Inherited, ptr(hdf.Passed), "provider control"),
-		overridden("OPREQ", hdf.OperationalRequirement, ptr(hdf.NotApplicable), "needed"),
+		overridden("OPREQ", hdf.OperationalRequirement, nil, "needed"),
 		overridden("POAM", hdf.Poam, ptr(hdf.Failed), "fix scheduled"),
 	)
 	v := vulns(t, export(t, SAST, doc, Options{}))
-	require.Len(t, v, 2)
+	require.Len(t, v, 3)
 	assert.Equal(t, "FP", v[0]["name"])
 	assert.Equal(t, []any{map[string]any{"type": "flagged-as-likely-false-positive", "origin": "hdf", "description": "the input is a constant"}}, v[0]["flags"])
-	assert.Equal(t, "POAM", v[1]["name"], "an override that leaves the requirement failing does not hide it")
-	assert.NotContains(t, v[1], "flags")
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 4 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force, 1 with an operationalRequirement in force\n", logged.String())
+	assert.Equal(t, "OPREQ", v[1]["name"], "an operationalRequirement adjudicates nothing, so the failure stands")
+	assert.Equal(t, "POAM", v[2]["name"], "an override that leaves the requirement failing does not hide it")
+	assert.NotContains(t, v[2], "flags")
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a waiver in force, 1 with an attestation in force, 1 with an inherited in force\n", logged.String())
 }
 
 // An override that clears a requirement with no finding to write names no count.
@@ -666,19 +667,25 @@ func TestScan_AnalyzerVersionUnknownWhenUnset(t *testing.T) {
 	assert.Equal(t, "unknown", report["scan"].(map[string]any)["analyzer"].(map[string]any)["version"])
 }
 
-// ADR-0027 Decision 2: only results failed before overrides produce findings.
+// ADR-0027 Decision 2: only results failed before overrides produce findings. The
+// GitLab-origin case is the one a missing raw gate would write, from its record.
 func TestOverrides_FailedOnlyByAnOverrideIsNotWritten(t *testing.T) {
-	overridden := failed("R", testhdf.Status(hdf.Passed), func(r *hdf.EvaluatedRequirement) {
+	failedByPOAM := func(r *hdf.EvaluatedRequirement) {
 		r.StatusOverrides = []hdf.StatusOverride{{
-			Type: hdf.OperationalRequirement, Status: ptr(hdf.Failed), Reason: "policy",
+			Type: hdf.Poam, Status: ptr(hdf.Failed), Reason: "tracked as a POA&M item",
 			AppliedAt: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2099, 12, 31, 0, 0, 0, 0, time.UTC),
 			AppliedBy: hdf.Identity{Type: hdf.Simple, Identifier: "test"},
 		}}
-	})
-	built, err := Build(marshal(t, testhdf.Results(overridden)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
-	require.NoError(t, err)
-	assert.Equal(t, []interface{}{}, built.Document["vulnerabilities"])
-	assert.Equal(t, map[string]int{}, built.Skipped)
+	}
+	for name, doc := range map[string]hdf.HDFResults{
+		"derived":       testhdf.Results(failed("R", testhdf.Status(hdf.Passed), failedByPOAM)),
+		"GitLab-origin": fromGitLab(SAST, failed("R", testhdf.Status(hdf.Passed), record(lowOrigin), failedByPOAM)),
+	} {
+		built, err := Build(marshal(t, doc), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+		require.NoError(t, err, name)
+		assert.Equal(t, []interface{}{}, built.Document["vulnerabilities"], name)
+		assert.Equal(t, map[string]int{}, built.Skipped, name)
+	}
 }
 
 // A vector shorter than a form's minLength is not that form, even if the
