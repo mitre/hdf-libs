@@ -182,9 +182,10 @@ export { convertHdfToOscalPoam } from '../converters/hdf-to-oscal-poam/typescrip
 // HDF to SARIF converter
 export { convertHdfToSarif } from '../converters/hdf-to-sarif/typescript/index.js';
 
-// HDF to GitLab SAST and Dependency Scanning report converters
+// HDF to GitLab SAST, Dependency Scanning, Container Scanning and Code Quality converters
 export { convertHdfToGitLabSast } from '../converters/hdf-to-gitlab-sast/typescript/index.js';
 export { convertHdfToGitLabDependencyScanning } from '../converters/hdf-to-gitlab-dependency-scanning/typescript/index.js';
+export { convertHdfToGitLabContainerScanning } from '../converters/hdf-to-gitlab-container-scanning/typescript/index.js';
 export { convertHdfToGitLabCodeQuality } from '../converters/hdf-to-gitlab-codequality/typescript/index.js';
 
 // Ion Channel to HDF converter

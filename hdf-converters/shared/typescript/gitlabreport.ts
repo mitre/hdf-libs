@@ -1,10 +1,10 @@
 /**
- * Builds GitLab security reports — the SAST and Dependency Scanning artifacts —
- * from HDF results, as ADR-0027 decides. Mirrors shared/go/gitlabreport: both
- * work on generically parsed JSON and encode with sorted keys, so they write the
- * same bytes.
+ * Builds GitLab security reports — the SAST, Dependency Scanning and Container
+ * Scanning artifacts — from HDF results, as ADR-0027 decides. Mirrors
+ * shared/go/gitlabreport: both work on generically parsed JSON and encode with
+ * sorted keys, so they write the same bytes.
  */
-import { compareCodePoint, impactToSeverity, parsePurl, sha256 } from '@mitre/hdf-utilities';
+import { compareCodePoint, impactToSeverity, parsePurl, sha256, type ParsedPurl } from '@mitre/hdf-utilities';
 import { emitConverterWarning, parseHdf, requireHdfResults } from './converterutil.js';
 import {
   type Obj,
@@ -26,7 +26,9 @@ import { compileSchema, schemaErrors } from './schema-compile.js';
 import { UNRATED_SEVERITY_TAG, UNRATED_SEVERITY_VALUE } from './unrated.js';
 
 /** The report type, GitLab's scan.type. */
-export type Kind = 'sast' | 'dependency_scanning';
+export type Kind = 'sast' | 'dependency_scanning' | 'container_scanning';
+
+const CONTAINER_SCANNING: Kind = 'container_scanning';
 
 /** The schema version a bare --to target writes (ADR-0027 §7). */
 export const DEFAULT_VERSION = '15.0.7';
@@ -42,6 +44,12 @@ export const SKIP_NO_FILE = 'no file';
 export const SKIP_NOT_A_FILE = 'a location that is not a file';
 /** A Dependency Scanning finding with no GitLab record to name its manifest. */
 export const SKIP_NOT_GITLAB_ORIGIN = 'no GitLab Dependency Scanning record';
+/** Container Scanning: no image, operating system or package; never a placeholder. */
+export const SKIP_NO_IMAGE = 'no containerImage component';
+export const SKIP_AMBIGUOUS_IMAGE = 'no one containerImage component for its baseline';
+export const SKIP_NO_OPERATING_SYSTEM = 'an image with no osName or osVersion';
+export const SKIP_NO_PACKAGE = 'no affected package';
+export const SKIP_NO_PACKAGE_VERSION = 'a package with no name or version';
 
 /** RFC 3986 §3.1's scheme, 2+ characters so a Windows drive letter stays a path. */
 const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]+:/;
@@ -134,12 +142,18 @@ export async function buildReport(
   const version = versionOf(options);
   const vectors = schemaVectors(schema, converterName, version);
   const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '');
-  const refsAreFiles = !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name'));
-  const ownRecords = recordKind(doc) === kind;
+  const t: Target = {
+    kind,
+    vectors,
+    refsAreFiles: !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name')),
+    ownRecords: recordKind(doc) === kind,
+    root: options.projectRoot ?? '',
+    images: containerImages(doc),
+  };
   const skipped: Record<string, number> = {};
   const vulnerabilities: Obj[] = [];
   const perRequirement = await Promise.all(
-    considered.map((c) => findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords, options.projectRoot ?? '').then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
+    considered.map((c) => findings(c.req, c.baseline, t).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
   );
   let rerooted = 0;
   for (const { req, cleared, found, skips, moved } of perRequirement) {
@@ -149,7 +163,7 @@ export async function buildReport(
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
   }
-  const scan = buildScan(doc, selected, kind, ownRecords, converterName, converterVersion);
+  const scan = buildScan(doc, selected, kind, t.ownRecords, converterName, converterVersion);
   const document: Obj = { version, scan, vulnerabilities };
   if (kind === 'dependency_scanning' && version === DEPENDENCY_FILES_VERSION) {
     document.dependency_files = asArr(carriedBlock(doc)?.dependency_files) ?? [];
@@ -284,22 +298,74 @@ function selectBaselines(baselines: unknown[], want: string, converterName: stri
   return selected;
 }
 
+/** What one report's findings are built against. Mirrors Go's target. */
+interface Target {
+  kind: Kind;
+  vectors: VectorPattern[];
+  refsAreFiles: boolean;
+  ownRecords: boolean;
+  root: string;
+  /** The document's containerImage components. */
+  images: Obj[];
+}
+
 /** One failed requirement's vulnerabilities, and each location not written, by reason. */
-async function findings(
-  req: Obj,
-  baseline: string,
-  kind: Kind,
-  vectors: VectorPattern[],
-  refsAreFiles: boolean,
-  ownRecords: boolean,
-  root: string
-): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number }> {
-  const origin = ownRecords ? originVulnerability(req, kind) : undefined;
-  if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {}, moved: 0 };
-  if (kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 }, moved: 0 };
-  const { places, skips, rerooted } = sastPlaces(req, refsAreFiles, root);
-  const found = await Promise.all(places.map((loc) => vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors)));
+async function findings(req: Obj, baseline: string, t: Target): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number }> {
+  const origin = t.ownRecords ? originVulnerability(req, t.kind) : undefined;
+  if (origin) return { found: [await fromOrigin(req, origin, t.vectors)], skips: {}, moved: 0 };
+  if (t.kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 }, moved: 0 };
+  if (t.kind === CONTAINER_SCANNING) return { ...(await containerFindings(req, baseline, t)), moved: 0 };
+  const { places, skips, rerooted } = sastPlaces(req, t.refsAreFiles, t.root);
+  const found = await Promise.all(places.map((loc) => vulnerability(req, idName(baseline, req, loc, ''), sastLocation(loc), undefined, t.vectors)));
   return { found, skips, moved: rerooted };
+}
+
+/** The container image a Container Scanning finding names. */
+interface Image {
+  name: string;
+  os: string;
+}
+
+/** The document's containerImage components. Mirrors Go. */
+function containerImages(doc: Obj): Obj[] {
+  return (asArr(doc.components) ?? []).map(asMap).filter((c): c is Obj => getStr(c, 'type') === 'containerImage');
+}
+
+/** The baseline's image, or why there is none (ADR-0027 §2). Mirrors Go's imageFor. */
+function imageFor(images: Obj[], baseline: string): Image | { reason: string } {
+  if (images.length === 0) return { reason: SKIP_NO_IMAGE };
+  const named = images.length === 1 ? images : images.filter((c) => stringSlice(c.baselineRefs).includes(baseline));
+  if (named.length !== 1) return { reason: SKIP_AMBIGUOUS_IMAGE };
+  const chosen = named[0]!;
+  const name = getStr(chosen, 'name');
+  const osName = getStr(chosen, 'osName');
+  const osVersion = getStr(chosen, 'osVersion');
+  if (name === '') return { reason: SKIP_NO_IMAGE };
+  if (osName === '' || osVersion === '') return { reason: SKIP_NO_OPERATING_SYSTEM };
+  return { name, os: `${osName}:${osVersion}` };
+}
+
+/** One finding per package GitLab can name, on the baseline's image. Mirrors Go. */
+async function containerFindings(req: Obj, baseline: string, t: Target): Promise<{ found: Obj[]; skips: Record<string, number> }> {
+  const entries = (asArr(req.affectedPackages) ?? []).filter((p) => asMap(p) !== undefined).length;
+  if (entries === 0) return { found: [], skips: { [SKIP_NO_PACKAGE]: 1 } };
+  const img = imageFor(t.images, baseline);
+  if ('reason' in img) return { found: [], skips: { [img.reason]: entries } };
+  const named = packages(req);
+  const skips: Record<string, number> = {};
+  if (entries > named.length) skips[SKIP_NO_PACKAGE_VERSION] = entries - named.length;
+  const written: Pkg[] = [];
+  for (const p of named) {
+    if (!written.some((w) => w.name === p.name && w.version === p.version)) written.push(p);
+  }
+  const found = await Promise.all(
+    written.map((p) => vulnerability(req, idName(baseline, req, { file: '', start: 0, end: 0 }, img.name, p), containerLocation(img, p), undefined, t.vectors))
+  );
+  return { found, skips };
+}
+
+function containerLocation(img: Image, p: Pkg): Obj {
+  return { image: img.name, operating_system: img.os, dependency: { package: { name: p.name }, version: p.version } };
 }
 
 /** The requirement's locations as linkable repository paths, no repeats. Mirrors Go. */
@@ -417,6 +483,9 @@ interface Pkg {
   version: string;
 }
 
+/** Operating-system purl types, named without the distribution namespace. Mirrors Go. */
+const OS_PURL_TYPES = new Set(['apk', 'deb', 'rpm']);
+
 /** The affectedPackages GitLab can name. Mirrors Go's packages. */
 export function packages(req: Obj): Pkg[] {
   const out: Pkg[] = [];
@@ -427,12 +496,17 @@ export function packages(req: Obj): Pkg[] {
     let version = getStr(p, 'version');
     const parsed = parsePurl(getStr(p, 'purl'));
     if (parsed) {
-      name = parsed.namespace ? `${parsed.namespace}/${parsed.name}` : parsed.name;
+      name = purlName(parsed);
       if (parsed.version !== null) version = parsed.version;
     }
     if (name !== '' && version !== '') out.push({ name, version });
   }
   return out;
+}
+
+/** The purl's name, after its namespace unless an operating-system type. Mirrors Go. */
+function purlName(parsed: ParsedPurl): string {
+  return parsed.namespace && !OS_PURL_TYPES.has(parsed.type) ? `${parsed.namespace}/${parsed.name}` : parsed.name;
 }
 
 interface Location {
@@ -489,8 +563,10 @@ const ID_PREFIX = 'https://mitre.github.io/hdf-libs/gitlab-report-id/';
 const MAX_NAME = 255;
 const MAX_SOLUTION = 7000;
 
-function idName(baseline: string, req: Obj, loc: Location, p?: Pkg): string {
+/** ADR-0027 §4's id key; image is empty outside Container Scanning. */
+function idName(baseline: string, req: Obj, loc: Location, image: string, p?: Pkg): string {
   const parts = [baseline, getStr(req, 'id'), loc.file, loc.start > 0 ? String(Math.trunc(loc.start)) : ''];
+  if (image !== '') parts.push(image);
   if (p) parts.push(p.name, p.version);
   return ID_PREFIX + parts.join('\u0000');
 }
@@ -593,15 +669,19 @@ function originVulnerability(req: Obj, kind: string): Obj | undefined {
   } catch {
     return undefined;
   }
-  const loc = asMap(v?.location);
-  if (!v || getStr(v, 'id') === '' || (asArr(v.identifiers) ?? []).length === 0 || getStr(loc, 'file') === '') {
+  if (!v || getStr(v, 'id') === '' || (asArr(v.identifiers) ?? []).length === 0 || !locatedFor(kind, asMap(v.location))) {
     return undefined;
   }
-  if (kind === 'dependency_scanning') {
-    const dep = asMap(loc?.dependency);
-    if (getStr(asMap(dep?.package), 'name') === '' || getStr(dep, 'version') === '') return undefined;
-  }
   return v;
+}
+
+/** Whether loc has every member kind's location requires. Mirrors Go. */
+function locatedFor(kind: string, loc: Obj | undefined): boolean {
+  const required = kind === CONTAINER_SCANNING ? ['image', 'operating_system'] : ['file'];
+  if (required.some((key) => getStr(loc, key) === '')) return false;
+  if (kind === 'sast') return true;
+  const dep = asMap(loc?.dependency);
+  return getStr(asMap(dep?.package), 'name') !== '' && getStr(dep, 'version') !== '';
 }
 
 // A Map: an origin severity is untrusted, and "constructor" must find nothing.

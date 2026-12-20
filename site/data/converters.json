@@ -188,6 +188,12 @@
     },
     {
       "source": "hdf",
+      "dest": "gitlab-container-scanning",
+      "name": "HDF Results to GitLab Container Scanning",
+      "acceptsEmpty": false
+    },
+    {
+      "source": "hdf",
       "dest": "gitlab-dependency-scanning",
       "name": "HDF Results to GitLab Dependency Scanning",
       "acceptsEmpty": false

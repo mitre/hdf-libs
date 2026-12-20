@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	csschemas "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-container-scanning/schemas"
 	dsschemas "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-dependency-scanning/schemas"
 	sastschemas "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-sast/schemas"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
@@ -22,6 +23,9 @@ const testConverter = "hdf-to-gitlab-test"
 func schemaFor(kind Kind) func(string) ([]byte, error) {
 	if kind == DependencyScanning {
 		return dsschemas.ForVersion
+	}
+	if kind == ContainerScanning {
+		return csschemas.ForVersion
 	}
 	return sastschemas.ForVersion
 }

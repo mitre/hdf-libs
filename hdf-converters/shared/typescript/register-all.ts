@@ -75,6 +75,7 @@ import { hdfToOscalPoamFingerprint } from '../../converters/hdf-to-oscal-poam/ty
 import { hdfToSarifFingerprint } from '../../converters/hdf-to-sarif/typescript/fingerprint.js';
 import { hdfToGitLabSastFingerprint } from '../../converters/hdf-to-gitlab-sast/typescript/fingerprint.js';
 import { hdfToGitLabDependencyScanningFingerprint } from '../../converters/hdf-to-gitlab-dependency-scanning/typescript/fingerprint.js';
+import { hdfToGitLabContainerScanningFingerprint } from '../../converters/hdf-to-gitlab-container-scanning/typescript/fingerprint.js';
 import { hdfToGitLabCodeQualityFingerprint } from '../../converters/hdf-to-gitlab-codequality/typescript/fingerprint.js';
 
 const allFingerprints: ConverterFingerprint[] = [
@@ -140,6 +141,7 @@ const allFingerprints: ConverterFingerprint[] = [
   hdfToSarifFingerprint,
   hdfToGitLabSastFingerprint,
   hdfToGitLabDependencyScanningFingerprint,
+  hdfToGitLabContainerScanningFingerprint,
   hdfToGitLabCodeQualityFingerprint,
 ];
 
