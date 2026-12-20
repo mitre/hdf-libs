@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,6 +23,8 @@ func TestVerifyAmendments_JudgesExpiryByThePackageClock(t *testing.T) {
 		"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "r",
 		"appliedBy": {"type": "email", "identifier": "admin@example.com"},
 		"appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z"}]}`
+	valid := validators.ValidateAmendments([]byte(doc))
+	require.True(t, valid.Valid, valid.Error())
 
 	setClock(t, "2020-03-01T00:00:00Z")
 	before, err := VerifyAmendments([]byte(doc))
@@ -35,10 +38,15 @@ func TestVerifyAmendments_JudgesExpiryByThePackageClock(t *testing.T) {
 }
 
 func TestMergeAmendments_UndatedDocumentIsJudgedByThePackageClock(t *testing.T) {
-	setClock(t, "2020-03-01T00:00:00Z")
-	req := mergedAC1(t, []byte(minimalResults), `[
+	const overrides = `[
 		{"type": "waiver", "requirementId": "AC-1", "status": "passed", "reason": "r",
 		 "appliedBy": {"type": "email", "identifier": "admin@example.com"},
-		 "appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z"}]`)
+		 "appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z"}]`
+	undated := validResults(t, []byte(`{"tool": {"name": "t"}, "baselines": [{"name": "b", "requirements": [`+
+		extractRequirement("AC-1", "[]")+`]}]}`))
+	amendments := validators.ValidateAmendments([]byte(`{"name": "n", "overrides": ` + overrides + `}`))
+	require.True(t, amendments.Valid, amendments.Error())
+	setClock(t, "2020-03-01T00:00:00Z")
+	req := mergedAC1(t, undated, overrides)
 	assert.Equal(t, "passed", req["effectiveStatus"], "the waiver is in force on the clock's day")
 }
