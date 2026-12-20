@@ -832,7 +832,6 @@ export async function buildCodeQuality(input: string, converterName: string, opt
   };
   const candidates: CodeQualityCandidate[] = [];
   for (const f of considered) {
-    if (f.cleared !== '') continue;
     const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
     candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped, paths));
   }
@@ -844,6 +843,11 @@ export async function buildCodeQuality(input: string, converterName: string, opt
     const place = `${key}\0${c.place.start}\0${c.place.end}`;
     if (written.has(place)) continue;
     written.add(place);
+    if (c.cleared !== '') {
+      const reason = clearedReason(c.cleared);
+      report.skipped[reason] = (report.skipped[reason] ?? 0) + 1;
+      continue;
+    }
     const occurrence = occurrences.get(key) ?? 0;
     occurrences.set(key, occurrence + 1);
     numbered.push({ ...c, occurrence });
@@ -871,6 +875,8 @@ interface CodeQualityCandidate {
   description: string;
   level: string;
   moved: boolean;
+  /** The override type that cleared the requirement, or '' (ADR-0027 §2). */
+  cleared: string;
 }
 
 /** How a document's refs become repository paths (ADR-0027 §2). Mirrors Go. */
@@ -894,7 +900,7 @@ function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<s
         continue;
       }
       const path = repoPath(r.file);
-      out.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved });
+      out.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved, cleared: f.cleared });
     }
   }
   return out;

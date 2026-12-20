@@ -1086,6 +1086,21 @@ describe('Code Quality', () => {
     expect(got.map((i) => (i.location as Obj).path)).toEqual(['BlabController.java', 'IgnoreCommand.java']);
   });
 
+  it('omits and counts every override that clears a failure, a false positive included', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const cleared = (id: string, type: string, status: string): EvaluatedRequirement =>
+      failed(id, {
+        statusOverrides: [
+          { type, status, reason: 'r', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+        ],
+      });
+    const got = await issuesOf(results(cleared('FP', 'falsePositive', 'notApplicable'), cleared('WAIVED', 'waiver', 'passed'), cleared('POAM', 'poam', 'failed')));
+    expect(got.map((i) => i.check_name)).toEqual(['POAM']);
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a falsePositive in force, 1 with a waiver in force'
+    );
+  });
+
   it('writes every baseline, or the one named', async () => {
     const document = doc(baseline('site-a', failed('A')), baseline('site-b', failed('B')));
     expect(await issuesOf(document)).toHaveLength(2);

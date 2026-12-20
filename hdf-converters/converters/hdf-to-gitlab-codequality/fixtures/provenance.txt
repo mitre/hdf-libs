@@ -19,8 +19,9 @@ real tool output, read in place by `go/golden_test.go` and
   `libs/hdf-converters/sample_jsons/hadolint/sample_input_report/heimdall_dockerfile.hadolint.json`.
   Rule DL3041 fires at lines 15 and 42, but the importer records line 42 only
   in the result's `codeDesc` text, not as a structured location, so both
-  results take the requirement's line 15 and, with the same message, one
-  fingerprint: the golden has 3 issues for 4 hadolint findings.
+  results take the requirement's line 15 and the same message: an issue
+  identical in path, lines and description is written once (ADR-0027
+  Decision 8), so the golden has 3 issues for 4 hadolint findings.
 - `gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json` —
   gitlab-to-hdf's output for GitLab's own QA Dependency Scanning report: four
   failed findings with a manifest file and no line, all skipped as "no line".
@@ -58,4 +59,4 @@ severity one of `info`, `minor`, `major`, `critical`, `blocker`, a
 array. The converter asserts that table in code (`CheckCodeQuality` /
 `checkCodeQuality`) before writing, in both languages, and every golden is
 checked against it by `TestGoldens_MeetTheDocumentedFieldTable` and its
-TypeScript twin. No schema is written or vendored (ADR-0027, Alternative E).
+TypeScript twin. No schema is written or vendored (ADR-0027, Alternative H).
