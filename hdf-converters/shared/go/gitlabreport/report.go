@@ -596,8 +596,12 @@ func packageEntries(req map[string]interface{}) int {
 	return n
 }
 
+// osPurlTypes are the purl types of operating-system packages, which GitLab's
+// own Container Scanning report names without the distribution namespace.
+var osPurlTypes = []string{"apk", "deb", "rpm"}
+
 // packages are the requirement's affectedPackages GitLab can name: a purl's
-// namespace and name, else name and version.
+// name (with its namespace unless an operating-system type), else name and version.
 func packages(req map[string]interface{}) []pkg {
 	list, _ := exportmap.AsSlice(req["affectedPackages"])
 	var out []pkg
@@ -608,10 +612,7 @@ func packages(req map[string]interface{}) []pkg {
 		}
 		name, version := exportmap.GetStr(p, "name"), exportmap.GetStr(p, "version")
 		if parsed := hdfutil.ParsePurl(exportmap.GetStr(p, "purl")); parsed != nil {
-			name = parsed.Name
-			if parsed.Namespace != nil && *parsed.Namespace != "" {
-				name = *parsed.Namespace + "/" + parsed.Name
-			}
+			name = purlName(parsed)
 			if parsed.Version != nil {
 				version = *parsed.Version
 			}
@@ -621,6 +622,14 @@ func packages(req map[string]interface{}) []pkg {
 		}
 	}
 	return out
+}
+
+// purlName is the purl's name, after its namespace unless an operating-system type.
+func purlName(parsed *hdfutil.ParsedPurl) string {
+	if parsed.Namespace == nil || *parsed.Namespace == "" || slices.Contains(osPurlTypes, parsed.Type) {
+		return parsed.Name
+	}
+	return *parsed.Namespace + "/" + parsed.Name
 }
 
 // idName is ADR-0027 §4's id key; image is empty outside Container Scanning.

@@ -65,5 +65,10 @@ func TestHdfToGitLabContainerScanningConverter_Help(t *testing.T) {
 	long := buildConvertLong()
 	assert.Contains(t, long, "--to gitlab-container-scanning")
 	assert.Contains(t, long, "on the document's containerImage component (with several, the one whose")
+	// Every skip reason the exporter counts is named.
+	for _, reason := range []string{"no\n  image or no one image for its baseline", "no operating system",
+		"no affected package", "a package with no version"} {
+		assert.Contains(t, long, reason)
+	}
 	assert.Contains(t, NewConvertCmd().Flags().Lookup("gitlab-hdf-details").Usage, "gitlab-container-scanning")
 }

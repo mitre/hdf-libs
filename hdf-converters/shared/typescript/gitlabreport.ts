@@ -4,7 +4,7 @@
  * shared/go/gitlabreport: both work on generically parsed JSON and encode with
  * sorted keys, so they write the same bytes.
  */
-import { compareCodePoint, impactToSeverity, parsePurl, sha256 } from '@mitre/hdf-utilities';
+import { compareCodePoint, impactToSeverity, parsePurl, sha256, type ParsedPurl } from '@mitre/hdf-utilities';
 import { emitConverterWarning, parseHdf, requireHdfResults } from './converterutil.js';
 import {
   type Obj,
@@ -476,6 +476,9 @@ interface Pkg {
   version: string;
 }
 
+/** Operating-system purl types, named without the distribution namespace. Mirrors Go. */
+const OS_PURL_TYPES = new Set(['apk', 'deb', 'rpm']);
+
 /** The affectedPackages GitLab can name. Mirrors Go's packages. */
 export function packages(req: Obj): Pkg[] {
   const out: Pkg[] = [];
@@ -486,12 +489,17 @@ export function packages(req: Obj): Pkg[] {
     let version = getStr(p, 'version');
     const parsed = parsePurl(getStr(p, 'purl'));
     if (parsed) {
-      name = parsed.namespace ? `${parsed.namespace}/${parsed.name}` : parsed.name;
+      name = purlName(parsed);
       if (parsed.version !== null) version = parsed.version;
     }
     if (name !== '' && version !== '') out.push({ name, version });
   }
   return out;
+}
+
+/** The purl's name, after its namespace unless an operating-system type. Mirrors Go. */
+function purlName(parsed: ParsedPurl): string {
+  return parsed.namespace && !OS_PURL_TYPES.has(parsed.type) ? `${parsed.namespace}/${parsed.name}` : parsed.name;
 }
 
 interface Location {
