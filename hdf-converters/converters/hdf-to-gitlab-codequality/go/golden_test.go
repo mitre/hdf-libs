@@ -32,7 +32,7 @@ func TestGoldens(t *testing.T) {
 			input, err := os.ReadFile(filepath.Clean(filepath.Join("..", "..", c.input)))
 			require.NoError(t, err)
 			out, err := ConvertHDFToGitLabCodeQuality(input, gitlabreport.Options{})
-			require.NoError(t, err)
+			requireWritten(t, err, c.issues)
 
 			built, err := gitlabreport.BuildCodeQuality(input, converterName, gitlabreport.Options{})
 			require.NoError(t, err)
@@ -60,4 +60,16 @@ func TestGoldens_MeetTheDocumentedFieldTable(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, &issues), c.golden)
 		assert.NoError(t, gitlabreport.CheckCodeQuality(issues), c.golden)
 	}
+}
+
+// requireWritten expects an export with no issue to say its report is empty:
+// every such golden skips failed places it could not write.
+func requireWritten(t *testing.T, err error, issues int) {
+	t.Helper()
+	if issues > 0 {
+		require.NoError(t, err)
+		return
+	}
+	var empty *gitlabreport.EmptyReportError
+	require.ErrorAs(t, err, &empty)
 }

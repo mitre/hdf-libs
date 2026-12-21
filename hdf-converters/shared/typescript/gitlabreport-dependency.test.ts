@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { req, results } from '@mitre/hdf-schema/testhdf';
 import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import {
+  EmptyReportError,
   SKIP_NO_PACKAGE,
   SKIP_NO_PACKAGE_VERSION,
   SKIP_NO_SOURCE_TREE_LOCATION,
@@ -87,7 +88,8 @@ describe('dependency scanning from package locations', () => {
       [SKIP_NO_PACKAGE_VERSION]: 1,
       [SKIP_NOT_A_FILE]: 1,
     });
-    await vulns(results(...reqs));
+    const e: unknown = await vulns(results(...reqs)).then(() => undefined, (err: unknown) => err);
+    expect(e).toBeInstanceOf(EmptyReportError);
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 5 failed finding(s) not written: 1 with a location that is not a file, ' +
         '1 with a package with no name or version, 2 with a package with no sourceTree location, 1 with no affected package'

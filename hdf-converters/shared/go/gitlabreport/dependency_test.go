@@ -70,7 +70,7 @@ func TestDependencyScanning_SkippedByReason(t *testing.T) {
 	assert.Empty(t, built.Document["vulnerabilities"])
 	assert.Equal(t, map[string]int{SkipNoSourceTreeLocation: 2, SkipNoPackage: 1, SkipNoPackageVersion: 1, SkipNotAFile: 1}, built.Skipped)
 
-	_ = export(t, DependencyScanning, testhdf.Results(reqs...), Options{})
+	_ = exportEmpty(t, DependencyScanning, testhdf.Results(reqs...), Options{})
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 5 failed finding(s) not written: 1 with a location that is not a file, "+
 		"1 with a package with no name or version, 2 with a package with no sourceTree location, 1 with no affected package\n", logged.String())
 }

@@ -288,6 +288,11 @@ version, 15.0.7 by default):
   write each location as a path from the repository root, which is all GitLab can
   link: --project-root (default $CI_PROJECT_DIR) is the checkout an absolute path or
   file: URI is made relative to.
+  A document from the GitLab Vulnerability Report records each baseline's report
+  type, and each target writes only the baselines of its own type unless
+  --baseline names one. When nothing is written but failed findings could not be,
+  the report is still written and the command exits 3: GitLab would read the empty
+  report as clean.
   --from gitlab drops the overrides (waivers, false positives and the like) of a
   requirement a report carries in details["hdf"], because anyone can edit a report;
   --trust-report-overrides keeps them, for a pipeline reading back its own reports.
@@ -500,7 +505,8 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 
 	// Run conversion with version handling
 	output, err := runVersionedConvert(converter, data, fromVersion, toVersion, inputPath)
-	if err != nil {
+	partial := partialOutput(err)
+	if err != nil && partial == nil {
 		return err
 	}
 
@@ -508,19 +514,39 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 	if err != nil {
 		return err
 	}
-
-	// Write output (with schema validation if target is HDF and --no-validate not set)
-	if strings.EqualFold(toFormat, "hdf") {
-		output, err = stampConvertOutput(output)
-		if err != nil {
-			return err
-		}
-		if w := outputSizeWarning(len(output)); w != "" {
-			fmt.Fprintln(os.Stderr, "Warning: "+w)
-		}
-		return writeValidatedHDFOutput(cmd, output, outputPath)
+	if err := writeConversion(cmd, output, outputPath, toFormat); err != nil {
+		return err
 	}
-	return writeConvertOutput(output, outputPath)
+	if partial != nil {
+		return partial
+	}
+	return nil
+}
+
+// writeConversion writes output, schema-validated when the target is HDF and
+// --no-validate is not set.
+func writeConversion(cmd *cobra.Command, output []byte, outputPath, toFormat string) error {
+	if !strings.EqualFold(toFormat, "hdf") {
+		return writeConvertOutput(output, outputPath)
+	}
+	output, err := stampConvertOutput(output)
+	if err != nil {
+		return err
+	}
+	if w := outputSizeWarning(len(output)); w != "" {
+		fmt.Fprintln(os.Stderr, "Warning: "+w)
+	}
+	return writeValidatedHDFOutput(cmd, output, outputPath)
+}
+
+// partialOutput is the exit the command ends with after writing output that came
+// with an IncompleteOutput error, or nil for any other error.
+func partialOutput(err error) *exitCodeError {
+	var incomplete convreg.IncompleteOutput
+	if !errors.As(err, &incomplete) {
+		return nil
+	}
+	return &exitCodeError{code: exitPartial, message: incomplete.Error(), report: true}
 }
 
 // normalizeHDFVersion maps an hdf@ version onto the schema that exists for it,
@@ -760,9 +786,10 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		ovs.SetOutputVersion(toVersion)
 	}
 
-	// Convert
+	// Convert. Output that comes with an IncompleteOutput error is still written.
 	output, err := converter.Convert(data)
-	if err != nil {
+	incomplete := err
+	if err != nil && (partialOutput(err) == nil || output == nil) {
 		return nil, fmt.Errorf("conversion failed: %w", err)
 	}
 	printDebug("Conversion produced %d bytes", len(output))
@@ -786,7 +813,7 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		}
 	}
 
-	return output, nil
+	return output, incomplete
 }
 
 // autoDetectFormat runs fingerprint detection on the input and returns the

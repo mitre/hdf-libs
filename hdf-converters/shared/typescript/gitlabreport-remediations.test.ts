@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { req, results } from '@mitre/hdf-schema/testhdf';
 import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
-import { VERSIONS, exportReport, type Kind } from './gitlabreport.js';
+import { EmptyReportError, VERSIONS, exportReport, type Kind } from './gitlabreport.js';
 import sast1507 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.0.7.json';
 import sast1514 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.1.4.json';
 import sast1525 from '../../converters/hdf-to-gitlab-sast/schemas/sast-report-format-15.2.5.json';
@@ -124,7 +124,9 @@ describe('remediations', () => {
     expect(await exported('sast', document)).not.toHaveProperty('remediations');
     const other = results(failed('A', originFor(DS, 'a')));
     other.extensions = { passthrough: { gitlab: { remediations: [remediation('s', { id: 'a' })] } } };
-    expect(await exported(DS, other)).not.toHaveProperty('remediations');
+    const e: unknown = await exported(DS, other).then(() => undefined, (err: unknown) => err);
+    expect(e).toBeInstanceOf(EmptyReportError);
+    expect(JSON.parse((e as EmptyReportError).output)).not.toHaveProperty('remediations');
   });
 
   it("never derives one from HDF's fix text: absent with none carried, empty with none named", async () => {

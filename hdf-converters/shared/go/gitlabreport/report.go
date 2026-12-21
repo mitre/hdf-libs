@@ -89,6 +89,8 @@ type Report struct {
 	// Rerooted counts the written SAST findings whose absolute path was not
 	// under the project root and was written as repo-relative.
 	Rerooted int
+	// Unwritable counts the skipped findings of requirements no override cleared.
+	Unwritable int
 }
 
 // Export builds, validates and encodes a report. schemaFor returns the vendored
@@ -111,7 +113,49 @@ func Export(input []byte, kind Kind, converterName, converterVersion string, opt
 	}
 	warnSkipped(converterName, report.Skipped)
 	warnRerooted(converterName, report.Rerooted, opts.ProjectRoot)
-	return exportmap.EncodeDocument(report.Document)
+	out, err := exportmap.EncodeDocument(report.Document)
+	if err != nil {
+		return nil, err
+	}
+	vulns, _ := exportmap.AsSlice(report.Document["vulnerabilities"])
+	return out, emptyReport(converterName, len(vulns), report.Unwritable)
+}
+
+// EmptyReportError is returned with a report that is written but holds no
+// finding although failed findings could not be written: in GitLab an empty
+// report reads as clean. A finding an override cleared does not count.
+type EmptyReportError struct {
+	Converter  string
+	Unwritable int
+}
+
+func (e *EmptyReportError) Error() string {
+	return fmt.Sprintf("%s: no finding was written, but %d failed finding(s) could not be: "+
+		"the report is empty, which does not mean they are fixed", e.Converter, e.Unwritable)
+}
+
+// IncompleteOutput marks the output that comes with this error as written.
+func (e *EmptyReportError) IncompleteOutput() bool { return true }
+
+func emptyReport(converterName string, written, unwritable int) error {
+	if written > 0 || unwritable == 0 {
+		return nil
+	}
+	return &EmptyReportError{Converter: converterName, Unwritable: unwritable}
+}
+
+// open reports whether c's findings are still open in GitLab's eyes: no override
+// cleared them, or a falsePositive did, which is written with a flag.
+func open(c consideredRequirement) bool {
+	return c.cleared == "" || c.cleared == falsePositive
+}
+
+func total(counts map[string]int) int {
+	n := 0
+	for _, v := range counts {
+		n += v
+	}
+	return n
 }
 
 func warnSkipped(converterName string, skipped map[string]int) {
@@ -159,7 +203,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if err != nil {
 		return Report{}, fmt.Errorf("%s: reading the cvss_vectors patterns of schema %s: %w", converterName, versionOf(opts), err)
 	}
-	doc, selected, considered, err := selection(input, converterName, opts.Baseline)
+	doc, selected, considered, err := selection(input, converterName, opts.Baseline, kind)
 	if err != nil {
 		return Report{}, err
 	}
@@ -174,12 +218,15 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	}
 	vulns := []interface{}{}
 	skipped := map[string]int{}
-	rerooted := 0
+	rerooted, unwritable := 0, 0
 	keys := newFixKeys()
 	for _, c := range considered {
 		found, skips, moved := findings(c.req, c.baseline, t)
 		for reason, n := range skips {
 			skipped[reason] += n
+		}
+		if open(c) {
+			unwritable += total(skips)
 		}
 		if !written(c, found, skipped) {
 			continue
@@ -203,7 +250,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if restored, ok := restoredRemediations(doc, keys, t.ownRecords); ok {
 		document["remediations"] = restored
 	}
-	return Report{Document: document, Skipped: skipped, Rerooted: rerooted}, nil
+	return Report{Document: document, Skipped: skipped, Rerooted: rerooted, Unwritable: unwritable}, nil
 }
 
 // written reports whether c's findings are exported: flagged when a falsePositive
@@ -804,12 +851,12 @@ type consideredRequirement struct {
 
 // selection is the document, the baselines chosen for export, and their
 // requirements that consideration admits (ADR-0027 §2 and §3).
-func selection(input []byte, converterName, want string) (map[string]interface{}, []map[string]interface{}, []consideredRequirement, error) {
+func selection(input []byte, converterName, want string, kind Kind) (map[string]interface{}, []map[string]interface{}, []consideredRequirement, error) {
 	doc, baselines, err := shared.RequireHDFResults(input, converterName)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	selected, err := selectBaselines(baselines, want, converterName)
+	selected, err := selectBaselines(baselines, want, converterName, kind)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -854,9 +901,11 @@ func gitlabRecord(req map[string]interface{}) string {
 	return ""
 }
 
-func selectBaselines(baselines []interface{}, want, converterName string) ([]map[string]interface{}, error) {
+// selectBaselines is the baseline named want, else every baseline except those
+// recorded as another GitLab report type than kind; kind empty keeps them all.
+func selectBaselines(baselines []interface{}, want, converterName string, kind Kind) ([]map[string]interface{}, error) {
 	var selected []map[string]interface{}
-	var names []string
+	var names, otherTypes []string
 	for _, raw := range baselines {
 		b, ok := exportmap.AsMap(raw)
 		if !ok {
@@ -864,14 +913,36 @@ func selectBaselines(baselines []interface{}, want, converterName string) ([]map
 		}
 		name := exportmap.GetStr(b, "name")
 		names = append(names, name)
-		if want == "" || name == want {
+		switch {
+		case want != "":
+			if name == want {
+				selected = append(selected, b)
+			}
+		case kind != "" && !ofReportType(b, kind):
+			otherTypes = append(otherTypes, name)
+		default:
 			selected = append(selected, b)
 		}
 	}
 	if want != "" && len(selected) == 0 {
 		return nil, fmt.Errorf("%s: no baseline named %q; the document has: %s", converterName, want, strings.Join(names, ", "))
 	}
+	if len(otherTypes) > 0 {
+		log.Printf("WARNING: %s: %d baseline(s) of other GitLab report types left out: %s",
+			converterName, len(otherTypes), strings.Join(otherTypes, ", "))
+	}
 	return selected, nil
+}
+
+// ofReportType reports whether baseline b may hold findings of kind: it records
+// no GitLab report type (gitlab-vulnerabilities-to-hdf writes one per baseline),
+// or records kind's, which GitLab's API spells in upper case.
+func ofReportType(b map[string]interface{}, kind Kind) bool {
+	ext, _ := exportmap.AsMap(b["extensions"])
+	pass, _ := exportmap.AsMap(ext["passthrough"])
+	block, _ := exportmap.AsMap(pass["gitlab"])
+	recorded := exportmap.GetStr(block, "reportType")
+	return recorded == "" || strings.EqualFold(recorded, string(kind))
 }
 
 const (

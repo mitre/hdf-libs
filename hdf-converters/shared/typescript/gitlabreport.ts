@@ -75,6 +75,40 @@ export interface Report {
   skipped: Record<string, number>;
   /** SAST findings written as repo-relative: an absolute path outside the root. */
   rerooted: number;
+  /** Skipped findings of requirements no override cleared. */
+  unwritable: number;
+}
+
+/**
+ * Thrown with a report that holds no finding although failed findings could not
+ * be written: in GitLab an empty report reads as clean. output is the report,
+ * valid and meant to be written. Mirrors Go's EmptyReportError.
+ */
+export class EmptyReportError extends Error {
+  constructor(
+    readonly converter: string,
+    readonly unwritable: number,
+    readonly output: string
+  ) {
+    super(`${converter}: no finding was written, but ${unwritable} failed finding(s) could not be: `
+      + 'the report is empty, which does not mean they are fixed');
+    this.name = 'EmptyReportError';
+  }
+}
+
+/** The encoded report, or an EmptyReportError carrying it. Mirrors Go's emptyReport. */
+function emptyChecked(converterName: string, output: string, written: number, unwritable: number): string {
+  if (written === 0 && unwritable > 0) throw new EmptyReportError(converterName, unwritable, output);
+  return output;
+}
+
+/** Whether a requirement's findings are open: uncleared, or a falsePositive's. */
+function isOpen(cleared: string): boolean {
+  return cleared === '' || cleared === FALSE_POSITIVE;
+}
+
+function total(counts: Record<string, number>): number {
+  return Object.values(counts).reduce((n, v) => n + v, 0);
 }
 
 /** Vendored schemas by version. */
@@ -104,7 +138,8 @@ export async function exportReport(
   }
   warnSkipped(converterName, report.skipped);
   warnRerooted(converterName, report.rerooted, options.projectRoot ?? '');
-  return `${stringifyDocument(canonicalize(report.document))}\n`;
+  const written = (asArr(report.document.vulnerabilities) ?? []).length;
+  return emptyChecked(converterName, `${stringifyDocument(canonicalize(report.document))}\n`, written, report.unwritable);
 }
 
 function warnSkipped(converterName: string, skipped: Record<string, number>): void {
@@ -141,7 +176,7 @@ export async function buildReport(
 ): Promise<Report> {
   const version = versionOf(options);
   const vectors = schemaVectors(schema, converterName, version);
-  const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '');
+  const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '', kind);
   const t: Target = {
     kind,
     vectors,
@@ -156,9 +191,11 @@ export async function buildReport(
     considered.map((c) => findings(c.req, c.baseline, t).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
   );
   let rerooted = 0;
+  let unwritable = 0;
   const keys = new FixKeys();
   for (const { req, cleared, found, skips, moved } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
+    if (isOpen(cleared)) unwritable += total(skips);
     if (!written(req, cleared, found, skipped)) continue;
     rerooted += moved;
     keys.add(req, found, t);
@@ -172,7 +209,7 @@ export async function buildReport(
   }
   const remediations = restoredRemediations(doc, keys, t.ownRecords);
   if (remediations) document.remediations = remediations;
-  return { document, skipped, rerooted };
+  return { document, skipped, rerooted, unwritable };
 }
 
 /**
@@ -291,9 +328,14 @@ interface ConsideredRequirement {
 }
 
 /** The document, chosen baselines and requirements to consider. Mirrors Go. */
-function selection(input: string, converterName: string, want: string): { doc: Obj; selected: Obj[]; considered: ConsideredRequirement[] } {
+function selection(
+  input: string,
+  converterName: string,
+  want: string,
+  kind: Kind | ''
+): { doc: Obj; selected: Obj[]; considered: ConsideredRequirement[] } {
   const { doc, items } = requireHdfResults(input, converterName);
-  const selected = selectBaselines(items, want, converterName);
+  const selected = selectBaselines(items, want, converterName, kind);
   const considered: ConsideredRequirement[] = [];
   for (const baseline of selected) {
     for (const raw of asArr(baseline.requirements) ?? []) {
@@ -321,20 +363,43 @@ function gitlabRecord(req: Obj): string {
   return '';
 }
 
-function selectBaselines(baselines: unknown[], want: string, converterName: string): Obj[] {
+/**
+ * The baseline named want, else every baseline except those recorded as another
+ * GitLab report type than kind; kind '' keeps them all. Mirrors Go.
+ */
+function selectBaselines(baselines: unknown[], want: string, converterName: string, kind: Kind | ''): Obj[] {
   const selected: Obj[] = [];
   const names: string[] = [];
+  const otherTypes: string[] = [];
   for (const raw of baselines) {
     const b = asMap(raw);
     if (!b) continue;
     const name = getStr(b, 'name');
     names.push(name);
-    if (want === '' || name === want) selected.push(b);
+    if (want !== '') {
+      if (name === want) selected.push(b);
+    } else if (kind !== '' && !ofReportType(b, kind)) {
+      otherTypes.push(name);
+    } else {
+      selected.push(b);
+    }
   }
   if (want !== '' && selected.length === 0) {
     throw new Error(`${converterName}: no baseline named "${want}"; the document has: ${names.join(', ')}`);
   }
+  if (otherTypes.length > 0) {
+    emitConverterWarning(`${converterName}: ${otherTypes.length} baseline(s) of other GitLab report types left out: ${otherTypes.join(', ')}`);
+  }
   return selected;
+}
+
+/**
+ * Whether baseline b may hold findings of kind: it records no GitLab report type,
+ * or records kind's, which GitLab's API spells in upper case. Mirrors Go.
+ */
+function ofReportType(b: Obj, kind: Kind): boolean {
+  const recorded = getStr(asMap(asMap(asMap(b.extensions)?.passthrough)?.gitlab), 'reportType');
+  return recorded === '' || recorded.toLowerCase() === kind;
 }
 
 /** What one report's findings are built against. Mirrors Go's target. */
@@ -997,6 +1062,8 @@ export interface CodeQualityReport {
   skipped: Record<string, number>;
   /** Issues whose absolute path was written as repo-relative. */
   rerooted: number;
+  /** Skipped places of requirements no override cleared. */
+  unwritable: number;
 }
 
 /**
@@ -1017,14 +1084,14 @@ export async function exportCodeQuality(input: string, converterName: string, op
   }
   warnSkipped(converterName, report.skipped);
   warnRerooted(converterName, report.rerooted, options.projectRoot ?? '');
-  return `${stringifyDocument(canonicalize(report.issues))}\n`;
+  return emptyChecked(converterName, `${stringifyDocument(canonicalize(report.issues))}\n`, report.issues.length, report.unwritable);
 }
 
 /** Assembles a Code Quality report, unchecked. Mirrors Go's BuildCodeQuality. */
 export async function buildCodeQuality(input: string, converterName: string, options: Options): Promise<CodeQualityReport> {
-  const { doc, considered } = selection(input, converterName, options.baseline ?? '');
+  const { doc, considered } = selection(input, converterName, options.baseline ?? '', '');
   const kind = recordKind(doc);
-  const report: CodeQualityReport = { issues: [], skipped: {}, rerooted: 0 };
+  const report: CodeQualityReport = { issues: [], skipped: {}, rerooted: 0, unwritable: 0 };
   const paths: PathRule = {
     refsAreFiles: !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name')),
     root: options.projectRoot ?? '',
@@ -1032,7 +1099,10 @@ export async function buildCodeQuality(input: string, converterName: string, opt
   const candidates: CodeQualityCandidate[] = [];
   for (const f of considered) {
     const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
+    const before = total(report.skipped);
     candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped, paths));
+    // Code Quality has no flags, so a falsePositive clears its issues too.
+    if (f.cleared === '') report.unwritable += total(report.skipped) - before;
   }
   const occurrences = new Map<string, number>();
   const written = new Set<string>();
