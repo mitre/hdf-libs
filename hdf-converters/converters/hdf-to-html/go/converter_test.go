@@ -240,6 +240,21 @@ func TestConvertHDFToHTML_OverrideExpiryIsJudgedAtAssessmentTime(t *testing.T) {
 	assert.Contains(t, inForceThen, detail("Effective status", badge("passed", "Passed")))
 }
 
+// A revoked override is history: it governs nothing, and even with its deadline
+// passed it is shown as revoked and never counted as expired.
+func TestConvertHDFToHTML_RevokedOverrideIsHistoryNotExpired(t *testing.T) {
+	for _, expiresAt := range []string{farFuture, "2019-12-31T00:00:00Z"} {
+		doc := waived(t, expiresAt)
+		revokedAt := mustTime(t, "2019-09-01T00:00:00Z")
+		doc.Baselines[0].Requirements[0].StatusOverrides[0].RevokedAt = &revokedAt
+		out := renderDoc(t, doc, Manager)
+		assert.Contains(t, out, detail("Effective status", badge("failed", "Failed")), expiresAt)
+		assert.Contains(t, out, "<td>revoked</td>", expiresAt)
+		assert.NotContains(t, out, "<td>expired</td>", expiresAt)
+		assert.NotContains(t, out, "<td>governing</td>", expiresAt)
+	}
+}
+
 // Go's zero time is what a typed marshal writes for an override carrying no
 // expiry, so an expiresAt of 0001-01-01T00:00:00Z means absent, not an expiry
 // in the year 1. The TypeScript peer reads the same document the same way.

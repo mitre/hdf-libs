@@ -52,7 +52,7 @@ type queryInput struct {
 	// remediation plan is still in force.
 	Disposition []string `json:"disposition,omitempty" jsonschema:"governing override or POA&M type, most recent unexpired; a plan reports poam: waiver|attestation|poam|inherited|falsePositive|riskAdjustment|operationalRequirement (OR)"`
 	PoamType    []string `json:"poamType,omitempty" jsonschema:"kind of the governing POA&M: remediation|mitigation|riskAcceptance|vendorDependency (OR); disposition reports every plan as poam"`
-	Poams       string   `json:"poams,omitempty" jsonschema:"valid | none-valid (none, empty, or lapsed)"`
+	Poams       string   `json:"poams,omitempty" jsonschema:"valid | none-valid (none, empty, lapsed or revoked)"`
 	Verbosity   string   `json:"verbosity,omitempty" jsonschema:"how much detail each row carries"`
 	Limit       int      `json:"limit,omitempty" jsonschema:"cap on rows (0 = all)"`
 	Page        int      `json:"page,omitempty" jsonschema:"0-based page when truncated"`

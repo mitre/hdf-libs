@@ -19,13 +19,14 @@ type effectiveFields struct {
 }
 
 // overrideWindows maps schema overrides onto the shared neutral selection
-// shape (applied/expiry window only; eligibility is passed separately).
+// shape (the applied/expiry/revocation window; eligibility is passed separately).
 func overrideWindows(overrides []hdf.StatusOverride) []hdfutil.StatusOverrideInput {
 	windows := make([]hdfutil.StatusOverrideInput, len(overrides))
 	for i := range overrides {
 		windows[i] = hdfutil.StatusOverrideInput{
 			AppliedAt: overrides[i].AppliedAt,
 			ExpiresAt: overrides[i].ExpiresAt,
+			RevokedAt: hdfutil.Deref(overrides[i].RevokedAt),
 		}
 	}
 	return windows

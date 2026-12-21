@@ -129,6 +129,27 @@
         "impact": 0.7,
         "results": [{"status": "failed", "startTime": "2025-03-14T09:12:44Z"}]
       }
+    },
+    {
+      "name": "a revoked waiver no longer suppresses",
+      "note": "A later decision ended the waiver while its deadline is still open; it is history, so the finding stays actionable in both languages.",
+      "want": {"raw": "failed", "rollup": "failed", "overridden": true, "suppressed": false},
+      "requirement": {
+        "id": "SV-230221",
+        "impact": 0.7,
+        "results": [{"status": "failed", "startTime": "2025-03-14T09:12:44Z"}],
+        "statusOverrides": [
+          {
+            "type": "waiver",
+            "status": "passed",
+            "reason": "Vendor support contract renewed; waiver recorded in the SSP.",
+            "appliedBy": {"type": "simple", "identifier": "isso@example.test"},
+            "appliedAt": "2019-06-01T00:00:00Z",
+            "expiresAt": "2099-12-31T00:00:00Z",
+            "revokedAt": "2020-01-01T00:00:00Z"
+          }
+        ]
+      }
     }
   ]
 }

@@ -286,6 +286,31 @@ func TestDeriveTestResults_AnExpiredOverrideDoesNotGovern(t *testing.T) {
 		"the override lapsed, so the failed result stands")
 }
 
+// A REVOKED override does not govern either: a later decision ended it.
+func TestDeriveTestResults_ARevokedOverrideDoesNotGovern(t *testing.T) {
+	req := requirementT(t, map[string]any{
+		"results": []any{map[string]any{
+			"status": "failed", "codeDesc": "the check failed", "startTime": "2026-01-15T12:00:00Z",
+		}},
+		"statusOverrides": []any{map[string]any{
+			"type":      "falsePositive",
+			"status":    "notApplicable",
+			"reason":    "ruled a false positive, then reverted when the finding was detected again",
+			"appliedBy": map[string]any{"identifier": "op@example.mil", "type": "email"},
+			"appliedAt": "2020-01-01T00:00:00Z",
+			"expiresAt": "2099-12-31T00:00:00Z",
+			"revokedAt": "2020-06-01T00:00:00Z",
+		}},
+	})
+
+	derived, err := emass.DeriveTestResults([]map[string]any{req}, resultsInputFor(req))
+	require.NoError(t, err)
+	require.Len(t, derived.Entities, 1)
+
+	assert.Equal(t, "Non-Compliant", derived.Entities[0].Content["complianceStatus"],
+		"the override was revoked, so the failed result stands")
+}
+
 // resultsInputFor configures the one assessment procedure the given requirement
 // needs, since eMASS derives the control and CCI from it and HDF carries none.
 func resultsInputFor(req map[string]any) emass.OperatorInput {

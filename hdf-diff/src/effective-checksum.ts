@@ -4,7 +4,7 @@ import {
   worstStatus,
   type StatusOverrideInput,
 } from '@mitre/hdf-utilities';
-import { computeEffectiveStatus } from './status.js';
+import { computeEffectiveStatus, overrideWindow } from './status.js';
 
 interface ImpactOverrideLike {
   value: number;
@@ -16,6 +16,7 @@ interface OverrideLike {
   impact?: ImpactOverrideLike;
   appliedAt?: string;
   expiresAt: string;
+  revokedAt?: string;
 }
 
 export interface EffectiveChecksum {
@@ -23,10 +24,10 @@ export interface EffectiveChecksum {
   value: string;
 }
 
-/** Maps overrides onto the shared neutral selection shape (applied/expiry
- * window only; eligibility is passed separately). */
+/** Maps overrides onto the shared neutral selection shape (the applied, expiry
+ * and revocation window; eligibility is passed separately). */
 function overrideWindows(overrides: readonly OverrideLike[]): StatusOverrideInput[] {
-  return overrides.map((o) => ({ appliedAt: o.appliedAt, expiresAt: o.expiresAt }));
+  return overrides.map(overrideWindow);
 }
 
 /**

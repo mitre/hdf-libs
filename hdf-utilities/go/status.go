@@ -43,6 +43,8 @@ type StatusOverrideInput struct {
 	AppliedAt time.Time
 	// ExpiresAt zero means the override never expires.
 	ExpiresAt time.Time
+	// RevokedAt is when a later decision ended the override; zero means it stands.
+	RevokedAt time.Time
 	// Impact is the override's re-scored impact, nil when the override carries
 	// none. A pointer because 0 is a legitimate re-score meaning "no longer
 	// applicable", which a value type could not distinguish from absence.
@@ -53,33 +55,60 @@ func (o StatusOverrideInput) expired(ref time.Time) bool {
 	return !o.ExpiresAt.IsZero() && !o.ExpiresAt.After(ref)
 }
 
-// OverrideExpired reports whether an override or POA&M has lapsed as of ref: a
-// deadline at or before ref has passed, and a zero ExpiresAt never lapses. This is
-// the rule GoverningOverrideIndex applies, exported for callers that count lapsed
-// amendments rather than resolve the governing one. A zero ref means now.
-func OverrideExpired(o StatusOverrideInput, ref time.Time) bool {
+func (o StatusOverrideInput) revoked(ref time.Time) bool {
+	return !o.RevokedAt.IsZero() && !o.RevokedAt.After(ref)
+}
+
+func (o StatusOverrideInput) inForce(ref time.Time) bool {
+	return !o.expired(ref) && !o.revoked(ref)
+}
+
+func refOrNow(ref time.Time) time.Time {
 	if ref.IsZero() {
-		ref = time.Now()
+		return time.Now()
 	}
-	return o.expired(ref)
+	return ref
+}
+
+// OverrideInForce reports whether an override governs at ref: its deadline is after
+// ref and it was not revoked at or before ref. This is the rule every governing
+// selection applies; callers judging one override use it rather than comparing
+// expiresAt themselves. A zero ref means now.
+func OverrideInForce(o StatusOverrideInput, ref time.Time) bool {
+	return o.inForce(refOrNow(ref))
+}
+
+// OverrideRevoked reports whether a later decision ended the override at or before
+// ref. A revoked override is history: it governs nothing and is never expired.
+// A zero ref means now.
+func OverrideRevoked(o StatusOverrideInput, ref time.Time) bool {
+	return o.revoked(refOrNow(ref))
+}
+
+// OverrideExpired reports whether an override or POA&M has lapsed as of ref: its own
+// deadline is at or before ref and it was not revoked by then. A zero ExpiresAt never
+// lapses. Lapsing is a failure to renew, which a revoked override cannot commit, so
+// callers counting lapsed amendments use this. A zero ref means now.
+func OverrideExpired(o StatusOverrideInput, ref time.Time) bool {
+	ref = refOrNow(ref)
+	return o.expired(ref) && !o.revoked(ref)
 }
 
 // GoverningOverrideIndex returns the index of the most recently applied (by
-// AppliedAt) non-expired override among those for which eligible returns true,
-// or -1 when none qualifies. It generalizes governing-override selection to
-// per-field eligibility: the schema defines effectiveStatus, effectiveImpact,
-// and disposition each as "the most recent non-expired override" carrying the
-// relevant field, so callers pass the field-presence check as the predicate.
+// AppliedAt) override in force (OverrideInForce) among those for which eligible
+// returns true, or -1 when none qualifies. It generalizes governing-override
+// selection to per-field eligibility: the schema defines effectiveStatus,
+// effectiveImpact, and disposition each as "the most recent non-expired
+// override" carrying the relevant field, so callers pass the field-presence
+// check as the predicate.
 // A zero ref time means "now".
 func GoverningOverrideIndex(overrides []StatusOverrideInput, eligible func(int) bool, ref time.Time) int {
-	if ref.IsZero() {
-		ref = time.Now()
-	}
+	ref = refOrNow(ref)
 	governing := -1
 	var best *StatusOverrideInput
 	for i := range overrides {
 		o := &overrides[i]
-		if !eligible(i) || o.expired(ref) {
+		if !eligible(i) || !o.inForce(ref) {
 			continue
 		}
 		if best == nil || o.AppliedAt.After(best.AppliedAt) {
