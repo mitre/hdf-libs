@@ -934,3 +934,39 @@ func TestIsURIAndIsURIReference_AgreeWithSchemaFormat(t *testing.T) {
 	assert.Equal(t, map[string]int{"systemRef": 33, "repositoryUrl": 9}, checked,
 		"the table must carry the uri-reference and uri cases")
 }
+
+// firstSegmentColonCase is one row of ../testdata/first-segment-colon-cases.json.
+// The TypeScript peer reads the same file, so the two cannot drift on a value no
+// fixture happens to carry.
+type firstSegmentColonCase struct {
+	Name    string `json:"name"`
+	Input   string `json:"input"`
+	Escaped string `json:"escaped"`
+	Why     string `json:"why"`
+}
+
+// EscapeFirstSegmentColon is what a producer calls to make a relative path
+// recordable where the schema declares uri-reference. It lived in three places
+// before — the SARIF exporter in both languages and the CLI's evidence reference
+// encoder — each with its own copy of the rule and its own prose for it.
+func TestEscapeFirstSegmentColon_MatchesTheSharedTable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "testdata", "first-segment-colon-cases.json"))
+	require.NoError(t, err, "read the shared first-segment table")
+	var table struct {
+		Cases []firstSegmentColonCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases)
+
+	for _, tc := range table.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			got := EscapeFirstSegmentColon(tc.Input)
+			assert.Equal(t, tc.Escaped, got, tc.Why)
+			// A row whose escaped form is not a uri-reference is itself wrong. Not
+			// airtight — "a:b" left bare would pass here, as an absolute URI with
+			// scheme "a" — so the equality above is what carries the spec.
+			assert.True(t, IsURIReference(got), "%s: %q is not a uri-reference", tc.Why, got)
+			assert.Equal(t, got, EscapeFirstSegmentColon(got), "must be idempotent")
+		})
+	}
+}

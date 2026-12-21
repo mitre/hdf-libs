@@ -89,3 +89,20 @@ func (rfc3986ReferenceChecker) IsFormat(input any) bool {
 	s, ok := input.(string)
 	return ok && IsURIReference(s)
 }
+
+// EscapeFirstSegmentColon percent-encodes any colon in a relative reference's first
+// path segment, which RFC 3986 §4.2 bars: path-noscheme's segment-nz-nc excludes ":",
+// so a bare colon there reads as a malformed scheme and IsURIReference refuses the
+// whole value. Later segments are pchar, which admits it, and a leading "/" or "./"
+// lifts the restriction, so only the head is rewritten.
+//
+// A correct percent-encoder is not enough on its own — net/url's EscapedPath leaves
+// this colon in place. Both languages are pinned by
+// ../testdata/first-segment-colon-cases.json.
+func EscapeFirstSegmentColon(reference string) string {
+	head, tail := reference, ""
+	if slash := strings.IndexByte(reference, '/'); slash >= 0 {
+		head, tail = reference[:slash], reference[slash:]
+	}
+	return strings.ReplaceAll(head, ":", "%3A") + tail
+}

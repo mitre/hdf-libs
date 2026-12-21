@@ -3,7 +3,7 @@ import addFormats from 'ajv-formats';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { isUri, isUriReference } from './uri.js';
 
-export { isUri, isUriReference } from './uri.js';
+export { escapeFirstSegmentColon, isUri, isUriReference } from './uri.js';
 
 // Pinned HDF v2 (Heimdall/InSpec exec-json) schema — sourced from heimdall2
 // inspecjs (see ../go/legacy/PROVENANCE.md). One copy, which Go embeds from its

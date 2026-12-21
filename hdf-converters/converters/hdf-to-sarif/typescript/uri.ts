@@ -1,4 +1,5 @@
 /** URI rendering for the SARIF fields the schema puts a format on. */
+import { escapeFirstSegmentColon } from '@mitre/hdf-validators';
 
 /** The scheme RFC 3986 requires of an absolute URI. */
 const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -24,14 +25,9 @@ const encoder = new TextEncoder();
 export function encodeUriReference(s: string): string {
   const encoded = percentEncode(s);
   if (URI_SCHEME.test(encoded)) return encoded;
-  // RFC 3986 §4.2: a relative reference whose FIRST path segment contains a
-  // colon cannot be parsed as one — it reads as a malformed scheme — so that
-  // colon is encoded too. Without this the output of a correct percent-encoder
-  // is still rejected by the uri-reference format.
-  const slash = encoded.indexOf('/');
-  const head = slash >= 0 ? encoded.slice(0, slash) : encoded;
-  const tail = slash >= 0 ? encoded.slice(slash) : '';
-  return head.split(':').join('%3A') + tail;
+  // A correct percent-encoder is still not enough: RFC 3986 §4.2 bars a colon from
+  // a relative reference's first segment, and @mitre/hdf-validators owns that rule.
+  return escapeFirstSegmentColon(encoded);
 }
 
 /**

@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { isUri, isUriReference, validateResults } from './index.js';
+import { escapeFirstSegmentColon, isUri, isUriReference, validateResults } from './index.js';
 
 interface ShippedFormatCase {
   name: string;
@@ -102,5 +102,43 @@ describe('isUri and isUriReference agree with the schema format', () => {
     expect(verdict, 'the exported check and the schema validator must agree').toBe(
       validateResults(documentFor(tc)).valid,
     );
+  });
+});
+
+interface FirstSegmentColonCase {
+  name: string;
+  input: string;
+  escaped: string;
+  why: string;
+}
+
+const colonCases = (
+  JSON.parse(
+    readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        '..',
+        'testdata',
+        'first-segment-colon-cases.json',
+      ),
+      'utf-8',
+    ),
+  ) as { cases: FirstSegmentColonCase[] }
+).cases;
+
+/**
+ * Pins escapeFirstSegmentColon to its Go peer. The rule lived in three places
+ * before — the SARIF exporter in both languages and the CLI's evidence reference
+ * encoder — each with its own copy and its own prose for it.
+ */
+describe('escapeFirstSegmentColon matches the shared table', () => {
+  it.each(colonCases.map((c) => [c.name, c] as const))('%s', (_name, tc) => {
+    const got = escapeFirstSegmentColon(tc.input);
+    expect(got, tc.why).toBe(tc.escaped);
+    // A row whose escaped form is not a uri-reference is itself wrong. Not airtight —
+    // 'a:b' left bare would pass here, as an absolute URI with scheme 'a' — so the
+    // equality above is what carries the spec.
+    expect(isUriReference(got), `${tc.why}: ${got} is not a uri-reference`).toBe(true);
+    expect(escapeFirstSegmentColon(got), 'must be idempotent').toBe(got);
   });
 });

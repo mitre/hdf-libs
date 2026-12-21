@@ -73,3 +73,19 @@ export function isUri(s: string): boolean {
 export function isUriReference(s: string): boolean {
   return RFC3986.reference.test(s);
 }
+
+/**
+ * Percent-encodes any colon in a relative reference's first path segment, which
+ * RFC 3986 §4.2 bars: path-noscheme's segment-nz-nc excludes ':', so a bare colon
+ * there reads as a malformed scheme and isUriReference refuses the whole value.
+ * Later segments are pchar, which admits it, and a leading '/' or './' lifts it.
+ *
+ * Mirrors EscapeFirstSegmentColon in ../go/uri.go; both are pinned by
+ * ../testdata/first-segment-colon-cases.json.
+ */
+export function escapeFirstSegmentColon(reference: string): string {
+  const slash = reference.indexOf('/');
+  const head = slash >= 0 ? reference.slice(0, slash) : reference;
+  const tail = slash >= 0 ? reference.slice(slash) : '';
+  return head.split(':').join('%3A') + tail;
+}
