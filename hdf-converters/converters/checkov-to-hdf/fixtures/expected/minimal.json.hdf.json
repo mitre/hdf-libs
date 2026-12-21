@@ -16,11 +16,19 @@
           "results": [
             {
               "codeDesc": "Resource: vpc\nFile: /main.tf (lines [26,49])",
+              "sourceLocation": {
+                "line": 26,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.502775Z",
               "status": "passed"
             },
             {
               "codeDesc": "Resource: eks\nFile: /main.tf (lines [51,96])",
+              "sourceLocation": {
+                "line": 51,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.502775Z",
               "status": "passed"
             }
@@ -63,16 +71,28 @@
           "results": [
             {
               "codeDesc": "Resource: vpc\nFile: /main.tf (lines [26,49])",
+              "sourceLocation": {
+                "line": 26,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.502775Z",
               "status": "failed"
             },
             {
               "codeDesc": "Resource: eks\nFile: /main.tf (lines [51,96])",
+              "sourceLocation": {
+                "line": 51,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.502775Z",
               "status": "failed"
             },
             {
               "codeDesc": "Resource: irsa-ebs-csi\nFile: /main.tf (lines [104,113])",
+              "sourceLocation": {
+                "line": 104,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.502775Z",
               "status": "failed"
             }
@@ -118,6 +138,10 @@
             {
               "codeDesc": "Resource: aws_s3_bucket.logs\nFile: /main.tf (lines [115,119])",
               "message": "Skipping public access block for demo",
+              "sourceLocation": {
+                "line": 115,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.502775Z",
               "status": "notReviewed"
             }
@@ -163,6 +187,10 @@
             {
               "codeDesc": "Resource: aws_s3_bucket.logs\nFile: /main.tf (lines [115,119])",
               "message": "Skipping access logging for demo bucket",
+              "sourceLocation": {
+                "line": 115,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.502775Z",
               "status": "notReviewed"
             }
