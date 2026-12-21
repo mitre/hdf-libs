@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -84,13 +85,17 @@ func TestHdfToGitLabCodeQualityConverter_RepositoryPaths(t *testing.T) {
 	require.NoError(t, err)
 	var issues []struct {
 		Location struct {
-			Path string `json:"path"`
+			Path  string `json:"path"`
+			Lines struct {
+				Begin int `json:"begin"`
+			} `json:"lines"`
 		} `json:"location"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &issues))
-	var paths []string
+	var places []string
 	for _, i := range issues {
-		paths = append(paths, i.Location.Path)
+		places = append(places, fmt.Sprintf("%s:%d", i.Location.Path, i.Location.Lines.Begin))
 	}
-	assert.Equal(t, []string{"main.tf", "Dockerfile", "Dockerfile"}, paths)
+	assert.Equal(t, []string{"main.tf:26", "main.tf:51", "Dockerfile:22", "Dockerfile:1"}, places,
+		"each failed resource at its own line")
 }

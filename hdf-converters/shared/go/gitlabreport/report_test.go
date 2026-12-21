@@ -1225,3 +1225,68 @@ func TestSAST_ProjectRootSlashHoldsEveryAbsolutePath(t *testing.T) {
 	assert.Equal(t, "main.tf", fileOf(v[0]))
 	assert.Empty(t, logged.String())
 }
+
+// ownAt gives each failed result its own sourceLocation, in order; nil gives none.
+func ownAt(locs ...*hdf.SourceLocation) testhdf.ReqOption {
+	return func(r *hdf.EvaluatedRequirement) {
+		for i, loc := range locs {
+			r.Results[i].SourceLocation = loc
+		}
+	}
+}
+
+func srcAt(ref string, line float64) *hdf.SourceLocation {
+	return &hdf.SourceLocation{Ref: &ref, Line: &line}
+}
+
+func TestLocations_EachResultsOwnSourceLocationIsAFinding(t *testing.T) {
+	logged := captureLog(t)
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3"),
+		ownAt(srcAt("src/a.ts", 7), srcAt("src/b.ts", 9), srcAt("src/c.ts", 11)))
+	v := vulns(t, export(t, SAST, testhdf.Results(r), Options{}))
+	require.Len(t, v, 3)
+	for i, want := range []map[string]any{
+		{"file": "src/a.ts", "start_line": 7.0}, {"file": "src/b.ts", "start_line": 9.0}, {"file": "src/c.ts", "start_line": 11.0},
+	} {
+		assert.Equal(t, want, v[i]["location"])
+	}
+	assert.Empty(t, logged.String())
+}
+
+func TestLocations_ResultsWithoutTheirOwnShareTheRequirementsOnce(t *testing.T) {
+	logged := captureLog(t)
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3"))
+	built, err := Build(marshal(t, testhdf.Results(r)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Len(t, built.Document["vulnerabilities"], 1)
+	assert.Equal(t, 2, built.Unlocated)
+	assert.Empty(t, built.Skipped)
+
+	export(t, SAST, testhdf.Results(r), Options{})
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed result(s) carry no location of their own"+
+		" and were not written again at their requirement's location\n", logged.String())
+}
+
+func TestLocations_OnlyTheResultsWithoutTheirOwnAreCounted(t *testing.T) {
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3", "m4"),
+		ownAt(nil, srcAt("src/b.ts", 9), nil, srcAt("src/c.ts", 11)))
+	built, err := Build(marshal(t, testhdf.Results(r)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	var files []any
+	for _, raw := range built.Document["vulnerabilities"].([]any) {
+		files = append(files, raw.(map[string]any)["location"].(map[string]any)["file"])
+	}
+	assert.Equal(t, []any{"src/a.ts", "src/b.ts", "src/c.ts"}, files)
+	assert.Equal(t, 1, built.Unlocated)
+
+	one := failed("ONE", at("src/a.ts", 7), failedWith("m1"))
+	built, err = Build(marshal(t, testhdf.Results(one)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Zero(t, built.Unlocated, "a requirement with one failed result is unchanged")
+
+	waived := overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted")
+	failedWith("m1", "m2")(&waived)
+	built, err = Build(marshal(t, testhdf.Results(waived)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Zero(t, built.Unlocated, "an omitted requirement's results are not counted twice")
+}

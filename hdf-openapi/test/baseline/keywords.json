@@ -6,15 +6,15 @@
     "oapi-codegen": "2.8.0"
   },
   "keywordCounts": {
-    "$comment": 52,
-    "$ref": 248,
+    "$comment": 53,
+    "$ref": 249,
     "additionalProperties": 27,
     "allOf": 24,
     "anyOf": 14,
     "const": 25,
     "contains": 2,
     "contentEncoding": 1,
-    "description": 780,
+    "description": 781,
     "else": 7,
     "enum": 48,
     "examples": 65,

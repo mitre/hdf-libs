@@ -226,6 +226,7 @@ A single test execution within a requirement. Each result records what was teste
 | resource | string | no | Resource type tested, e.g. "file", "service" |
 | resourceId | string | no | Resource identifier, e.g. "/etc/passwd" |
 | backtrace | string[] | no | Stack trace if exception occurred |
+| sourceLocation | Source_Location | no | Where this result was found, when a requirement's results were found in different places. Takes precedence over the requirement's `sourceLocation` for this result; without one, the requirement's applies. `line` is omitted for a file-level finding *(v3.9.0)* |
 | rawSourceRecord | Raw_Source_Record | no | The source tool's own record for this result, carrying every field the record had. Complete, not necessarily byte-exact (see Raw_Source_Record) *(v3.8.0)* |
 
 ### Raw_Source_Record *(v3.8.0)*

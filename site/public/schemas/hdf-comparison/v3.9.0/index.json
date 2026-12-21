@@ -3632,6 +3632,10 @@
               },
               "description": "The stacktrace/backtrace of the exception if one occurred."
             },
+            "sourceLocation": {
+              "$ref": "https://mitre.github.io/hdf-libs/schemas/primitives/common/v3.9.0#/$defs/Source_Location",
+              "description": "Where this result was found, when a requirement's results were found in different places: a static-analysis rule failing in three files gives three results, each with its own file and line. Takes precedence over the requirement's sourceLocation for this result; a consumer that finds none uses the requirement's. Omit `line` when the tool reports a file-level finding."
+            },
             "rawSourceRecord": {
               "$ref": "#/$defs/Raw_Source_Record",
               "description": "The source tool's own record for this result, carrying every field the record had. Complete, not necessarily byte-exact: see Raw_Source_Record.content for the producer and consumer obligations, and extensions.rawSourceArtifacts[] when byte-exact carriage is required."
@@ -3660,8 +3664,28 @@
                 "/opt/inspec/lib/resources/file.rb:42:in 'read'",
                 "/opt/inspec/lib/resources/file.rb:15:in 'content'"
               ]
+            },
+            {
+              "status": "failed",
+              "codeDesc": "routes/vulnCodeSnippet.ts LINE : 42",
+              "startTime": "2026-02-15T14:30:00Z",
+              "message": "Refactor this code to not construct the template dynamically.",
+              "sourceLocation": {
+                "ref": "routes/vulnCodeSnippet.ts",
+                "line": 42
+              }
+            },
+            {
+              "status": "failed",
+              "codeDesc": "Resource: eks\nFile: /main.tf (lines [51,96])",
+              "startTime": "2025-06-15T10:30:00Z",
+              "sourceLocation": {
+                "ref": "/main.tf",
+                "line": 51
+              }
             }
           ],
+          "$comment": "Examples, in order: 1) a passing InSpec test; 2) a failing InSpec test with the message that explains it; 3) a test that raised an exception, with its backtrace; 4) one SonarQube issue of a rule that fails in several files, carrying its own file and line; 5) one Checkov resource of a check that fails on several, located at the start of its line range.",
           "description": "A test within a requirement and its results and findings such as how long it took to run.",
           "title": "Requirement Result"
         },

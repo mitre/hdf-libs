@@ -565,14 +565,39 @@ const REGION_INT_FIELDS = [
 
 /**
  * Where the result at `ordinal` was found: its source, shaped like a
- * Source_Location ({ref, line}), and its region. A location carried per result
- * (the sarif-results tag) wins over the requirement's sourceLocation, because
- * HDF puts sourceLocation on the requirement. Mirrors Go's ResultLocation.
+ * Source_Location ({ref, line}), and its region. The result's own sourceLocation
+ * wins, then a location carried per result (the sarif-results tag), then the
+ * requirement's sourceLocation. Mirrors Go's ResultLocation.
  */
 export function resultLocation(req: Obj, ordinal: number): { source: Obj | undefined; region: Obj } {
+  const own = ownSourceLocation(req, ordinal);
+  if (own) {
+    // The requirement's region tag positions the requirement's place, not this one.
+    const region: Obj = {};
+    const line = wholeNumber(own.line);
+    if (line !== undefined) region.startLine = line;
+    setIf(region, 'sourceLanguage', getStr(asMap(asMap(req.tags)?.[REGION_TAG]), 'sourceLanguage'));
+    return { source: own, region };
+  }
   const perLoc = carriedResultLocation(req, ordinal);
   const source = perLoc ?? asMap(req.sourceLocation);
   return { source, region: resultRegion(req, source, perLoc ? asMap(perLoc.region) : undefined) };
+}
+
+/**
+ * Whether the result at `ordinal` carries a location of its own, its
+ * sourceLocation or a sarif-results entry. Mirrors Go's HasOwnLocation.
+ */
+export function hasOwnLocation(req: Obj, ordinal: number): boolean {
+  return ownSourceLocation(req, ordinal) !== undefined || carriedResultLocation(req, ordinal) !== undefined;
+}
+
+/** The result's own non-empty sourceLocation. */
+function ownSourceLocation(req: Obj, ordinal: number): Obj | undefined {
+  const results = asArr(req.results);
+  if (!results || ordinal < 0 || ordinal >= results.length) return undefined;
+  const own = asMap(asMap(results[ordinal])?.sourceLocation);
+  return own && Object.keys(own).length > 0 ? own : undefined;
 }
 
 /**

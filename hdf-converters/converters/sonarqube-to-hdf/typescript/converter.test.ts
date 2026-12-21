@@ -487,6 +487,34 @@ describe('SonarQube to HDF Converter', async () => {
       expect(hdf.baselines[0]!.requirements[0]!.sourceLocation).toBeUndefined();
     });
 
+    // Mirrors TestCreateResultFromIssue_CarriesItsOwnSourceLocation.
+    it("gives each result its own issue's path and line, none for a file-level issue", async () => {
+      const issue = (key: string, component: string, line?: number) => ({
+        key, rule: 'r1', severity: 'MAJOR', component, project: 'proj', ...(line ? { line } : {}),
+        status: 'OPEN', message: 'msg', type: 'BUG',
+        creationDate: '2025-01-01T00:00:00Z', updateDate: '2025-01-01T00:00:00Z',
+      });
+      const input = JSON.stringify({
+        total: 3, p: 1, ps: 100,
+        paging: { pageIndex: 1, pageSize: 100, total: 3 },
+        issues: [issue('k1', 'proj:src/a.ts', 7), issue('k2', 'proj:src/b.ts', 9), issue('k3', 'proj:legacy')],
+        components: [
+          { key: 'proj:src/a.ts', path: 'src/a.ts' },
+          { key: 'proj:src/b.ts', path: 'src/b.ts' },
+          { key: 'proj:legacy', longName: 'legacy/Main.java' },
+        ],
+        rules: [{ key: 'r1', name: 'Rule' }],
+      });
+      const hdf = JSON.parse(await convertSonarqubeToHdf(input)) as HDFResults;
+      const requirement = hdf.baselines[0]!.requirements[0]!;
+      expect(requirement.sourceLocation).toEqual({ ref: 'src/a.ts', line: 7 });
+      expect(requirement.results.map(r => r.sourceLocation)).toEqual([
+        { ref: 'src/a.ts', line: 7 },
+        { ref: 'src/b.ts', line: 9 },
+        { ref: 'legacy/Main.java' },
+      ]);
+    });
+
     it('should handle no components map', async () => {
       const input = JSON.stringify({
         total: 1, p: 1, ps: 100,

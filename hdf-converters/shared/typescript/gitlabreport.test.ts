@@ -1408,3 +1408,80 @@ it('reads a project root of / as holding every absolute path, with no warning', 
   expect((v[0]?.location as Obj).file).toBe('main.tf');
   expect(warn).not.toHaveBeenCalled();
 });
+
+// Mirrors TestLocations_*TheirOwn* and TestCodeQuality_*TheirOwn* in Go.
+describe("a result's own location", () => {
+  const UNLOCATED = "WARNING: hdf-to-gitlab-test: 2 failed result(s) carry no location of their own and were not written again at their requirement's location";
+  const failedAt = (...locs: Array<Obj | undefined>) =>
+    locs.map((sourceLocation, i) => ({
+      status: 'failed',
+      codeDesc: `m${i + 1}`,
+      message: `m${i + 1}`,
+      startTime: '2020-01-01T00:00:00Z',
+      ...(sourceLocation ? { sourceLocation } : {}),
+    }));
+  const waiver = {
+    statusOverrides: [
+      { type: 'waiver', status: 'passed', reason: 'accepted', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+    ],
+  };
+  const sastOf = (r: EvaluatedRequirement) => buildReport(JSON.stringify(results(r)), 'sast', CONVERTER, '', {}, sast1507);
+  const three = () => failedAt({ ref: 'src/a.ts', line: 7 }, { ref: 'src/b.ts', line: 9 }, { ref: 'src/c.ts', line: 11 });
+
+  it('writes a SAST finding at each', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const v = await vulns('sast', results(failed('R', { ...at('src/a.ts', 7), results: three() })));
+    expect(v.map((x) => x.location)).toEqual([
+      { file: 'src/a.ts', start_line: 7 },
+      { file: 'src/b.ts', start_line: 9 },
+      { file: 'src/c.ts', start_line: 11 },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("writes the requirement's location once for SAST results without their own", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = failed('R', { ...at('src/a.ts', 7), results: failedAt(undefined, undefined, undefined) });
+    const built = await sastOf(r);
+    expect(built.document.vulnerabilities).toHaveLength(1);
+    expect(built.unlocated).toBe(2);
+    expect(built.skipped).toEqual({});
+    await vulns('sast', results(r));
+    expect(warn).toHaveBeenCalledWith(UNLOCATED);
+  });
+
+  it('counts only the results without their own, never one alone or an omitted one', async () => {
+    const mixed = await sastOf(failed('R', { ...at('src/a.ts', 7), results: failedAt(undefined, { ref: 'src/b.ts', line: 9 }, undefined, { ref: 'src/c.ts', line: 11 }) }));
+    expect((mixed.document.vulnerabilities as Obj[]).map((x) => (x.location as Obj).file)).toEqual(['src/a.ts', 'src/b.ts', 'src/c.ts']);
+    expect(mixed.unlocated).toBe(1);
+    expect((await sastOf(failed('ONE', { ...at('src/a.ts', 7), results: failedAt(undefined) }))).unlocated).toBe(0);
+    expect((await sastOf(failed('WAIVED', { ...waiver, results: failedAt(undefined, undefined) }))).unlocated).toBe(0);
+  });
+
+  it('writes a Code Quality issue at each', async () => {
+    const got = JSON.parse(await exportCodeQuality(JSON.stringify(results(failed('R', { ...at('src/a.ts', 7), results: three() }))), CONVERTER, {})) as Obj[];
+    expect(got.map((i) => [(i.location as Obj).path, i.description])).toEqual([
+      ['src/a.ts', 'm1'],
+      ['src/b.ts', 'm2'],
+      ['src/c.ts', 'm3'],
+    ]);
+  });
+
+  it("writes the requirement's location once for Code Quality results without their own", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const input = JSON.stringify(results(failed('R', { ...at('src/a.ts', 7), results: failedAt(undefined, undefined, undefined) })));
+    const got = JSON.parse(await exportCodeQuality(input, CONVERTER, {})) as Obj[];
+    expect(got.map((i) => i.description)).toEqual(['m1']);
+    expect(warn).toHaveBeenCalledWith(UNLOCATED);
+    const waived = JSON.stringify(results(failed('WAIVED', { ...waiver, results: failedAt(undefined, undefined) })));
+    expect((await buildCodeQuality(waived, CONVERTER, {})).unlocated).toBe(0);
+  });
+
+  it('skips a Code Quality result whose own location has no line, never line 1', async () => {
+    const input = JSON.stringify(results(failed('R', { ...at('src/a.ts', 7), results: failedAt({ ref: 'src/a.ts', line: 7 }, { ref: 'src/b.ts' }) })));
+    const report = await buildCodeQuality(input, CONVERTER, {});
+    expect(report.issues).toHaveLength(1);
+    expect(report.skipped).toEqual({ 'no line': 1 });
+    expect(report.unlocated).toBe(0);
+  });
+});

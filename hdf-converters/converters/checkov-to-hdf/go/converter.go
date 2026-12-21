@@ -138,11 +138,26 @@ func checkToResult(check CheckovCheck, now time.Time) hdf.RequirementResult {
 	}
 
 	return hdf.RequirementResult{
-		Status:    status,
-		CodeDesc:  codeDesc,
-		Message:   message,
-		StartTime: now,
+		Status:         status,
+		CodeDesc:       codeDesc,
+		Message:        message,
+		StartTime:      now,
+		SourceLocation: fileLocation(check),
 	}
+}
+
+// fileLocation is the check's file and the START of its file_line_range
+// ([start, end]), or nil when the check names no file.
+func fileLocation(check CheckovCheck) *hdf.SourceLocation {
+	if check.FilePath == "" {
+		return nil
+	}
+	loc := &hdf.SourceLocation{Ref: hdfutil.Ptr(check.FilePath)}
+	if len(check.FileLineRange) > 0 {
+		line := float64(check.FileLineRange[0])
+		loc.Line = &line
+	}
+	return loc
 }
 
 // checkWithType pairs a check with the check_type of the report it came
@@ -264,16 +279,7 @@ func buildRequirement(checkID string, group []checkWithType, now time.Time) hdf.
 	if code := renderCodeBlock(rep.CodeBlock); code != "" {
 		req.Code = &code
 	}
-	// Promote the finding's file/line locus into the structured, queryable
-	// sourceLocation. file_line_range is [start, end]; Line is the START line.
-	if rep.FilePath != "" {
-		loc := &hdf.SourceLocation{Ref: hdfutil.Ptr(rep.FilePath)}
-		if len(rep.FileLineRange) > 0 {
-			line := float64(rep.FileLineRange[0])
-			loc.Line = &line
-		}
-		req.SourceLocation = loc
-	}
+	req.SourceLocation = fileLocation(rep)
 	return req
 }
 
