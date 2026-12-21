@@ -2,8 +2,10 @@
   "extensions": {
     "passthrough": {
       "benchmarkDate": "03 Dec 2009",
+      "benchmarkFamily": "disa-stig",
       "benchmarkRelease": "1",
       "benchmarkStatus": "accepted",
+      "documentShape": "benchmark",
       "notices": [
         {
           "id": "Developed by DISA for the DoD",
@@ -221,7 +223,8 @@
       ],
       "publisher": "DISA, Field Security Operations",
       "releaseInfo": "Release: 1 Benchmark Date: 03 Dec 2009",
-      "source": "STIG.DOD.MIL"
+      "source": "STIG.DOD.MIL",
+      "xccdfVersion": "1.1"
     }
   },
   "generator": {

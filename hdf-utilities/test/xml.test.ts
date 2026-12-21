@@ -5,6 +5,7 @@ import {
   isValidXml,
   parseXmlWithArrays,
   extractTextFromXml,
+  xmlRootOffset,
 } from '../src/xml/index.js';
 
 describe('XML Utilities', () => {
@@ -556,5 +557,89 @@ describe('isValidXml rejects characters XML 1.0 forbids', () => {
     ['an astral character', '<r>a\u{1f600}b</r>'],
   ])('still accepts %s', (_label, xml) => {
     expect(isValidXml(xml)).toBe(true);
+  });
+});
+
+// A DOCTYPE's internal subset may hold ">" and "]>" inside a comment or a
+// quoted literal. The parser reads such a document; the validator in front of
+// it must not refuse what the parser, and Go's decoder, accept.
+describe('a DOCTYPE whose internal subset holds ">" inside a comment or literal', () => {
+  const body = '<Benchmark id="b"><title>t</title></Benchmark>';
+  const subsets = [
+    ['a comment holding ]>', '<!DOCTYPE Benchmark [<!-- ]> -->]>'],
+    ['a quoted ]>', '<!DOCTYPE Benchmark [<!ATTLIST Benchmark note CDATA "]>">]>'],
+    ['a comment holding >', '<!DOCTYPE Benchmark [<!-- > -->]>'],
+    ['a quoted >', "<!DOCTYPE Benchmark [<!ATTLIST Benchmark note CDATA '>'>] >"],
+  ] as const;
+
+  it.each(subsets)('parseXml reads the document after %s', (_name, doctype) => {
+    expect(parseXml(doctype + body)).toEqual({ Benchmark: { id: 'b', title: 't' } });
+  });
+
+  it.each(subsets)('parseXmlWithArrays reads the document after %s', (_name, doctype) => {
+    expect(parseXmlWithArrays(doctype + body, ['title'])).toEqual({ Benchmark: { id: 'b', title: ['t'] } });
+  });
+
+  it.each(subsets)('isValidXml accepts the document after %s', (_name, doctype) => {
+    expect(isValidXml(doctype + body)).toBe(true);
+  });
+
+  // The DOCTYPE is set aside for validation only; the element content after it
+  // is still checked.
+  it.each(subsets)('a malformed body is still refused after %s', (_name, doctype) => {
+    const broken = doctype + '<Benchmark><title>t</Benchmark>';
+    expect(isValidXml(broken)).toBe(false);
+    expect(() => parseXml(broken)).toThrow(/Invalid XML/);
+    expect(() => parseXmlWithArrays(broken, [])).toThrow(/Invalid XML/);
+  });
+
+  // Setting the DOCTYPE aside must not wave through a DOCTYPE the parser
+  // itself cannot read.
+  it.each([
+    ['a broken declaration in the subset', '<!DOCTYPE a [<broken]><a/>'],
+    ['a broken declaration beside a comment holding >', '<!DOCTYPE a [<!-- > --><broken]><a/>'],
+  ])('%s is refused by all three', (_name, xml) => {
+    expect(isValidXml(xml)).toBe(false);
+    expect(() => parseXml(xml)).toThrow();
+    expect(() => parseXmlWithArrays(xml, [])).toThrow();
+  });
+
+  it('reports the same error for a malformed body with and without the DOCTYPE', () => {
+    const body = '<Benchmark>\n<title>t</Benchmark>';
+    const message = (xml: string): string => {
+      try {
+        parseXml(xml);
+        return 'parsed';
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    expect(message('<!DOCTYPE Benchmark [<!-- ]> -->]>' + body)).toBe(message(body));
+    expect(message(body)).toMatch(/^Invalid XML: /);
+  });
+});
+
+describe('xmlRootOffset', () => {
+  it.each([
+    ['a bare root', '<a/>', 0],
+    ['a declaration', '<?xml version="1.0"?><a/>', 21],
+    ['a byte order mark', '﻿<a/>', 1],
+    ['a comment naming an element', '<!-- <b> --><a/>', 12],
+    ['a DOCTYPE with a quoted ]>', '<!DOCTYPE a [<!ATTLIST a n CDATA "]>">]><a/>', 40],
+    ['an empty subset closed after a space', '<!DOCTYPE a [] ><a/>', 16],
+    ['white space between constructs', ' <?p?>\n <a/>', 8],
+  ])('finds the root after %s', (_name, input, offset) => {
+    expect(xmlRootOffset(input)).toBe(offset);
+    expect(input.charAt(offset)).toBe('<');
+  });
+
+  it.each([
+    ['empty input', ''],
+    ['text before any element', 'hello <a/>'],
+    ['an unterminated comment', '<!-- <a/>'],
+    ['an unterminated DOCTYPE subset', '<!DOCTYPE a [<a/>'],
+    ['a prolog with no element', '<?xml version="1.0"?>'],
+  ])('answers -1 for %s', (_name, input) => {
+    expect(xmlRootOffset(input)).toBe(-1);
   });
 });

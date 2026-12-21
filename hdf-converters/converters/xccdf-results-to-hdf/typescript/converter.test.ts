@@ -1151,11 +1151,11 @@ describe('xccdf-results-to-hdf converter', async () => {
 
     it('should synthesize a passed placeholder for ARF report with no rule-results', async () => {
       const xml = `<?xml version="1.0" encoding="UTF-8"?>
-        <asset-report-collection>
+        <asset-report-collection xmlns="http://scap.nist.gov/schema/asset-reporting-format/1.1">
           <reports>
             <report id="r1">
               <content>
-                <TestResult id="TR-1"><target>arf-empty-host</target></TestResult>
+                <TestResult xmlns="http://checklists.nist.gov/xccdf/1.2" id="TR-1"><target>arf-empty-host</target></TestResult>
               </content>
             </report>
           </reports>
@@ -2083,22 +2083,29 @@ describe('benchmark passthrough edges', () => {
       '<Profile id="p"><title xml:lang="en">First</title><title xml:lang="de">Zweite</title><select idref="SV-1r1_rule" selected="true"/><select idref="SV-2r1_rule" selected=" 0 "/><select idref="SV-9r2_rule" selected="true"/></Profile>' + rule;
     const ext = passthroughOf(JSON.parse(await convertXccdfBenchmarkToHdf(input)) as HDFBaseline);
     expect(ext).toEqual({
+      benchmarkFamily: 'unknown',
       benchmarkStatus: 'accepted',
       benchmarkStatusDate: '2021-02-02',
+      documentShape: 'benchmark',
       notices: [{ id: 'n', text: 'a b' }],
       profiles: [{ id: 'p', selectedRuleIds: ['SV-1', 'SV-9'], title: 'First' }],
       publisher: 'P2',
       source: 'S1',
+      xccdfVersion: '1.1',
     });
     // Key order matches Go's sorted map serialisation at every level.
-    expect(Object.keys(ext)).toEqual(['benchmarkStatus', 'benchmarkStatusDate', 'notices', 'profiles', 'publisher', 'source']);
+    expect(Object.keys(ext)).toEqual([
+      'benchmarkFamily', 'benchmarkStatus', 'benchmarkStatusDate', 'documentShape', 'notices', 'profiles', 'publisher', 'source', 'xccdfVersion',
+    ]);
     expect(Object.keys((ext['notices'] as object[])[0]!)).toEqual(['id', 'text']);
     expect(Object.keys((ext['profiles'] as object[])[0]!)).toEqual(['id', 'selectedRuleIds', 'title']);
 
     const undated = passthroughOf(JSON.parse(await convertXccdfBenchmarkToHdf(
       '<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.1" id="x_benchmark"><status>draft</status><status>accepted</status><title>t</title><description>d</description><version>1</version>' + rule
     )) as HDFBaseline);
-    expect(undated).toEqual({ benchmarkStatus: 'accepted' });
+    expect(undated).toEqual({
+      benchmarkFamily: 'unknown', benchmarkStatus: 'accepted', documentShape: 'benchmark', xccdfVersion: '1.1',
+    });
   });
 });
 

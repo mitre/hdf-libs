@@ -1,5 +1,5 @@
 import { parseXmlWithArrays, parseTimestamp } from '@mitre/hdf-utilities';
-import { buildNoFindingsRequirement, deriveControlTypeFromTags, inputChecksum, inputIntegrity, limitArray, stripHTML, stripHTMLTags, validateXmlInput, serializeHdf } from '../../../shared/typescript/converterutil.js';
+import { buildNoFindingsRequirement, deriveControlTypeFromTags, inputChecksum, inputIntegrity, limitArray, stripHTML, stripHTMLTags, serializeHdf } from '../../../shared/typescript/converterutil.js';
 import type {
   HDFResults,
   HDFBaseline,
@@ -22,6 +22,13 @@ import {
   severityToImpact,
 } from '@mitre/hdf-schema';
 import { getCCINistMappings } from '@mitre/hdf-mappings';
+import {
+  decodeXmlEntities,
+  identifyXccdf,
+  NotXccdfError,
+  passthroughWithIdentity,
+  type XccdfIdentity,
+} from './identify.js';
 
 // ---------------------------------------------------------------------------
 // Parsed XCCDF types (post-fast-xml-parser with removeNSPrefix)
@@ -400,34 +407,19 @@ const PARSE_OPTIONS = {
 };
 
 export async function convertXccdfResultsToHdf(input: string, converterVersion = '1.0.0'): Promise<string> {
-  if (!input || !input.trim()) {
-    throw new Error('Empty input');
-  }
-  validateXmlInput(input, 'xccdf');
+  return convertIdentifiedResults(input, converterVersion, identifyXccdf(input));
+}
 
+/** Converts a document whose shape is already known. */
+async function convertIdentifiedResults(input: string, converterVersion: string, id: XccdfIdentity): Promise<string> {
+  if (id.shape === 'benchmark') {
+    throw new Error("Input has no TestResult elements — this is a benchmark. Use 'xccdf-benchmark' or 'xccdf' instead");
+  }
   const parsed = parseXmlWithArrays(input, ARRAY_TAGS, PARSE_OPTIONS);
-
-  // Detect input format: ARF or raw XCCDF
-  const arfParsed = parsed as ArfParsed;
-  if (arfParsed['asset-report-collection']) {
-    return convertArfCollection(arfParsed['asset-report-collection'], input, converterVersion);
+  if (id.shape === 'arf') {
+    return convertArfCollection((parsed as ArfParsed)['asset-report-collection']!, input, converterVersion, id);
   }
-
-  const xccdfParsed = parsed as XccdfBenchmark;
-  const benchmark = xccdfParsed.Benchmark;
-  if (!benchmark) {
-    throw new Error(
-      'Input is not an XCCDF document: expected <Benchmark> root element'
-    );
-  }
-
-  if (!benchmark.TestResult) {
-    throw new Error(
-      "Input has no TestResult elements — this is a benchmark. Use 'xccdf-benchmark' or 'xccdf' instead"
-    );
-  }
-
-  return convertBenchmarkResultsToHdf(benchmark, input, converterVersion);
+  return convertBenchmarkResultsToHdf((parsed as XccdfBenchmark).Benchmark!, input, converterVersion, id);
 }
 
 /**
@@ -438,28 +430,29 @@ export async function convertXccdfResultsToHdf(input: string, converterVersion =
  * @returns Stringified HDF Baseline JSON
  */
 export async function convertXccdfBenchmarkToHdf(input: string, converterVersion = '1.0.0'): Promise<string> {
-  if (!input || !input.trim()) {
-    throw new Error('Empty input');
+  const id = identifyBenchmark(input);
+  const parsed = parseXmlWithArrays(input, ARRAY_TAGS, PARSE_OPTIONS) as XccdfBenchmark;
+  return convertBenchmarkToBaselineJson(parsed.Benchmark!, input, converterVersion, id);
+}
+
+/** Identifies a Benchmark with no TestResult, all the benchmark entry point accepts. */
+function identifyBenchmark(input: string): XccdfIdentity {
+  let id: XccdfIdentity;
+  try {
+    id = identifyXccdf(input);
+  } catch (err) {
+    if (err instanceof NotXccdfError) throw new Error('Input is not an XCCDF Benchmark document');
+    throw err;
   }
-  validateXmlInput(input, 'xccdf');
-
-  const parsed = parseXmlWithArrays(input, ARRAY_TAGS, PARSE_OPTIONS);
-  const xccdfParsed = parsed as XccdfBenchmark;
-  const benchmark = xccdfParsed.Benchmark;
-
-  if (!benchmark) {
-    throw new Error(
-      'Input is not an XCCDF Benchmark document'
-    );
+  if (id.shape === 'arf') {
+    throw new Error('Input is not an XCCDF Benchmark document');
   }
-
-  if (benchmark.TestResult) {
+  if (id.shape === 'results') {
     throw new Error(
       "Input contains TestResult elements — this is a results document, not a benchmark. Use 'xccdf-results' or 'xccdf' instead"
     );
   }
-
-  return convertBenchmarkToBaselineJson(benchmark, input, converterVersion);
+  return id;
 }
 
 /**
@@ -470,35 +463,12 @@ export async function convertXccdfBenchmarkToHdf(input: string, converterVersion
  * @returns Object with json output and outputType ('baseline' or 'results')
  */
 export async function convertXccdfToHdf(input: string, converterVersion = '1.0.0'): Promise<{ json: string; outputType: 'baseline' | 'results' }> {
-  if (!input || !input.trim()) {
-    throw new Error('Empty input');
+  const id = identifyXccdf(input);
+  if (id.shape !== 'benchmark') {
+    return { json: await convertIdentifiedResults(input, converterVersion, id), outputType: 'results' };
   }
-  validateXmlInput(input, 'xccdf');
-
-  const parsed = parseXmlWithArrays(input, ARRAY_TAGS, PARSE_OPTIONS);
-
-  // Check ARF first
-  const arfParsed = parsed as ArfParsed;
-  if (arfParsed['asset-report-collection']) {
-    const json = await convertArfCollection(arfParsed['asset-report-collection'], input, converterVersion);
-    return { json, outputType: 'results' };
-  }
-
-  // Check XCCDF Benchmark
-  const xccdfParsed = parsed as XccdfBenchmark;
-  const benchmark = xccdfParsed.Benchmark;
-  if (!benchmark) {
-    throw new Error(
-      'Input is not an XCCDF or ARF document'
-    );
-  }
-
-  if (benchmark.TestResult) {
-    const json = await convertBenchmarkResultsToHdf(benchmark, input, converterVersion);
-    return { json, outputType: 'results' };
-  }
-
-  const json = await convertBenchmarkToBaselineJson(benchmark, input, converterVersion);
+  const parsed = parseXmlWithArrays(input, ARRAY_TAGS, PARSE_OPTIONS) as XccdfBenchmark;
+  const json = await convertBenchmarkToBaselineJson(parsed.Benchmark!, input, converterVersion, id);
   return { json, outputType: 'baseline' };
 }
 
@@ -509,7 +479,8 @@ export async function convertXccdfToHdf(input: string, converterVersion = '1.0.0
 async function convertBenchmarkResultsToHdf(
   benchmark: BenchmarkElement,
   rawInput: string,
-  converterVersion: string
+  converterVersion: string,
+  id: XccdfIdentity
 ): Promise<string> {
   const testResult = benchmark.TestResult!;
 
@@ -571,6 +542,7 @@ async function convertBenchmarkResultsToHdf(
     components: buildTargets(testResult),
     timestamp: scanTime,
     statistics: { duration: calculateDuration(testResult) },
+    extensions: { passthrough: passthroughWithIdentity({}, id) },
   };
 
   return serializeHdf(hdf);
@@ -786,7 +758,8 @@ function benchmarkPassthrough(benchmark: BenchmarkElement): Record<string, unkno
 async function convertBenchmarkToBaselineJson(
   benchmark: BenchmarkElement,
   rawInput: string,
-  converterVersion: string
+  converterVersion: string,
+  id: XccdfIdentity
 ): Promise<string> {
   const integrity = await inputIntegrity(rawInput);
 
@@ -835,10 +808,7 @@ async function convertBenchmarkToBaselineJson(
     groups,
     generator: { name: 'xccdf-results-to-hdf', version: converterVersion },
   };
-  const ext = benchmarkPassthrough(benchmark);
-  if (Object.keys(ext).length > 0) {
-    baseline.extensions = { passthrough: ext };
-  }
+  baseline.extensions = { passthrough: passthroughWithIdentity(benchmarkPassthrough(benchmark), id) };
 
   return serializeHdf(baseline);
 }
@@ -915,7 +885,8 @@ function ruleToBaselineRequirement(
 async function convertArfCollection(
   arc: ArfCollectionElement,
   rawInput: string,
-  converterVersion: string
+  converterVersion: string,
+  id: XccdfIdentity
 ): Promise<string> {
   const resultsChecksum: Checksum = await inputChecksum(rawInput);
 
@@ -1048,6 +1019,7 @@ async function convertArfCollection(
     components,
     timestamp: firstTimestamp ?? new Date(),
     statistics: { duration: totalDuration },
+    extensions: { passthrough: passthroughWithIdentity({}, id) },
   };
 
   return serializeHdf(hdf);
@@ -1296,35 +1268,6 @@ function buildTargets(testResult: TestResultElement): Component[] {
   }
 
   return [target];
-}
-
-const NAMED_ENTITIES: Record<string, string> = {
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  amp: '&',
-};
-
-// The shared XML parser runs with processEntities off as XXE defense-in-depth,
-// so character references arrive undecoded; Go's encoding/xml decodes them for
-// free. STIG fix texts rely on this (an entity-encoded "<partition>" must
-// become a real tag before stripHTMLTags can drop it). Only predefined and numeric
-// references are decoded; document-defined entities stay untouched. A
-// reference to no valid code point becomes U+FFFD, as it does in Go.
-function decodeXmlEntities(s: string): string {
-  return s.replace(
-    /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|(lt|gt|quot|apos|amp));/g,
-    (match, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
-      if (dec !== undefined) return codePointText(Number.parseInt(dec, 10));
-      if (hex !== undefined) return codePointText(Number.parseInt(hex, 16));
-      return name !== undefined ? NAMED_ENTITIES[name] ?? match : match;
-    },
-  );
-}
-
-function codePointText(n: number): string {
-  return n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? '\uFFFD' : String.fromCodePoint(n);
 }
 
 // Drops comments and processing instructions, scanning linearly. A lazy regex

@@ -1,8 +1,10 @@
 {
   "extensions": {
     "passthrough": {
+      "benchmarkFamily": "ssg",
       "benchmarkStatus": "draft",
       "benchmarkStatusDate": "2026-09-01",
+      "documentShape": "benchmark",
       "notices": [
         {
           "id": "terms_of_use",
@@ -220,7 +222,8 @@
           ],
           "title": "DISA STIG with GUI for Red Hat Enterprise Linux 9"
         }
-      ]
+      ],
+      "xccdfVersion": "1.2"
     }
   },
   "generator": {

@@ -25,6 +25,7 @@ export {
   buildXml,
   isValidXml,
   isXmlChar,
+  xmlRootOffset,
   xmlSafeText,
   parseXmlWithArrays,
   extractTextFromXml,

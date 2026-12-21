@@ -2,7 +2,6 @@ package xccdf
 
 import (
 	"github.com/mitre/hdf-libs/hdf-converters/v3/registry"
-	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
 
 func init() {
@@ -18,10 +17,9 @@ func init() {
 			if !ok {
 				return 0
 			}
-			// XCCDF Benchmark or ARF asset-report-collection root element.
-			// ExtractXMLRootElement strips namespace prefixes automatically.
-			root := hdfutil.ExtractXMLRootElement(s)
-			if root == "Benchmark" || root == "asset-report-collection" {
+			// The identifier's own root rule: an XCCDF Benchmark or an ARF
+			// asset-report-collection, each in its namespace.
+			if isXccdfRoot(peekRootElement([]byte(s))) {
 				return 1.0
 			}
 			return 0

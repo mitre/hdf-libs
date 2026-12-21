@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -643,54 +644,51 @@ var resultStatusMapping = map[string]hdf.ResultStatus{
 // XML to HDF Results format. The input must contain TestResult elements.
 // For benchmark-only documents (no TestResult), use ConvertXccdfBenchmarkToHDF.
 func ConvertXccdfResultsToHDF(input []byte, converterVersion string) (*hdf.HDFResults, error) {
-	rootLocal, rootSpace, err := parseRoot(input)
+	id, err := Identify(input)
 	if err != nil {
 		return nil, err
 	}
+	return convertIdentifiedResults(input, converterVersion, id)
+}
 
+// convertIdentifiedResults converts a document whose shape is already known.
+func convertIdentifiedResults(input []byte, converterVersion string, id Identity) (*hdf.HDFResults, error) {
 	resultsChecksum := shared.InputChecksum(input)
-
-	switch {
-	case rootLocal == "Benchmark" && isXccdfNS(rootSpace):
-		return convertBenchmarkResultsToHDF(input, converterVersion, resultsChecksum)
-	case rootLocal == "asset-report-collection" && rootSpace == arfNS:
-		return convertArfToHDF(input, converterVersion, resultsChecksum)
+	switch id.Shape {
+	case ShapeResults:
+		return convertBenchmarkResultsToHDF(input, converterVersion, resultsChecksum, id)
+	case ShapeARF:
+		return convertArfToHDF(input, converterVersion, resultsChecksum, id)
 	default:
-		return nil, fmt.Errorf("input is not an XCCDF or ARF document")
+		return nil, errors.New(errBenchmarkHasNoResults)
 	}
 }
 
 // ConvertXccdfBenchmarkToHDF converts an XCCDF benchmark document (no TestResult)
 // to HDF Baseline format. Supports both XCCDF 1.1 and 1.2 namespaces.
 func ConvertXccdfBenchmarkToHDF(input []byte, converterVersion string) (*hdf.HDFBaseline, error) {
-	benchmark, err := parseBenchmarkInput(input)
+	benchmark, id, err := parseBenchmarkInput(input)
 	if err != nil {
 		return nil, err
 	}
-	return convertBenchmarkToBaseline(benchmark, input, converterVersion)
+	return convertBenchmarkToBaseline(benchmark, input, converterVersion, id)
 }
 
 // parseBenchmarkInput applies the benchmark converter's guards and decodes a
 // Benchmark that carries no TestResult. ConvertXccdfBenchmarkToHDF and
 // ExpectedBenchmarkRequirementCount share it.
-func parseBenchmarkInput(input []byte) (*Benchmark, error) {
-	rootLocal, rootSpace, err := parseRoot(input)
-	if err != nil {
-		return nil, err
+func parseBenchmarkInput(input []byte) (*Benchmark, Identity, error) {
+	id, err := Identify(input)
+	switch {
+	case errors.Is(err, errNotXccdf), err == nil && id.Shape == ShapeARF:
+		return nil, id, fmt.Errorf("input is not an XCCDF Benchmark document")
+	case err != nil:
+		return nil, id, err
+	case id.Shape == ShapeResults:
+		return nil, id, fmt.Errorf("input contains TestResult elements — this is a results document, not a benchmark. Use 'xccdf-results' or 'xccdf' instead")
 	}
-	if rootLocal != "Benchmark" || !isXccdfNS(rootSpace) {
-		return nil, fmt.Errorf("input is not an XCCDF Benchmark document")
-	}
-
 	benchmark, err := parseBenchmark(input)
-	if err != nil {
-		return nil, err
-	}
-
-	if benchmark.TestResult.ID != "" {
-		return nil, fmt.Errorf("input contains TestResult elements — this is a results document, not a benchmark. Use 'xccdf-results' or 'xccdf' instead")
-	}
-	return benchmark, nil
+	return benchmark, id, err
 }
 
 // parseRoot applies the input guards every XCCDF entry point shares and peeks
@@ -748,21 +746,18 @@ func ruleResultCount(tr *TestResult) int {
 // rejects them.
 func ExpectedRequirementCount(input []byte) (int, string, error) {
 	const unit = "XCCDF rule-results"
-	rootLocal, rootSpace, err := parseRoot(input)
+	id, err := Identify(input)
 	if err != nil {
 		return 0, unit, err
 	}
-	switch {
-	case rootLocal == "Benchmark" && isXccdfNS(rootSpace):
+	switch id.Shape {
+	case ShapeResults:
 		benchmark, err := parseBenchmark(input)
 		if err != nil {
 			return 0, unit, err
 		}
-		if benchmark.TestResult.ID == "" {
-			return 0, unit, fmt.Errorf("input has no TestResult elements — this is a benchmark. Use 'xccdf-benchmark' or 'xccdf' instead")
-		}
 		return ruleResultCount(&benchmark.TestResult), unit, nil
-	case rootLocal == "asset-report-collection" && rootSpace == arfNS:
+	case ShapeARF:
 		arc, err := parseArf(input)
 		if err != nil {
 			return 0, unit, err
@@ -781,7 +776,7 @@ func ExpectedRequirementCount(input []byte) (int, string, error) {
 		}
 		return count, unit, nil
 	default:
-		return 0, unit, fmt.Errorf("input is not an XCCDF or ARF document")
+		return 0, unit, errors.New(errBenchmarkHasNoResults)
 	}
 }
 
@@ -791,7 +786,7 @@ func ExpectedRequirementCount(input []byte) (int, string, error) {
 // produced document is an HDF baseline whose requirements sit at the top level.
 func ExpectedBenchmarkRequirementCount(input []byte) (int, string, error) {
 	const unit = "XCCDF rules"
-	benchmark, err := parseBenchmarkInput(input)
+	benchmark, _, err := parseBenchmarkInput(input)
 	if err != nil {
 		return 0, unit, err
 	}
@@ -803,81 +798,45 @@ func ExpectedBenchmarkRequirementCount(input []byte) (int, string, error) {
 // as it does: ARF and Benchmark-with-TestResult follow the results relation,
 // a Benchmark without one follows the benchmark relation.
 func ExpectedAutoDetectRequirementCount(input []byte) (int, string, error) {
-	rootLocal, rootSpace, err := parseRoot(input)
+	id, err := Identify(input)
 	if err != nil {
 		return 0, "", err
 	}
-	switch {
-	case rootLocal == "asset-report-collection" && rootSpace == arfNS:
-		return ExpectedRequirementCount(input)
-	case rootLocal == "Benchmark" && isXccdfNS(rootSpace):
-		benchmark, err := parseBenchmark(input)
-		if err != nil {
-			return 0, "", err
-		}
-		if benchmark.TestResult.ID != "" {
-			return ExpectedRequirementCount(input)
-		}
+	if id.Shape == ShapeBenchmark {
 		return ExpectedBenchmarkRequirementCount(input)
-	default:
-		return 0, "", fmt.Errorf("input is not an XCCDF or ARF document")
 	}
+	return ExpectedRequirementCount(input)
 }
 
 // ConvertXccdfToHDF auto-detects whether the input is an XCCDF benchmark or
 // results document (or ARF), and returns the appropriate JSON output.
 // Returns (json, "baseline"|"results", error).
 func ConvertXccdfToHDF(input []byte, converterVersion string) ([]byte, string, error) {
-	rootLocal, rootSpace, err := parseRoot(input)
+	id, err := Identify(input)
 	if err != nil {
 		return nil, "", err
 	}
 
-	switch {
-	case rootLocal == "asset-report-collection" && rootSpace == arfNS:
-		result, err := ConvertXccdfResultsToHDF(input, converterVersion)
-		if err != nil {
-			return nil, "", err
+	var doc any
+	kind := "results"
+	if id.Shape == ShapeBenchmark {
+		kind = "baseline"
+		benchmark, parseErr := parseBenchmark(input)
+		if parseErr != nil {
+			return nil, "", parseErr
 		}
-		out, err := json.MarshalIndent(result, "", "  ")
-		if err != nil {
-			return nil, "", fmt.Errorf("failed to serialize HDF output: %w", err)
-		}
-		return out, "results", nil
-
-	case rootLocal == "Benchmark" && isXccdfNS(rootSpace):
-		benchmark, err := parseBenchmark(input)
-		if err != nil {
-			return nil, "", err
-		}
-
-		if benchmark.TestResult.ID != "" {
-			// Has TestResult -> results
-			result, err := ConvertXccdfResultsToHDF(input, converterVersion)
-			if err != nil {
-				return nil, "", err
-			}
-			out, err := json.MarshalIndent(result, "", "  ")
-			if err != nil {
-				return nil, "", fmt.Errorf("failed to serialize HDF output: %w", err)
-			}
-			return out, "results", nil
-		}
-
-		// No TestResult -> baseline
-		baseline, err := convertBenchmarkToBaseline(benchmark, input, converterVersion)
-		if err != nil {
-			return nil, "", err
-		}
-		out, err := json.MarshalIndent(baseline, "", "  ")
-		if err != nil {
-			return nil, "", fmt.Errorf("failed to serialize HDF output: %w", err)
-		}
-		return out, "baseline", nil
-
-	default:
-		return nil, "", fmt.Errorf("input is not an XCCDF or ARF document")
+		doc, err = convertBenchmarkToBaseline(benchmark, input, converterVersion, id)
+	} else {
+		doc, err = convertIdentifiedResults(input, converterVersion, id)
 	}
+	if err != nil {
+		return nil, "", err
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to serialize HDF output: %w", err)
+	}
+	return out, kind, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -903,16 +862,12 @@ func peekRootElement(input []byte) (local, space string) {
 // XCCDF Benchmark results conversion (existing path)
 // ---------------------------------------------------------------------------
 
-func convertBenchmarkResultsToHDF(input []byte, converterVersion string, resultsChecksum *hdf.Checksum) (*hdf.HDFResults, error) {
+func convertBenchmarkResultsToHDF(input []byte, converterVersion string, resultsChecksum *hdf.Checksum, id Identity) (*hdf.HDFResults, error) {
 	parsed, err := parseBenchmark(input)
 	if err != nil {
 		return nil, err
 	}
 	benchmark := *parsed
-
-	if benchmark.TestResult.ID == "" {
-		return nil, fmt.Errorf("input has no TestResult elements — this is a benchmark. Use 'xccdf-benchmark' or 'xccdf' instead")
-	}
 
 	ruleMap := buildRuleMap(&benchmark)
 	groupMap := buildGroupMap(&benchmark)
@@ -970,6 +925,7 @@ func convertBenchmarkResultsToHDF(input []byte, converterVersion string, results
 		Statistics: &hdf.Statistics{
 			Duration: &duration,
 		},
+		Extensions: id.extensions(nil),
 	}), nil
 }
 
@@ -1173,7 +1129,7 @@ func setIfNotEmpty(m map[string]any, key, val string) {
 	}
 }
 
-func convertBenchmarkToBaseline(benchmark *Benchmark, input []byte, converterVersion string) (*hdf.HDFBaseline, error) {
+func convertBenchmarkToBaseline(benchmark *Benchmark, input []byte, converterVersion string, id Identity) (*hdf.HDFBaseline, error) {
 	integrity := shared.InputIntegrity(input)
 
 	var requirements []hdf.BaselineRequirement
@@ -1218,9 +1174,7 @@ func convertBenchmarkToBaseline(benchmark *Benchmark, input []byte, converterVer
 			Version: converterVersion,
 		},
 	}
-	if ext := benchmarkPassthrough(benchmark); len(ext) > 0 {
-		baseline.Extensions = &hdf.Extensions{Passthrough: ext}
-	}
+	baseline.Extensions = id.extensions(benchmarkPassthrough(benchmark))
 
 	return baseline, nil
 }
@@ -1398,7 +1352,7 @@ func extractRuleID(ruleID string) string {
 // ARF conversion
 // ---------------------------------------------------------------------------
 
-func convertArfToHDF(input []byte, converterVersion string, resultsChecksum *hdf.Checksum) (*hdf.HDFResults, error) {
+func convertArfToHDF(input []byte, converterVersion string, resultsChecksum *hdf.Checksum, id Identity) (*hdf.HDFResults, error) {
 	arc, err := parseArf(input)
 	if err != nil {
 		return nil, err
@@ -1542,6 +1496,7 @@ func convertArfToHDF(input []byte, converterVersion string, resultsChecksum *hdf
 		Statistics: &hdf.Statistics{
 			Duration: &totalDuration,
 		},
+		Extensions: id.extensions(nil),
 	}), nil
 }
 

@@ -1,0 +1,531 @@
+{
+  "$comment": "Shared cases for XCCDF identification (shape, version, benchmark family). Go Identify and TypeScript identifyXccdf both read it. The rules are ADR-0024 decision 6 and artifact 1 of the gap register. 'fixtures' names every file in converters/xccdf-results-to-hdf/fixtures/input; 'cases' are inline documents for the rules no fixture isolates. A case with 'error' must fail with a message containing that text.",
+  "fixtures": [
+    {
+      "file": "CIS_Google_Chrome_Benchmark_v1.2.0-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis"
+    },
+    {
+      "file": "CIS_Google_Chrome_Benchmark_v2.1.0-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis"
+    },
+    {
+      "file": "CIS_Microsoft_SQL_Server_2016_Benchmark_v1.3.0-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis"
+    },
+    {
+      "file": "CIS_MongoDB_4_Benchmark_v1.0.0-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis"
+    },
+    {
+      "file": "CIS_VMware_ESX_3.5_Benchmark_v1.2.0.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "cis"
+    },
+    {
+      "file": "CIS_Visual_Studio_Code_GPO_Benchmark_v1.0.0-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis"
+    },
+    {
+      "file": "U_AntiSpywareGeneral_V4R1_Manual-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_ISA2006Policy_V1R2_Manual-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_Mac_10.5_V1R2_STIG_Manual-XCCDF.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_Microsoft_IE8_V1R19_Manual-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_Multifunction_Device_and_Network_Printers_STIG_V2R15_Manual-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_RHEL_8_V1R12_STIG_SCAP_1-2_Benchmark-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_RHEL_9_STIG_V2R9_Manual-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_SLES_V11_for_System_z_STIG_V1R12_Manual-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "U_zOS_IBM_Health_Checker_for_ACF2_V6R3_STIG_Manual-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "arf-minimal.xml",
+      "shape": "arf",
+      "version": "1.2",
+      "family": "unknown"
+    },
+    {
+      "file": "benchmark-minimal-1.1.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown"
+    },
+    {
+      "file": "benchmark-minimal-1.2.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "unknown"
+    },
+    {
+      "file": "benchmark-stig-cisco-iosxe-router-ndm.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig"
+    },
+    {
+      "file": "empty.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "unknown"
+    },
+    {
+      "file": "minimal.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "unknown"
+    },
+    {
+      "file": "rule-result-dispositions.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "unknown"
+    },
+    {
+      "file": "ssg-rhel9-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "ssg"
+    },
+    {
+      "file": "ssg-ubuntu2004-xccdf.xml",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "ssg"
+    },
+    {
+      "file": "stig-rhel7.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "disa-stig"
+    },
+    {
+      "file": "xccdf-results-openscap-rhel7.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "disa-stig"
+    },
+    {
+      "file": "xccdf-results-openscap-rhel8.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "disa-stig"
+    },
+    {
+      "file": "xccdf-results-scc-rhel7.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "disa-stig"
+    },
+    {
+      "file": "xccdf-results-scc-rhel8.xml",
+      "shape": "results",
+      "version": "1.2",
+      "family": "disa-stig"
+    }
+  ],
+  "cases": [
+    {
+      "name": "disa needs both signals",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "release-info and a VulnDiscussion in a rule description together are DISA"
+    },
+    {
+      "name": "release-info alone is not disa",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description>plain</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "one DISA signal is not enough"
+    },
+    {
+      "name": "VulnDiscussion alone is not disa",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"b\"><Group id=\"g\"><Rule id=\"r\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "unknown",
+      "why": "the hand-made minimal fixtures carry VulnDiscussion and no release-info"
+    },
+    {
+      "name": "VulnDiscussion in a CDATA section",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description><![CDATA[<VulnDiscussion>why</VulnDiscussion>]]></description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "the description text is what counts, however it is escaped"
+    },
+    {
+      "name": "VulnDiscussion after markup inside the description",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" xmlns:h=\"http://www.w3.org/1999/xhtml\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description><h:p>note</h:p>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "a child element inside the description does not end the description's text"
+    },
+    {
+      "name": "VulnDiscussion as an element inside the description",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description><VulnDiscussion>why</VulnDiscussion></description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "unescaped, the sub-element is a real element and still the signal"
+    },
+    {
+      "name": "a second rule's description is read after the first",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" xmlns:h=\"http://www.w3.org/1999/xhtml\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r1\"><description><h:p>plain</h:p></description></Rule><Rule id=\"r2\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "one rule without the sub-element does not hide a later rule that has it"
+    },
+    {
+      "name": "VulnDiscussion outside a rule description does not count",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><description>&lt;VulnDiscussion&gt;x&lt;/VulnDiscussion&gt;</description><Group id=\"g\"><Rule id=\"r\"><title>&lt;VulnDiscussion&gt;</title></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "the signal is a rule's description, not the benchmark's or a title"
+    },
+    {
+      "name": "plain-text with another id is not release-info",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"generator\">x</plain-text><Group id=\"g\"><Rule id=\"r\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "only the release-info plain-text is the signal"
+    },
+    {
+      "name": "cis by the current id prefix",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_org.cisecurity.benchmarks_benchmark_1.0.0_Example\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis",
+      "why": "Benchmark id prefix xccdf_org.cisecurity.benchmarks_"
+    },
+    {
+      "name": "cis by the old id prefix",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"cis_example_benchmark\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "cis",
+      "why": "Benchmark id prefix cis_ (2006 to 2016)"
+    },
+    {
+      "name": "cis by a namespace on an element",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"b\"><metadata><controls:cis_controls xmlns:controls=\"http://cisecurity.org/controls\"/></metadata></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis",
+      "why": "a cisecurity.org namespace used by an element"
+    },
+    {
+      "name": "cis by a namespace on an attribute",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"b\"><Group id=\"g\"><Rule id=\"r\"><ident xmlns:cc7=\"http://cisecurity.org/20-cc/v7.0\" cc7:controlURI=\"x\" system=\"s\"/></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis",
+      "why": "the 2017 benchmarks use the namespace only on ident attributes"
+    },
+    {
+      "name": "a declared but unused cis namespace is not cis",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"b\"><Group id=\"g\" xmlns:cc7=\"http://cisecurity.org/20-cc/v7.0\"><Rule id=\"r\"/></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "unknown",
+      "why": "the namespace must be used, not only declared"
+    },
+    {
+      "name": "the XCCDF 1.1 platform schema namespace is not cis",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><cis:platform-definitions xmlns:cis=\"http://www.cisecurity.org/xccdf/platform/0.2.3\"/></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "that namespace belongs to the XCCDF 1.1.4 schema itself and any publisher may use it"
+    },
+    {
+      "name": "ssg by the id prefix",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_org.ssgproject.content_benchmark_EXAMPLE\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "ssg",
+      "why": "Benchmark id prefix xccdf_org.ssgproject.content_"
+    },
+    {
+      "name": "ssg by version update alone",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"UBUNTU_20-04\"><version update=\"https://github.com/ComplianceAsCode/content/releases/latest\">0.1.58</version></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "ssg",
+      "why": "the 0.1.58 builds have bare ids; only version/@update points at ComplianceAsCode"
+    },
+    {
+      "name": "a version update pointing elsewhere is not ssg",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><version update=\"https://example.test/releases\">1</version></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "only a github.com/ComplianceAsCode URL is the signal"
+    },
+    {
+      "name": "a TestResult makes it results",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"b\"><TestResult id=\"xccdf_org.example_testresult_1\"/></Benchmark>",
+      "shape": "results",
+      "version": "1.2",
+      "family": "unknown",
+      "why": "shape is results when the Benchmark carries a TestResult"
+    },
+    {
+      "name": "a TestResult with no id is still results",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"b\"><TestResult/></Benchmark>",
+      "shape": "results",
+      "version": "1.2",
+      "family": "unknown",
+      "why": "the element decides the shape; treating it as a benchmark would drop the results silently"
+    },
+    {
+      "name": "results keep the family",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_mil.disa.stig_benchmark_X\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group><TestResult id=\"xccdf_mil.disa.stig_testresult_1\"/></Benchmark>",
+      "shape": "results",
+      "version": "1.2",
+      "family": "disa-stig",
+      "why": "the same signals apply to a benchmark with results"
+    },
+    {
+      "name": "a prefixed Benchmark",
+      "xml": "<x:Benchmark xmlns:x=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><x:plain-text id=\"release-info\">r</x:plain-text><x:Group id=\"g\"><x:Rule id=\"r\"><x:description>&lt;VulnDiscussion&gt;w&lt;/VulnDiscussion&gt;</x:description></x:Rule></x:Group></x:Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "the namespace decides, not the prefix"
+    },
+    {
+      "name": "arf carrying a benchmark",
+      "xml": "<arf:asset-report-collection xmlns:arf=\"http://scap.nist.gov/schema/asset-reporting-format/1.1\"><arf:report-requests><arf:report-request id=\"r\"><arf:content><Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_org.ssgproject.content_benchmark_EXAMPLE\"></Benchmark></arf:content></arf:report-request></arf:report-requests></arf:asset-report-collection>",
+      "shape": "arf",
+      "version": "1.2",
+      "family": "ssg",
+      "why": "the family and version come from the Benchmark inside the collection"
+    },
+    {
+      "name": "arf with a TestResult and no benchmark",
+      "xml": "<asset-report-collection xmlns=\"http://scap.nist.gov/schema/asset-reporting-format/1.1\"><reports><report id=\"r\"><content><TestResult xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"t\"/></content></report></reports></asset-report-collection>",
+      "shape": "arf",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "with no Benchmark the version is the TestResult's namespace and no family signal exists"
+    },
+    {
+      "name": "an id written with a character reference",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"&#99;is_example_benchmark\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "cis",
+      "why": "attribute values are XML text: &#99; is c"
+    },
+    {
+      "name": "a namespace written with a character reference",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.&#50;\" id=\"xccdf_org.ssgproject.content_benchmark_X\"/>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "ssg",
+      "why": "the namespace is the attribute's value after its references are decoded"
+    },
+    {
+      "name": "release-info written with a character reference",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release&#45;info\">r</plain-text><Group id=\"g\"><Rule id=\"r\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "&#45; is a hyphen"
+    },
+    {
+      "name": "VulnDiscussion written with numeric references",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description>&#60;VulnDiscussion&#62;why&#x3C;/VulnDiscussion&#x3E;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "&#60; and &lt; are the same character"
+    },
+    {
+      "name": "escaped text inside CDATA stays literal",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description><![CDATA[&lt;VulnDiscussion&gt;why]]></description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "inside CDATA &lt; is four characters, not a less-than sign"
+    },
+    {
+      "name": "a description under a nested Rule",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"a\"><Rule id=\"b\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "the signal is a description whose parent is a Rule, at any depth"
+    },
+    {
+      "name": "a description that is not a Rule's child",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"a\"><check><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></check></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "a description deeper inside a Rule is not the Rule's description"
+    },
+    {
+      "name": "an update URL with ComplianceAsCode only in its path",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><version update=\"https://example.test/github.com/ComplianceAsCode/content\">1</version></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "the host must be github.com"
+    },
+    {
+      "name": "an update URL of another GitHub organisation",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><version update=\"https://github.com/ComplianceAsCodeOther/content\">1</version></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "the organisation must be ComplianceAsCode exactly"
+    },
+    {
+      "name": "an update URL of the organisation itself",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><version update=\"https://GitHub.com/ComplianceAsCode\">1</version></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "ssg",
+      "why": "host names compare without case; the organisation page counts"
+    },
+    {
+      "name": "an update value that is not a URL",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><version update=\"github.com/ComplianceAsCode/content\">1</version></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "unknown",
+      "why": "the rule asks for a URL"
+    },
+    {
+      "name": "a byte order mark before the declaration",
+      "xml": "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?><Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.1\" id=\"b\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.1",
+      "family": "disa-stig",
+      "why": "DISA's older manuals start with one"
+    },
+    {
+      "name": "an empty internal DTD subset closed with a space",
+      "xml": "<!DOCTYPE Benchmark [] ><Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_org.ssgproject.content_benchmark_X\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "ssg",
+      "why": "the DOCTYPE ends at its own >, whatever precedes it"
+    },
+    {
+      "name": "a comment holding ]> inside the DTD subset",
+      "xml": "<!DOCTYPE Benchmark [<!-- ]> -->]><Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_org.ssgproject.content_benchmark_X\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "ssg",
+      "why": "text inside a comment does not close the DOCTYPE"
+    },
+    {
+      "name": "a quoted ]> inside the DTD subset",
+      "xml": "<!DOCTYPE Benchmark [<!ATTLIST Benchmark note CDATA \"]>\">]><Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_org.ssgproject.content_benchmark_X\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "ssg",
+      "why": "text inside a quoted literal does not close the DOCTYPE"
+    },
+    {
+      "name": "a comment and a processing instruction before the root",
+      "xml": "<?xml version=\"1.0\"?><!-- <Benchmark xmlns=\"x\"> --><?xml-stylesheet href=\"s.xsl\"?><Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"cis_x\"></Benchmark>",
+      "shape": "benchmark",
+      "version": "1.2",
+      "family": "cis",
+      "why": "the root is the first element, not text inside a comment"
+    },
+    {
+      "name": "two families",
+      "xml": "<Benchmark xmlns=\"http://checklists.nist.gov/xccdf/1.2\" id=\"xccdf_org.cisecurity.benchmarks_benchmark_1.0.0_Example\"><plain-text id=\"release-info\">Release: 1 Benchmark Date: 01 Jan 2020</plain-text><Group id=\"g\"><Rule id=\"r\"><description>&lt;VulnDiscussion&gt;why&lt;/VulnDiscussion&gt;</description></Rule></Group></Benchmark>",
+      "error": "more than one benchmark family: disa-stig, cis",
+      "why": "a file matching two families' rules is reported, never guessed"
+    },
+    {
+      "name": "a Benchmark outside the XCCDF namespaces",
+      "xml": "<Benchmark xmlns=\"http://example.test/not-xccdf\" id=\"b\"/>",
+      "error": "not an XCCDF or ARF document",
+      "why": "the root's namespace must be XCCDF 1.1 or 1.2"
+    },
+    {
+      "name": "a Benchmark with no namespace",
+      "xml": "<Benchmark id=\"b\"/>",
+      "error": "not an XCCDF or ARF document",
+      "why": "an element named Benchmark in no namespace is not XCCDF"
+    },
+    {
+      "name": "another root",
+      "xml": "<FVDL xmlns=\"xmlns.fortify.com/schema/fvdl\"/>",
+      "error": "not an XCCDF or ARF document",
+      "why": "neither a Benchmark nor an asset-report-collection"
+    },
+    {
+      "name": "empty input",
+      "xml": "",
+      "error": "empty input",
+      "why": "nothing to identify"
+    }
+  ]
+}

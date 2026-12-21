@@ -1,8 +1,10 @@
 {
   "extensions": {
     "passthrough": {
+      "benchmarkFamily": "cis",
       "benchmarkStatus": "accepted",
       "benchmarkStatusDate": "2007-04-26",
+      "documentShape": "benchmark",
       "notices": [
         {
           "id": "terms-of-use",
@@ -45,7 +47,8 @@
           ],
           "title": "Level 1 Profile"
         }
-      ]
+      ],
+      "xccdfVersion": "1.1"
     }
   },
   "generator": {

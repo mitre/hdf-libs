@@ -49,6 +49,13 @@
       "type": "host"
     }
   ],
+  "extensions": {
+    "passthrough": {
+      "benchmarkFamily": "unknown",
+      "documentShape": "arf",
+      "xccdfVersion": "1.2"
+    }
+  },
   "generator": {
     "name": "xccdf-results-to-hdf",
     "version": "1.0.0"
