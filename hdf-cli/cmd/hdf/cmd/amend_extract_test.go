@@ -120,7 +120,7 @@ func TestAmendExtract_TriagedFixtureYieldsOneEntryPerInlineOverride(t *testing.T
 		"--stripped-results", strippedPath)
 	require.NoError(t, err)
 	assert.Contains(t, stderr, "Extracted 8 in-force override(s)")
-	assert.Contains(t, stderr, "3 lapsed by "+triagedTimestamp)
+	assert.Contains(t, stderr, "3 revoked by "+triagedTimestamp+" left out")
 
 	amendments, err := os.ReadFile(amendmentsPath)
 	require.NoError(t, err)
@@ -317,6 +317,49 @@ func triagedWithPriorProof(t *testing.T, fields ...string) string {
 	require.NoError(t, os.WriteFile(path, out, 0o600))
 	require.True(t, validators.ValidateResults(out).Valid)
 	return path
+}
+
+// triagedWithLapsedDeadlines is triaged.hdf.json with two in-force overrides given a
+// deadline before its timestamp and no revocation, in a temp file: a genuine lapse.
+func triagedWithLapsedDeadlines(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(gitlabVulnFixturePath("triaged.hdf.json"))
+	require.NoError(t, err)
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal(data, &doc))
+	lapse := map[string]bool{
+		"10ec526c-423f-5718-ad4a-4f59e8de00bf": true, "4ce90930-d40c-5a64-939a-c69d534e6f7f": true,
+	}
+	for _, b := range doc["baselines"].([]interface{}) {
+		for _, r := range b.(map[string]interface{})["requirements"].([]interface{}) {
+			req := r.(map[string]interface{})
+			if lapse[req["id"].(string)] {
+				req["statusOverrides"].([]interface{})[0].(map[string]interface{})["expiresAt"] = "2026-01-01T00:00:00Z"
+			}
+		}
+	}
+	out, err := json.Marshal(doc)
+	require.NoError(t, err)
+	require.True(t, validators.ValidateResults(out).Valid, "the lapsed copy stays schema-valid")
+	path := filepath.Join(t.TempDir(), "lapsed.hdf.json")
+	require.NoError(t, os.WriteFile(path, out, 0o600))
+	return path
+}
+
+func TestAmendExtract_RefusesAnExpiredOverrideAndWritesNothing(t *testing.T) {
+	source := triagedWithLapsedDeadlines(t)
+	dir := t.TempDir()
+	out, stripped := filepath.Join(dir, "amendments.json"), filepath.Join(dir, "stripped.json")
+
+	_, _, err := executeCommand("amend", "extract", "--from", source, "-o", out, "--stripped-results", stripped)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "expired without being revoked at "+triagedTimestamp)
+	assert.Contains(t, err.Error(), `requirement "10ec526c-423f-5718-ad4a-4f59e8de00bf"`)
+	assert.Contains(t, err.Error(), `(attestation) expired at 2026-01-01T00:00:00Z`)
+	assert.Contains(t, err.Error(), `requirement "4ce90930-d40c-5a64-939a-c69d534e6f7f"`)
+	assert.Contains(t, err.Error(), `(riskAdjustment) expired at 2026-01-01T00:00:00Z`)
+	assert.NoFileExists(t, out)
+	assert.NoFileExists(t, stripped)
 }
 
 func TestAmendExtract_RefusesToChainOverASignature(t *testing.T) {

@@ -199,7 +199,7 @@ Compliance:   0.00% (raw 0.00%)
 
 The waived requirement now reads `effectiveStatus: notApplicable` with `disposition: waiver`, and compliance rollups and threshold checks — which count by effective status — exclude it. The raw scanner result underneath is untouched, and the override records exactly who accepted the risk and until when.
 
-The summary says how much of the posture the amendments account for: each status line names the amendment that set each requirement's status, or the one governing it where none did, so the POA&M under `failed` is included. The Amendments block counts requirements by governing amendment type, along with any that have lapsed and any that lapse within `--expiring-within` days (30 by default). `hdf list --json` carries the same numbers in an `amendments` object, and each per-type count equals `hdf query --disposition <type> --count` on the same file.
+The summary says how much of the posture the amendments account for: each status line names the amendment that set each requirement's status, or the one governing it where none did, so the POA&M under `failed` is included. The Amendments block counts requirements by governing amendment type, along with any that have lapsed and any that lapse within `--expiring-within` days (30 by default); an override a later decision revoked is history and counts as neither. `hdf list --json` carries the same numbers in an `amendments` object, and each per-type count equals `hdf query --disposition <type> --count` on the same file.
 
 ## Scaffolding at scale
 
@@ -232,7 +232,7 @@ $ hdf amend extract --from triaged.hdf.json -o triage-amendments.json --stripped
 $ hdf amend apply --results scan.json --amendments triage-amendments.json -o scan-amended.json
 ```
 
-Only the overrides in force at the results' `timestamp` are extracted, and the lapsed ones are counted, because `hdf amend apply` refuses a document with any expired override. `--stripped-results` writes the results without the inline overrides and the fields derived from them, so applying the extracted document gives back the same posture. A chain the overrides already carry is kept when it verifies and refused at its first broken link; `--draft` writes a draft instead, for overrides read back from a report anyone could edit. For GitLab, `hdf fetch gitlab-vulnerabilities --amendments <file>` (or `--amendments-dir` with `--group`) extracts while it fetches.
+Only the overrides in force at the results' `timestamp` are extracted. An override a later decision ended carries `revokedAt` — GitLab reverting a resolution when the finding is detected again is the common case — and is history: it is left out and counted. An override whose own `expiresAt` has passed without being revoked is a failure, so extract refuses the whole document and names each requirement and override type, as `hdf amend apply` would refuse the expired override; review those decisions at the source and fetch again. `--stripped-results` writes the results without the inline overrides and the fields derived from them, so applying the extracted document gives back the same posture. A chain the overrides already carry is kept when it verifies and refused at its first broken link; `--draft` writes a draft instead, for overrides read back from a report anyone could edit. For GitLab, `hdf fetch gitlab-vulnerabilities --amendments <file>` (or `--amendments-dir` with `--group`) extracts while it fetches.
 
 ## Expiry and verification
 
