@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Checkov output written with `--quiet` is auto-detected.** `--quiet` leaves `passed_checks`, `skipped_checks` and `parsing_errors` out of `results`, and the fingerprint required `passed_checks`, so `hdf convert` asked for `--from checkov`. A results object with `failed_checks` or `passed_checks` now matches, and the TypeScript converter no longer throws when `passed_checks` is absent. A trimmed real `--quiet` run of Checkov 3.4.15 is the new `quiet.json` fixture.
+- **`hdf fetch gitlab` names what it asked for when GitLab refuses.** An HTTP error names the artifact path, ref and job, and a 404 points to `--artifact-path`, for a pipeline that writes its report under another name.
+- **`hdf amend apply` leaves effective fields off requirements nothing amended.** It added `effectiveStatus` and `effectiveImpact` to every requirement, so a diff of a fetched document against the applied one changed on requirements no override touched. It now refreshes only a requirement that has overrides or already carries a cached effective field, which still keeps every cache in line with the re-stamped `effectiveChecksum`.
+
 ### Changed
 
 - **Go toolchain floor raised to 1.27.5.** The `go` directive in `go.work`, every module's `go.mod` and the generated `hdf-schema/dist/go` module moved from 1.27.4 to 1.27.5, and `mise.lock` installs that release on every platform it covers, to pick up the standard-library fixes for four advisories govulncheck reports as reachable from `hdf-cli`: GO-2026-7052 (CPU in `httputil.ReverseProxy` forwarding many trailers), GO-2026-7051 (CPU in IDNA processing in `net/http`), GO-2026-7049 (an HTTPS-proxied HTTP/2 connection pooled under the target authority) and GO-2026-7038 (memory held by unused JSON decode errors in `encoding/json`). `hdf-cli` is the module the pre-commit gate scans, so they failed that gate and CI on any change. Go consumers need 1.27.5 or newer.
