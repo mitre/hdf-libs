@@ -51,6 +51,7 @@ const (
 	closeSpan    = "</span>"
 	closeSection = "</section>"
 	closeList    = "</ul>"
+	closeItem    = "</span></li>"
 	rowOpen      = "<tr><td>"
 	cell         = "</td><td>"
 	textCell     = `</td><td class="text">`
@@ -664,7 +665,7 @@ func (r *renderer) chips(heading string, m map[string]string) {
 	r.line("<h4>" + heading + "</h4>")
 	r.line(`<ul class="chips">`)
 	for _, k := range keys {
-		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(m[k]) + "</span></li>")
+		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(m[k]) + closeItem)
 	}
 	r.line(closeList)
 }
@@ -716,7 +717,11 @@ type checkCounts struct {
 }
 
 func (r *renderer) effectiveStatus(req hdf.EvaluatedRequirement) string {
-	return hdfutil.ComputeEffectiveStatus(shared.RequirementStatusInput(req), r.src.ref)
+	return r.src.effectiveStatus(req)
+}
+
+func (s *source) effectiveStatus(req hdf.EvaluatedRequirement) string {
+	return hdfutil.ComputeEffectiveStatus(shared.RequirementStatusInput(req), s.ref)
 }
 
 // add counts one requirement's checks under its effective status.
@@ -741,25 +746,82 @@ type statusTally struct {
 	perSource   []*hdfengine.StatusCounts
 	perBaseline [][]*hdfengine.StatusCounts
 	anyRef      bool
+	// amendments mirrors the status counts level for level, from hdf-engine.
+	amendments            hdfengine.AmendmentCounts
+	amendmentsPerSource   []hdfengine.AmendmentCounts
+	amendmentsPerBaseline [][]hdfengine.AmendmentCounts
+	// amendmentTypes are the types any requirement is governed by, in key order:
+	// the summary tables' amendment columns.
+	amendmentTypes []string
 }
+
+// expiringWithinDays is the report's expiring-soon window, counted from each
+// source's assessment time.
+const expiringWithinDays = hdfengine.DefaultExpiringWithinDays
 
 func (r *renderer) tally() *statusTally {
 	t := &statusTally{
-		perSource:   make([]*hdfengine.StatusCounts, len(r.sources)),
-		perBaseline: make([][]*hdfengine.StatusCounts, len(r.sources)),
+		perSource:             make([]*hdfengine.StatusCounts, len(r.sources)),
+		perBaseline:           make([][]*hdfengine.StatusCounts, len(r.sources)),
+		amendmentsPerSource:   make([]hdfengine.AmendmentCounts, len(r.sources)),
+		amendmentsPerBaseline: make([][]hdfengine.AmendmentCounts, len(r.sources)),
 	}
+	groups := make([]hdfengine.AmendmentGroup, len(r.sources))
 	for si := range r.sources {
 		r.src = &r.sources[si]
 		t.anyRef = t.anyRef || r.src.hasRef
 		baselines := r.src.doc.Baselines
 		t.perBaseline[si] = make([]*hdfengine.StatusCounts, len(baselines))
+		t.amendmentsPerBaseline[si] = make([]hdfengine.AmendmentCounts, len(baselines))
 		for i := range baselines {
 			t.perBaseline[si][i] = r.tallyBaseline(t, baselines[i])
+			t.amendmentsPerBaseline[si][i] = hdfengine.CountBaselineAmendments(baselines[i], r.src.effectiveStatus, r.src.ref, expiringWithinDays)
 		}
 		t.perSource[si] = hdfengine.AddCounts(t.perBaseline[si]...)
+		groups[si] = hdfengine.AmendmentGroup{Baselines: baselines, StatusOf: r.src.effectiveStatus, Ref: r.src.ref}
+		t.amendmentsPerSource[si] = hdfengine.CountAmendmentGroups(expiringWithinDays, groups[si])
 	}
 	t.all = hdfengine.AddCounts(t.perSource...)
+	t.amendments = hdfengine.CountAmendmentGroups(expiringWithinDays, groups...)
+	t.amendmentTypes = sortedKeys(t.amendments.ByType)
 	return t
+}
+
+func sortedKeys(m map[string]int) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// amendmentNouns names each amendment type; a later schema addition shows as its key.
+var amendmentNouns = map[string]string{
+	string(hdf.Attestation):            "attestation",
+	string(hdf.FalsePositive):          "false positive",
+	string(hdf.Inherited):              "inherited",
+	string(hdf.OperationalRequirement): "operational requirement",
+	string(hdf.Poam):                   "POA&M",
+	string(hdf.RiskAdjustment):         "risk adjustment",
+	string(hdf.OverrideTypeWaiver):     "waiver",
+}
+
+func amendmentNoun(kind string) string {
+	if noun, ok := amendmentNouns[kind]; ok {
+		return noun
+	}
+	return kind
+}
+
+// amendmentLabel is the noun as a heading: its first letter capitalized.
+func amendmentLabel(kind string) string {
+	noun := amendmentNoun(kind)
+	if noun == "" {
+		return noun
+	}
+	first, size := utf8.DecodeRuneInString(noun)
+	return strings.ToUpper(string(first)) + noun[size:]
 }
 
 // tallyBaseline hands the status and severity tally to hdf-engine, so the
@@ -869,32 +931,60 @@ func complianceLevel(pct float64) (class, label string) {
 }
 
 func (r *renderer) statusBySource(t *statusTally) {
-	f := r.openFold("", "", "h3", "Status by source", "the status by source", len(r.sources))
-	r.openTable(`class="summary" aria-label="Status by source"`, summaryHead("Source"))
+	links := make([]string, len(r.sources))
 	for si := range r.sources {
-		r.line(summaryRow(`<a href="#`+sourceID(si)+`">`+escape(r.sources[si].name)+"</a>", t.perSource[si]))
+		links[si] = `<a href="#` + sourceID(si) + `">` + escape(r.sources[si].name) + "</a>"
 	}
-	r.closeTable(summaryRow("All sources", t.all))
-	r.closeFold(f)
+	r.summaryTables("source", "Source", links, t.perSource, t.amendmentsPerSource, "All sources", t)
 }
 
 func (r *renderer) statusByBaseline(t *statusTally) {
-	baselineCount := 0
+	var (
+		labels     []string
+		counts     []*hdfengine.StatusCounts
+		amendments []hdfengine.AmendmentCounts
+	)
 	for si := range r.sources {
-		baselineCount += len(r.sources[si].doc.Baselines)
-	}
-	f := r.openFold("", "", "h3", "Status by baseline", "the status by baseline", baselineCount)
-	r.openTable(`class="summary" aria-label="Status by baseline"`, summaryHead("Baseline"))
-	for si := range r.sources {
-		for i := range r.sources[si].doc.Baselines {
-			label := r.sources[si].baselineLabels[i]
+		for i, own := range r.sources[si].baselineLabels {
+			label := own
 			if r.aggregated {
-				label = r.sources[si].name + " \u203a " + label
+				label = r.sources[si].name + " \u203a " + own
 			}
-			r.line(summaryRow(escape(label), t.perBaseline[si][i]))
+			labels = append(labels, escape(label))
+			counts = append(counts, t.perBaseline[si][i])
+			amendments = append(amendments, t.amendmentsPerBaseline[si][i])
 		}
 	}
-	r.closeTable(summaryRow("All baselines", t.all))
+	r.summaryTables("baseline", "Baseline", labels, counts, amendments, "All baselines", t)
+}
+
+// summaryTables is the status table for one row per label (already HTML), then,
+// when any amendment applies, the amendment-type table for the same rows below it.
+func (r *renderer) summaryTables(noun, first string, labels []string, counts []*hdfengine.StatusCounts,
+	amendments []hdfengine.AmendmentCounts, totalLabel string, t *statusTally,
+) {
+	rows := make([]string, len(labels))
+	for i, label := range labels {
+		rows[i] = summaryRow(label, counts[i])
+	}
+	r.summaryTable("Status by "+noun, summaryHead(first), rows, summaryRow(totalLabel, t.all))
+	if len(t.amendmentTypes) == 0 {
+		return
+	}
+	for i, label := range labels {
+		rows[i] = amendmentRow(label, amendments[i], t.amendmentTypes)
+	}
+	r.summaryTable("Amendments by "+noun, amendmentHead(first, t.amendmentTypes), rows,
+		amendmentRow(totalLabel, t.amendments, t.amendmentTypes))
+}
+
+func (r *renderer) summaryTable(title, head string, rows []string, foot string) {
+	f := r.openFold("", "", "h3", title, "the "+strings.ToLower(title), len(rows))
+	r.openTable(`class="summary" aria-label="`+title+`"`, head)
+	for _, row := range rows {
+		r.line(row)
+	}
+	r.closeTable(foot)
 	r.closeFold(f)
 }
 
@@ -925,6 +1015,17 @@ func summaryHead(first string) string {
 	return `<thead><tr><th scope="col">` + first + `</th><th scope="col">Passed</th><th scope="col">Failed</th>` +
 		`<th scope="col">Not Reviewed</th><th scope="col">Not Applicable</th><th scope="col">Error</th>` +
 		`<th scope="col">Total</th><th scope="col">Compliance</th></tr></thead>`
+}
+
+// amendmentHead has a column for each amendment type in types.
+func amendmentHead(first string, types []string) string {
+	var b strings.Builder
+	b.WriteString(`<thead><tr><th scope="col">` + first + "</th>")
+	for _, kind := range types {
+		b.WriteString(`<th scope="col">` + escape(amendmentLabel(kind)) + "</th>")
+	}
+	b.WriteString("</tr></thead>")
+	return b.String()
 }
 
 func plural(n int, noun string) string {
@@ -973,6 +1074,21 @@ func summaryRow(name string, c *hdfengine.StatusCounts) string {
 	return b.String()
 }
 
+// amendmentRow counts the requirements each type governs; name is HTML.
+func amendmentRow(name string, a hdfengine.AmendmentCounts, types []string) string {
+	var b strings.Builder
+	b.WriteString(`<tr><th scope="row">` + name + "</th>")
+	for _, kind := range types {
+		b.WriteString("<td>" + strconv.Itoa(a.ByType[kind]) + "</td>")
+	}
+	b.WriteString("</tr>")
+	return b.String()
+}
+
+// filterAmended is the Amended filter's value and the attribute that marks a
+// requirement for it, whatever its effective status.
+const filterAmended = "amended"
+
 func (r *renderer) results() {
 	r.line(`<section id="results" class="card" aria-labelledby="results-heading">`)
 	r.line(`<h2 id="results-heading">Results</h2>`)
@@ -981,7 +1097,7 @@ func (r *renderer) results() {
 	r.line(`<div class="filters" role="group" aria-label="Filter by status">`)
 	r.line(`<button type="button" class="filter" data-status="all" aria-pressed="true">All</button>`)
 	for _, f := range [][2]string{
-		{statusPassed, labelPassed}, {statusFailed, labelFailed}, {classNotApplicable, labelNotApplicable},
+		{statusPassed, labelPassed}, {statusFailed, labelFailed}, {filterAmended, "Amended"}, {classNotApplicable, labelNotApplicable},
 		{classNotReviewed, labelNotReviewed}, {statusError, labelError},
 	} {
 		r.line(`<button type="button" class="filter" data-status="` + f[0] + `" aria-pressed="false">` + f[1] + "</button>")
@@ -1035,7 +1151,7 @@ func (r *renderer) baseline(baseline *hdf.EvaluatedBaseline, label string) {
 	r.externalReferences(r.detailHeading(), headingEnrichment, baseline.ExternalReferences)
 	if len(baseline.Requirements) > 0 {
 		r.line(`<div class="req-head" aria-hidden="true"><span>Status</span><span>ID</span><span>Severity</span>` +
-			`<span>Title</span><span>800-53 Controls &amp; CCIs</span></div>`)
+			`<span>Title</span><span>800-53 Controls &amp; CCIs</span><span>Amendment</span></div>`)
 	}
 	for j := range baseline.Requirements {
 		r.requirement(&baseline.Requirements[j])
@@ -1063,7 +1179,7 @@ func descriptionHeading(label string) string {
 func (r *renderer) requirement(req *hdf.EvaluatedRequirement) {
 	effective := r.effectiveStatus(*req)
 	severity := hdfengine.DeriveSeverity(shared.RequirementEffectiveImpactAt(*req, r.src.ref), req.Severity)
-	disposition := shared.RequirementDisposition(*req, r.src.ref)
+	governing := hdfengine.GoverningAmendmentType(*req, r.src.ref)
 	nist := hdfutil.TagStrings(req.Tags, "nist")
 	cci := hdfutil.TagStrings(req.Tags, "cci")
 
@@ -1072,12 +1188,16 @@ func (r *renderer) requirement(req *hdf.EvaluatedRequirement) {
 	id := "req-" + strconv.Itoa(r.requirements)
 	// Each requirement is independently meaningful, so it is an article holding
 	// one disclosure rather than a bare disclosure.
-	r.line(`<article class="requirement c-` + class + `" data-status="` + class + `" id="` + id + `">`)
+	marker := ""
+	if governing != "" {
+		marker = ` data-` + filterAmended + `="` + escape(governing) + `"`
+	}
+	r.line(`<article class="requirement c-` + class + `" data-status="` + class + `"` + marker + ` id="` + id + `">`)
 	r.line("<details>")
 	r.line("<summary>" + statusBadge(effective) + `<span class="req-id">` + escape(req.ID) + closeSpan +
 		`<span class="sev c-` + severityClass(severity) + `"><span class="vh">Severity: </span>` + escape(severityLabel(severity)) + closeSpan +
 		`<span class="req-title">` + escape(hdfutil.Deref(req.Title)) + `</span><span class="tags">` +
-		controlTags(append(append([]string{}, nist...), cci...), len(req.ExternalReferences)) + "</span></summary>")
+		controlTags(append(append([]string{}, nist...), cci...), len(req.ExternalReferences)) + closeSpan + amendmentCell(governing) + "</summary>")
 	r.line(`<div class="req-body">`)
 
 	lead := leadDescription(req.Descriptions)
@@ -1091,7 +1211,8 @@ func (r *renderer) requirement(req *hdf.EvaluatedRequirement) {
 
 	r.resultRows(req.Results)
 
-	rows := requirementRows(req, r.src.ref, effective, severity, disposition, location, nist, cci, lead)
+	// The disposition every exporter writes, so a report and a CSV of one document agree.
+	rows := requirementRows(req, r.src.ref, effective, severity, shared.RequirementDisposition(*req, r.src.ref), location, nist, cci, lead)
 	f := r.openFold("", "", r.detailHeading(), "Result Details", "the result details", len(rows))
 	r.openTable(`class="details" aria-label="Result details"`, "")
 	for _, row := range rows {
@@ -1113,6 +1234,24 @@ func (r *renderer) requirement(req *hdf.EvaluatedRequirement) {
 	r.line(closeDiv)
 	r.line("</details>")
 	r.line("</article>")
+}
+
+// amendmentCell names the governing amendment; empty when none governs.
+func amendmentCell(governing string) string {
+	if governing == "" {
+		return `<span class="amendment"></span>`
+	}
+	return `<span class="amendment"><span class="vh">Amendment: </span>` + escape(amendmentLabel(governing)) + closeSpan
+}
+
+// rawStatus is the status the results give with no amendment applied, the rule
+// hdf-engine's raw compliance counts by.
+func rawStatus(results []hdf.RequirementResult) string {
+	statuses := make([]string, len(results))
+	for i := range results {
+		statuses[i] = string(results[i].Status)
+	}
+	return hdfutil.WorstStatus(statuses)
 }
 
 // controlTags is the summary line's chips: the controls, then a mark when the
@@ -1159,17 +1298,13 @@ func (r *renderer) description(text string) {
 // requirementRows is the detail table: the two statuses, every field that has a
 // value, then the references and the descriptions other than the lead.
 func requirementRows(req *hdf.EvaluatedRequirement, ref time.Time, effective, severity, disposition, location string, nist, cci []string, lead int) []string {
-	statuses := make([]string, len(req.Results))
-	for i := range req.Results {
-		statuses[i] = string(req.Results[i].Status)
-	}
 	// Through the ladder, never the stored cache: the stored effectiveImpact and
 	// disposition are output caches a document may carry stale or not at all,
 	// and the summary table this page also shows already counts the ladder.
 	effectiveImpact := hdfutil.FormatFixed(shared.RequirementEffectiveImpactAt(*req, ref), 2)
 	rows := []string{
 		detailRow("Effective status", statusBadge(effective)),
-		detailRow("Assessed status", statusBadge(hdfutil.WorstStatus(statuses))),
+		detailRow("Assessed status", statusBadge(rawStatus(req.Results))),
 	}
 	for _, p := range []pair{
 		{"Control", req.ID},
@@ -1495,7 +1630,7 @@ func (r *renderer) tagChips(tags map[string]interface{}) {
 	f := r.openFold("", "", r.detailHeading(), "Tags", "the tags", len(keys))
 	r.line(`<ul class="chips">`)
 	for _, k := range keys {
-		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(values[k]) + "</span></li>")
+		r.line(`<li><span class="k">` + escape(k) + `</span><span class="v">` + escape(values[k]) + closeItem)
 	}
 	r.line(closeList)
 	r.closeFold(f)

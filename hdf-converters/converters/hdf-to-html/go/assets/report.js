@@ -16,7 +16,7 @@
   }
 
   function currentTheme() {
-    var chosen = root.getAttribute('data-theme');
+    var chosen = root.dataset.theme;
     if (chosen === 'dark' || chosen === 'light') {
       return chosen;
     }
@@ -47,11 +47,11 @@
 
   var saved = recall();
   if (saved === 'dark' || saved === 'light') {
-    root.setAttribute('data-theme', saved);
+    root.dataset.theme = saved;
   }
   toggle.addEventListener('click', function () {
     var next = currentTheme() === 'dark' ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
+    root.dataset.theme = next;
     remember(next);
     showTheme();
   });
@@ -60,17 +60,17 @@
   // Print the whole report, in the light palette, whatever is open on screen.
   var beforePrint = null;
   window.addEventListener('beforeprint', function () {
-    beforePrint = root.getAttribute('data-theme');
-    root.setAttribute('data-theme', 'light');
+    beforePrint = 'theme' in root.dataset ? root.dataset.theme : null;
+    root.dataset.theme = 'light';
     all('details').forEach(function (d) {
       d.open = true;
     });
   });
   window.addEventListener('afterprint', function () {
     if (beforePrint === null) {
-      root.removeAttribute('data-theme');
+      delete root.dataset.theme;
     } else {
-      root.setAttribute('data-theme', beforePrint);
+      root.dataset.theme = beforePrint;
     }
   });
 
@@ -94,8 +94,13 @@
   }
 
   function matches(d, query) {
-    if (status !== 'all') {
-      if (d.getAttribute('data-status') !== status) {
+    // Amended selects every requirement with an amendment in force, whatever its status.
+    if (status === 'amended') {
+      if (!('amended' in d.dataset)) {
+        return false;
+      }
+    } else if (status !== 'all') {
+      if (d.dataset.status !== status) {
         return false;
       }
     }
@@ -142,7 +147,7 @@
 
   buttons.forEach(function (b) {
     b.addEventListener('click', function () {
-      status = b.getAttribute('data-status');
+      status = b.dataset.status;
       buttons.forEach(function (other) {
         other.setAttribute('aria-pressed', other === b ? 'true' : 'false');
       });
