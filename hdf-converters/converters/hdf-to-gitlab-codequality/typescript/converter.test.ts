@@ -17,7 +17,12 @@ const CONVERTERS = join(HERE, '..', '..');
 const CASES: Array<[string, string, number, string | undefined]> = [
   ['flawfinder-sarif', 'sarif-to-hdf/fixtures/expected/sarif_input.sarif.hdf.json', 73, undefined],
   ['gitlab-qa-sast', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-sast.hdf.json', 8, undefined],
-  ['hadolint-real', 'hadolint-to-hdf/fixtures/expected/real.json.hdf.json', 3, undefined],
+  [
+    'hadolint-real',
+    'hadolint-to-hdf/fixtures/expected/real.json.hdf.json',
+    3,
+    "WARNING: hdf-to-gitlab-codequality: 1 failed result(s) carry no location of their own and were not written again at their requirement's location",
+  ],
   [
     'gitlab-qa-dependency-scanning',
     'gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json',

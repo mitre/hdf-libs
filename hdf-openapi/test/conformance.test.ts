@@ -310,8 +310,9 @@ describe('every definition example validates against its extracted definition', 
     // The exact count, not a floor: a floor would let definitions lose their examples
     // unnoticed. Raise this deliberately when definitions gain examples.
     // 52 definitions, 155 examples: Reference +5, Modality +2, Dependency +2,
-    // Package_Location +4, Package_Location_Context +2, Requirement_Result +2, one each for
-    // Status_Override, Requirement_Diff, Baseline_Diff_State, Encoding, Affected_Package.
+    // Package_Location +4, Package_Location_Context +2, Requirement_Result +2, one
+    // each for Status_Override, Requirement_Diff, Baseline_Diff_State, Encoding,
+    // Affected_Package.
     expect(withExamples).toHaveLength(52);
     expect(withExamples.reduce((total, [, schema]) => total + (schema.examples as unknown[]).length, 0)).toBe(155);
   });

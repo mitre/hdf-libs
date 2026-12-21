@@ -30,6 +30,9 @@ type CodeQualityReport struct {
 	Skipped map[string]int
 	// Rerooted counts the issues whose absolute path was written as repo-relative.
 	Rerooted int
+	// Unlocated counts the failed results not written again at their
+	// requirement's location, having none of their own (ADR-0027 §2).
+	Unlocated int
 }
 
 // ExportCodeQuality builds a GitLab Code Quality report (ADR-0027 §8), checks it
@@ -48,6 +51,7 @@ func ExportCodeQuality(input []byte, converterName string, opts Options) ([]byte
 	}
 	warnSkipped(converterName, report.Skipped)
 	warnRerooted(converterName, report.Rerooted, opts.ProjectRoot)
+	warnUnlocated(converterName, report.Unlocated)
 	return exportmap.EncodeDocument(report.Issues)
 }
 
@@ -78,7 +82,11 @@ func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQua
 // and a line, and counts the places it cannot write.
 func (r *CodeQualityReport) add(f consideredRequirement, level string, counts issueCounts, paths pathRule) {
 	id := exportmap.GetStr(f.req, "id")
-	for _, p := range pathPlaces(places(f.req)) {
+	all, unlocated := places(f.req)
+	if f.cleared == "" {
+		r.Unlocated += unlocated
+	}
+	for _, p := range pathPlaces(all) {
 		file, moved, reason := repoFile(p.file, paths.refsAreFiles, paths.root)
 		path := repoPath(file)
 		switch {
