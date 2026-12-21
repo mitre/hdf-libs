@@ -210,10 +210,18 @@ func collectInForce(doc map[string]interface{}, ref time.Time) ([]map[string]int
 	return overrides, sources, lapsed, err
 }
 
-// lapsedAt applies the ladder's expiry rule: a deadline at or before ref has passed.
+// lapsedAt reports that the ladder holds the override out of force at ref.
 func lapsedAt(ov map[string]interface{}, ref time.Time) bool {
-	expires, _ := ov["expiresAt"].(string)
-	return hdfutil.OverrideExpired(hdfutil.StatusOverrideInput{ExpiresAt: hdfutil.ParseTimestamp(expires)}, ref)
+	return !hdfutil.OverrideInForce(inlineWindow(ov), ref)
+}
+
+// inlineWindow is the inline override's in-force window in the ladder's shape.
+func inlineWindow(ov map[string]interface{}) hdfutil.StatusOverrideInput {
+	at := func(key string) time.Time {
+		value, _ := ov[key].(string)
+		return hdfutil.ParseTimestamp(value)
+	}
+	return hdfutil.StatusOverrideInput{ExpiresAt: at("expiresAt"), RevokedAt: at("revokedAt")}
 }
 
 // standaloneOverride copies every inline field and adds where the override applies.

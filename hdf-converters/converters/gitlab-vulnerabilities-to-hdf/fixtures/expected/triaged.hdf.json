@@ -1217,7 +1217,6 @@
               "label": "default"
             }
           ],
-          "effectiveStatus": "failed",
           "results": [
             {
               "codeDesc": "File: routes/redirect.ts | Line: 18",
@@ -1237,7 +1236,7 @@
                 "identifier": "sec-reviewer",
                 "type": "username"
               },
-              "expiresAt": "2026-09-21T02:04:51Z",
+              "expiresAt": "2027-09-20T19:27:19Z",
               "externalReferences": [
                 {
                   "href": "https://gitlab.example.com/security-demo/juice-shop/-/security/vulnerabilities/72",
@@ -1245,6 +1244,7 @@
                 }
               ],
               "reason": "Fixed by validating redirect targets against an allow-list.",
+              "revokedAt": "2026-09-21T02:04:51Z",
               "status": "passed",
               "type": "attestation"
             }
@@ -3412,7 +3412,6 @@
               "label": "default"
             }
           ],
-          "effectiveStatus": "failed",
           "results": [
             {
               "codeDesc": "File: routes/captcha.ts | Line: 22",
@@ -3432,7 +3431,7 @@
                 "identifier": "sec-reviewer",
                 "type": "username"
               },
-              "expiresAt": "2026-09-21T02:04:51Z",
+              "expiresAt": "2027-09-20T19:27:19Z",
               "externalReferences": [
                 {
                   "href": "https://gitlab.example.com/security-demo/juice-shop/-/security/vulnerabilities/53",
@@ -3440,6 +3439,7 @@
                 }
               ],
               "reason": "Replaced eval with a safe expression parser.",
+              "revokedAt": "2026-09-21T02:04:51Z",
               "status": "passed",
               "type": "attestation"
             }
@@ -4775,7 +4775,7 @@
                 "identifier": "sec-reviewer",
                 "type": "username"
               },
-              "expiresAt": "2026-09-20T19:27:20Z",
+              "expiresAt": "2027-09-20T19:27:20Z",
               "externalReferences": [
                 {
                   "href": "https://gitlab.example.com/security-demo/juice-shop/-/security/vulnerabilities/80",
@@ -4783,6 +4783,7 @@
                 }
               ],
               "reason": "Initial triage: accepted pending review.",
+              "revokedAt": "2026-09-20T19:27:20Z",
               "status": "passed",
               "type": "waiver"
             }

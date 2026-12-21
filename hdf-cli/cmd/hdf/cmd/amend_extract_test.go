@@ -13,6 +13,7 @@ import (
 	diff "github.com/mitre/hdf-libs/hdf-diff/go/v3"
 	"github.com/mitre/hdf-libs/hdf-diff/go/v3/amend"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,9 +62,15 @@ func triagedInForce(t *testing.T) []inlineSource {
 	for _, b := range doc.Baselines {
 		for _, r := range b.Requirements {
 			for _, ov := range r.StatusOverrides {
-				var expires time.Time
-				require.NoError(t, json.Unmarshal(ov["expiresAt"], &expires))
-				if expires.After(ref) {
+				var window struct {
+					ExpiresAt time.Time  `json:"expiresAt"`
+					RevokedAt *time.Time `json:"revokedAt"`
+				}
+				raw, err := json.Marshal(ov)
+				require.NoError(t, err)
+				require.NoError(t, json.Unmarshal(raw, &window))
+				in := hdfutil.StatusOverrideInput{ExpiresAt: window.ExpiresAt, RevokedAt: hdfutil.Deref(window.RevokedAt)}
+				if hdfutil.OverrideInForce(in, ref) {
 					out = append(out, inlineSource{b.Name, r.ID, ov})
 				}
 			}
