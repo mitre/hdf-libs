@@ -1,6 +1,13 @@
 {
   "baselines": [
     {
+      "extensions": {
+        "passthrough": {
+          "gitlab": {
+            "reportType": "SAST"
+          }
+        }
+      },
       "requirements": [
         {
           "descriptions": [
@@ -9905,6 +9912,13 @@
       "title": "SAST"
     },
     {
+      "extensions": {
+        "passthrough": {
+          "gitlab": {
+            "reportType": "SECRET_DETECTION"
+          }
+        }
+      },
       "requirements": [
         {
           "descriptions": [
