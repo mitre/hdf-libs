@@ -223,7 +223,7 @@ func xccdfSchemaPath(name string) string {
 func walkXccdfSchemas(t *testing.T) []string {
 	t.Helper()
 	union := map[string]bool{}
-	for _, name := range []string{"xccdf-1.1.4.xsd", "xccdf_1.2.xsd"} {
+	for _, name := range []string{filepath.Join("xccdf-1.1.4", "xccdf-1.1.4.xsd"), "xccdf_1.2.xsd"} {
 		data, err := os.ReadFile(xccdfSchemaPath(name))
 		require.NoError(t, err)
 		var schema xsdNode

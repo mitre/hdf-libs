@@ -704,17 +704,17 @@ vendored `xccdf_1.2.xsd` (`xmllint --nonet --schema`, libxml2 2.9.13,
 
 The three DISA fixtures (`U_Multifunction_Device_and_Network_Printers_STIG_V2R15_Manual-xccdf.xml`,
 `U_RHEL_9_STIG_V2R9_Manual-xccdf.xml`, `U_SLES_V11_for_System_z_STIG_V1R12_Manual-xccdf.xml`)
-are XCCDF 1.1. The standalone NIST `xccdf-1.1.4.xsd` vendored at
-`hdf-to-xccdf/schemas/xccdf-1.1.4.xsd` does not compile offline: it imports
-`xml.xsd` and Dublin Core by URL and `cpe-language_2.1.xsd` by server-root
-path. NIST's complete schema bundle for the same release,
+are XCCDF 1.1. The schema for them is NIST's complete bundle for that release,
 https://csrc.nist.gov/schema/xccdf/1.1.4/xccdf-1.1.4-schema-bundle-20071011.zip
 (SHA-256 as retrieved 2026-10-28
-`9fa7bcbac4fef7e288d26073c59fa9bce44a681d7a02f56a48a3da17327c38c7`), carries
-the companions, and its `xccdf-1.1.4.xsd` differs from the standalone file only
-in those three `schemaLocation` values, which name the bundled files. Validated
-against the bundle (`xmllint --nonet --schema`, libxml2 2.9.13, 2026-10-28;
-the bundle is not vendored here):
+`9fa7bcbac4fef7e288d26073c59fa9bce44a681d7a02f56a48a3da17327c38c7`), vendored
+since 2026-11-23 at `hdf-to-xccdf/schemas/xccdf-1.1.4/` (see
+`hdf-to-xccdf/schemas/provenance.txt`); the standalone file NIST also publishes imports its
+companions by URL and server path and cannot compile offline. The bundle
+compiles with no network in the Go and TypeScript suites, which require
+`U_RHEL_9_STIG_V2R9_Manual-xccdf.xml` valid and the Multifunction Device
+benchmark refused. Validated by hand against the bundle before it was vendored
+(`xmllint --nonet --schema`, libxml2 2.9.13, 2026-10-28):
 
 - `U_RHEL_9_STIG_V2R9_Manual-xccdf.xml` validates, as does the full DISA source.
 - `U_SLES_V11_for_System_z_STIG_V1R12_Manual-xccdf.xml` validates, as does the
@@ -750,7 +750,7 @@ XCCDF 1.2 files against the vendored `xccdf_1.2.xsd`:
   content, kept as published.
 The Cisco benchmark declares XCCDF 1.1. It was validated against NIST's complete schema bundle for that release,
 https://csrc.nist.gov/schema/xccdf/1.1.4/xccdf-1.1.4-schema-bundle-20071011.zip (sha256 as retrieved 2026-11-20
-`9fa7bcbac4fef7e288d26073c59fa9bce44a681d7a02f56a48a3da17327c38c7`; not vendored here), with
+`9fa7bcbac4fef7e288d26073c59fa9bce44a681d7a02f56a48a3da17327c38c7`; not vendored at the time), with
 `xmllint --nonet --schema` (libxml2 2.9.13) on 2026-11-20: the trimmed fixture and the full DISA source both validate.
 
 The two SCAP Security Guide fixtures were validated on 2026-11-23 with `xmllint --nonet --schema` (libxml2 2.9.13):

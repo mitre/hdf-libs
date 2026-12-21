@@ -27,3 +27,23 @@ func TestInputsAreSchemaValid(t *testing.T) {
 		})
 	}
 }
+
+// TestXccdf114SchemaCompilesOffline compiles the XCCDF 1.1.4 schema from NIST's
+// bundle, whose imports all resolve to files beside it, and checks that it
+// admits one real DISA benchmark of that version and refuses another.
+func TestXccdf114SchemaCompilesOffline(t *testing.T) {
+	v := xsdvalidate.New(t, filepath.Join(shared.GetConvertersDir(),
+		"hdf-to-xccdf", "schemas", "xccdf-1.1.4", "xccdf-1.1.4.xsd"))
+
+	const name = "U_RHEL_9_STIG_V2R9_Manual-xccdf.xml"
+	doc, err := os.ReadFile(filepath.Join("..", "fixtures", "input", name))
+	require.NoError(t, err)
+	v.RequireValid(t, name, doc)
+
+	// A schema that loaded without its companions would admit anything: the
+	// benchmark DISA published with one Rule id twice must be refused.
+	const duplicated = "U_Multifunction_Device_and_Network_Printers_STIG_V2R15_Manual-xccdf.xml"
+	doc, err = os.ReadFile(filepath.Join("..", "fixtures", "input", duplicated))
+	require.NoError(t, err)
+	require.ErrorContains(t, v.Validate(doc), "SV-7031r1_rule")
+}
