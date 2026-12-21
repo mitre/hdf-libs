@@ -900,30 +900,36 @@ type Reference struct {
 // A test within a requirement and its results and findings such as how long it took to run.
 type RequirementResult struct {
 	// The stacktrace/backtrace of the exception if one occurred.
-	Backtrace                                                                                  []string         `json:"backtrace,omitempty"`
+	Backtrace                                                                                   []string         `json:"backtrace,omitempty"`
 	// A description of this test. Example: 'limits.conf * is expected to include ["hard",
 	// "maxlogins", "10"]'.
-	CodeDesc                                                                                   string           `json:"codeDesc"`
+	CodeDesc                                                                                    string           `json:"codeDesc"`
 	// The type of exception if an exception was thrown.
-	Exception                                                                                  *string          `json:"exception,omitempty"`
+	Exception                                                                                   *string          `json:"exception,omitempty"`
 	// An explanation of the test result. Typically provided for failed tests, errors, or to
 	// explain why a test was not applicable or not reviewed.
-	Message                                                                                    *string          `json:"message,omitempty"`
+	Message                                                                                     *string          `json:"message,omitempty"`
 	// The source tool's own record for this result, carrying every field the record had.
 	// Complete, not necessarily byte-exact: see Raw_Source_Record.content for the producer and
 	// consumer obligations, and extensions.rawSourceArtifacts[] when byte-exact carriage is
 	// required.
-	RawSourceRecord                                                                            *RawSourceRecord `json:"rawSourceRecord,omitempty"`
+	RawSourceRecord                                                                             *RawSourceRecord `json:"rawSourceRecord,omitempty"`
 	// The resource used in the test. Example: 'file', 'command', 'service'.
-	Resource                                                                                   *string          `json:"resource,omitempty"`
+	Resource                                                                                    *string          `json:"resource,omitempty"`
 	// The unique identifier of the resource. Example: '/etc/passwd'.
-	ResourceID                                                                                 *string          `json:"resourceId,omitempty"`
+	ResourceID                                                                                  *string          `json:"resourceId,omitempty"`
 	// The execution time in seconds for the test.
-	RunTime                                                                                    *float64         `json:"runTime,omitempty"`
+	RunTime                                                                                     *float64         `json:"runTime,omitempty"`
+	// Where this result was found, when a requirement's results were found in different places:
+	// a static-analysis rule failing in three files gives three results, each with its own file
+	// and line. Takes precedence over the requirement's sourceLocation for this result; a
+	// consumer that finds none uses the requirement's. Omit `line` when the tool reports a
+	// file-level finding.
+	SourceLocation                                                                              *SourceLocation  `json:"sourceLocation,omitempty"`
 	// The time at which the test started.
-	StartTime                                                                                  time.Time        `json:"startTime"`
+	StartTime                                                                                   time.Time        `json:"startTime"`
 	// The status of this test within the requirement. Example: 'failed'.
-	Status                                                                                     ResultStatus     `json:"status"`
+	Status                                                                                      ResultStatus     `json:"status"`
 }
 
 // The source tool's own record for this result — the one entry in the converter's input that
