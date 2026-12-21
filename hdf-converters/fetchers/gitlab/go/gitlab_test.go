@@ -298,6 +298,57 @@ func TestGitLabFetcher_HTTPErrors(t *testing.T) {
 	}
 }
 
+func TestFetch_NotFoundNamesArtifactRefAndJob(t *testing.T) {
+	srv := gitlabServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	f := newTestGitLabFetcher(t, srv.URL)
+	testToken := "glpat-test-only-value-00000" //nolint:gosec // test-only credential
+	t.Setenv("GITLAB_TOKEN", testToken)
+
+	_, err := f.Fetch(context.Background())
+	require.Error(t, err)
+	msg := err.Error()
+	assert.Contains(t, msg, "HTTP 404")
+	assert.Contains(t, msg, `artifact "gl-sast-report.json"`)
+	assert.Contains(t, msg, `ref "main"`)
+	assert.Contains(t, msg, `job "semgrep-sast"`)
+	assert.Contains(t, msg, "--artifact-path")
+	assert.NotContains(t, msg, testToken)
+	assert.NotContains(t, msg, "PRIVATE-TOKEN")
+	assert.NotContains(t, msg, srv.URL, "the full request URL must not appear")
+}
+
+func TestFetch_OtherStatusesNameTheRequest(t *testing.T) {
+	codes := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError}
+	for _, code := range codes {
+		t.Run(fmt.Sprintf("HTTP_%d", code), func(t *testing.T) {
+			srv := gitlabServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(code)
+			})
+			f, err := NewGitLabFetcherWithClient(GitLabParams{
+				URL:          srv.URL,
+				ProjectID:    "test-project",
+				Ref:          "release/1.2",
+				ArtifactPath: "gl-scan-reports/sast_gl-sast-report.json",
+				JobName:      "sast",
+			}, &http.Client{})
+			require.NoError(t, err)
+			t.Setenv("GITLAB_TOKEN", "tok")
+
+			_, err = f.Fetch(context.Background())
+			require.Error(t, err)
+			msg := err.Error()
+			assert.Contains(t, msg, fmt.Sprintf("HTTP %d", code))
+			assert.Contains(t, msg, `artifact "gl-scan-reports/sast_gl-sast-report.json"`)
+			assert.Contains(t, msg, `ref "release/1.2"`)
+			assert.Contains(t, msg, `job "sast"`)
+			assert.NotContains(t, msg, "--artifact-path", "only a 404 points at the path")
+			assert.NotContains(t, msg, srv.URL)
+		})
+	}
+}
+
 // ---- context tests ----
 
 func TestGitLabFetcher_ContextCancelled(t *testing.T) {

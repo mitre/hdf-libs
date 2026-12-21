@@ -116,9 +116,9 @@ func MergeAmendments(results, amendments []byte) (MergeResult, error) {
 		return MergeResult{Output: out, Total: total, Unmatched: unmatched}, err
 	}
 
-	// Resolve the cached effective fields on every requirement before stamping,
-	// not just the amended ones: the stamp below covers the whole document, so a
-	// requirement nothing amended would otherwise keep a stale effectiveStatus
+	// Resolve the cached effective fields on every requirement that has overrides or
+	// a cache, not just the amended ones: the stamp below covers the whole document,
+	// so a requirement nothing amended would otherwise keep a stale effectiveStatus
 	// beside a checksum hashing the recomputed one.
 	resolveCachedEffectiveFields(doc, reference)
 
@@ -279,7 +279,9 @@ func resolveEffectiveFields(req map[string]interface{}, referenceTimestamp strin
 
 // resolveCachedEffectiveFields resolves the cached effective fields on every
 // requirement StampEffectiveChecksums will stamp, so no requirement leaves the
-// merge with a checksum its own cached fields contradict. A requirement too
+// merge with a checksum its own cached fields contradict. One with neither
+// overrides nor a cache has nothing to contradict and gains no fields, matching
+// what the importers write. A requirement too
 // malformed to type is skipped rather than failing the merge, because the stamp
 // skips it too: with no fresh checksum written there is nothing to disagree
 // with. The amended path keeps treating that as an error, where a new override
@@ -300,12 +302,25 @@ func resolveCachedEffectiveFields(doc map[string]interface{}, referenceTimestamp
 		}
 		for _, reqRaw := range reqs {
 			req, isObject := reqRaw.(map[string]interface{})
-			if !isObject {
+			if !isObject || !carriesEffectiveState(req) {
 				continue
 			}
 			_ = resolveEffectiveFields(req, referenceTimestamp)
 		}
 	}
+}
+
+// carriesEffectiveState reports whether req has overrides or any cached effective field.
+func carriesEffectiveState(req map[string]interface{}) bool {
+	if overrides, isArray := req["statusOverrides"].([]interface{}); isArray && len(overrides) > 0 {
+		return true
+	}
+	for _, key := range []string{"effectiveStatus", "effectiveImpact", "disposition"} {
+		if _, present := req[key]; present {
+			return true
+		}
+	}
+	return false
 }
 
 // buildStatusOverride creates a statusOverride map from a standalone override.
