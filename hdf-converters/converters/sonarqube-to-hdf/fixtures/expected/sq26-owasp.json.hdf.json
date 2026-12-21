@@ -13,6 +13,10 @@
             {
               "codeDesc": "frontend/src/app/user-details/user-details.component.html LINE : 18",
               "message": "Remove this commented out code.",
+              "sourceLocation": {
+                "line": 18,
+                "ref": "frontend/src/app/user-details/user-details.component.html"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -67,6 +71,10 @@
             {
               "codeDesc": "frontend/src/app/score-board/components/challenge-card/challenge-card.component.scss LINE : 142",
               "message": "Unexpected duplicate \"color\"",
+              "sourceLocation": {
+                "line": 142,
+                "ref": "frontend/src/app/score-board/components/challenge-card/challenge-card.component.scss"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -121,6 +129,10 @@
             {
               "codeDesc": "frontend/src/assets/private/three.js LINE : 124",
               "message": "Remove this commented out code.",
+              "sourceLocation": {
+                "line": 124,
+                "ref": "frontend/src/assets/private/three.js"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -175,6 +187,10 @@
             {
               "codeDesc": "frontend/src/assets/private/three.js LINE : 17098",
               "message": "Handle this exception or don't catch it at all.",
+              "sourceLocation": {
+                "line": 17098,
+                "ref": "frontend/src/assets/private/three.js"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -233,6 +249,10 @@
             {
               "codeDesc": "frontend/src/assets/private/three.js LINE : 25348",
               "message": "Remove this conditional structure or edit its code blocks so that they're not all the same.",
+              "sourceLocation": {
+                "line": 25348,
+                "ref": "frontend/src/assets/private/three.js"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -287,6 +307,10 @@
             {
               "codeDesc": "lib/insecurity.ts LINE : 23",
               "message": "Make sure this private key gets revoked, changed, and removed from the code.",
+              "sourceLocation": {
+                "line": 23,
+                "ref": "lib/insecurity.ts"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -346,6 +370,10 @@
             {
               "codeDesc": "frontend/src/app/two-factor-auth-enter/two-factor-auth-enter.component.ts LINE : 59",
               "message": "Remove this commented out code.",
+              "sourceLocation": {
+                "line": 59,
+                "ref": "frontend/src/app/two-factor-auth-enter/two-factor-auth-enter.component.ts"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -400,6 +428,10 @@
             {
               "codeDesc": "lib/codingChallenges.ts LINE : 37",
               "message": "Handle this exception or don't catch it at all.",
+              "sourceLocation": {
+                "line": 37,
+                "ref": "lib/codingChallenges.ts"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -458,6 +490,10 @@
             {
               "codeDesc": "lib/insecurity.ts LINE : 44",
               "message": "Revoke and change this password, as it is compromised.",
+              "sourceLocation": {
+                "line": 44,
+                "ref": "lib/insecurity.ts"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -517,6 +553,10 @@
             {
               "codeDesc": "routes/checkKeys.ts LINE : 10",
               "message": "Revoke and change this seed phrase, as it is compromised.",
+              "sourceLocation": {
+                "line": 10,
+                "ref": "routes/checkKeys.ts"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }
@@ -576,6 +616,10 @@
             {
               "codeDesc": "routes/errorHandler.ts LINE : 27",
               "message": "Make sure this dynamically formatted template is safe here.",
+              "sourceLocation": {
+                "line": 27,
+                "ref": "routes/errorHandler.ts"
+              },
               "startTime": "2026-08-16T00:08:33Z",
               "status": "failed"
             }

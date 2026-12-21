@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { writtenReport } from '../../../shared/typescript/gitlabreport-testing.js';
 import { buildReport, SKIP_NO_SOURCE_TREE_LOCATION } from '../../../shared/typescript/gitlabreport.js';
 import v1507 from '../schemas/dependency-scanning-report-format-15.0.7.json';
 import { convertGitlabToHdf } from '../../gitlab-to-hdf/typescript/converter.js';
@@ -37,7 +38,7 @@ const maskScanTimes = (text: string, unscanned: boolean): string =>
 describe('hdf-to-gitlab-dependency-scanning goldens (TS↔Go parity)', () => {
   it.each(CASES)('%s', async (golden, input, findings, skipped, unscanned) => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const out = await convertHdfToGitLabDependencyScanning(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0');
+    const out = await writtenReport(convertHdfToGitLabDependencyScanning(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0'), findings);
     expect((JSON.parse(out) as { vulnerabilities: unknown[] }).vulnerabilities).toHaveLength(findings);
     const want = readFileSync(join(HERE, '..', 'fixtures', 'expected', `${golden}.gl-dependency-scanning-report.json`), 'utf-8');
     expect(maskScanTimes(out, unscanned)).toBe(maskScanTimes(want, unscanned));

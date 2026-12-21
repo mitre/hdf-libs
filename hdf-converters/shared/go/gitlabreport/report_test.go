@@ -273,7 +273,7 @@ func TestSAST_ScoutSuiteConfigurationPathsAreNotFiles(t *testing.T) {
 	logged := captureLog(t)
 	doc := testhdf.Results(failed("TRAIL", at("cloudtrail.regions.id.trails.id", 0)))
 	doc.Generator = &hdf.Generator{Name: "scoutsuite-to-hdf", Version: "1.0.0"}
-	assert.Empty(t, vulns(t, export(t, SAST, doc, Options{})))
+	assert.Empty(t, vulns(t, exportEmpty(t, SAST, doc, Options{})))
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with a location that is not a file\n", logged.String())
 }
 
@@ -504,19 +504,19 @@ func TestDependencyScanning_NeverFromSourceLocation(t *testing.T) {
 	trivy := failed("CVE-2021-23337", at("home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar", 0), withPackages(
 		hdf.AffectedPackage{Name: ptr("lodash"), Version: ptr("4.17.20"), Ecosystem: ptr(hdf.Npm)},
 	))
-	report := export(t, DependencyScanning, testhdf.Results(trivy, failed("R"), testhdf.Req("NOFILE", testhdf.Status(hdf.Failed))), Options{})
+	report := exportEmpty(t, DependencyScanning, testhdf.Results(trivy, failed("R"), testhdf.Req("NOFILE", testhdf.Status(hdf.Failed))), Options{})
 	assert.Empty(t, vulns(t, report))
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package\n", logged.String())
 }
 
 func TestDependencyScanning_DependencyFilesOnlyAt1507(t *testing.T) {
 	doc := testhdf.Results(failed("R", withPackages(hdf.AffectedPackage{Purl: ptr("pkg:pypi/django@1.11")})))
-	assert.Equal(t, []any{}, export(t, DependencyScanning, doc, Options{})["dependency_files"])
-	assert.NotContains(t, export(t, DependencyScanning, doc, Options{Version: "15.1.4"}), "dependency_files")
+	assert.Equal(t, []any{}, exportEmpty(t, DependencyScanning, doc, Options{})["dependency_files"])
+	assert.NotContains(t, exportEmpty(t, DependencyScanning, doc, Options{Version: "15.1.4"}), "dependency_files")
 
 	files := []any{map[string]any{"path": "requirements.txt", "package_manager": "pip", "dependencies": []any{}}}
 	doc.Extensions = &hdf.Extensions{Passthrough: map[string]any{"gitlab": map[string]any{"dependency_files": files}}}
-	assert.Equal(t, files, export(t, DependencyScanning, doc, Options{})["dependency_files"])
+	assert.Equal(t, files, exportEmpty(t, DependencyScanning, doc, Options{})["dependency_files"])
 }
 
 func TestOrigin_RestoresTheGitLabVulnerabilityAndScan(t *testing.T) {
@@ -1189,7 +1189,7 @@ func TestSAST_FileURIsThatAreNotLocalFilesAreSkipped(t *testing.T) {
 	built, err := Build(marshal(t, doc), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
 	require.NoError(t, err)
 	assert.Equal(t, []interface{}{}, built.Document["vulnerabilities"])
-	_ = export(t, SAST, doc, Options{})
+	_ = exportEmpty(t, SAST, doc, Options{})
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 6 failed finding(s) not written: 6 with a location that is not a file\n", logged.String())
 }
 
@@ -1224,4 +1224,69 @@ func TestSAST_ProjectRootSlashHoldsEveryAbsolutePath(t *testing.T) {
 	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", at("/main.tf", 5))), Options{ProjectRoot: "/"}))
 	assert.Equal(t, "main.tf", fileOf(v[0]))
 	assert.Empty(t, logged.String())
+}
+
+// ownAt gives each failed result its own sourceLocation, in order; nil gives none.
+func ownAt(locs ...*hdf.SourceLocation) testhdf.ReqOption {
+	return func(r *hdf.EvaluatedRequirement) {
+		for i, loc := range locs {
+			r.Results[i].SourceLocation = loc
+		}
+	}
+}
+
+func srcAt(ref string, line float64) *hdf.SourceLocation {
+	return &hdf.SourceLocation{Ref: &ref, Line: &line}
+}
+
+func TestLocations_EachResultsOwnSourceLocationIsAFinding(t *testing.T) {
+	logged := captureLog(t)
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3"),
+		ownAt(srcAt("src/a.ts", 7), srcAt("src/b.ts", 9), srcAt("src/c.ts", 11)))
+	v := vulns(t, export(t, SAST, testhdf.Results(r), Options{}))
+	require.Len(t, v, 3)
+	for i, want := range []map[string]any{
+		{"file": "src/a.ts", "start_line": 7.0}, {"file": "src/b.ts", "start_line": 9.0}, {"file": "src/c.ts", "start_line": 11.0},
+	} {
+		assert.Equal(t, want, v[i]["location"])
+	}
+	assert.Empty(t, logged.String())
+}
+
+func TestLocations_ResultsWithoutTheirOwnShareTheRequirementsOnce(t *testing.T) {
+	logged := captureLog(t)
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3"))
+	built, err := Build(marshal(t, testhdf.Results(r)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Len(t, built.Document["vulnerabilities"], 1)
+	assert.Equal(t, 2, built.Unlocated)
+	assert.Empty(t, built.Skipped)
+
+	export(t, SAST, testhdf.Results(r), Options{})
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed result(s) carry no location of their own"+
+		" and were not written again at their requirement's location\n", logged.String())
+}
+
+func TestLocations_OnlyTheResultsWithoutTheirOwnAreCounted(t *testing.T) {
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3", "m4"),
+		ownAt(nil, srcAt("src/b.ts", 9), nil, srcAt("src/c.ts", 11)))
+	built, err := Build(marshal(t, testhdf.Results(r)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	var files []any
+	for _, raw := range built.Document["vulnerabilities"].([]any) {
+		files = append(files, raw.(map[string]any)["location"].(map[string]any)["file"])
+	}
+	assert.Equal(t, []any{"src/a.ts", "src/b.ts", "src/c.ts"}, files)
+	assert.Equal(t, 1, built.Unlocated)
+
+	one := failed("ONE", at("src/a.ts", 7), failedWith("m1"))
+	built, err = Build(marshal(t, testhdf.Results(one)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Zero(t, built.Unlocated, "a requirement with one failed result is unchanged")
+
+	waived := overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted")
+	failedWith("m1", "m2")(&waived)
+	built, err = Build(marshal(t, testhdf.Results(waived)), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
+	require.NoError(t, err)
+	assert.Zero(t, built.Unlocated, "an omitted requirement's results are not counted twice")
 }

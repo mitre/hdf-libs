@@ -30,6 +30,11 @@ type CodeQualityReport struct {
 	Skipped map[string]int
 	// Rerooted counts the issues whose absolute path was written as repo-relative.
 	Rerooted int
+	// Unwritable counts the skipped places of requirements no override cleared.
+	Unwritable int
+	// Unlocated counts the failed results not written again at their
+	// requirement's location, having none of their own (ADR-0027 §2).
+	Unlocated int
 }
 
 // ExportCodeQuality builds a GitLab Code Quality report (ADR-0027 §8), checks it
@@ -48,13 +53,18 @@ func ExportCodeQuality(input []byte, converterName string, opts Options) ([]byte
 	}
 	warnSkipped(converterName, report.Skipped)
 	warnRerooted(converterName, report.Rerooted, opts.ProjectRoot)
-	return exportmap.EncodeDocument(report.Issues)
+	warnUnlocated(converterName, report.Unlocated)
+	out, err := exportmap.EncodeDocument(report.Issues)
+	if err != nil {
+		return nil, err
+	}
+	return out, emptyReport(converterName, len(report.Issues), report.Unwritable)
 }
 
 // BuildCodeQuality assembles a Code Quality report without checking it: one
 // issue per distinct place a requirement failed (ADR-0027 §8).
 func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQualityReport, error) {
-	doc, _, considered, err := selection(input, converterName, opts.Baseline)
+	doc, _, considered, err := selection(input, converterName, opts.Baseline, "")
 	if err != nil {
 		return CodeQualityReport{}, err
 	}
@@ -69,7 +79,12 @@ func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQua
 		if kind != "" {
 			origin = originVulnerability(f.req, kind)
 		}
+		before := total(report.Skipped)
 		report.add(f, codeQualitySeverities[severity(f.req, origin)], issueCounts{occurrences, written}, paths)
+		// Code Quality has no flags, so a falsePositive clears its issues too.
+		if f.cleared == "" {
+			report.Unwritable += total(report.Skipped) - before
+		}
 	}
 	return report, nil
 }
@@ -78,7 +93,11 @@ func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQua
 // and a line, and counts the places it cannot write.
 func (r *CodeQualityReport) add(f consideredRequirement, level string, counts issueCounts, paths pathRule) {
 	id := exportmap.GetStr(f.req, "id")
-	for _, p := range pathPlaces(places(f.req)) {
+	all, unlocated := places(f.req)
+	if f.cleared == "" {
+		r.Unlocated += unlocated
+	}
+	for _, p := range pathPlaces(all) {
 		file, moved, reason := repoFile(p.file, paths.refsAreFiles, paths.root)
 		path := repoPath(file)
 		switch {

@@ -98,7 +98,7 @@ func TestRemediations_OnlyIntoTheirOwnReportType(t *testing.T) {
 	other.Extensions = &hdf.Extensions{Passthrough: map[string]any{"gitlab": map[string]any{
 		"remediations": []any{remediation("s", map[string]any{"id": "a"})},
 	}}}
-	assert.NotContains(t, export(t, DependencyScanning, other, Options{}), "remediations")
+	assert.NotContains(t, exportEmpty(t, DependencyScanning, other, Options{}), "remediations")
 }
 
 // HDF's fix text never becomes a remediation: with none carried the key is not

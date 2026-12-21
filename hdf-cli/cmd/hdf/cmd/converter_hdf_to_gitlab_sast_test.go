@@ -48,14 +48,23 @@ func runGitLabExportOf(t *testing.T, input []byte, args ...string) (map[string]a
 
 	cmd := NewRootCmd()
 	cmd.SetArgs(append([]string{"convert", "--from", "hdf", inputPath, "-o", outputPath}, args...))
-	if err := cmd.Execute(); err != nil {
-		return nil, err
+	runErr := cmd.Execute()
+	// A partial exit still writes the report, so a test can read it as well.
+	if code, _ := ExitStatus(runErr); runErr != nil && code != exitPartial {
+		return nil, runErr
 	}
 	written, err := os.ReadFile(filepath.Clean(outputPath))
 	require.NoError(t, err)
 	var report map[string]any
 	require.NoError(t, json.Unmarshal(written, &report))
-	return report, nil
+	return report, runErr
+}
+
+// requirePartial expects the exit an empty GitLab report ends with.
+func requirePartial(t *testing.T, err error) {
+	t.Helper()
+	code, _ := ExitStatus(err)
+	require.Equal(t, exitPartial, code, "%v", err)
 }
 
 func TestHdfToGitLabSASTConverter_IsRegistered(t *testing.T) {

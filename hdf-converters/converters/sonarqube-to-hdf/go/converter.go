@@ -741,19 +741,22 @@ func createResultFromIssue(issue Issue, componentMap map[string]Component) hdf.R
 	}
 
 	codeDesc := componentPath
+	location := &hdf.SourceLocation{Ref: hdfutil.Ptr(componentPath)}
 	if issue.Line != nil {
 		codeDesc = fmt.Sprintf("%s LINE : %d", componentPath, *issue.Line)
+		location.Line = hdfutil.Ptr(float64(*issue.Line))
 	}
 
 	creationTime, _ := time.Parse(sonarTimestampFormat, issue.CreationDate)
 	creationTime = hdfutil.NormalizeTimestamp(creationTime)
 
 	return hdf.RequirementResult{
-		Status:    status,
-		Message:   &issue.Message,
-		CodeDesc:  codeDesc,
-		StartTime: creationTime,
-		Backtrace: []string{},
+		Status:         status,
+		Message:        &issue.Message,
+		CodeDesc:       codeDesc,
+		StartTime:      creationTime,
+		Backtrace:      []string{},
+		SourceLocation: location,
 	}
 }
 

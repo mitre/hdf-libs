@@ -8,6 +8,7 @@ const results_ = results;
 import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import {
   DEFAULT_VERSION,
+  EmptyReportError,
   VERSIONS,
   buildCodeQuality,
   buildReport,
@@ -43,6 +44,17 @@ async function exported(kind: Kind, document: HDFResults, options: Options = {})
 
 async function vulns(kind: Kind, document: HDFResults, options: Options = {}): Promise<Obj[]> {
   return (await exported(kind, document, options)).vulnerabilities as Obj[];
+}
+
+/** The report an export of only unwritable open findings comes with. */
+async function emptied(p: Promise<string>): Promise<Obj> {
+  const e: unknown = await p.then(() => undefined, (err: unknown) => err);
+  expect(e).toBeInstanceOf(EmptyReportError);
+  return JSON.parse((e as EmptyReportError).output) as Obj;
+}
+
+async function emptyExported(kind: Kind, document: HDFResults, options: Options = {}): Promise<Obj> {
+  return emptied(exportReport(JSON.stringify(document), kind, CONVERTER, '9.9.9', options, SCHEMAS[kind]));
 }
 
 function failed(id: string, extra: Partial<EvaluatedRequirement> & Obj = {}, opts: Parameters<typeof req>[1] = {}): EvaluatedRequirement {
@@ -236,7 +248,7 @@ describe('what is written', () => {
   it("reads ScoutSuite's configuration paths as not files", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const document = { ...results(failed('TRAIL', at('cloudtrail.regions.id.trails.id', 0))), generator: { name: 'scoutsuite-to-hdf', version: '1.0.0' } };
-    expect(await vulns('sast', document)).toEqual([]);
+    expect((await emptyExported('sast', document)).vulnerabilities).toEqual([]);
     expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with a location that is not a file');
   });
 
@@ -470,7 +482,7 @@ describe('dependency scanning', () => {
       ...at('home/webgoat/webgoat.jar/BOOT-INF/lib/xstream-1.4.5.jar', 0),
       affectedPackages: [{ name: 'lodash', version: '4.17.20', ecosystem: 'npm' }],
     });
-    expect(await vulns('dependency_scanning', results(trivy, failed('R'), req('NOFILE', { status: 'failed' })))).toEqual([]);
+    expect((await emptyExported('dependency_scanning', results(trivy, failed('R'), req('NOFILE', { status: 'failed' })))).vulnerabilities).toEqual([]);
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package'
     );
@@ -478,11 +490,11 @@ describe('dependency scanning', () => {
 
   it('writes dependency_files only at 15.0.7', async () => {
     const document = results(failed('R', { affectedPackages: [{ purl: 'pkg:pypi/django@1.11' }] }));
-    expect((await exported('dependency_scanning', document)).dependency_files).toEqual([]);
-    expect(await exported('dependency_scanning', document, { version: '15.1.4' })).not.toHaveProperty('dependency_files');
+    expect((await emptyExported('dependency_scanning', document)).dependency_files).toEqual([]);
+    expect(await emptyExported('dependency_scanning', document, { version: '15.1.4' })).not.toHaveProperty('dependency_files');
     const files = [{ path: 'requirements.txt', package_manager: 'pip', dependencies: [] }];
     document.extensions = { passthrough: { gitlab: { dependency_files: files } } };
-    expect((await exported('dependency_scanning', document)).dependency_files).toEqual(files);
+    expect((await emptyExported('dependency_scanning', document)).dependency_files).toEqual(files);
   });
 });
 
@@ -687,7 +699,7 @@ describe('behaviours pinned after the second mutation run', () => {
       results: ['failed', 'failed'].map((status, i) => ({ status, codeDesc: String(i), startTime: '2020-01-01T00:00:00Z' })),
       tags: { 'sarif-results': [{ location: { ref: 'https://example.com/a' } }, { location: { region: { startLine: 2 } } }] },
     });
-    await exported('sast', results(r));
+    await emptyExported('sast', results(r));
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a location that is not a file, 1 with no file'
     );
@@ -699,7 +711,7 @@ describe('behaviours pinned after the second mutation run', () => {
       results: ['failed', 'failed'].map((status, i) => ({ status, codeDesc: String(i), startTime: '2020-01-01T00:00:00Z' })),
       tags: { 'sarif-results': [{ location: { region: { startLine: 2 } } }, { location: { ref: 'https://example.com/a' } }] },
     });
-    await exported('sast', results(r));
+    await emptyExported('sast', results(r));
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a location that is not a file, 1 with no file'
     );
@@ -1091,7 +1103,7 @@ describe('Code Quality', () => {
 
   it("reads ScoutSuite's configuration paths as not files", async () => {
     const document = { ...results(failed('TRAIL', at('cloudtrail.regions.id.trails.id', 1))), generator: { name: 'scoutsuite-to-hdf', version: '1.0.0' } };
-    expect(await issuesOf(document)).toEqual([]);
+    expect(await emptied(exportCodeQuality(JSON.stringify(document), CONVERTER, {}))).toEqual([]);
   });
 
   it('writes one issue per path a ref joins with newlines', async () => {
@@ -1182,7 +1194,7 @@ describe('Code Quality', () => {
 
   it.each([1.5, 0, -3, 2 ** 53, 1e21, 2 ** 63])('treats line %s as no line, as Go does', async (start) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    expect(await issuesOf(results(failed('R', { tags: atLines(start) })))).toEqual([]);
+    expect(await emptied(exportCodeQuality(JSON.stringify(results(failed('R', { tags: atLines(start) }))), CONVERTER, {}))).toEqual([]);
     expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no line');
   });
 
@@ -1354,7 +1366,7 @@ describe('repository paths', () => {
       failed('EMPTY', at('file:', 1)),
       failed('RELURI', at('file:src/a.js', 1))
     );
-    expect(await vulns('sast', document)).toEqual([]);
+    expect((await emptyExported('sast', document)).vulnerabilities).toEqual([]);
     expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 6 failed finding(s) not written: 6 with a location that is not a file');
   });
 
@@ -1395,4 +1407,81 @@ it('reads a project root of / as holding every absolute path, with no warning', 
   const v = await vulns('sast', results(failed('R', at('/main.tf', 5))), { projectRoot: '/' });
   expect((v[0]?.location as Obj).file).toBe('main.tf');
   expect(warn).not.toHaveBeenCalled();
+});
+
+// Mirrors TestLocations_*TheirOwn* and TestCodeQuality_*TheirOwn* in Go.
+describe("a result's own location", () => {
+  const UNLOCATED = "WARNING: hdf-to-gitlab-test: 2 failed result(s) carry no location of their own and were not written again at their requirement's location";
+  const failedAt = (...locs: Array<Obj | undefined>) =>
+    locs.map((sourceLocation, i) => ({
+      status: 'failed',
+      codeDesc: `m${i + 1}`,
+      message: `m${i + 1}`,
+      startTime: '2020-01-01T00:00:00Z',
+      ...(sourceLocation ? { sourceLocation } : {}),
+    }));
+  const waiver = {
+    statusOverrides: [
+      { type: 'waiver', status: 'passed', reason: 'accepted', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+    ],
+  };
+  const sastOf = (r: EvaluatedRequirement) => buildReport(JSON.stringify(results(r)), 'sast', CONVERTER, '', {}, sast1507);
+  const three = () => failedAt({ ref: 'src/a.ts', line: 7 }, { ref: 'src/b.ts', line: 9 }, { ref: 'src/c.ts', line: 11 });
+
+  it('writes a SAST finding at each', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const v = await vulns('sast', results(failed('R', { ...at('src/a.ts', 7), results: three() })));
+    expect(v.map((x) => x.location)).toEqual([
+      { file: 'src/a.ts', start_line: 7 },
+      { file: 'src/b.ts', start_line: 9 },
+      { file: 'src/c.ts', start_line: 11 },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("writes the requirement's location once for SAST results without their own", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = failed('R', { ...at('src/a.ts', 7), results: failedAt(undefined, undefined, undefined) });
+    const built = await sastOf(r);
+    expect(built.document.vulnerabilities).toHaveLength(1);
+    expect(built.unlocated).toBe(2);
+    expect(built.skipped).toEqual({});
+    await vulns('sast', results(r));
+    expect(warn).toHaveBeenCalledWith(UNLOCATED);
+  });
+
+  it('counts only the results without their own, never one alone or an omitted one', async () => {
+    const mixed = await sastOf(failed('R', { ...at('src/a.ts', 7), results: failedAt(undefined, { ref: 'src/b.ts', line: 9 }, undefined, { ref: 'src/c.ts', line: 11 }) }));
+    expect((mixed.document.vulnerabilities as Obj[]).map((x) => (x.location as Obj).file)).toEqual(['src/a.ts', 'src/b.ts', 'src/c.ts']);
+    expect(mixed.unlocated).toBe(1);
+    expect((await sastOf(failed('ONE', { ...at('src/a.ts', 7), results: failedAt(undefined) }))).unlocated).toBe(0);
+    expect((await sastOf(failed('WAIVED', { ...waiver, results: failedAt(undefined, undefined) }))).unlocated).toBe(0);
+  });
+
+  it('writes a Code Quality issue at each', async () => {
+    const got = JSON.parse(await exportCodeQuality(JSON.stringify(results(failed('R', { ...at('src/a.ts', 7), results: three() }))), CONVERTER, {})) as Obj[];
+    expect(got.map((i) => [(i.location as Obj).path, i.description])).toEqual([
+      ['src/a.ts', 'm1'],
+      ['src/b.ts', 'm2'],
+      ['src/c.ts', 'm3'],
+    ]);
+  });
+
+  it("writes the requirement's location once for Code Quality results without their own", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const input = JSON.stringify(results(failed('R', { ...at('src/a.ts', 7), results: failedAt(undefined, undefined, undefined) })));
+    const got = JSON.parse(await exportCodeQuality(input, CONVERTER, {})) as Obj[];
+    expect(got.map((i) => i.description)).toEqual(['m1']);
+    expect(warn).toHaveBeenCalledWith(UNLOCATED);
+    const waived = JSON.stringify(results(failed('WAIVED', { ...waiver, results: failedAt(undefined, undefined) })));
+    expect((await buildCodeQuality(waived, CONVERTER, {})).unlocated).toBe(0);
+  });
+
+  it('skips a Code Quality result whose own location has no line, never line 1', async () => {
+    const input = JSON.stringify(results(failed('R', { ...at('src/a.ts', 7), results: failedAt({ ref: 'src/a.ts', line: 7 }, { ref: 'src/b.ts' }) })));
+    const report = await buildCodeQuality(input, CONVERTER, {});
+    expect(report.issues).toHaveLength(1);
+    expect(report.skipped).toEqual({ 'no line': 1 });
+    expect(report.unlocated).toBe(0);
+  });
 });

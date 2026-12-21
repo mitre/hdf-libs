@@ -89,6 +89,11 @@ type Report struct {
 	// Rerooted counts the written SAST findings whose absolute path was not
 	// under the project root and was written as repo-relative.
 	Rerooted int
+	// Unwritable counts the skipped findings of requirements no override cleared.
+	Unwritable int
+	// Unlocated counts the failed results not written again at their
+	// requirement's location, having none of their own (ADR-0027 §2).
+	Unlocated int
 }
 
 // Export builds, validates and encodes a report. schemaFor returns the vendored
@@ -111,7 +116,50 @@ func Export(input []byte, kind Kind, converterName, converterVersion string, opt
 	}
 	warnSkipped(converterName, report.Skipped)
 	warnRerooted(converterName, report.Rerooted, opts.ProjectRoot)
-	return exportmap.EncodeDocument(report.Document)
+	warnUnlocated(converterName, report.Unlocated)
+	out, err := exportmap.EncodeDocument(report.Document)
+	if err != nil {
+		return nil, err
+	}
+	vulns, _ := exportmap.AsSlice(report.Document["vulnerabilities"])
+	return out, emptyReport(converterName, len(vulns), report.Unwritable)
+}
+
+// EmptyReportError is returned with a report that is written but holds no
+// finding although failed findings could not be written: in GitLab an empty
+// report reads as clean. A finding an override cleared does not count.
+type EmptyReportError struct {
+	Converter  string
+	Unwritable int
+}
+
+func (e *EmptyReportError) Error() string {
+	return fmt.Sprintf("%s: no finding was written, but %d failed finding(s) could not be: "+
+		"the report is empty, which does not mean they are fixed", e.Converter, e.Unwritable)
+}
+
+// IncompleteOutput marks the output that comes with this error as written.
+func (e *EmptyReportError) IncompleteOutput() bool { return true }
+
+func emptyReport(converterName string, written, unwritable int) error {
+	if written > 0 || unwritable == 0 {
+		return nil
+	}
+	return &EmptyReportError{Converter: converterName, Unwritable: unwritable}
+}
+
+// open reports whether c's findings are still open in GitLab's eyes: no override
+// cleared them, or a falsePositive did, which is written with a flag.
+func open(c consideredRequirement) bool {
+	return c.cleared == "" || c.cleared == falsePositive
+}
+
+func total(counts map[string]int) int {
+	n := 0
+	for _, v := range counts {
+		n += v
+	}
+	return n
 }
 
 func warnSkipped(converterName string, skipped map[string]int) {
@@ -145,6 +193,15 @@ func warnRerooted(converterName string, n int, root string) {
 	log.Printf("WARNING: %s: %d finding(s) not under the project root %s, written as repo-relative", converterName, n, root)
 }
 
+// warnUnlocated counts the failed results that, with no location of their own,
+// were not written again at their requirement's location.
+func warnUnlocated(converterName string, n int) {
+	if n == 0 {
+		return
+	}
+	log.Printf("WARNING: %s: %d failed result(s) carry no location of their own and were not written again at their requirement's location", converterName, n)
+}
+
 func versionOf(opts Options) string {
 	if opts.Version == "" {
 		return DefaultVersion
@@ -159,7 +216,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if err != nil {
 		return Report{}, fmt.Errorf("%s: reading the cvss_vectors patterns of schema %s: %w", converterName, versionOf(opts), err)
 	}
-	doc, selected, considered, err := selection(input, converterName, opts.Baseline)
+	doc, selected, considered, err := selection(input, converterName, opts.Baseline, kind)
 	if err != nil {
 		return Report{}, err
 	}
@@ -174,22 +231,27 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	}
 	vulns := []interface{}{}
 	skipped := map[string]int{}
-	rerooted := 0
+	rerooted, unwritable := 0, 0
 	keys := newFixKeys()
+	unlocated := 0
 	for _, c := range considered {
-		found, skips, moved := findings(c.req, c.baseline, t)
-		for reason, n := range skips {
+		f := findings(c.req, c.baseline, t)
+		for reason, n := range f.skipped {
 			skipped[reason] += n
 		}
-		if !written(c, found, skipped) {
+		if open(c) {
+			unwritable += total(f.skipped)
+		}
+		if !written(c, f.vulns, skipped) {
 			continue
 		}
-		rerooted += moved
-		keys.add(c.req, found, t)
-		if opts.HDFDetails && len(found) > 0 {
-			found[0].(map[string]interface{})["details"] = details(c.req)
+		rerooted += f.rerooted
+		unlocated += f.unlocated
+		keys.add(c.req, f.vulns, t)
+		if opts.HDFDetails && len(f.vulns) > 0 {
+			f.vulns[0].(map[string]interface{})["details"] = details(c.req)
 		}
-		vulns = append(vulns, found...)
+		vulns = append(vulns, f.vulns...)
 	}
 	version := versionOf(opts)
 	document := map[string]interface{}{
@@ -203,7 +265,7 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 	if restored, ok := restoredRemediations(doc, keys, t.ownRecords); ok {
 		document["remediations"] = restored
 	}
-	return Report{Document: document, Skipped: skipped, Rerooted: rerooted}, nil
+	return Report{Document: document, Skipped: skipped, Rerooted: rerooted, Unlocated: unlocated, Unwritable: unwritable}, nil
 }
 
 // written reports whether c's findings are exported: flagged when a falsePositive
@@ -312,30 +374,39 @@ type target struct {
 	images []map[string]interface{}
 }
 
-// findings maps one failed requirement onto its vulnerabilities, one per
-// location, counts by reason each location that could not be written, and
-// counts the SAST paths written as repo-relative.
-func findings(req map[string]interface{}, baseline string, t target) ([]interface{}, map[string]int, int) {
+// found is one requirement's vulnerabilities, the locations that could not be
+// written by reason, the SAST paths written as repo-relative, and the failed
+// results that shared the requirement's location.
+type found struct {
+	vulns     []interface{}
+	skipped   map[string]int
+	rerooted  int
+	unlocated int
+}
+
+// findings maps one failed requirement onto its vulnerabilities, one per location.
+func findings(req map[string]interface{}, baseline string, t target) found {
 	var origin map[string]interface{}
 	if t.ownRecords {
 		origin = originVulnerability(req, t.kind)
 	}
 	if origin != nil {
-		return []interface{}{fromOrigin(req, origin, t.vectors)}, nil, 0
+		return found{vulns: []interface{}{fromOrigin(req, origin, t.vectors)}}
 	}
 	if t.kind == DependencyScanning {
-		return dependencyFindings(req, baseline, t)
+		vulns, skipped, rerooted := dependencyFindings(req, baseline, t)
+		return found{vulns: vulns, skipped: skipped, rerooted: rerooted}
 	}
 	if t.kind == ContainerScanning {
-		found, skipped := containerFindings(req, baseline, t)
-		return found, skipped, 0
+		vulns, skipped := containerFindings(req, baseline, t)
+		return found{vulns: vulns, skipped: skipped}
 	}
-	places, skipped, rerooted := sastPlaces(req, t.refsAreFiles, t.root)
+	places, skipped, rerooted, unlocated := sastPlaces(req, t.refsAreFiles, t.root)
 	var out []interface{}
 	for _, loc := range places {
 		out = append(out, vulnerability(req, idName(baseline, req, loc, "", nil), sastLocation(loc), nil, t.vectors))
 	}
-	return out, skipped, rerooted
+	return found{vulns: out, skipped: skipped, rerooted: rerooted, unlocated: unlocated}
 }
 
 // image is the container image a Container Scanning finding names.
@@ -426,12 +497,14 @@ func containerLocation(img image, p pkg) map[string]interface{} {
 
 // sastPlaces are the requirement's locations as repository paths GitLab can
 // link (ADR-0027 §2), without repeats, the locations skipped by reason, and
-// how many of the places were rerooted.
-func sastPlaces(req map[string]interface{}, refsAreFiles bool, root string) ([]location, map[string]int, int) {
+// how many of the places were rerooted, and the failed results that shared the
+// requirement's location.
+func sastPlaces(req map[string]interface{}, refsAreFiles bool, root string) ([]location, map[string]int, int, int) {
 	var out []location
 	skipped := map[string]int{}
 	rerooted := 0
-	for _, loc := range locations(req) {
+	all, unlocated := locations(req)
+	for _, loc := range all {
 		for _, ref := range splitPaths(loc.file) {
 			file, moved, reason := repoFile(ref, refsAreFiles, root)
 			if reason != "" {
@@ -448,7 +521,7 @@ func sastPlaces(req map[string]interface{}, refsAreFiles bool, root string) ([]l
 			}
 		}
 	}
-	return out, skipped, rerooted
+	return out, skipped, rerooted, unlocated
 }
 
 // splitPaths are the paths a ref joins with newlines (Veracode), or the ref.
@@ -552,8 +625,10 @@ type place struct {
 }
 
 // places are where the requirement failed, without repeats: each failed result's
-// own carried location and message, or the requirement's sourceLocation.
-func places(req map[string]interface{}) []place {
+// own location and message, or the requirement's sourceLocation. With several
+// failed results, those with no location of their own share the requirement's
+// once (ADR-0027 §2); unlocated counts the rest.
+func places(req map[string]interface{}) (out []place, unlocated int) {
 	results, _ := exportmap.AsSlice(req["results"])
 	var ordinals []int
 	for i, raw := range results {
@@ -561,32 +636,43 @@ func places(req map[string]interface{}) []place {
 			ordinals = append(ordinals, i)
 		}
 	}
-	var out []place
+	sharing := false
 	for _, ordinal := range ordinals {
-		source, region := exportmap.ResultLocation(req, ordinal)
-		p := place{location: location{file: exportmap.GetStr(source, "ref")}}
-		p.start, _ = region["startLine"].(float64)
-		p.end, _ = region["endLine"].(float64)
-		if ordinal >= 0 {
-			result, _ := exportmap.AsMap(results[ordinal])
-			p.message = exportmap.GetStr(result, "message")
+		if len(ordinals) > 1 && !exportmap.HasOwnLocation(req, ordinal) {
+			if sharing {
+				unlocated++
+				continue
+			}
+			sharing = true
 		}
-		if !slices.Contains(out, p) {
+		result, _ := exportmap.AsMap(results[ordinal])
+		if p := placeOf(req, ordinal, exportmap.GetStr(result, "message")); !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
-	return out
+	return out, unlocated
 }
 
-// locations are the requirement's places without their messages, without repeats.
-func locations(req map[string]interface{}) []location {
+// placeOf is the result at ordinal's location, with its message.
+func placeOf(req map[string]interface{}, ordinal int, message string) place {
+	source, region := exportmap.ResultLocation(req, ordinal)
+	p := place{location: location{file: exportmap.GetStr(source, "ref")}, message: message}
+	p.start, _ = region["startLine"].(float64)
+	p.end, _ = region["endLine"].(float64)
+	return p
+}
+
+// locations are the requirement's places without their messages, without
+// repeats, and the failed results that share the requirement's location.
+func locations(req map[string]interface{}) ([]location, int) {
 	var out []location
-	for _, p := range places(req) {
+	all, unlocated := places(req)
+	for _, p := range all {
 		if !slices.Contains(out, p.location) {
 			out = append(out, p.location)
 		}
 	}
-	return out
+	return out, unlocated
 }
 
 func sastLocation(loc location) map[string]interface{} {
@@ -804,12 +890,12 @@ type consideredRequirement struct {
 
 // selection is the document, the baselines chosen for export, and their
 // requirements that consideration admits (ADR-0027 §2 and §3).
-func selection(input []byte, converterName, want string) (map[string]interface{}, []map[string]interface{}, []consideredRequirement, error) {
+func selection(input []byte, converterName, want string, kind Kind) (map[string]interface{}, []map[string]interface{}, []consideredRequirement, error) {
 	doc, baselines, err := shared.RequireHDFResults(input, converterName)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	selected, err := selectBaselines(baselines, want, converterName)
+	selected, err := selectBaselines(baselines, want, converterName, kind)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -854,9 +940,11 @@ func gitlabRecord(req map[string]interface{}) string {
 	return ""
 }
 
-func selectBaselines(baselines []interface{}, want, converterName string) ([]map[string]interface{}, error) {
+// selectBaselines is the baseline named want, else every baseline except those
+// recorded as another GitLab report type than kind; kind empty keeps them all.
+func selectBaselines(baselines []interface{}, want, converterName string, kind Kind) ([]map[string]interface{}, error) {
 	var selected []map[string]interface{}
-	var names []string
+	var names, otherTypes []string
 	for _, raw := range baselines {
 		b, ok := exportmap.AsMap(raw)
 		if !ok {
@@ -864,14 +952,36 @@ func selectBaselines(baselines []interface{}, want, converterName string) ([]map
 		}
 		name := exportmap.GetStr(b, "name")
 		names = append(names, name)
-		if want == "" || name == want {
+		switch {
+		case want != "":
+			if name == want {
+				selected = append(selected, b)
+			}
+		case kind != "" && !ofReportType(b, kind):
+			otherTypes = append(otherTypes, name)
+		default:
 			selected = append(selected, b)
 		}
 	}
 	if want != "" && len(selected) == 0 {
 		return nil, fmt.Errorf("%s: no baseline named %q; the document has: %s", converterName, want, strings.Join(names, ", "))
 	}
+	if len(otherTypes) > 0 {
+		log.Printf("WARNING: %s: %d baseline(s) of other GitLab report types left out: %s",
+			converterName, len(otherTypes), strings.Join(otherTypes, ", "))
+	}
 	return selected, nil
+}
+
+// ofReportType reports whether baseline b may hold findings of kind: it records
+// no GitLab report type (gitlab-vulnerabilities-to-hdf writes one per baseline),
+// or records kind's, which GitLab's API spells in upper case.
+func ofReportType(b map[string]interface{}, kind Kind) bool {
+	ext, _ := exportmap.AsMap(b["extensions"])
+	pass, _ := exportmap.AsMap(ext["passthrough"])
+	block, _ := exportmap.AsMap(pass["gitlab"])
+	recorded := exportmap.GetStr(block, "reportType")
+	return recorded == "" || strings.EqualFold(recorded, string(kind))
 }
 
 const (

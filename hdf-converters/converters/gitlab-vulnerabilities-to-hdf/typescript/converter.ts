@@ -10,6 +10,7 @@
  */
 
 import {
+  type AffectedPackage,
   type Component,
   type Description,
   type EvaluatedBaseline,
@@ -38,6 +39,7 @@ import {
   defaultOverrideExpiry,
   deriveControlTypeFromTags,
   deriveVerificationMethod,
+  emitConverterWarning,
   inputChecksum,
   limitArrayWithWarning,
   mapCWEToNIST,
@@ -47,6 +49,7 @@ import {
 } from '../../../shared/typescript/converterutil.js';
 import { buildCvss as buildCvssEntry, cvssSeverityFromScore, cvssVersionFromVector } from '../../../shared/typescript/cvss.js';
 import { requirementStatusInput } from '../../../shared/typescript/status.js';
+import { dependencyPackages } from '../../../shared/typescript/gitlab-package.js';
 
 const CONVERTER_NAME = 'gitlab-vulnerabilities';
 const SOURCE_NAME = 'GitLab Vulnerability Report';
@@ -362,6 +365,8 @@ function findingBaselines(vulnerabilities: Vulnerability[], project: Project, fe
     if (v.scanner?.name) scanners.get(reportType)!.add(v.scanner.name);
     byType.get(reportType)!.push(convertVulnerability(v, project, fetchedAt));
   }
+  const warning = noManifestWarning(countNoManifest(limited));
+  if (warning) emitConverterWarning(warning);
   return [...byType.keys()].sort(compareCodePoint).map((reportType) => {
     const title = reportTypeLabel(reportType);
     const names = [...scanners.get(reportType)!].sort(compareCodePoint);
@@ -371,6 +376,8 @@ function findingBaselines(vulnerabilities: Vulnerability[], project: Project, fe
       summary: names.length > 0 ? `Scanner: ${names.join(', ')}` : 'Scanner: unknown',
       requirements: byType.get(reportType)!,
       resultsChecksum: checksum,
+      // The report type the hdf-to-gitlab-* exporters select a baseline by.
+      extensions: { passthrough: { gitlab: { reportType } } },
     };
   });
 }
@@ -458,6 +465,32 @@ function buildComponent(project: Project): Component {
 
 // --- Per-vulnerability conversion ---
 
+/** The reportType of a Dependency Scanning finding. */
+const DEPENDENCY_SCANNING = 'DEPENDENCY_SCANNING';
+
+/** The location.file GitLab reports for a dependency found without a manifest. */
+const NO_MANIFEST_FILE = '.';
+
+/**
+ * A Dependency Scanning finding's package. The GraphQL location carries no
+ * package manager, so the manifest's name decides. Mirrors Go's affectedPackages.
+ */
+export function affectedPackages(v: Pick<Vulnerability, 'reportType' | 'location'>): AffectedPackage[] | undefined {
+  const dependency = v.location?.dependency;
+  if (v.reportType !== DEPENDENCY_SCANNING || !dependency) return undefined;
+  return dependencyPackages(dependency.package?.name ?? '', dependency.version ?? '', v.location?.file ?? '', '');
+}
+
+function countNoManifest(vulns: Vulnerability[]): number {
+  return vulns.filter((v) => v.reportType === DEPENDENCY_SCANNING && v.location?.dependency && v.location.file === NO_MANIFEST_FILE).length;
+}
+
+export function noManifestWarning(n: number): string {
+  if (n === 0) return '';
+  return `${GENERATOR_NAME}: ${n} dependency finding(s) name no manifest (GitLab reported ${JSON.stringify(NO_MANIFEST_FILE)}), `
+    + 'so they carry no affectedPackages and cannot be exported as Dependency Scanning';
+}
+
 function convertVulnerability(v: Vulnerability, project: Project, fetchedAt: Date): EvaluatedRequirement {
   const { original, current } = severityPair(v);
   const code = buildVulnCode(v);
@@ -482,6 +515,8 @@ function convertVulnerability(v: Vulnerability, project: Project, fetchedAt: Dat
   if (refs.length > 0) req.refs = refs;
   const sourceLocation = buildSourceLocation(v.location);
   if (sourceLocation) req.sourceLocation = sourceLocation;
+  const packages = affectedPackages(v);
+  if (packages) req.affectedPackages = packages;
   const cvss = buildCvss(v);
   if (cvss.length > 0) req.cvss = cvss;
   const verificationMethod = deriveVerificationMethod(code);

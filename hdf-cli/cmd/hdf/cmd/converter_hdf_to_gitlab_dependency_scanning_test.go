@@ -25,7 +25,7 @@ func TestHdfToGitLabDependencyScanningConverter_IsRegistered(t *testing.T) {
 // a GitLab-origin finding keeps its own location (ADR-0027 §2).
 func TestHdfToGitLabDependencyScanningConverter_ConvertCommand(t *testing.T) {
 	report, err := runGitLabExport(t, "--to", "gitlab-dependency-scanning")
-	require.NoError(t, err)
+	requirePartial(t, err)
 	assert.Equal(t, "15.0.7", report["version"])
 	assert.Equal(t, []any{}, report["dependency_files"], "15.0.7 requires the list; nothing carried it")
 	assert.Equal(t, []any{}, report["vulnerabilities"], "no finding here names a package in the source tree")

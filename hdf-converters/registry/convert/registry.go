@@ -47,6 +47,27 @@ type Converter interface {
 	Name() string
 }
 
+// IncompleteOutput is an error a converter returns together with output that is
+// still to be written: valid, but missing what the error describes, so the
+// command writes it and then fails.
+type IncompleteOutput interface {
+	error
+	IncompleteOutput() bool
+}
+
+// conversionResult names the converter in a failure, and passes output that comes
+// with an IncompleteOutput error through with it.
+func conversionResult(converterName string, out []byte, err error) ([]byte, error) {
+	if err == nil {
+		return out, nil
+	}
+	var incomplete IncompleteOutput
+	if errors.As(err, &incomplete) && out != nil {
+		return out, err
+	}
+	return nil, fmt.Errorf("%s conversion failed: %w", converterName, err)
+}
+
 // VersionedConverter is an optional interface for converters that support
 // multiple input format versions (e.g. legacy HDF 2 vs 3). Single-version
 // converters need not implement this — they are unaffected.
