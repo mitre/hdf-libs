@@ -150,7 +150,18 @@ test('workspaceGlobs refuses a nested glob rather than discovering nothing', () 
 });
 
 test('listProgramFiles refuses a config the compiler rejects, rather than reporting none', async () => {
-  const root = await makePackage({ script: 'tsc -p absent.json', tests: ['test/a.test.ts'] });
+  // Under the repo, like the solution-config case below: the compiler is
+  // resolved from the package being measured, and the OS temp dir has no
+  // node_modules to resolve it from.
+  const scratch = join(process.cwd(), '.scratch');
+  await mkdir(scratch, { recursive: true });
+  const root = await mkdtemp(join(scratch, 'tc-bad-'));
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ name: 'pkg', scripts: { 'type-check': 'tsc -p absent.json' } }),
+  );
+  await mkdir(join(root, 'test'), { recursive: true });
+  await writeFile(join(root, 'test/a.test.ts'), 'export const x = 1;\n');
   // A missing project makes tsc exit non-zero while pnpm still prints its own
   // banner, so stdout is not empty and only the exit code reveals the failure.
   assert.throws(() => listProgramFiles(root, 'absent.json'), /exited/);
@@ -182,7 +193,11 @@ test('listProgramFiles refuses a solution config that compiles an empty program'
   // uncovered" would let the guard pass on a package whose checking does nothing.
   // Built under the repo, not the OS temp dir: `pnpm exec` resolves tsc from the
   // workspace, and outside it the spawn fails before reaching this branch.
-  const root = await mkdtemp(join(process.cwd(), '.scratch', 'tc-sol-'));
+  // .scratch is gitignored, so a fresh checkout does not have it — create it
+  // rather than assume it, or this passes locally and fails in CI on ENOENT.
+  const scratch = join(process.cwd(), '.scratch');
+  await mkdir(scratch, { recursive: true });
+  const root = await mkdtemp(join(scratch, 'tc-sol-'));
   await mkdir(join(root, 'src'), { recursive: true });
   await writeFile(join(root, 'src/a.ts'), 'export const a = 1;\n');
   await writeFile(

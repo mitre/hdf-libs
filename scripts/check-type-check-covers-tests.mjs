@@ -5,8 +5,9 @@
 //
 // The compiler enumerates its own program through --listFilesOnly, so this
 // asserts what tsc loads rather than how a config's globs read.
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git']);
@@ -30,12 +31,18 @@ export async function testFilesOnDisk(dir) {
     }
   }
   await walk(dir);
-  return out.sort();
+  // Explicit code-unit order: deterministic across machines, where
+  // localeCompare is not, and the baseline's messages quote this order.
+  return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** Ask the compiler which files a project loads. */
 export function listProgramFiles(dir, config) {
-  const res = spawnSync('pnpm', ['exec', 'tsc', '-p', config, '--listFilesOnly'], {
+  // Resolve the compiler from the package itself and run it under this
+  // interpreter: the guard needs tsc, not a package manager, and resolving it
+  // this way never consults PATH.
+  const tsc = createRequire(join(dir, 'package.json')).resolve('typescript/bin/tsc');
+  const res = spawnSync(process.execPath, [tsc, '-p', config, '--listFilesOnly'], {
     cwd: dir,
     encoding: 'utf-8',
     maxBuffer: 64 * 1024 * 1024,
@@ -56,7 +63,7 @@ export function listProgramFiles(dir, config) {
 
 export async function coverageForPackage(dir, { runTsc = listProgramFiles } = {}) {
   const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf-8'));
-  const script = (manifest.scripts ?? {})['type-check'] ?? '';
+  const script = manifest.scripts?.['type-check'] ?? '';
   if (!script) throw new Error(`${dir}: no type-check script, so nothing claims to check its tests`);
   const configs = configsFromScript(script);
   const loaded = new Set();
@@ -108,9 +115,9 @@ export function workspaceGlobs(yaml) {
   const globs = [];
   for (const line of lines.slice(start + 1)) {
     if (!/^\s/.test(line) && line.trim().length > 0) break;
-    const m = /^\s*-\s+(.+?)\s*$/.exec(line);
-    if (!m) continue;
-    const glob = m[1].replace(/^['"]|['"]$/g, '');
+    const item = line.trim();
+    if (!item.startsWith('- ')) continue;
+    const glob = item.slice(2).trim().replace(/^['"]|['"]$/g, '');
     if (glob.startsWith('!')) continue;
     // A nested glob needs a directory walk this guard does not do. Refuse
     // rather than skip it, so a reorganized workspace cannot read as empty.
@@ -132,7 +139,7 @@ export async function workspacePackages(root) {
     const dir = join(root, entry.name);
     try {
       const m = JSON.parse(await readFile(join(dir, 'package.json'), 'utf-8'));
-      if ((m.scripts ?? {})['type-check']) out.push({ name: entry.name, dir });
+      if (m.scripts?.['type-check']) out.push({ name: entry.name, dir });
     } catch {
       // no manifest: not a workspace package
     }
