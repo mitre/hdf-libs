@@ -1375,3 +1375,17 @@ jobs:
         run: cd site && pnpm generate
       - name: VitePress build
         run: cd site && pnpm exec vitepress build
+      # This job already has a build, so the check is near-free here, and CI is
+      # the authority: the local hook can be skipped, this cannot.
+      # lychee comes from mise.toml at mise.lock's checksums, named by its aqua
+      # backend as jactionlint is in scan-workflows. The shared setup installs
+      # node and pnpm only, so a configured tool gets no PATH entry unless the
+      # job asks for it — which is why this check failed closed before.
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          version: 2026.11.5
+          install_args: aqua:lycheeverse/lychee
+      - name: Every link in the built site resolves
+        run: |
+          command -v lychee
+          node scripts/check-doc-links.mjs
