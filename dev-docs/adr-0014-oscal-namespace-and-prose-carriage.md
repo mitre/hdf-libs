@@ -270,7 +270,7 @@ Add a carried-property array to requirements and to `Standalone_Override`, valid
 ### Phases
 
 Unless a phase names another, the converter verification command is:
-`cd hdf-converters && go test ./converters/oscal-to-hdf/... ./converters/hdf-to-oscal-sar/... ./converters/hdf-to-oscal-poam/... && ../node_modules/.bin/vitest run converters/oscal-to-hdf converters/hdf-to-oscal-sar converters/hdf-to-oscal-poam && ../node_modules/.bin/tsc --noEmit -p tsconfig.json && golangci-lint run ./converters/oscal-to-hdf/... ./converters/hdf-to-oscal-sar/... ./converters/hdf-to-oscal-poam/...`
+`cd hdf-converters && go test ./converters/oscal-to-hdf/... ./converters/hdf-to-oscal-sar/... ./converters/hdf-to-oscal-poam/... && ../node_modules/.bin/vitest run converters/oscal-to-hdf converters/hdf-to-oscal-sar converters/hdf-to-oscal-poam && pnpm run type-check && golangci-lint run ./converters/oscal-to-hdf/... ./converters/hdf-to-oscal-sar/... ./converters/hdf-to-oscal-poam/...`
 
 #### Phase 1: Decision (unblocked — start here)
 **Card:** `gxeb.1`.

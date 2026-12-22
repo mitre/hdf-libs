@@ -50,8 +50,10 @@ describe('crosswalk asset validation', () => {
   ];
 
   for (const field of ['from', 'control', 'targets', 'relation', 'detail']) {
-    const incompleteEdge = structuredClone(edge);
-    Reflect.deleteProperty(incompleteEdge, field);
+    // Each case drops one required key, so the value is no longer an edge at
+    // all; an incomplete edge is what the crosswalk must reject.
+    const incompleteEdge: Record<string, unknown> = { ...structuredClone(edge) };
+    delete incompleteEdge[field];
     cases.push({
       name: `${field} is missing`,
       asset: { ...crosswalkAsset, edges: [incompleteEdge] },

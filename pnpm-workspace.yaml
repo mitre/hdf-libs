@@ -20,25 +20,6 @@ allowBuilds:
 # fresh patch, add the package to minimumReleaseAgeExclude — a conscious,
 # reviewed opt-out (bare name, an @org/* pattern, or pkg@x.y.z).
 minimumReleaseAge: 10080
-# GHSA-68fv-2mgg-jv7q's only patched source-map-js (1.2.2) is younger than the
-# cooldown, and it is the whole 1.x line's fix, so the choice is this opt-out or
-# a known-vulnerable dev tree. Pinned to the exact version so a later release
-# serves its cooldown normally; goes when 1.2.2 ages past the window.
-minimumReleaseAgeExclude:
-  - source-map-js@1.2.2
-  # Fixes both fast-uri URI-parsing advisories; remove after this patch ages past the cooldown.
-  - fast-uri@3.1.9
-  # GHSA-ghv9-86vm-4v8m's patched cross-spawn (7.1.x) is younger than the
-  # cooldown; goes when 7.1.2 ages past the window.
-  - cross-spawn@7.1.2
-  # GHSA-mrwp-f3q8-3g9p's only patched follow-redirects (1.16.2) is a day short of
-  # the cooldown and the pre-commit audit blocks every commit until it is taken;
-  # goes when 1.16.2 ages past the window.
-  - follow-redirects@1.16.2
-  # GHSA-3924-r96c-gp9w's patched minimatch (11.0.10) is a day short of the
-  # cooldown, and the OSV gate fails on every branch until it is taken; goes when
-  # 11.0.10 ages past the window.
-  - minimatch@11.0.10
 # Forced patched versions for transitive advisories (see the security gate).
 # Every target is a RANGE, never an exact version: an exact pin names the floor
 # itself, so when the advisory's patched floor rises the pin becomes the new
