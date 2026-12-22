@@ -247,7 +247,7 @@ func TestConvertHDFToHTML_ZeroTimeExpiryIsAbsent(t *testing.T) {
 	out := renderDoc(t, waived(t, goZeroTime), Manager)
 
 	assert.Contains(t, out, detail("Effective status", badge("passed", "Passed")))
-	assert.Contains(t, out, badge("passed", "Passed")+`<span class="req-id">V-1</span>`)
+	assertSummary(t, out, "V-1", badge("passed", "Passed"), wantAmendmentCell("Waiver"))
 	assert.Contains(t, out, "<td>governing</td>")
 	assert.NotContains(t, out, "<td>expired</td>")
 	assert.Contains(t, out, "100.00%", "the waived requirement counts as passed")
@@ -1496,7 +1496,7 @@ func TestConvertHDFToHTML_ThemeSwitchInEveryReportType(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(html, "<script>"))
 		assert.Contains(t, html, "<html lang=\"en\">\n", "the document states no theme; the reader's choice is applied when it is opened")
 	}
-	for _, want := range []string{"theme-toggle", "data-theme", "localStorage", "prefers-color-scheme", "beforeprint"} {
+	for _, want := range []string{"theme-toggle", "dataset.theme", "localStorage", "prefers-color-scheme", "beforeprint"} {
 		assert.Contains(t, script, want)
 	}
 	// The report layer declares its palette under the same three scopes the

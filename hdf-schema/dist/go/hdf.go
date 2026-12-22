@@ -236,24 +236,27 @@ type EvaluatedBaseline struct {
 // A dependency for a baseline. Can include relative paths or URLs for where to find the dependency.
 type Dependency struct {
 	// The branch name for a git repo.
-	Branch                                                        *string `json:"branch,omitempty"`
+	Branch                                                                                      *string `json:"branch,omitempty"`
 	// The 'user/profilename' attribute for an Automate server.
-	Compliance                                                    *string `json:"compliance,omitempty"`
-	// The location of the git repo. Example:
-	// 'https://github.com/my-org/ubuntu-22.04-stig-baseline.git'.
-	Git                                                           *string `json:"git,omitempty"`
+	Compliance                                                                                  *string `json:"compliance,omitempty"`
+	// The location of the git repo, remote or local. Example:
+	// 'https://github.com/my-org/ubuntu-22.04-stig-baseline.git'. A uri-reference rather than a
+	// uri, so a local checkout reached by relative path is valid, matching the sibling 'url'.
+	// Write an scp-style remote in its ssh:// form: scp syntax is not a uri-reference, because
+	// RFC 3986 forbids a colon in a relative reference's first segment.
+	Git                                                                                         *string `json:"git,omitempty"`
 	// The name or assigned alias.
-	Name                                                          *string `json:"name,omitempty"`
+	Name                                                                                        *string `json:"name,omitempty"`
 	// The relative path if the dependency is locally available.
-	Path                                                          *string `json:"path,omitempty"`
+	Path                                                                                        *string `json:"path,omitempty"`
 	// The status. Should be: 'loaded', 'failed', or 'skipped'.
-	Status                                                        *string `json:"status,omitempty"`
+	Status                                                                                      *string `json:"status,omitempty"`
 	// The reason for the status if it is 'failed' or 'skipped'.
-	StatusMessage                                                 *string `json:"statusMessage,omitempty"`
+	StatusMessage                                                                               *string `json:"statusMessage,omitempty"`
 	// The 'user/profilename' attribute for a Supermarket server.
-	Supermarket                                                   *string `json:"supermarket,omitempty"`
+	Supermarket                                                                                 *string `json:"supermarket,omitempty"`
 	// The address of the dependency.
-	URL                                                           *string `json:"url,omitempty"`
+	URL                                                                                         *string `json:"url,omitempty"`
 }
 
 // Carrier for data outside the HDF model: `passthrough` for producer data HDF does not model,
@@ -261,11 +264,9 @@ type Dependency struct {
 // it. A key HDF does not define goes inside `passthrough` — that is what `passthrough` is for — so
 // `extensions` never becomes a second, unnamed schema that consumers must reverse-engineer from the
 // producers that happen to write it. Closed with `additionalProperties` rather than the house
-// `unevaluatedProperties` because this definition composes nothing, and the shipped Go validator is
-// a draft-07 engine that does not implement `unevaluatedProperties` — a closure only one of the two
-// validators enforces is not a closure. Declared on every HDF document type that carries a producer
-// envelope (`generator` / `integrity`), and on `Evaluated_Baseline`, so one rule governs both
-// sites.
+// `unevaluatedProperties` because this definition composes nothing, so the two keywords close it
+// identically. Declared on every HDF document type that carries a producer envelope (`generator` /
+// `integrity`), and on `Evaluated_Baseline`, so one rule governs both sites.
 type Extensions struct {
 	// Catch-all for producer data that HDF does not model — the role heimdall2's
 	// `passthrough.auxiliary_data` played: fields a converter deliberately carried but had no
@@ -921,9 +922,7 @@ type RequirementResult struct {
 // pointer are the whole of it. Producer data that HDF does not model belongs in
 // `extensions.passthrough`, which is document-scoped and permissive by design; this field is
 // neither. Closed with `additionalProperties` rather than the house `unevaluatedProperties` because
-// this definition composes nothing, and the shipped Go validator is a draft-07 engine that does not
-// implement `unevaluatedProperties` — a closure only one of the two validators enforces is not a
-// closure.
+// this definition composes nothing, so the two keywords close it identically.
 type RawSourceRecord struct {
 	// The source tool's own record for this result, carrying every field the record had.
 	//
@@ -1748,9 +1747,12 @@ type RequirementDiff struct {
 	AfterSensitive                                                                               map[string]interface{} `json:"afterSensitive,omitempty"`
 	// IDs of annotations attached to this requirement diff.
 	AnnotationIDS                                                                                []string               `json:"annotationIds,omitempty"`
-	// Name of the baseline the requirement belongs to, so a consumer can group diffs the way
-	// hdf diff --group-by baseline does. '(multiple)' when the id appears in more than one
-	// baseline of the same document.
+	// Name of the baseline the requirement was matched in, so a consumer can group diffs the
+	// way hdf diff --group-by baseline does. A batch comparison matches requirements within
+	// their baseline, so an id several baselines carry produces one diff per baseline, each
+	// naming its own; the name is not unique, since one document may carry several baselines of
+	// the same name. '(multiple)' appears only from the event-fold path, whose event key
+	// carries no baseline.
 	Baseline                                                                                     *string                `json:"baseline,omitempty"`
 	// The requirement as it appeared in the old/reference source. Null when state is 'new'.
 	Before                                                                                       interface{}            `json:"before"`
@@ -1996,6 +1998,9 @@ type HDFSystem struct {
 	// provides them. Maps to NIST SP 800-53 control designations and OSCAL
 	// leveraged-authorizations.
 	ControlDesignations                                                                         []ControlDesignation `json:"controlDesignations,omitempty"`
+	// When this system document was created, as an RFC 3339 date-time. Set by the producer that
+	// wrote it.
+	CreatedAt                                                                                   *time.Time           `json:"createdAt,omitempty"`
 	// Inter-component data flows describing how components communicate. Supports local,
 	// cross-system, and external flows. Replaces the interconnections[] field.
 	DataFlows                                                                                   []DataFlow           `json:"dataFlows,omitempty"`
@@ -2090,6 +2095,8 @@ type HDFPlan struct {
 	// The assessments to perform. Each assessment pairs a baseline with targets and resolved
 	// inputs.
 	Assessments                                                                                 []Assessment        `json:"assessments"`
+	// When this plan was created, as an RFC 3339 date-time. Set by the producer that wrote it.
+	CreatedAt                                                                                   *time.Time          `json:"createdAt,omitempty"`
 	// Description of the plan's purpose and scope.
 	Description                                                                                 *string             `json:"description,omitempty"`
 	// Producer data outside the HDF model, and the pre-converted source artifact(s) this plan
@@ -2443,36 +2450,39 @@ type ExternalEvidenceTimeRange struct {
 // before projection, and the full after requirement (the evidence a responder opens the event for).
 // Design: ADR-0005.
 type HDFRequirementChangeEvent struct {
-	// The full requirement as evaluated after the change — required and non-null for every
-	// state except absent (null there: the requirement left the assessment scope). Full content
-	// is load-bearing twice over: reassembly parity (applyChangeEvents cannot reproduce changed
-	// result content from a projection) and triage (the failing results[] ARE the 'why' a
-	// responder opens the event for).
-	After                                                                                       interface{}           `json:"after"`
+	// Every entry the requirement id carries after the change, in document order — required and
+	// non-null for every state except absent (null there: the requirement left the assessment).
+	// An id names the requirement rather than the individual finding, so one scanner reporting
+	// one CVE against several packages produces several entries and all of them travel
+	// together: the event's state is their folded verdict, and this list is what makes
+	// replay-reconstruction of hdf-results possible, which §3 of ADR-0005 shows an
+	// effective-fields-only payload cannot do.
+	After                                                                                       []EvaluatedRequirement `json:"after"`
 	// Thin projection of the prior effective posture, for at-a-glance alerting without a
 	// state-store lookup. Null exactly when state is new (no prior posture exists). The full
 	// prior state is recoverable from the consumer's materialized state; the envelope's
 	// priorChecksum covers the integrity of that recovery.
-	Before                                                                                      interface{}           `json:"before"`
+	Before                                                                                      interface{}            `json:"before"`
 	// Why the state changed. An overrideExpired flip is a different triage than resultChanged:
 	// the control did not get worse, a waiver lapsed.
-	ChangeReasons                                                                               []EventChangeReason   `json:"changeReasons,omitempty"`
+	ChangeReasons                                                                               []EventChangeReason    `json:"changeReasons,omitempty"`
 	// Canonical requirement identifier — the same identity as Requirement_Diff.id and the
 	// requirement's id in hdf-results. Together with the envelope's (systemRef, componentId)
-	// this forms the durable entity key. A requirement renumbering is emitted as absent + new
-	// under the two keys, never an in-place key change; batch comparison reconciles renames via
-	// its oldId/newId matching.
-	RequirementID                                                                               string                `json:"requirementId"`
+	// this keys the event. It is NOT injective over a document's entries: an id may be carried
+	// by several entries of one baseline and by several baselines, and the event folds all of
+	// them into one state per key, carrying each entry in after[]. A requirement renumbering is
+	// emitted as absent + new under the two ids.
+	RequirementID                                                                               string                 `json:"requirementId"`
 	// The producer-computable subset of Requirement_State: new | absent | updated | fixed |
 	// regressed. fixed and regressed carry the direction SARIF's baselineState lacks; project
 	// down to SARIF's closed 4 values for external interop.
-	State                                                                                       EventRequirementState `json:"state"`
+	State                                                                                       EventRequirementState  `json:"state"`
 	// componentId of the system component this event concerns.
-	ComponentID                                                                                 string                `json:"componentId"`
+	ComponentID                                                                                 string                 `json:"componentId"`
 	// Identity of this event occurrence, unique per source. (source, eventId) is the
 	// deduplication key: consumers may treat events with identical source and eventId as
 	// duplicates. UUIDv7 (time-ordered) is recommended but not required.
-	EventID                                                                                     string                `json:"eventId"`
+	EventID                                                                                     string                 `json:"eventId"`
 	// The effectiveChecksum of the entity state this event supersedes, forming a per-key hash
 	// chain: a mismatch or gap against stored state is detectable, letting a consumer mark the
 	// key unverified instead of serving stale posture.
@@ -2481,24 +2491,24 @@ type HDFRequirementChangeEvent struct {
 	//
 	// The chain provides tamper/gap evidence given a trusted head; completeness is anchored
 	// out-of-band by periodic re-centering rescans.
-	PriorChecksum                                                                               interface{}           `json:"priorChecksum"`
+	PriorChecksum                                                                               interface{}            `json:"priorChecksum"`
 	// The versioned schema $id this event validates against, so events self-describe on
 	// heterogeneous streams. Recommended on every wire event.
-	SchemaRef                                                                                   *string               `json:"schemaRef,omitempty"`
+	SchemaRef                                                                                   *string                `json:"schemaRef,omitempty"`
 	// Monotonically increasing sequence number per entity key. The ONLY ordering authority for
 	// folding: consumers keep the greatest sequence per key regardless of arrival order or
 	// timestamp. Deliberately per-entity-key (event-sourcing aggregate-version practice) rather
 	// than per-source.
-	Sequence                                                                                    int64                 `json:"sequence"`
+	Sequence                                                                                    int64                  `json:"sequence"`
 	// URI identifying the producer context that emitted this event (for example, a scanner
 	// instance and profile). eventId uniqueness and sequence numbering are scoped per source.
-	Source                                                                                      string                `json:"source"`
+	Source                                                                                      string                 `json:"source"`
 	// URI to the hdf-system document (authorization boundary) this event applies to. Resolves
 	// to the latest version of the evolving system document.
-	SystemRef                                                                                   string                `json:"systemRef"`
+	SystemRef                                                                                   string                 `json:"systemRef"`
 	// Occurrence time of the observed change (RFC 3339, trimmed UTC). Display and audit
 	// metadata only — NEVER an ordering key; ordering is sequence's job.
-	Timestamp                                                                                   time.Time             `json:"timestamp"`
+	Timestamp                                                                                   time.Time              `json:"timestamp"`
 }
 
 // The type of identifier.

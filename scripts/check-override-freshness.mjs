@@ -21,7 +21,7 @@
 // Inertness — a pin that protects nothing — is NOT checked here. The decisive
 // test is whether removing the entry introduces an advisory, which needs a
 // network re-resolve and would rewrite the lockfile; it belongs to the
-// dependabot-cycle review the block's own comment prescribes.
+// dependency-update cycle review the block's own comment prescribes.
 
 import { readFile } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';

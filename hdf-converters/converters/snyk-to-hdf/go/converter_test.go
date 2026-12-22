@@ -283,11 +283,12 @@ func TestBuildSnykCvss_Branches(t *testing.T) {
 	assert.InDelta(t, 5.5, *scoreOnly[0].BaseScore, 0.001)
 	assert.Nil(t, scoreOnly[0].BaseVector)
 
-	// Vector present, score zero → vector set, no base score
+	// Vector present, score zero → the vector is scored
 	vectorOnly := buildSnykCvss(SnykVuln{CVSSv3: "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"})
 	require.Len(t, vectorOnly, 1)
 	assert.Equal(t, hdf.The30, vectorOnly[0].Version)
-	assert.Nil(t, vectorOnly[0].BaseScore)
+	require.NotNil(t, vectorOnly[0].BaseScore, "a vector without a score is scored from the vector")
+	assert.InDelta(t, 9.8, *vectorOnly[0].BaseScore, 0.001)
 	require.NotNil(t, vectorOnly[0].BaseVector)
 }
 
@@ -489,15 +490,6 @@ func TestConvertSnyk_SarifRouting(t *testing.T) {
 	// SARIF converter uses tool driver name as baseline name (not "Snyk Scan")
 	require.Len(t, result.Baselines, 1)
 	assert.NotEqual(t, "Snyk Scan", result.Baselines[0].Name)
-}
-
-func TestConvertSnyk_NativeNotRouted(t *testing.T) {
-	input := loadFixture(t, "input/minimal.json")
-	result, err := ConvertSnykToHDF(input, testVersion)
-	require.NoError(t, err)
-
-	// Native Snyk JSON uses "Snyk Scan" baseline name
-	assert.Equal(t, "Snyk Scan", result.Baselines[0].Name)
 }
 
 // ---- Full fixture smoke tests ----

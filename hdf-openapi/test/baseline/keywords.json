@@ -6,7 +6,7 @@
     "oapi-codegen": "2.8.0"
   },
   "keywordCounts": {
-    "$comment": 49,
+    "$comment": 50,
     "$ref": 246,
     "additionalProperties": 27,
     "allOf": 24,
@@ -14,16 +14,16 @@
     "const": 24,
     "contains": 2,
     "contentEncoding": 1,
-    "description": 772,
+    "description": 774,
     "else": 7,
     "enum": 47,
-    "examples": 61,
-    "format": 75,
+    "examples": 63,
+    "format": 77,
     "if": 16,
-    "items": 84,
+    "items": 86,
     "maximum": 18,
     "minimum": 61,
-    "minItems": 11,
+    "minItems": 13,
     "minLength": 5,
     "not": 5,
     "oneOf": 9,
@@ -32,7 +32,7 @@
     "required": 130,
     "then": 13,
     "title": 141,
-    "type": 659,
+    "type": 663,
     "unevaluatedProperties": 76
   },
   "lint": {
@@ -48,7 +48,7 @@
       },
       "waiverAbsorbs": {
         "no-empty-servers": 1,
-        "no-invalid-schema-examples": 328,
+        "no-invalid-schema-examples": 354,
         "no-required-schema-properties-undefined": 24,
         "no-unused-components": 8
       }

@@ -20,10 +20,10 @@ const richResults = `{
       "title": "Baseline Alpha",
       "version": "1.0",
       "status": "loaded",
-      "checksum": {"algorithm": "sha256", "value": "aaa"},
+      "integrity": {"algorithm": "sha256", "checksum": "aaa"},
       "depends": [],
       "groups": [],
-      "inspecVersion": "5.0.0",
+      "extensions": {"passthrough": {"inspecVersion": "5.0.0"}},
       "supports": [],
       "requirements": [
         {
@@ -62,10 +62,10 @@ const richResults = `{
     },
     {
       "name": "baseline-b",
-      "checksum": {"algorithm": "sha256", "value": "bbb"},
+      "integrity": {"algorithm": "sha256", "checksum": "bbb"},
       "depends": [],
       "groups": [],
-      "inspecVersion": "5.0.0",
+      "extensions": {"passthrough": {"inspecVersion": "5.0.0"}},
       "supports": [],
       "requirements": [
         {
@@ -101,13 +101,29 @@ func TestListSummary(t *testing.T) {
 	t.Run("human summary shows counts and status breakdown", func(t *testing.T) {
 		stdout, _, err := executeCommand("list", fixture)
 		require.NoError(t, err)
-		assert.Contains(t, stdout, "Baselines:    2")
-		assert.Contains(t, stdout, "Requirements: 5")
-		assert.Contains(t, stdout, "Components:   3")
-		assert.Contains(t, stdout, "passed")
-		assert.Contains(t, stdout, "failed")
-		assert.Contains(t, stdout, "error")
-		assert.Contains(t, stdout, "not_applicable")
+		// Components by type in key order; every status, so not_reviewed shows at 0;
+		// compliance 2 / (2 + 1 + 0 + 1).
+		assert.Equal(t, `Baselines:    2
+
+Requirements: 5
+
+Components:   3
+  application       1
+  host              2
+
+Statuses:
+  ✓ passed          2
+  ✗ failed          1
+  ! error           1
+  ○ not_applicable  1
+  ? not_reviewed    0
+
+Amendments:   0 applied
+  expired           0
+  expiring ≤30d     0
+
+Compliance:   50.00% (raw 50.00%)
+`, stdout)
 	})
 
 	t.Run("JSON summary includes all fields", func(t *testing.T) {
@@ -119,6 +135,7 @@ func TestListSummary(t *testing.T) {
 		assert.Equal(t, float64(2), summary["baselines"])
 		assert.Equal(t, float64(5), summary["requirements"])
 		assert.Equal(t, float64(3), summary["components"])
+		assert.Equal(t, map[string]interface{}{"application": float64(1), "host": float64(2)}, summary["componentsByType"])
 		assert.Equal(t, float64(2), summary["passed"])
 		assert.Equal(t, float64(1), summary["failed"])
 		assert.Equal(t, float64(1), summary["error"])
@@ -160,7 +177,7 @@ func TestListComponentsDetail(t *testing.T) {
 
 func TestListComponentsEmpty(t *testing.T) {
 	// Create fixture with no targets
-	noTargets := `{"baselines": [{"name": "b", "checksum": {"algorithm": "sha256", "value": "x"}, "depends": [], "groups": [], "inspecVersion": "5", "supports": [], "requirements": [{"id": "SV-1", "impact": 0.5, "tags": {}, "descriptions": [{"label": "default", "data": "Test"}], "results": [{"status": "passed", "codeDesc": "Test", "startTime": "2025-01-01T00:00:00Z"}]}]}], "statistics": {"duration": 0}}`
+	noTargets := `{"baselines": [{"name": "b", "integrity": {"algorithm": "sha256", "checksum": "x"}, "depends": [], "groups": [], "extensions": {"passthrough": {"inspecVersion": "5"}}, "supports": [], "requirements": [{"id": "SV-1", "impact": 0.5, "tags": {}, "descriptions": [{"label": "default", "data": "Test"}], "results": [{"status": "passed", "codeDesc": "Test", "startTime": "2025-01-01T00:00:00Z"}]}]}], "statistics": {"duration": 0}}`
 	tmpDir := t.TempDir()
 	path := filepath.Join(tmpDir, "no-targets.json")
 	require.NoError(t, os.WriteFile(path, []byte(noTargets), 0o600))
@@ -274,9 +291,23 @@ func TestListSystemDataFlows(t *testing.T) {
 	t.Run("system summary without detail", func(t *testing.T) {
 		stdout, _, err := executeCommand("list", path)
 		require.NoError(t, err)
-		assert.Contains(t, stdout, "Portal-Prod")
-		assert.Contains(t, stdout, "Components")
-		assert.Contains(t, stdout, "Data Flows")
+		assert.Equal(t, `System: Portal-Prod
+
+Components:   2
+  application       1
+  database          1
+
+Data Flows:   2
+`, stdout)
+	})
+
+	t.Run("system summary JSON counts components by type", func(t *testing.T) {
+		stdout, _, err := executeCommand("list", path, "--json")
+		require.NoError(t, err)
+		var summary map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(stdout), &summary))
+		assert.Equal(t, float64(2), summary["components"])
+		assert.Equal(t, map[string]interface{}{"application": float64(1), "database": float64(1)}, summary["componentsByType"])
 	})
 }
 

@@ -53,6 +53,33 @@ are the `examples` of `External_Reference` in
 identifiers and prose follow the shape of a Brakeman mass-assignment finding
 but describe no real scan. No real document carries all of these fields at once.
 
+### `amended.json`
+Schema-confirmed, NOT real. Generated on 2026-12-08 by this repository's CLI,
+built from this branch, applying an authored amendments document to a shared
+results fixture; no file was edited by hand:
+
+    hdf amend apply --results hdf-fixtures/results/merge-grype.json \
+      --amendments hdf-cli/cmd/hdf/cmd/testdata/threshold-smoke-amendments.json \
+      -o amended.json
+
+- results: `hdf-fixtures/results/merge-grype.json` (see `hdf-fixtures/README.md`
+  for its origin), sha256 as used
+  `3ea27a2d10c6718db07f2819740239d60dc5791e5186f4dd40a1dc15a9253004`.
+- amendments: `hdf-cli/cmd/hdf/cmd/testdata/threshold-smoke-amendments.json`,
+  sha256 as used
+  `a6ebf8ff8e476ca4b6bf3008197b4f712e2c5c395c99469b0ded9d975ff648fe`. Its
+  requirement ids come from the real document, but its reasons, identities and
+  milestones were written for a test (`hdf-cli/cmd/hdf/cmd/testdata/provenance.txt`),
+  which is why this file is schema-confirmed and not real.
+- sha256 of the result: `76b307173cec9f713fb463783599daad5c4db5f1b7ceabad26cd1a765b2631a9`;
+  rerunning the command reproduces it byte for byte.
+
+It exists because no fixture here carries more than one amendment type. It covers
+five (attestation, falsePositive, inherited, poam, waiver) across 8 of 26
+requirements, including a requirement whose POA&M, applied after its waiver,
+must govern it. The counts the report shows for it are the ones `hdf list` and
+`hdf query --disposition` give for the same file.
+
 ### Why a schema-confirmed fixture
 A search of every HDF results document in this repository on 2026-10-02 found
 none that carries `systemRef`, and none of established real origin that carries
@@ -85,6 +112,9 @@ sha256, licence, retrieval date — is `../go/assets/provenance.txt`.
 - `aggregate.executive.html`, `aggregate.manager.html`,
   `aggregate.administrator.html` — the combined report for `input/rich.json`
   and `input/finding-detail.json`, in that order, under those names.
+- `amended.executive.html`, `amended.manager.html`,
+  `amended.administrator.html` — the report for `input/amended.json` at each
+  report type.
 - `corpus-outputs.json` — the report body for every case of the shared
   adversarial results corpus (`hdf-converters/internal/corpus`), or `REJECTED`.
 - `real-digests.json` — sha256 of the report for `merge-zap.json` at each report
@@ -94,6 +124,10 @@ sha256, licence, retrieval date — is `../go/assets/provenance.txt`.
   for those two documents together.
 
 ## Tool and version, read from the file itself (2026-10-02)
+
+- `amended.json` (read 2026-12-08) — an HDF results document; `generator`:
+  `grype-to-hdf` 1.0.0; `tool`: Grype 0.79.3. Both are carried over from
+  `merge-grype.json`; `hdf amend apply` records no producer of its own.
 
 - `finding-detail.json` — an HDF results document with no `generator` or `tool`
   block; its producer is not determinable from file content (it has none).
@@ -109,6 +143,8 @@ results` on 2026-10-02, and stays validated by
 `TestRichFixture_IsValidHDFAndCarriesWhatItIsFor` (Go, `hdf-validators`) and the
 "holds rich.json to the HDF schema" test (TypeScript). `finding-detail.json`
 validated the same way on 2026-10-02 and stays validated by
-`TestConvertHDFToHTML_FindingDetail` (Go) and its TypeScript counterpart. The target format, HTML,
+`TestConvertHDFToHTML_FindingDetail` (Go) and its TypeScript counterpart.
+`amended.json` validated as hdf-results with `hdf validate --type results` on
+2026-12-08 and stays validated by `TestConvertHDFToHTML_AmendedGolden` (Go). The target format, HTML,
 has no schema to vendor; the tests check the output is well-formed and
 self-contained instead.

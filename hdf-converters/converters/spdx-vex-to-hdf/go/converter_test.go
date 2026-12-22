@@ -232,3 +232,61 @@ func TestSnapshots(t *testing.T) {
 		return ConvertSPDXVEXToHDF(input, "1.0.0")
 	})
 }
+
+// strconv.ParseFloat accepts "NaN", "Inf" and "Infinity", and json.Marshal
+// refuses the resulting float — so one such score failed the whole document
+// rather than the one entry. shared.BuildCvss drops a non-finite score; the
+// local builder has to route through it to inherit that.
+func TestBuildCvssRejectsNonFiniteScore(t *testing.T) {
+	for _, score := range []string{"NaN", "Inf", "-Inf", "Infinity"} {
+		t.Run(score+"/no vector to fall back on", func(t *testing.T) {
+			c := buildCvss(&graphElement{
+				Type:  "security_CvssV3VulnAssessmentRelationship",
+				Score: score,
+			}, "CVE-2024-0001")
+
+			assert.Nil(t, c.BaseScore, "a non-finite score has no JSON form")
+			_, err := json.Marshal(c)
+			require.NoError(t, err, "the entry must still marshal")
+		})
+
+		t.Run(score+"/recovered from the vector", func(t *testing.T) {
+			c := buildCvss(&graphElement{
+				Type:         "security_CvssV3VulnAssessmentRelationship",
+				Score:        score,
+				VectorString: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+			}, "CVE-2024-0001")
+
+			require.NotNil(t, c.BaseScore, "the vector still scores")
+			assert.InDelta(t, 9.8, *c.BaseScore, 0.05)
+			_, err := json.Marshal(c)
+			require.NoError(t, err, "the entry must still marshal")
+		})
+	}
+}
+
+// A score the SPDX element omits is recoverable from the vector it does carry,
+// which shared.BuildCvss does and the local builder did not.
+func TestBuildCvssDerivesScoreFromVector(t *testing.T) {
+	c := buildCvss(&graphElement{
+		Type:         "security_CvssV3VulnAssessmentRelationship",
+		VectorString: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+	}, "CVE-2024-0001")
+
+	require.NotNil(t, c.BaseScore)
+	assert.InDelta(t, 9.8, *c.BaseScore, 0.05)
+}
+
+// The SPDX element's own severity wins over the one derived from the score:
+// the source states it, so the conversion reports it.
+func TestBuildCvssKeepsSourceSeverityOverDerived(t *testing.T) {
+	c := buildCvss(&graphElement{
+		Type:         "security_CvssV3VulnAssessmentRelationship",
+		Score:        "9.8",
+		Severity:     "medium",
+		VectorString: "CVSS:3.1/AV:N",
+	}, "CVE-2024-0001")
+
+	require.NotNil(t, c.BaseSeverity)
+	assert.Equal(t, "medium", string(*c.BaseSeverity))
+}

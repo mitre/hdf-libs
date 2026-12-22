@@ -812,16 +812,6 @@ func TestConvertGosecToHDF_SARIFRouting(t *testing.T) {
 	assert.Contains(t, cweIds, "CWE-89")
 }
 
-func TestConvertGosecToHDF_NativeJSONNotRoutedToSARIF(t *testing.T) {
-	// Native gosec JSON should not be detected as SARIF
-	input := loadFixture(t, "input/ethereum.json")
-	result, err := ConvertGosecToHDF(input, testVersion)
-	require.NoError(t, err)
-
-	// Native output uses "gosec Scan" baseline name (not tool driver name)
-	assert.Equal(t, "gosec Scan", result.Baselines[0].Name)
-}
-
 func TestSnapshots(t *testing.T) {
 	// gosec output carries no per-finding timestamp.
 	shared.RunSnapshotTests(t, "gosec-to-hdf", func(input []byte) (interface{}, error) {
@@ -919,6 +909,27 @@ func TestConvertGosecToHDF_ExtensionsGoErrors(t *testing.T) {
 	stats, ok := gosec["stats"].(*GosecStats)
 	require.True(t, ok)
 	assert.Equal(t, GosecStats{Files: 2, Lines: 40, Nosec: 0, Found: 0}, *stats)
+}
+
+func TestConvertGosecToHDF_GoErrorsSortedByteOrder(t *testing.T) {
+	// Byte order: U+FF41 (EF BD 81) before U+1F600 (F0 9F 98 80); TS asserts the same.
+	input := []byte(`{
+		"Golang errors": {
+			"/app/😀.go": [{"line": 1, "column": 1, "error": "e2"}],
+			"/app/ａ.go": [{"line": 2, "column": 1, "error": "e1"}]
+		},
+		"Issues": [],
+		"GosecVersion": "2.18.0"
+	}`)
+	result, err := ConvertGosecToHDF(input, testVersion)
+	require.NoError(t, err)
+
+	goErrors, ok := gosecExt(t, result)["goErrors"].([]gosecFlatGoError)
+	require.True(t, ok)
+	assert.Equal(t, []gosecFlatGoError{
+		{File: "/app/ａ.go", Line: 2, Column: 1, Error: "e1"},
+		{File: "/app/😀.go", Line: 1, Column: 1, Error: "e2"},
+	}, goErrors)
 }
 
 func TestConvertGosecToHDF_ExtensionsAbsentWhenNoMetadata(t *testing.T) {

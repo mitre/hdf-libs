@@ -5,6 +5,7 @@
 // (testdata/threshold-rule-cases.json).
 
 import type { HDFResults, EvaluatedRequirement } from '@mitre/hdf-schema';
+import { compareCodePoint } from '@mitre/hdf-utilities';
 import { filter, type FilterOptions } from './query.js';
 import type { Violation } from './compliance.js';
 import { normalizeValues, type PredicateValue } from './values.js';
@@ -148,7 +149,7 @@ function describe(where: RulePredicate): string {
     if (v.in.length > 0) parts.push(`${key}: ${v.in.join('|')}`);
     if (v.not.length > 0) parts.push(`${key}: not ${v.not.join('|')}`);
   }
-  parts.sort();
+  parts.sort(compareCodePoint);
   return `{${parts.join(', ')}}`;
 }
 

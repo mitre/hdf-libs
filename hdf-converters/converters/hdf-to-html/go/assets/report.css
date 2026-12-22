@@ -183,8 +183,11 @@ table.details th { width: 11.5rem; background: var(--pico-card-sectioning-backgr
 details.fold.source { border-left: 5px solid var(--pico-primary); }
 details.fold.baseline { border-left: 5px solid var(--pico-muted-border-color); }
 article.requirement { margin: 0.5rem 0; padding: 0; border: var(--pico-border-width) solid var(--pico-muted-border-color); border-left: 6px solid var(--c); border-radius: var(--pico-border-radius); background: var(--pico-card-background-color); box-shadow: none; }
+/* An amendment governs this requirement: the same status bar, dashed. A gradient
+   rather than a dashed border, which the rounded corner cuts on a slant. */
+article.requirement[data-amended] { border-left-color: transparent; background-image: repeating-linear-gradient(var(--c) 0 7px, transparent 7px 12px); background-origin: border-box; background-size: 6px 100%; background-repeat: no-repeat; }
 article.requirement > details { margin: 0; }
-.req-head, article.requirement summary { display: grid; grid-template-columns: 11rem minmax(6rem, 11rem) 7.5rem minmax(10rem, 2fr) minmax(8rem, 1.4fr); gap: 0.85rem; align-items: center; }
+.req-head, article.requirement summary { display: grid; grid-template-columns: 11rem minmax(6rem, 11rem) 7.5rem minmax(10rem, 2fr) minmax(8rem, 1.4fr) 8.5rem; gap: 0.85rem; align-items: center; }
 .req-head { padding: 0.4rem 2.6rem 0.4rem 1.1rem; font-size: 0.74rem; font-weight: 700; color: var(--pico-muted-color); text-transform: uppercase; letter-spacing: 0.06em; }
 article.requirement summary { line-height: inherit; padding: 0.7rem 2.6rem 0.7rem 0.95rem; position: relative; }
 article.requirement summary::after { position: absolute; right: 1.1rem; top: calc(50% - 0.5rem); margin-inline-start: 0; }
@@ -193,6 +196,7 @@ article.requirement details[open] > summary { border-bottom: var(--pico-border-w
 article.requirement details[open] > summary { position: sticky; top: 3.4rem; z-index: 5; }
 .req-body { padding: 0.9rem 1.1rem 1.1rem; }
 .req-body > :last-child { margin-bottom: 0; }
+.amendment { font-size: 0.88rem; color: var(--pico-muted-color); }
 .req-id { font-weight: 700; overflow-wrap: anywhere; }
 .req-title { overflow-wrap: anywhere; }
 .location { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0 0 0.6rem; padding: 0.5rem 0.75rem; border: var(--pico-border-width) solid var(--pico-muted-border-color); border-left: 4px solid var(--pico-primary); border-radius: var(--pico-border-radius); background: var(--pico-card-sectioning-background-color); }
@@ -219,7 +223,7 @@ pre.code { background: var(--pico-code-background-color); color: var(--pico-code
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (forced-colors: active) { .status, .sev, .tag, .stat, .seg, .gauge, .level, .count, .component .type { border: 1px solid; forced-color-adjust: auto; } }
 @media (max-width: 68rem) { .dashboard { grid-template-columns: 1fr 1fr; } .dashboard .panel:first-child { grid-column: 1 / -1; } }
-@media (max-width: 60rem) { .topbar { position: static; } article.requirement details[open] > summary { top: 0; } .req-head { display: none; } article.requirement summary { grid-template-columns: 1fr 1fr; } .req-title, .tags { grid-column: 1 / -1; } }
+@media (max-width: 60rem) { .topbar { position: static; } article.requirement details[open] > summary { top: 0; } .req-head { display: none; } article.requirement summary { grid-template-columns: 1fr 1fr; } .req-title, .tags { grid-column: 1 / -1; } .amendment:empty { display: none; } }
 @media (max-width: 40rem) { .dashboard { grid-template-columns: 1fr; } .topbar { padding: 0.75rem 1rem; } dl { grid-template-columns: 1fr; gap: 0 0; } dd { margin-bottom: 0.4rem; } }
 
 /* Pico ships no print rules. Collapsed content is invisible on paper and to the

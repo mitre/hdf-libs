@@ -81,7 +81,7 @@ Differential analysis between HDF documents (results, baselines, or systems). Pr
 ### HDF Requirement Change Event
 A continuous-monitoring stream of per-requirement change events (`new`, `absent`, `updated`, `fixed`, `regressed`) derived between two results scans. Each event carries the full after-state and a thin before-state, chained by per-key sequence so a reconciled results document can be replayed from a seed. Produced by `hdf events derive` and the hdf-diff kernel.
 
-All schemas are at v3.8.0.
+All schemas are at v3.9.0.
 
 ## Installation
 
@@ -117,9 +117,11 @@ Install [mise](https://mise.jdx.dev/) 2026.10.9 or newer. It installs the pinned
 | Node.js | `mise.toml` (the Active LTS line); exact release in `mise.lock` |
 | pnpm | `packageManager` in `package.json` |
 | Go | the `go` line of `go.work` |
-| golangci-lint, gosec, govulncheck | `mise.toml` |
+| golangci-lint, gosec | `mise.toml` |
+| govulncheck, oapi-codegen | `mise.toml`; built from source, so integrity comes from the Go checksum database |
+| jactionlint, shellcheck | `mise.toml` |
 
-Each download is checked against the checksum recorded in `mise.lock`. [gitleaks](https://github.com/gitleaks/gitleaks), used by `pnpm --filter hdf-cli security`, is installed separately.
+Every downloaded release is checked against the checksum `mise.lock` records; the two tools built from source carry no artifact hash and are verified by the Go checksum database instead. `site/docs/contributing/developer-guide.md` (Toolchain) gives the provenance of each one. [gitleaks](https://github.com/gitleaks/gitleaks), used by `pnpm --filter hdf-cli security`, is installed separately.
 
 **macOS and Linux:**
 
@@ -156,7 +158,7 @@ pnpm build
 # Build TypeScript packages only (no Go required)
 pnpm build:ts
 
-# Build Go CLI only (requires Go 1.27.4+)
+# Build Go CLI only (requires Go 1.27.5+)
 pnpm build:go
 ```
 

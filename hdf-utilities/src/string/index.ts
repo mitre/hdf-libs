@@ -30,6 +30,34 @@ export function stripHtml(html: string): string {
 }
 
 /**
+ * Remove HTML tags from a string and keep every other character.
+ *
+ * Unlike {@link stripHtml}, all whitespace is kept. A tag becomes nothing, except
+ * a `<br>` with no source line break beside it (across spaces or tabs), which
+ * becomes one. Parity: hdfutil.StripHTMLTags.
+ *
+ * @param html - String potentially containing HTML tags
+ * @returns The element's text content
+ */
+export function stripHtmlTags(html: string): string {
+  return mapHtmlTags(html, (tag, end) => {
+    if (!BR_TAG.test(tag) || lineEndsBefore(html, end - tag.length)) return '';
+    LINE_ENDS.lastIndex = end;
+    return LINE_ENDS.test(html) ? '' : '\n';
+  });
+}
+
+/** Whether `html` breaks the line just before `start`, across spaces or tabs only. */
+function lineEndsBefore(html: string, start: number): boolean {
+  let i = start - 1;
+  while (i >= 0 && (html[i] === ' ' || html[i] === '\t')) i--;
+  return i >= 0 && (html[i] === '\n' || html[i] === '\r');
+}
+
+const BR_TAG = /^<(?:[A-Za-z][\w.-]*:)?[Bb][Rr]\b/;
+const LINE_ENDS = /[ \t]*(?:\r?\n|\r)/y;
+
+/**
  * Lowercase A-Z and nothing else. `toLowerCase` applies Unicode lowercase
  * mapping (U+0130 becomes two code points) and Go's `strings.ToLower` and
  * `strings.EqualFold` apply their own Unicode tables, so this is the one
@@ -57,6 +85,14 @@ export function asciiLower(s: string): string {
  * @param replacement - What each tag span becomes (`' '` or `''`)
  */
 export function replaceHtmlTags(html: string, replacement: string): string {
+  return mapHtmlTags(html, () => replacement);
+}
+
+/**
+ * The linear scan behind {@link replaceHtmlTags}: each `<...>` span becomes
+ * what `f` returns for it, given the span and the index just past it.
+ */
+function mapHtmlTags(html: string, f: (tag: string, end: number) => string): string {
   let out = '';
   let i = 0;
   while (i < html.length) {
@@ -70,7 +106,7 @@ export function replaceHtmlTags(html: string, replacement: string): string {
       out += html.slice(i);
       break;
     }
-    out += html.slice(i, lt) + replacement;
+    out += html.slice(i, lt) + f(html.slice(lt, gt + 1), gt + 1);
     i = gt + 1;
   }
   return out;
@@ -223,6 +259,31 @@ export function encodeBase64Utf8(text: string): string {
   return btoa(binary);
 }
 
+/** A JSON string whose entire value is an RFC 3339 date-time, in either case. */
+// Field ranges are in the pattern, so only the day-of-month rule needs a check.
+const RFC3339_DATETIME_IN_JSON = /"\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])[Tt](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)?"/g;
+
+// Date rolls an impossible day over rather than refusing it, so read the
+// components back. setUTCFullYear, not the constructor, which reads a
+// two-digit year as 19xx and would apply the wrong leap-year rule.
+function dayExists(match: string): boolean {
+  const year = Number(match.slice(1, 5));
+  const month = Number(match.slice(6, 8));
+  const day = Number(match.slice(9, 11));
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+}
+
+// Uppercases the t and z designators RFC 3339 permits in lowercase, which Go's
+// typed decode rejects. Mirrors canonicalizeDesignatorCase in
+// hdf-utilities/go/timestamp.go, which carries the rationale.
+function canonicalizeDesignatorCase(json: string): string {
+  return json.replace(RFC3339_DATETIME_IN_JSON, (match) =>
+    dayExists(match) ? match.replace(/t/g, 'T').replace(/z/g, 'Z') : match,
+  );
+}
+
 /** A JSON string whose entire value is an ISO-8601 date-time with no zone designator. */
 const BARE_ISO_IN_JSON = /"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)"/g;
 
@@ -241,7 +302,7 @@ const BARE_ISO_IN_JSON = /"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)"/g;
  * Mirrored by NormalizeHDFTimestamps in hdf-utilities/go/timestamp.go.
  */
 export function normalizeHdfTimestamps(json: string): string {
-  return json.replace(BARE_ISO_IN_JSON, (match, raw: string) => {
+  return canonicalizeDesignatorCase(json).replace(BARE_ISO_IN_JSON, (match, raw: string) => {
     const parsed = parseTimestamp(raw);
     if (!parsed) return match;
     return `"${trimUtcFraction(parsed.toISOString())}"`;

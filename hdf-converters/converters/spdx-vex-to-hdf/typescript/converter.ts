@@ -37,7 +37,7 @@ import {
   chainOverrides,
   defaultOverrideExpiry,
 } from '../../../shared/typescript/converterutil.js';
-import { cvssVersionFromVector } from '../../../shared/typescript/cvss.js';
+import { buildCvss as sharedBuildCvss, cvssVersionFromVector } from '../../../shared/typescript/cvss.js';
 import {
   affectedPackagesFromIdentifiers,
   importTargetFor,
@@ -296,16 +296,19 @@ function buildReason(
   return parts.join('\n');
 }
 
+/** The shared builder owns the base metrics, so a non-finite score is dropped
+ *  rather than serialized (JSON.stringify writes one as null, which the schema
+ *  rejects) and an absent score is recovered from the vector. Severity is the
+ *  exception: SPDX states its own, which wins over the derived one. */
 export function buildCvss(rel: GraphElement, cve: string): Cvss {
-  const cvss: Cvss = { version: cvssVersion(rel.type, rel.security_vectorString) } as Cvss;
-  if (rel.security_score) {
-    const score = Number.parseFloat(rel.security_score);
-    if (!Number.isNaN(score)) cvss.baseScore = score;
-  }
-  if (rel.security_vectorString) cvss.baseVector = rel.security_vectorString;
+  const cvss = sharedBuildCvss({
+    version: cvssVersion(rel.type, rel.security_vectorString),
+    baseScore: rel.security_score ? Number.parseFloat(rel.security_score) : undefined,
+    baseVector: rel.security_vectorString,
+    source: cve,
+  });
   const severity = cvssSeverity(rel.security_severity);
   if (severity) cvss.baseSeverity = severity;
-  if (cve) cvss.source = cve;
   return cvss;
 }
 

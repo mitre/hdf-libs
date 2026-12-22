@@ -463,7 +463,7 @@ pnpm test:coverage
 pnpm build
 
 # Lint code
-pnpm lint
+pnpm -w lint
 ```
 
 ## Test Coverage

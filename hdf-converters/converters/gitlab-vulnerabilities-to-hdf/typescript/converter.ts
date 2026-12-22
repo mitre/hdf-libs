@@ -30,7 +30,7 @@ import {
   severityToImpact,
 } from '@mitre/hdf-schema';
 import { nistToCci, DEFAULT_STATIC_ANALYSIS_NIST_TAGS } from '@mitre/hdf-mappings';
-import { parseJSON, parseTimestamp, computeEffectiveStatus, governingOverrideIndex } from '@mitre/hdf-utilities';
+import { compareCodePoint, parseJSON, parseTimestamp, computeEffectiveStatus, governingOverrideIndex } from '@mitre/hdf-utilities';
 import {
   buildHdfResults,
   buildNistCciTags,
@@ -362,9 +362,9 @@ function findingBaselines(vulnerabilities: Vulnerability[], project: Project, fe
     if (v.scanner?.name) scanners.get(reportType)!.add(v.scanner.name);
     byType.get(reportType)!.push(convertVulnerability(v, project, fetchedAt));
   }
-  return [...byType.keys()].sort().map((reportType) => {
+  return [...byType.keys()].sort(compareCodePoint).map((reportType) => {
     const title = reportTypeLabel(reportType);
-    const names = [...scanners.get(reportType)!].sort();
+    const names = [...scanners.get(reportType)!].sort(compareCodePoint);
     return {
       name: `${SOURCE_NAME}: ${title}`,
       title,
@@ -642,7 +642,7 @@ function buildCvss(v: Vulnerability): Cvss[] {
     if (sev) entry.baseSeverity = sev;
     if (typeof e.overallScore === 'number' && Number.isFinite(e.overallScore)) {
       entry.computedScore = e.overallScore;
-      entry.computedSeverity = cvssSeverityFromScore(e.overallScore);
+      entry.computedSeverity = cvssSeverityFromScore(entry.version, e.overallScore);
     }
     return entry;
   });

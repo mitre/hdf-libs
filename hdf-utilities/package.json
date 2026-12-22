@@ -1,6 +1,6 @@
 {
   "name": "@mitre/hdf-utilities",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "description": "Utility functions for HDF libraries (JSON parsing, validation helpers)",
   "publishConfig": {
     "access": "public"
@@ -38,6 +38,7 @@
       "import": "./dist/string/index.js"
     }
   },
+  "sideEffects": false,
   "files": [
     "dist"
   ],
@@ -49,7 +50,8 @@
     "test:go": "cd go && go test ./...",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.test.json",
+    "type-check:tests": "tsc -p tsconfig.test.json",
     "lint:go": "cd go && golangci-lint run"
   },
   "repository": {
@@ -61,7 +63,7 @@
   "license": "Apache-2.0",
   "dependencies": {
     "d3-dsv": "^3.0.1",
-    "fast-xml-parser": "5.12.0"
+    "fast-xml-parser": "5.12.1"
   },
   "engines": {
     "node": ">=24.0.0"

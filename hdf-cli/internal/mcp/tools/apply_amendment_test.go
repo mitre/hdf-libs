@@ -18,6 +18,7 @@ import (
 // A results doc with one failing requirement, and an amendment that waives it to
 // passed — applying flips compliance 0% → 100% and changes exactly 1 requirement.
 const applyResultsDoc = `{
+  "timestamp": "2026-06-01T00:00:00Z",
   "baselines": [{
     "name": "test-baseline",
     "requirements": [{
@@ -285,6 +286,44 @@ func TestApplyAmendment_WritesDisabled(t *testing.T) {
 	}
 	if out.ProjectedCompliance.After != 100 {
 		t.Fatal("writes-disabled must still compute the delta")
+	}
+}
+
+// The gate judges expiry at the time of the call, as `hdf amend verify` does,
+// so an old scan cannot readmit a waiver verify calls expired.
+func TestApplyAmendment_RefusesWhatVerifyRefusesHoweverOldTheScan(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HDF_MCP_ROOT", root)
+	t.Setenv("HDF_MCP_ENABLE_WRITES", "1")
+	oldScan := strings.Replace(applyResultsDoc, `"timestamp": "2026-06-01T00:00:00Z"`, `"timestamp": "2019-06-01T00:00:00Z"`, 1)
+	if err := os.WriteFile(filepath.Join(root, "results.json"), []byte(oldScan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const lapsedSinceTheScan = `{
+		"name": "lapsed",
+		"overrides": [{
+			"type": "waiver",
+			"requirementId": "AC-1",
+			"status": "passed",
+			"reason": "Risk accepted pending remediation",
+			"appliedBy": {"type": "email", "identifier": "admin@example.com"},
+			"appliedAt": "2019-01-01T00:00:00Z",
+			"expiresAt": "2020-01-01T00:00:00Z"
+		}]
+	}`
+	if err := os.WriteFile(filepath.Join(root, "amend.json"), []byte(lapsedSinceTheScan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	res, _ := callApply(t, applyInput("results.json", "amend.json", "merged.json", false))
+	if res == nil || !res.IsError {
+		t.Fatal("the tool applied a waiver `hdf amend verify` calls expired")
+	}
+	if !strings.Contains(payloadText(t, res), "expired") {
+		t.Fatalf("the refusal must name the expiry: %s", payloadText(t, res))
+	}
+	if _, err := os.Stat(filepath.Join(root, "merged.json")); !os.IsNotExist(err) {
+		t.Fatal("a refused apply must not write output")
 	}
 }
 

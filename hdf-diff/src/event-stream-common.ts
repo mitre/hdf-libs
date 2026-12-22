@@ -1,18 +1,40 @@
 import { compareCodePoint } from '@mitre/hdf-utilities';
-import { computeEffectiveChecksum } from './effective-checksum.js';
+import { foldEffectiveState } from './effective-checksum.js';
 
 type Doc = Record<string, unknown>;
 
 /** Extract the priorChecksum hex from an event ('' when null/absent). */
+/**
+ * The entries an event's `after` carries, or null when it carries none a caller
+ * can use. `after` holds every entry of the requirement id; before the fold it
+ * was one object, so a stream written by an older producer still reaches the
+ * chainGap warning its callers emit instead of refusing the whole run. Go gets
+ * this from unmarshalling into []map, which fails softly the same way.
+ */
+export function afterEntries(ev: Doc): Doc[] | null {
+  const after = ev['after'];
+  if (!Array.isArray(after)) {
+    return null;
+  }
+  const entries = after.filter((e) => e !== null && typeof e === 'object' && !Array.isArray(e));
+  return entries.length === after.length ? (entries as Doc[]) : null;
+}
+
 export function eventPriorValue(ev: Doc): string {
   const prior = ev['priorChecksum'] as { value?: string } | null | undefined;
   return prior?.value ?? '';
 }
 
 /** Effective checksum of a requirement ('' when absent). */
-export async function requirementChecksum(req: Doc | null, referenceTimestamp: string): Promise<string> {
-  if (!req) return '';
-  return (await computeEffectiveChecksum(req, referenceTimestamp)).value;
+export async function requirementChecksum(
+  reqs: readonly Doc[] | null,
+  referenceTimestamp: string,
+): Promise<string> {
+  if (!reqs || reqs.length === 0) return '';
+  // Folded, because an event's key covers every entry it carries: the chain link has to be
+  // the value foldEffectiveState gives the seed's entries for that id.
+  const folded = await foldEffectiveState(reqs, referenceTimestamp);
+  return folded ? folded.checksum.value : '';
 }
 
 /**
@@ -66,7 +88,7 @@ export function groupEventChains(events: Doc[]): { byKey: Map<string, Doc[]>; ke
  */
 export async function verifyEventChain(
   chain: Doc[],
-  seedReq: Doc | null,
+  seedReqs: readonly Doc[] | null,
   inSeed: boolean,
   keyWarn: (kind: string, message: string) => void,
 ): Promise<void> {
@@ -75,8 +97,8 @@ export async function verifyEventChain(
   if (!inSeed && first['state'] !== 'new') return;
 
   let expected = '';
-  if (seedReq) {
-    expected = await requirementChecksum(seedReq, first['timestamp'] as string);
+  if (seedReqs && seedReqs.length > 0) {
+    expected = await requirementChecksum(seedReqs, first['timestamp'] as string);
   }
   for (const ev of chain) {
     const prior = eventPriorValue(ev);
@@ -96,6 +118,6 @@ export async function verifyEventChain(
         `priorChecksum "${prior}" does not match expected chain state "${expected}" — either events are missing from this chain, or it was derived under an older effective-status semantics (see status-determination.md); re-derive from a fresh rescan to re-anchor`,
       );
     }
-    expected = await requirementChecksum(ev['after'] as Doc | null, ev['timestamp'] as string);
+    expected = await requirementChecksum(afterEntries(ev), ev['timestamp'] as string);
   }
 }

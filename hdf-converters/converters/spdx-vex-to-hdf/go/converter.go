@@ -387,26 +387,27 @@ func buildReason(vuln, rel *graphElement, poamTemplate string) string {
 
 // buildCvss constructs an HDF Cvss from an SPDX CVSS assessment relationship.
 // Only fields the SPDX element carries are populated; Version is required and
-// derived from the vector prefix or the relationship subtype.
+// derived from the vector prefix or the relationship subtype. The shared builder
+// owns the base metrics, so a non-finite score is dropped rather than marshalled
+// (json.Marshal refuses one, which failed the whole document over one entry) and
+// an absent score is recovered from the vector. Severity is the exception: SPDX
+// states its own, which wins over the one the shared builder derives.
 func buildCvss(rel *graphElement, cve string) *hdf.Cvss {
-	c := &hdf.Cvss{Version: cvssVersion(rel.Type, rel.VectorString)}
+	in := shared.CvssInput{
+		Version:    cvssVersion(rel.Type, rel.VectorString),
+		BaseVector: rel.VectorString,
+		Source:     cve,
+	}
 	if rel.Score != "" {
 		if f, err := strconv.ParseFloat(rel.Score, 64); err == nil {
-			c.BaseScore = &f
+			in.BaseScore = &f
 		}
 	}
-	if rel.VectorString != "" {
-		v := rel.VectorString
-		c.BaseVector = &v
-	}
+	c := shared.BuildCvss(in)
 	if sev := cvssSeverity(rel.Severity); sev != "" {
 		c.BaseSeverity = &sev
 	}
-	if cve != "" {
-		src := cve
-		c.Source = &src
-	}
-	return c
+	return &c
 }
 
 // cvssVersion derives the CVSS spec version from the vector prefix

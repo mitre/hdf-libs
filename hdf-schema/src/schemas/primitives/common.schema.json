@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mitre.github.io/hdf-libs/schemas/primitives/common/v3.8.0",
+  "$id": "https://mitre.github.io/hdf-libs/schemas/primitives/common/v3.9.0",
   "title": "HDF Common Primitives",
   "description": "Shared building blocks used by hdf-results and hdf-baseline schemas.",
   "$defs": {
@@ -278,8 +278,8 @@
         },
         "git": {
           "type": "string",
-          "format": "uri",
-          "description": "The location of the git repo. Example: 'https://github.com/my-org/ubuntu-22.04-stig-baseline.git'."
+          "format": "uri-reference",
+          "description": "The location of the git repo, remote or local. Example: 'https://github.com/my-org/ubuntu-22.04-stig-baseline.git'. A uri-reference rather than a uri, so a local checkout reached by relative path is valid, matching the sibling 'url'. Write an scp-style remote in its ssh:// form: scp syntax is not a uri-reference, because RFC 3986 forbids a colon in a relative reference's first segment."
         },
         "supermarket": {
           "type": "string",
@@ -314,8 +314,21 @@
           "name": "chef-supermarket-baseline",
           "supermarket": "dev-sec/linux-baseline",
           "status": "loaded"
+        },
+        {
+          "name": "local-fork-baseline",
+          "git": "../forks/rhel-9-stig-baseline",
+          "branch": "main",
+          "status": "loaded"
+        },
+        {
+          "name": "scp-remote-baseline",
+          "git": "ssh://git@github.com/my-org/rhel-9-stig-baseline.git",
+          "branch": "main",
+          "status": "loaded"
         }
       ],
+      "$comment": "Examples, in order: 1) a remote git dependency pinned to a branch; 2) a dependency resolved from a sibling directory through 'path'; 3) a dependency that failed to clone, carrying the reason in 'statusMessage'; 4) a Chef Supermarket dependency; 5) a git dependency held locally and reached by relative path, which is why 'git' is a uri-reference rather than a uri; 6) an ssh remote, the form an scp-style address normalizes to — scp syntax itself is not a valid uri-reference, because RFC 3986 forbids a colon in a relative reference's first segment.",
       "description": "A dependency for a baseline. Can include relative paths or URLs for where to find the dependency.",
       "title": "Dependency"
     },
@@ -370,7 +383,7 @@
       ],
       "description": "A reference to an external document.",
       "title": "Reference",
-      "$comment": "Examples, in order: 1) By-locator: a plain URL, the commonest form by far in practice; 2) By-name: a human-meaningful citation with no locator, as InSpec's `ref 'title'` emits; 3) Both together, since this is an anyOf rather than a oneOf; 4) The ref-as-array form, whose items are deliberately open so a source format's own reference record can be carried verbatim — XCCDF's DPMS target identifiers reach HDF this way; 5) uri, accepted as a synonym of url for documents that spell it that way. The object itself is CLOSED: a member other than ref, url and uri is rejected, and the shipped validators enforce it. The members are declared at the top level and closed with additionalProperties rather than the house unevaluatedProperties, because both shipped validators are draft-07 engines that ignore unevaluatedProperties; the anyOf branches carry only which member must be present. The openness that matters here is one level down, on the items of the ref array, and it is declared there explicitly. This primitive predates External_Reference, which is the STIX-aligned type a new converter should reach for; refs survives because it is InSpec-inherited and HDF consumes InSpec output.",
+      "$comment": "Examples, in order: 1) By-locator: a plain URL, the commonest form by far in practice; 2) By-name: a human-meaningful citation with no locator, as InSpec's `ref 'title'` emits; 3) Both together, since this is an anyOf rather than a oneOf; 4) The ref-as-array form, whose items are deliberately open so a source format's own reference record can be carried verbatim — XCCDF's DPMS target identifiers reach HDF this way; 5) uri, accepted as a synonym of url for documents that spell it that way. The object itself is CLOSED: a member other than ref, url and uri is rejected, and the shipped validators enforce it. The members are declared at the top level and closed with additionalProperties; the anyOf branches carry only which member must be present. The openness that matters here is one level down, on the items of the ref array, and it is declared there explicitly. This primitive predates External_Reference, which is the STIX-aligned type a new converter should reach for; refs survives because it is InSpec-inherited and HDF consumes InSpec output.",
       "examples": [
         {
           "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"

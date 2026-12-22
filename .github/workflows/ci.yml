@@ -29,9 +29,8 @@ concurrency:
 # patched, but no longer moving forward. Node 24 itself enters Maintenance on
 # 2026-10-20 and 26 becomes Active LTS on 2026-10-28, so expect this to move
 # again; check the schedule rather than trusting this line.
-# ADR-0008 §5 owns the floor (ADR-0011 revision 8 handed it there) and names the
-# tooling that needs it: Redocly and @hey-api/openapi-ts both require a 22.x
-# minor the previous floor did not guarantee.
+# Redocly and @hey-api/openapi-ts both require a 22.x minor the previous
+# Node.js floor did not guarantee.
 # The Go toolchain version comes from go.work (composite setup uses
 # go-version-file) — no separate pin to drift. golangci-lint, gosec,
 # jactionlint and shellcheck are pinned in mise.toml as release binaries with
@@ -44,9 +43,6 @@ env:
   # NOTE the /v2 path: 'github.com/google/osv-scanner/cmd/...' still resolves
   # to the v1 line (1.9.2) and silently gives you an older scanner.
   OSV_SCANNER_VERSION: 'v2.5.1'
-  # syft for the per-commit dependency SBOM (scan-deps). The release job's
-  # download-syft action is SHA-pinned; this pins the syft release it fetches.
-  SYFT_VERSION: 'v1.51.1'
   # semgrep's version lives in .github/requirements/requirements.in, not here:
   # the install is hash-pinned and one version pin is enough.
   # semgrep-rules commit the scan uses. Bumping it is how the ruleset
@@ -54,8 +50,6 @@ env:
   SEMGREP_RULES_SHA: '40b8c63f75dc7c22c8a77482d73bfb864b146f7e'
   ZIZMOR_VERSION: '1.30.0'
   ZIZMOR_SHA256: 'ec8c95cd800845abb9bbc5f377ec7c57d2eb8e2386a00a201d3a74ee4092e5ed'
-  # Temporary reviewed-main pin for evidence commands; restore a checksum-verified release after 3.8.0.
-  HDF_CLI_SOURCE_SHA: '17a4b5df3e3c4eabc011d8409db0826f157e46de'
 
 # ─── Pipeline ──────────────────────────────────────────────────────────────
 #
@@ -64,12 +58,17 @@ env:
 #   scan-deps ──────┤
 #   scan-code ──────┼── gate-hdf-scans              (intended required check)
 #   check-ts ───────┤
-#   check-go ───────┤
+#   lint-go-linux ──┤
+#   lint-go-cross-os┤
+#   check-go-guards ┤
+#   scan-go-vuln ───┤
 #   check-openapi-matrix ┘
 #   build ──┬── test-ts (junit; ubuntu leg = coverage) ─┬─ gate-hdf-tests (+ gate-cli)
-#           ├── test-go (junit; ubuntu leg = coverage) ─┴─ sonar
+#           ├── test-go (junit; ubuntu leg = coverage) ─┤
+#           ├── test-go-race (go test -race ./...) ─────┤
 #           ├── verify-packages                            (intended required check)
 #           └── site-build
+#   test-archive-macos (junit) ──────────────────────────── gate-hdf-tests
 #
 # This pipeline normalizes and gates its own data through HDF, as an
 # exemplar of how to use HDF in a pipeline. There are TWO HDF gates, split by
@@ -105,7 +104,7 @@ env:
 # and fails on any upstream failure, because a SKIPPED required check
 # satisfies a ruleset and would otherwise be a false green.
 #
-# Test phase: ubuntu+windows matrix; every leg emits JUnit which
+# Test phase: ubuntu+windows matrix plus the macOS archive legs; every leg emits JUnit which
 # gate-hdf-tests normalizes and thresholds the same way (if: always — red
 # runs are exactly the ones whose HDF evidence matters). The test jobs
 # remain the failure authority; the test gate is the uniform evidence
@@ -136,7 +135,7 @@ jobs:
         run: |
           mkdir -p scan-artifacts
           tmp=$(mktemp -d)
-          curl -fsSL -o "$tmp/zizmor.tar.gz" \
+          curl --proto '=https' -fsSL -o "$tmp/zizmor.tar.gz" \
             "https://github.com/zizmorcore/zizmor/releases/download/v$ZIZMOR_VERSION/zizmor-x86_64-unknown-linux-gnu.tar.gz"
           echo "$ZIZMOR_SHA256  $tmp/zizmor.tar.gz" | sha256sum -c -
           tar xzf "$tmp/zizmor.tar.gz" -C "$tmp" zizmor
@@ -148,7 +147,7 @@ jobs:
       # `pnpm lint:workflows` runs; .github/jactionlint.yaml selects the profile.
       # shellcheck must be present or jactionlint only notes that it skipped
       # the shell rules.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           version: 2026.11.5
           install_args: aqua:jdx/jactionlint shellcheck
@@ -160,6 +159,10 @@ jobs:
       # so its test runs instead — the script needs only bash and jq.
       - name: The release version assertion still asserts
         run: bash scripts/check-release-version.test.sh
+      - name: Go tool caching and JUnit runner scripts still fail closed
+        run: |
+          bash .github/scripts/ensure-go-tool.test.sh
+          bash .github/scripts/test-go-junit.test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scan-workflows
@@ -171,9 +174,7 @@ jobs:
   # off lockfiles, so this job needs neither `pnpm install` nor a build — just a
   # checkout and the scanner.
   #
-  # go install over a release binary for the same reason as golangci-lint and
-  # govulncheck: the module download is verified against the Go checksum
-  # database.
+  # go install verifies module downloads against the Go checksum database.
   scan-deps:
     name: Scan dependencies (OSV)
     runs-on: ubuntu-latest
@@ -182,16 +183,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go: 'true'
+          go-version-file: go.work
+          cache-dependency-path: '**/go.sum'
+      - name: Locate Go tool bin directory
+        id: go-bin
+        shell: bash
+        run: echo "path=$(.github/scripts/ensure-go-tool.sh --bin-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-bin.outputs.path }}
+          key: osv-scanner-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-${{ env.OSV_SCANNER_VERSION }}
       # Exit codes: 0 clean, 1 findings (the gate judges those), 127 a scanner
       # or network error, 128 no package sources found. Tolerating only 0 and 1
       # means an unreachable OSV API or a scan that matched nothing fails here
       # rather than reporting a clean tree.
       - name: osv-scanner (SARIF; findings gate via HDF)
         run: |
-          go install "github.com/google/osv-scanner/v2/cmd/osv-scanner@$OSV_SCANNER_VERSION"
+          OSV_SCANNER="$(.github/scripts/ensure-go-tool.sh github.com/google/osv-scanner/v2/cmd/osv-scanner "$OSV_SCANNER_VERSION")"
           mkdir -p scan-artifacts
           # Name the manifests instead of walking the tree. A walk also parses
           # this repo's converter fixtures — they are SBOMs and lockfiles by
@@ -210,7 +220,7 @@ jobs:
             LOCKS+=(-L "$dir/go.mod")
           done
           rc=0
-          osv-scanner scan source "${LOCKS[@]}" \
+          "$OSV_SCANNER" scan source "${LOCKS[@]}" \
             --format sarif --output-file scan-artifacts/osv-scanner.sarif > osv.log 2>&1 || rc=$?
           cat osv.log
           [ "$rc" -le 1 ] || exit "$rc"
@@ -251,9 +261,8 @@ jobs:
       # covers hdf-schema/dist/go, a tracked go.work module whose generated
       # go.mod carries no requirements; if it ever gains any, narrow the
       # exclusion or the SBOM will silently omit them.
+      # Anchore's SHA-pinned action manages the pinned Syft version via Renovate.
       - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
-        with:
-          syft-version: ${{ env.SYFT_VERSION }}
       - name: Dependency SBOM (SPDX JSON; inventory, no verdict)
         run: |
           mkdir -p sbom
@@ -304,6 +313,17 @@ jobs:
           for d in go/lang/security javascript/lang/security typescript/lang/security typescript/react/security; do
             [ -d ".semgrep-rules/$d" ] || { echo "::error::ruleset dir missing: $d"; exit 1; }
           done
+          # The repository's narrowed unsafe rule replaces the fetched one at the same
+          # path, so its finding id is unchanged (see .github/semgrep/unsafe.yaml). It
+          # was derived from the upstream rule whose sha256 is recorded beside it, so an
+          # upstream change fails here until the fork is re-derived.
+          test -f .semgrep-rules/go/lang/security/audit/unsafe.yaml
+          echo "$(cat .github/semgrep/unsafe.upstream.sha256)  .semgrep-rules/go/lang/security/audit/unsafe.yaml" \
+            | sha256sum -c --quiet - || {
+              echo "::error::go/lang/security/audit/unsafe.yaml changed upstream at $SEMGREP_RULES_SHA; re-derive .github/semgrep/unsafe.yaml from it and record its sha256 in .github/semgrep/unsafe.upstream.sha256"
+              exit 1
+            }
+          cp .github/semgrep/unsafe.yaml .semgrep-rules/go/lang/security/audit/unsafe.yaml
       # Exit codes with --error: 0 clean, 1 findings (the gate judges those),
       # 2 target error, 7 bad config. Only 0 and 1 are tolerated here.
       #
@@ -317,6 +337,8 @@ jobs:
           # is honest. The pinned file also fixes every transitive dependency, so
           # nothing in the scanner's tree can move underneath a run.
           pip install --quiet --require-hashes -r .github/requirements/semgrep.txt
+          semgrep --test --metrics off \
+            --config .semgrep-rules/go/lang/security/audit/unsafe.yaml .github/semgrep/test/unsafe.go
           mkdir -p scan-artifacts
           rc=0
           semgrep scan --metrics off --error \
@@ -380,6 +402,8 @@ jobs:
       # and an ungated baseline is the risk this guard exists to catch.
       - name: CI measures the OpenAPI matrix at the pinned generator version
         run: pnpm run lint:matrix-wiring
+      - name: Every installed tool is checksummed in the lock
+        run: pnpm run lint:toolchain-checksums
       # One eslint.config.mjs at the root governs every package, so one
       # invocation covers the workspace. eslint exits 1 on findings — the gate's
       # threshold is what judges those — so only a fatal tool error fails here.
@@ -399,12 +423,17 @@ jobs:
           pnpm run lint:timestamps
           pnpm run lint:generated-html
           pnpm run lint:package-names
+          pnpm run lint:side-effects
       # The consumer check installs with the same pinned npm client as publishing.
       - uses: $/.github/actions/setup-npm
       - name: Shared npm consumer smoke tests
         run: pnpm run test:release-smoke
-      - name: tsc --noEmit
+      - name: Type-check every package's sources
         run: pnpm -r --filter=!hdf-cli run type-check
+      # A test file outside its package's type-check program is unchecked, since
+      # vitest strips types. The baseline is a ratchet; see scripts/.
+      - name: Type-check covers each package's tests
+        run: pnpm run lint:type-check-coverage
       - name: npm audit (prod moderate+, dev high+)
         run: pnpm run security:ts
 
@@ -425,7 +454,7 @@ jobs:
       # oapi-codegen at the version mise.toml pins (go install through mise,
       # verified through GOSUMDB), the release `pnpm run matrix` uses locally and
       # the one the baseline records. The shared setup above installed Node/pnpm.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           version: 2026.11.5
           install_args: go go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
@@ -436,9 +465,9 @@ jobs:
       - name: Tooling matrix matches the tracked baseline
         run: pnpm --filter @mitre/hdf-openapi run matrix
 
-  # ── Gate: Go checks ─────────────────────────────────────────────────────
-  check-go:
-    name: Check Go (lint + security)
+  # ── Gate: Go checks (parallelized) ─────────────────────────────────────
+  lint-go-linux:
+    name: Lint Go (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -446,40 +475,38 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
-        with:
-          go: 'true'
-      - name: Build TypeScript (Go modules need hdf-schema/dist/go/)
-        run: pnpm build:ts
-      # The Go scanners at the versions and checksums in mise.lock (--locked), the
-      # releases the pre-commit hook runs: golangci-lint as the release binary
-      # with its attestation check, govulncheck through go install with the Go
-      # that go.work names. The shared setup above already installed Node/pnpm.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - name: Build @mitre/hdf-schema (Go modules need hdf-schema/dist/go/)
+        run: pnpm --filter @mitre/hdf-schema run build
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           version: 2026.11.5
-          install_args: go golangci-lint go:golang.org/x/vuln/cmd/govulncheck
-      # Both scanners below loop per-module because neither works across a
-      # workspace: golangci-lint refuses a multi-module invocation, and
-      # govulncheck has no workspace mode (golang/go#66863). go.work is the
-      # source of the list, so a new module is picked up automatically.
-      # An empty list would let both scanners pass having scanned nothing.
+          install_args: go golangci-lint
+      - name: Locate Go cache directories
+        id: go-caches
+        shell: bash
+        run: |
+          echo "gomodcache=$(go env GOMODCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          echo "gocache=$(go env GOCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-caches.outputs.gomodcache }}
+            ${{ steps.go-caches.outputs.gocache }}
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work', 'mise.lock', '.golangci.yml', 'hdf-cli/.golangci.yml') }}
+      # golangci-lint refuses a multi-module invocation; go.work enumerates every module.
       - name: Enumerate the go.work modules
         run: |
+          set -o pipefail
           MODULES=$(go work edit -json | jq -r '.Use[].DiskPath' | tr '\n' ' ')
           [ -n "$MODULES" ] || { echo "::error::go.work lists no modules"; exit 1; }
           echo "GO_MODULES=$MODULES" >> "$GITHUB_ENV"
-      # gosec runs via golangci-lint, not as a standalone step. golangci-lint
-      # searches the module directory and then each parent, so the root
-      # .golangci.yml covers every module in go.work and a new one inherits it
-      # with no second edit; hdf-cli overrides it with its own. The step below
-      # asserts that, because an unconfigured module silently falls back to
-      # defaults, which do not include gosec. (The former workflow-level
-      # excludes G304/G104 live in those configs; G115/G706 were verified
-      # unnecessary and are now enforced.)
-      #
-      # Exit 1 is golangci-lint's documented findings exit, and findings are
-      # the gate's call — so 1 is tolerated here and anything else is a tool
-      # failure.
+      # gosec runs via golangci-lint; exit 1 is findings (judged by gate-hdf-scans).
       - name: golangci-lint (SARIF; findings gate via HDF)
         run: |
           mkdir -p scan-artifacts
@@ -490,39 +517,168 @@ jobs:
               --output.sarif.path "$GITHUB_WORKSPACE/scan-artifacts/golangci-$name.sarif" ./...) || rc=$?
             [ "$rc" -le 1 ] || exit "$rc"
           done
-      # In SARIF mode govulncheck exits 0 even with findings — by design, so
-      # downstream policy decides (.github/hdf-thresholds/govulncheck.yaml).
-      # That makes any nonzero exit a tool failure, which the step's own
-      # `bash -e` already fails on.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-go-linux
+          path: scan-artifacts/
+          retention-days: 7
+
+  lint-go-cross-os:
+    name: Lint Go (${{ matrix.goos }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [windows, darwin]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Build @mitre/hdf-schema (Go modules need hdf-schema/dist/go/)
+        run: pnpm --filter @mitre/hdf-schema run build
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          version: 2026.11.5
+          install_args: go golangci-lint
+      - name: Locate Go cache directories
+        id: go-caches
+        shell: bash
+        run: |
+          echo "gomodcache=$(go env GOMODCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          echo "gocache=$(go env GOCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-caches.outputs.gomodcache }}
+            ${{ steps.go-caches.outputs.gocache }}
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ matrix.goos }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work', 'mise.lock', '.golangci.yml', 'hdf-cli/.golangci.yml') }}
+      - name: Enumerate the go.work modules
+        run: |
+          set -o pipefail
+          MODULES=$(go work edit -json | jq -r '.Use[].DiskPath' | tr '\n' ' ')
+          [ -n "$MODULES" ] || { echo "::error::go.work lists no modules"; exit 1; }
+          echo "GO_MODULES=$MODULES" >> "$GITHUB_ENV"
+      # Only lint modules that have build-constrained files for this target GOOS.
+      - name: golangci-lint for ${{ matrix.goos }} (SARIF; findings gate via HDF)
+        env:
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+          TARGET_GOOS: ${{ matrix.goos }}
+        run: |
+          mkdir -p scan-artifacts
+          for dir in $GO_MODULES; do
+            constrained=$(cd "$dir" && GOOS="$TARGET_GOOS" go list -f '{{if .IgnoredGoFiles}}x{{end}}' ./...)
+            case "$constrained" in *x*) ;; *) continue ;; esac
+            name=$(echo "${dir#./}" | tr '/' '-')
+            rc=0
+            (cd "$dir" && GOOS="$TARGET_GOOS" golangci-lint run --output.text.path stdout \
+              --output.sarif.path "$GITHUB_WORKSPACE/scan-artifacts/golangci-$name-$TARGET_GOOS.sarif" ./...) || rc=$?
+            [ "$rc" -le 1 ] || exit "$rc"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-go-cross-${{ matrix.goos }}
+          path: scan-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  check-go-guards:
+    name: Check Go guards (vet + policy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Build @mitre/hdf-schema (Go modules need hdf-schema/dist/go/)
+        run: pnpm --filter @mitre/hdf-schema run build
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          version: 2026.11.5
+          install_args: go golangci-lint
+      - name: Locate Go cache directories
+        id: go-caches
+        shell: bash
+        run: |
+          echo "gomodcache=$(go env GOMODCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          echo "gocache=$(go env GOCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-caches.outputs.gomodcache }}
+            ${{ steps.go-caches.outputs.gocache }}
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-
+      # Statfs_t.Type width checks for 32-bit and big-endian Linux architectures.
+      - name: Vet the CLI for every Statfs_t.Type width
+        working-directory: hdf-cli
+        run: |
+          for arch in 386 arm s390x; do
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go vet ./cmd/hdf/cmd
+          done
       - name: Every go.work module is scanned by gosec
         run: |
           bash scripts/check-gosec-coverage.test.sh
           bash scripts/check-gosec-coverage.sh
-
       - name: Published Go modules depend only on tagged modules
-        # Static check, not a consumer build: it asserts nothing consumer-
-        # reachable depends on an in-repo module a release never tags. A local
-        # `go build ./...` cannot catch that — the replace directives make it
-        # pass here and fail for everyone else. A real external build is only
-        # possible after a tag exists.
         run: pnpm run lint:go-consumers
       - name: The Go module version script still fails closed
-        # The prepare commit rewrites go.mod requires with this script and
-        # release.yml --checks them on the tag, where a regression is found by
-        # the release; its test runs here instead.
         run: pnpm run lint:go-module-versions
       - name: The snapshot scripts still fail closed
-        # snapshot.yml derives, prepares and validates every main snapshot with
-        # these scripts, where a regression is found by the first publication;
-        # their tests run here (the prepare test needs the Go toolchain).
         run: pnpm run lint:snapshot-scripts
       - name: Every module is tidy and every sibling pin is a real version
-        # A downgrading go get drops a sibling require and tidy re-adds it at the
-        # zero pseudo-version, which no release can publish; caught here, not at
-        # the tag.
         run: pnpm run lint:go-mod-tidy
+
+  scan-go-vuln:
+    name: Scan Go vulnerabilities (govulncheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Build @mitre/hdf-schema (Go modules need hdf-schema/dist/go/)
+        run: pnpm --filter @mitre/hdf-schema run build
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          version: 2026.11.5
+          install_args: go go:golang.org/x/vuln/cmd/govulncheck
+      - name: Locate Go cache directories
+        id: go-caches
+        shell: bash
+        run: |
+          echo "gomodcache=$(go env GOMODCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          echo "gocache=$(go env GOCACHE | tr -d '\r')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-caches.outputs.gomodcache }}
+            ${{ steps.go-caches.outputs.gocache }}
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-
+      # govulncheck has no workspace mode (golang/go#66863), so loop per go.work module.
+      - name: Enumerate the go.work modules
+        run: |
+          set -o pipefail
+          MODULES=$(go work edit -json | jq -r '.Use[].DiskPath' | tr '\n' ' ')
+          [ -n "$MODULES" ] || { echo "::error::go.work lists no modules"; exit 1; }
+          echo "GO_MODULES=$MODULES" >> "$GITHUB_ENV"
+      # In SARIF mode govulncheck exits 0 even with findings; any nonzero exit is a tool failure.
       - name: govulncheck (SARIF; findings gate via HDF)
         run: |
+          mkdir -p scan-artifacts
           for dir in $GO_MODULES; do
             name=$(echo "${dir#./}" | tr '/' '-')
             (cd "$dir" && govulncheck -format sarif ./... \
@@ -530,43 +686,15 @@ jobs:
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: scan-go
+          name: scan-go-vuln
           path: scan-artifacts/
           retention-days: 7
 
   # ── The CLI the gates run ────────────────────────────────────────────────
   # Build reviewed source in isolation so a PR cannot change the CLI judging it.
+  # gate-cli.yml builds the newest main snapshot; siem.yml calls it too.
   gate-cli:
-    name: Build the gate CLI (pinned main commit)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: mitre/hdf-libs
-          ref: ${{ env.HDF_CLI_SOURCE_SHA }}
-          path: gate-source
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: gate-source/go.work
-          cache: false
-      - name: Build the reviewed CLI
-        working-directory: gate-source/hdf-cli
-        run: |
-          test "$(git rev-parse HEAD)" = "$HDF_CLI_SOURCE_SHA"
-          go build -mod=readonly \
-            -ldflags "-X github.com/mitre/hdf-libs/hdf-cli/v3/cmd/hdf/cmd.commit=$HDF_CLI_SOURCE_SHA" \
-            -o "$RUNNER_TEMP/hdf" ./cmd/hdf
-          "$RUNNER_TEMP/hdf" version
-          "$RUNNER_TEMP/hdf" evidence --help
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gate-cli
-          path: ${{ runner.temp }}/hdf
-          retention-days: 7
+    uses: $/.github/workflows/gate-cli.yml
 
   # ── Gate: scan findings, judged as HDF ───────────────────────────────────
   # One of two HDF gates. This one judges what the tools report by READING the
@@ -584,7 +712,7 @@ jobs:
     name: Gate scans on HDF thresholds
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [gate-cli, scan-workflows, check-ts, check-go, check-openapi-matrix, scan-deps, scan-code]
+    needs: [gate-cli, scan-workflows, check-ts, lint-go-linux, lint-go-cross-os, check-go-guards, scan-go-vuln, check-openapi-matrix, scan-deps, scan-code]
     # always(): a job that is skipped because an upstream job failed counts as
     # PASSED by branch protection, so a red scanner would turn into a green
     # required check. Run regardless, and fail explicitly on any upstream that
@@ -611,8 +739,8 @@ jobs:
       # upload-artifact does not preserve the executable bit.
       - name: Put the gate CLI on PATH
         run: |
-          chmod +x "${{ runner.temp }}/gate-cli/hdf"
-          echo "${{ runner.temp }}/gate-cli" >> "$GITHUB_PATH"
+          chmod +x "$RUNNER_TEMP/gate-cli/hdf"
+          echo "$RUNNER_TEMP/gate-cli" >> "$GITHUB_PATH"
       # --from is explicit: auto-detect against a 60-converter registry could
       # mis-fingerprint and yield a valid document with zero findings.
       # Count fidelity is checked INSIDE convert: a converter declares how many
@@ -773,24 +901,65 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go: 'true'
+          go-version-file: go.work
+          cache-dependency-path: '**/go.sum'
+      - name: Locate Go tool bin directory
+        id: go-bin
+        shell: bash
+        run: echo "path=$(.github/scripts/ensure-go-tool.sh --bin-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-bin.outputs.path }}
+          key: gotestsum-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-${{ env.GOTESTSUM_VERSION }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-artifacts
       # One gotestsum pass per go.work module (replaces the pnpm test:go +
       # separate hdf-cli steps — the module loop covers every module). The
-      # ubuntu leg doubles as the coverage run; JUnit feeds the test gate.
+      # ubuntu leg doubles as the coverage run, kept as an artifact; JUnit feeds
+      # the test gate.
       - name: Test Go (all packages)
         shell: bash
         env:
           OS_TAG: ${{ matrix.os }}
           GO_COVERAGE: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
         run: .github/scripts/test-go-junit.sh
-      - name: Race detector
-        if: matrix.os == 'ubuntu-latest'
-        run: cd hdf-cli && go test -race ./...
+      # The built CLI, not a test seam: bundle into a folder that passes Everyone read to
+      # new files, under each policy, and show what Windows itself reports with icacls.
+      - name: Archive access on Windows, as icacls reports it
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $hdf = Join-Path $env:RUNNER_TEMP 'hdf.exe'
+          go -C hdf-cli build -o $hdf ./cmd/hdf
+          $work = Join-Path $env:RUNNER_TEMP 'archive-access'
+          $fixtures = 'hdf-cli/cmd/hdf/cmd/testdata/evidence-verify'
+          New-Item -ItemType Directory -Path "$work/scans", "$work/shared" | Out-Null
+          Copy-Item "$fixtures/system.json", "$fixtures/plan.json" $work
+          Copy-Item "$fixtures/rhel9-results.json", "$fixtures/postgres-results.json" "$work/scans"
+          Push-Location $work
+          & $hdf evidence build --system system.json --results scans/rhel9-results.json `
+            --results scans/postgres-results.json --plan plan.json -o pkg.json
+          # Everyone by SID (S-1-1-0), so the grant does not depend on the runner's language.
+          icacls shared /grant '*S-1-1-0:(OI)(CI)R'
+          & $hdf evidence bundle pkg.json -o shared/private.zip
+          & $hdf evidence bundle pkg.json -o shared/inherited.zip --output-access inherit
+          icacls shared/private.zip
+          icacls shared/inherited.zip
+          $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+          $sid = { param($rule) $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }
+          $private = Get-Acl shared/private.zip
+          if (-not $private.AreAccessRulesProtected) { throw 'the private archive takes grants from its folder' }
+          if ($private.Access.Count -ne 1 -or (& $sid $private.Access[0]) -ne $me.Value) {
+            throw 'the private archive grants access to someone other than the current user'
+          }
+          $everyone = (Get-Acl shared/inherited.zip).Access | Where-Object { $_.IsInherited -and (& $sid $_) -eq 'S-1-1-0' }
+          if (-not $everyone) { throw 'the inherited archive did not keep the folder''s Everyone grant' }
+          Pop-Location
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -804,6 +973,83 @@ jobs:
           name: coverage-reports-go
           path: '**/coverage.out'
           retention-days: 30
+
+  test-go-race:
+    name: Test Go (race detector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-artifacts
+      - name: Race detector
+        run: cd hdf-cli && go test -race ./...
+
+  # macOS ACL behavior needs a Mac: a private archive is created through libSystem
+  # (purego, cgo off as in release builds), so it runs natively on both architectures.
+  # It needs nothing from build (the Go modules it tests are checked in), so it starts
+  # with the workflow. JUnit feeds the test gate like every other test leg.
+  test-archive-macos:
+    name: Test archive access (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: amd64
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Go only: the shared setup action also installs Node and pnpm, which this
+      # job does not use and whose lock has no Intel-Mac entry.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache-dependency-path: '**/go.sum'
+      - name: Locate Go tool bin directory
+        id: go-bin
+        shell: bash
+        run: echo "path=$(.github/scripts/ensure-go-tool.sh --bin-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-bin.outputs.path }}
+          key: gotestsum-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.work') }}-${{ env.GOTESTSUM_VERSION }}
+      # The CLI command package, where the archive code lives, under gotestsum so the
+      # leg leaves a JUnit record named like test-go-junit.sh names its files.
+      - name: Test the CLI command package natively
+        working-directory: hdf-cli
+        env:
+          OS_TAG: ${{ matrix.os }}
+        run: |
+          GOTESTSUM="$("$GITHUB_WORKSPACE/.github/scripts/ensure-go-tool.sh" gotest.tools/gotestsum "$GOTESTSUM_VERSION")"
+          mkdir -p "$GITHUB_WORKSPACE/test-artifacts"
+          junit="$GITHUB_WORKSPACE/test-artifacts/go-hdf-cli-$OS_TAG.xml"
+          rc=0
+          "$GOTESTSUM" --junitfile "$junit" -- ./cmd/hdf/cmd -count=1 || rc=$?
+          test -s "$junit" || { echo "::error::missing JUnit output for hdf-cli on $OS_TAG"; exit 1; }
+          [ "$rc" -eq 0 ] || exit "$rc"
+          go vet ./cmd/hdf/cmd
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results-go-${{ matrix.os }}
+          path: test-artifacts/
+          retention-days: 7
 
   # ── Gate: test results, judged as HDF ────────────────────────────────────
   # The other half of the pair (see gate-hdf-scans): the same convert-then-
@@ -819,12 +1065,20 @@ jobs:
     name: Gate test results on HDF thresholds
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [gate-cli, test-ts, test-go]
+    needs: [gate-cli, test-ts, test-go, test-go-race, test-archive-macos]
     if: always()
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A skipped or cancelled upstream leg would otherwise be judged on whatever
+      # it uploaded, and a step that fails after its JUnit upload (the Windows
+      # icacls check) would be judged green.
+      - name: Fail if any upstream test job did not succeed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: |
+          echo "::error::an upstream test job failed, was cancelled or was skipped"
+          exit 1
       # merge-multiple is safe: the collectors qualify every JUnit filename
       # with its OS, so the legs cannot collide in one directory.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -839,8 +1093,8 @@ jobs:
       # upload-artifact does not preserve the executable bit.
       - name: Put the gate CLI on PATH
         run: |
-          chmod +x "${{ runner.temp }}/gate-cli/hdf"
-          echo "${{ runner.temp }}/gate-cli" >> "$GITHUB_PATH"
+          chmod +x "$RUNNER_TEMP/gate-cli/hdf"
+          echo "$RUNNER_TEMP/gate-cli" >> "$GITHUB_PATH"
       # A leg whose job went green while emitting nothing would otherwise be
       # invisible here. This catches an EMPTY leg, not a short one: a leg that
       # emitted some documents but not all of them still passes.
@@ -854,6 +1108,10 @@ jobs:
                 || { echo "::error::$lang on $os produced nothing"; exit 1; }
             done
           done
+          for os in macos-15 macos-15-intel; do
+            compgen -G "test-artifacts-dl/go-*-$os.xml" >/dev/null \
+              || { echo "::error::go on $os produced nothing"; exit 1; }
+          done
       - name: Normalize test results to HDF
         run: hdf convert --from junit test-artifacts-dl/*.xml -o hdf-tests/
       # Failures mirror the test jobs; the skip budget is what this decides,
@@ -861,7 +1119,7 @@ jobs:
       - name: Apply the test policy
         run: |
           shopt -s failglob
-          for os in ubuntu windows; do
+          for os in ubuntu windows macos; do
             hdf validate threshold hdf-tests/*-$os-*.hdf.json \
               -T .github/hdf-thresholds/tests.yaml -T ".github/hdf-thresholds/tests-$os.yaml"
           done
@@ -882,11 +1140,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.work
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: '{hdf-normalized-*,scan-*,test-results-*,sbom}'
           path: evidence
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gate-cli
           path: ${{ runner.temp }}/gate-cli
@@ -898,6 +1163,8 @@ jobs:
         working-directory: evidence
         env:
           UPSTREAM_RESULTS: ${{ toJSON(needs) }}
+          GATE_SCANS_RESULT: ${{ needs.gate-hdf-scans.result }}
+          GATE_TESTS_RESULT: ${{ needs.gate-hdf-tests.result }}
         run: |
           shopt -s nullglob
           documents=(hdf-normalized-*/*.hdf.json sbom/*.spdx.json)
@@ -913,9 +1180,11 @@ jobs:
           # One selector per artifact directory, each with its explicit format, in a
           # single add-evidence so the batch is atomic. A directory an upstream job never
           # produced is named here and left out; run.json records which jobs those were.
+          known_dirs=()
           selectors=()
           present_dirs=()
           while read -r dir glob format; do
+            known_dirs+=("$dir")
             if [ -d "$dir" ]; then
               selectors+=(--file "$dir/$glob" --format "$format")
               present_dirs+=("$dir")
@@ -925,21 +1194,76 @@ jobs:
           done <<'TABLE'
           scan-code semgrep.json x-semgrep
           scan-deps *.sarif x-sarif
-          scan-go *.sarif x-sarif
+          scan-go-linux *.sarif x-sarif
+          scan-go-cross-windows *.sarif x-sarif
+          scan-go-cross-darwin *.sarif x-sarif
+          scan-go-vuln *.sarif x-sarif
           scan-ts *.sarif x-sarif
           scan-workflows *.sarif x-sarif
           test-results-go-ubuntu-latest *.xml x-junit
           test-results-go-windows-latest *.xml x-junit
+          test-results-go-macos-15 *.xml x-junit
+          test-results-go-macos-15-intel *.xml x-junit
           test-results-ts-ubuntu-latest *.xml x-junit
           test-results-ts-windows-latest *.xml x-junit
           TABLE
+          for actual in scan-* test-results-*; do
+            [ -d "$actual" ] || continue
+            known=0
+            for k in "${known_dirs[@]}"; do
+              if [ "$actual" = "$k" ]; then
+                known=1
+                break
+              fi
+            done
+            [ "$known" -eq 1 ] || { echo "::error::unexpected artifact directory $actual not listed in TABLE"; exit 1; }
+          done
           hdf evidence add-evidence evidence-package.json "${selectors[@]}" --file run.json --format x-github-actions
           # Every native report present is recorded exactly once: a file a selector does
           # not name fails the job instead of vanishing from the package.
+          set -o pipefail
           present=0
           [ "${#present_dirs[@]}" -eq 0 ] || present=$(find "${present_dirs[@]}" -type f | wc -l | tr -d ' ')
           recorded=$(jq '.externalEvidence | length' evidence-package.json)
           [ "$recorded" -eq $((present + 1)) ] || { echo "::error::$present native reports present but $recorded references recorded (expected $((present + 1)) with run.json)"; exit 1; }
+          if [ "$GATE_SCANS_RESULT" = "success" ]; then
+            MODULES=$(cd .. && go work edit -json | jq -r '.Use[].DiskPath')
+            [ -n "$MODULES" ] || { echo "::error::go.work lists no modules"; exit 1; }
+            for req in scan-code/semgrep.json scan-deps/osv-scanner.sarif scan-ts/eslint.sarif scan-workflows/zizmor.sarif; do
+              [ -s "$req" ] || { echo "::error::missing or empty expected scan report: $req"; exit 1; }
+            done
+            for dir in $MODULES; do
+              name=$(echo "${dir#./}" | tr '/' '-')
+              for req in "scan-go-linux/golangci-$name.sarif" "scan-go-vuln/govulncheck-$name.sarif"; do
+                [ -s "$req" ] || { echo "::error::missing or empty expected Go scan report: $req"; exit 1; }
+              done
+              for goos in windows darwin; do
+                constrained=$(cd "../$dir" && GOOS="$goos" GOARCH=amd64 CGO_ENABLED=0 go list -f '{{if .IgnoredGoFiles}}x{{end}}' ./...)
+                case "$constrained" in
+                  *x*)
+                    req="scan-go-cross-$goos/golangci-$name-$goos.sarif"
+                    [ -s "$req" ] || { echo "::error::missing or empty expected cross-OS scan report: $req"; exit 1; }
+                    ;;
+                esac
+              done
+            done
+          fi
+          check_nonempty_glob() {
+            local matches=("$@")
+            [ "${#matches[@]}" -gt 0 ] || return 1
+            local mf
+            for mf in "${matches[@]}"; do
+              [ -s "$mf" ] || return 1
+            done
+          }
+          if [ "$GATE_TESTS_RESULT" = "success" ]; then
+            check_nonempty_glob test-results-ts-ubuntu-latest/ts-*-ubuntu-latest.xml || { echo "::error::missing or empty expected test reports: ts ubuntu-latest"; exit 1; }
+            check_nonempty_glob test-results-ts-windows-latest/ts-*-windows-latest.xml || { echo "::error::missing or empty expected test reports: ts windows-latest"; exit 1; }
+            check_nonempty_glob test-results-go-ubuntu-latest/go-*-ubuntu-latest.xml || { echo "::error::missing or empty expected test reports: go ubuntu-latest"; exit 1; }
+            check_nonempty_glob test-results-go-windows-latest/go-*-windows-latest.xml || { echo "::error::missing or empty expected test reports: go windows-latest"; exit 1; }
+            check_nonempty_glob test-results-go-macos-15/go-*-macos-15.xml || { echo "::error::missing or empty expected test reports: go macos-15"; exit 1; }
+            check_nonempty_glob test-results-go-macos-15-intel/go-*-macos-15-intel.xml || { echo "::error::missing or empty expected test reports: go macos-15-intel"; exit 1; }
+          fi
           hdf validate evidence-package.json
           hdf evidence info evidence-package.json --verify --require-checksums --require-reachable
           mkdir -p ../evidence-dist
@@ -958,65 +1282,6 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  # ── Coverage ingestion: SonarQube Cloud ──────────────────────────────────
-  # The ubuntu test legs ARE the coverage run, so this job consumes the
-  # profiles they upload instead of re-running the whole suite the way the
-  # dedicated coverage job it replaces did. It still needs its own checkout:
-  # Sonar wants full history for blame and new-code attribution, which the
-  # test legs' shallow clone cannot provide.
-  sonar:
-    name: SonarQube Cloud
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: [test-ts, test-go]
-    env:
-      # Job-level so the scan step's `if` can test it: secrets are not exposed
-      # to fork PRs, so an empty value means "cannot scan", not "misconfigured".
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Sonar needs full history for accurate blame/new-code attribution.
-          fetch-depth: 0
-      # The uploads preserve their repo-relative paths, so the profiles land
-      # exactly where sonar-project.properties expects them.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: coverage-reports-ts
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: coverage-reports-go
-      # vitest writes lcov SF: paths relative to each package, but the Sonar
-      # scanner resolves them against the repo root — prefix the package dir
-      # so every source file resolves instead of silently reporting 0%.
-      - name: Rebase lcov paths to repo root
-        run: |
-          for f in */coverage/lcov.info; do
-            pkg="${f%%/*}"
-            sed -i "s|^SF:|SF:${pkg}/|" "$f"
-          done
-      # CI-based SonarCloud analysis (Automatic Analysis is off), ingesting
-      # the lcov + coverprofile outputs above per sonar-project.properties.
-      # No token means a fork PR or a not-yet-onboarded project: skip rather
-      # than fail this job. continue-on-error covers what that check cannot —
-      # a token that is present but unusable, which fails the scanner on an
-      # authentication error and has nothing to do with the code under test.
-      # The steps above stay blocking; only the upload is advisory.
-      # Drop continue-on-error once a scan authenticates, or the analysis stops
-      # being enforced without anyone deciding that.
-      - name: SonarCloud scan
-        id: sonar
-        if: env.SONAR_TOKEN != ''
-        continue-on-error: true
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
-      # Advisory must not mean invisible.
-      - name: Report Sonar scan outcome
-        if: always() && steps.sonar.outcome != 'success'
-        env:
-          SONAR_OUTCOME: ${{ steps.sonar.outcome }}
-        run: |
-          echo "::warning title=SonarCloud scan did not complete::outcome=${SONAR_OUTCOME}. Coverage was collected and its steps passed; the analysis was not uploaded."
 
   # ── Verify packed tarballs (publint + attw) ──────────────────────────────
   # Packs every publishable workspace package and runs publint +
@@ -1110,3 +1375,17 @@ jobs:
         run: cd site && pnpm generate
       - name: VitePress build
         run: cd site && pnpm exec vitepress build
+      # This job already has a build, so the check is near-free here, and CI is
+      # the authority: the local hook can be skipped, this cannot.
+      # lychee comes from mise.toml at mise.lock's checksums, named by its aqua
+      # backend as jactionlint is in scan-workflows. The shared setup installs
+      # node and pnpm only, so a configured tool gets no PATH entry unless the
+      # job asks for it — which is why this check failed closed before.
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          version: 2026.11.5
+          install_args: aqua:lycheeverse/lychee
+      - name: Every link in the built site resolves
+        run: |
+          command -v lychee
+          node scripts/check-doc-links.mjs

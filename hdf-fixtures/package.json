@@ -1,6 +1,6 @@
 {
   "name": "@mitre/hdf-fixtures",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "description": "Shared real-world HDF reference fixtures for cross-package consumers (parsers, validators, extension-graph)",
   "type": "module",
   "main": "./dist/index.js",
@@ -11,6 +11,7 @@
       "import": "./dist/index.js"
     }
   },
+  "sideEffects": false,
   "files": [
     "dist",
     "results",
@@ -23,7 +24,7 @@
     "clean": "rimraf dist",
     "test": "echo 'No TypeScript tests in hdf-fixtures (Go gate runs via test:go)' && exit 0",
     "test:ts": "echo 'No TypeScript tests in hdf-fixtures (Go gate runs via test:go)' && exit 0",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test:go": "go test ./..."
   },

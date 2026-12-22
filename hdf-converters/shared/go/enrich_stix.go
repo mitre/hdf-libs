@@ -184,6 +184,14 @@ func buildStixRef(obj map[string]interface{}, rel string) map[string]interface{}
 // stixFallbackDescription derives a human-readable description for a STIX object
 // that carries no id, so its reference still satisfies External_Reference's
 // anyOf constraint: the object's name when present, else a type-derived label.
+// stixSourceLabel names a STIX object for a reader: its id, or its fallback description.
+func stixSourceLabel(obj map[string]interface{}) string {
+	if id := StixObjectID(obj); id != "" {
+		return id
+	}
+	return stixFallbackDescription(obj)
+}
+
 func stixFallbackDescription(obj map[string]interface{}) string {
 	if name, ok := obj["name"].(string); ok && name != "" {
 		return name
@@ -201,11 +209,15 @@ func appendExternalReference(container map[string]interface{}, ref map[string]in
 	container["externalReferences"] = append(existing, ref)
 }
 
+// recomputeCvssVersion is the one CVSS version the exploitation recompute is
+// defined for: E:H is the 3.1 Exploit Maturity value it applies.
+const recomputeCvssVersion = "3.1"
+
 // recomputeExploitation authors an inline riskAdjustment on each CVE-matched
 // finding that (a) has a 3.1 base vector and (b) whose CVE carries a structural
 // exploitation signal in the bundle. Applies CVSS Exploit Maturity E:H (the 3.1
 // analog of 4.0 E:A) and recomputes the Threat score via the hdf-utilities
-// engine. Skips (no fabrication) when a base vector is absent or non-3.1.
+// engine. Skips (no fabrication) when no cvss entry carries a 3.1 base vector.
 func recomputeExploitation(bundle *StixBundle, reqByID map[string][]map[string]interface{}, opt EnrichOptions) {
 	appliedAt := opt.AsOf
 	if appliedAt.IsZero() {
@@ -220,14 +232,14 @@ func recomputeExploitation(bundle *StixBundle, reqByID map[string][]map[string]i
 
 	for cve, src := range exploitedCVEs(bundle) {
 		for _, req := range reqByID[cve] {
-			entry := findBaseVectorEntry(req, cve)
+			entry := findBaseVectorEntry(req, cve, recomputeCvssVersion)
 			if entry == nil {
-				continue // no base vector → cannot recompute honestly; skip
+				continue // no 3.1 base vector → cannot recompute honestly; skip
 			}
 			baseVector, _ := entry["baseVector"].(string)
 			score, err := hdfutil.ComputeCvssScore(baseVector + "/E:H")
 			if err != nil {
-				continue // non-3.1 (e.g. 4.0) or unparseable → skip, never fabricate
+				continue // invalid 3.1 vector → skip, never fabricate
 			}
 			ov := buildRiskAdjustment(cve, baseVector, score, src, appliedAt, expiresAt)
 			existing, _ := req["statusOverrides"].([]interface{})
@@ -243,8 +255,11 @@ func recomputeExploitation(bundle *StixBundle, reqByID map[string][]map[string]i
 func exploitedCVEs(bundle *StixBundle) map[string]map[string]interface{} {
 	vulnCVEs := map[string][]string{}
 	for _, o := range bundle.Objects {
+		// An object without an id cannot be a reference target, so it is not indexed.
 		if t, _ := o["type"].(string); t == "vulnerability" {
-			vulnCVEs[StixObjectID(o)] = append(vulnCVEs[StixObjectID(o)], StixObjectCVEs(o)...)
+			if id := StixObjectID(o); id != "" {
+				vulnCVEs[id] = append(vulnCVEs[id], StixObjectCVEs(o)...)
+			}
 		}
 	}
 	exploited := map[string]map[string]interface{}{}
@@ -256,34 +271,44 @@ func exploitedCVEs(bundle *StixBundle) map[string]map[string]interface{} {
 		}
 	}
 	for _, o := range bundle.Objects {
-		switch t, _ := o["type"].(string); t {
-		case "sighting":
-			if ref, _ := o["sighting_of_ref"].(string); ref != "" {
-				mark(ref, o)
-			}
-		case "relationship":
-			rt, _ := o["relationship_type"].(string)
-			if rt == "targets" || rt == "exploits" {
-				if tgt, _ := o["target_ref"].(string); tgt != "" {
-					mark(tgt, o)
-				}
-			}
-		case "indicator", "report":
-			if refs, ok := o["object_refs"].([]interface{}); ok {
-				for _, r := range refs {
-					if id, _ := r.(string); id != "" {
-						mark(id, o)
-					}
-				}
-			}
+		for _, ref := range stixExploitationReferences(o) {
+			mark(ref, o)
 		}
 	}
 	return exploited
 }
 
-// findBaseVectorEntry returns the finding's cvss[] entry that carries a base
-// vector for the given CVE (or a version-agnostic entry with no id), else nil.
-func findBaseVectorEntry(req map[string]interface{}, cve string) map[string]interface{} {
+func stixExploitationReferences(o map[string]interface{}) []string {
+	switch t, _ := o["type"].(string); t {
+	case "sighting":
+		if ref, _ := o["sighting_of_ref"].(string); ref != "" {
+			return []string{ref}
+		}
+	case "relationship":
+		rt, _ := o["relationship_type"].(string)
+		if rt == "targets" || rt == "exploits" {
+			if ref, _ := o["target_ref"].(string); ref != "" {
+				return []string{ref}
+			}
+		}
+	case "indicator", "report":
+		refs, _ := o["object_refs"].([]interface{})
+		var ids []string
+		for _, ref := range refs {
+			if id, _ := ref.(string); id != "" {
+				ids = append(ids, id)
+			}
+		}
+		return ids
+	}
+	return nil
+}
+
+// findBaseVectorEntry returns the finding's first cvss[] entry whose base vector
+// is of the wanted CVSS version and whose id is the given CVE or absent, else
+// nil. The version is part of the search because a finding can carry one entry
+// per version: trivy writes its 2.0 entry before its 3.x one.
+func findBaseVectorEntry(req map[string]interface{}, cve, version string) map[string]interface{} {
 	arr, ok := req["cvss"].([]interface{})
 	if !ok {
 		return nil
@@ -293,10 +318,15 @@ func findBaseVectorEntry(req map[string]interface{}, cve string) map[string]inte
 		if !ok {
 			continue
 		}
-		if bv, _ := m["baseVector"].(string); bv != "" {
-			if id, _ := m["id"].(string); id == "" || id == cve {
-				return m
-			}
+		bv, _ := m["baseVector"].(string)
+		if bv == "" {
+			continue
+		}
+		if v, _ := hdfutil.ParseCvssVector(bv); v != version {
+			continue
+		}
+		if id, _ := m["id"].(string); id == "" || id == cve {
+			return m
 		}
 	}
 	return nil
@@ -307,7 +337,7 @@ func findBaseVectorEntry(req map[string]interface{}, cve string) map[string]inte
 func buildRiskAdjustment(cve, baseVector string, score hdfutil.CvssScore, src map[string]interface{}, appliedAt, expiresAt time.Time) map[string]interface{} {
 	return map[string]interface{}{
 		"type":   "riskAdjustment",
-		"reason": fmt.Sprintf("%s actively exploited per STIX threat intelligence (%s); CVSS Threat recomputed with Exploit Maturity E:H.", cve, StixObjectID(src)),
+		"reason": fmt.Sprintf("%s actively exploited per STIX threat intelligence (%s); CVSS Threat recomputed with Exploit Maturity E:H.", cve, stixSourceLabel(src)),
 		"impact": map[string]interface{}{"value": hdfutil.RoundImpact(score.TemporalScore / 10.0)},
 		"appliedBy": map[string]interface{}{
 			"type":       "other",
@@ -316,8 +346,7 @@ func buildRiskAdjustment(cve, baseVector string, score hdfutil.CvssScore, src ma
 		"appliedAt": appliedAt.Format(time.RFC3339),
 		"expiresAt": expiresAt.Format(time.RFC3339),
 		"cvss": map[string]interface{}{
-			"version":       "3.1",
-			"id":            cve,
+			"version":       score.Version,
 			"baseVector":    baseVector,
 			"baseScore":     score.BaseScore,
 			"threatVector":  "E:H",

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 import { bundleSchemas } from '../src/bundle-schemas';
 import { canonicalTypeDescriptions, generateTypes, hostIdentityStringFields, insertComponentFields, normKey, normalizeSharedTypeDocs } from '../src/generate-types';
@@ -98,6 +99,11 @@ describe('generate-types', () => {
   });
 
   describe('Go output', () => {
+    it('emits generated Go without trailing horizontal whitespace', () => {
+      const content = readFileSync(join(DIST_DIR, 'go', 'hdf.go'), 'utf-8');
+      expect(content).not.toMatch(/[\t ]+$/m);
+    });
+
     it('should create dist/go directory', () => {
       expect(existsSync(join(DIST_DIR, 'go'))).toBe(true);
     });
@@ -247,25 +253,32 @@ describe('generate-types', () => {
       }
     });
 
-    it('should handle missing schema files gracefully', { timeout: 30_000 }, async () => {
-      // Temporarily rename one schema file
-      const schemaFile = join(SCHEMAS_DIR, 'hdf-results.schema.json');
-      const tempFile = join(SCHEMAS_DIR, 'hdf-results.schema.json.temp');
-
-      if (existsSync(schemaFile)) {
-        renameSync(schemaFile, tempFile);
-      }
-
+    it.each([
+      { label: 'a single expected bundled schema is', omitted: ['hdf-results.schema.json'] },
+      { label: 'multiple expected bundled schemas are', omitted: ['hdf-results.schema.json', 'hdf-plan.schema.json'] },
+    ])('should throw when $label missing without generating output files', async ({ omitted }) => {
+      const rootDir = mkdtempSync(join(tmpdir(), 'hdf-schema-missing-schema-'));
+      const isolatedSchemasDir = join(rootDir, 'dist', 'schemas');
+      mkdirSync(isolatedSchemasDir, { recursive: true });
       try {
-        // Should not throw, just skip the missing file
-        await expect(generateTypes()).resolves.not.toThrow();
-      } finally {
-        // Restore schema file
-        if (existsSync(tempFile)) {
-          renameSync(tempFile, schemaFile);
+        const missingSet = new Set(omitted);
+        for (const file of readdirSync(SCHEMAS_DIR)) {
+          if (!missingSet.has(file)) {
+            copyFileSync(join(SCHEMAS_DIR, file), join(isolatedSchemasDir, file));
+          }
         }
-        // Regenerate with all schemas to restore correct state
-        await generateTypes();
+        const err = await generateTypes({ rootDir }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(Error);
+        const message = (err as Error).message;
+        expect(message).toContain(isolatedSchemasDir);
+        expect(message).toContain('pnpm build:schemas');
+        for (const file of omitted) {
+          expect(message).toContain(file);
+        }
+        expect(existsSync(join(rootDir, 'dist', 'ts', 'hdf.ts'))).toBe(false);
+        expect(existsSync(join(rootDir, 'dist', 'go', 'hdf.go'))).toBe(false);
+      } finally {
+        rmSync(rootDir, { recursive: true, force: true });
       }
     });
 
@@ -310,6 +323,37 @@ describe('Component identity-field reconciler', () => {
       };
       expect(hostIdentityStringFields(schema)).toEqual([
         { name: 'hostname', description: 'short name' },
+      ]);
+    });
+
+    it.each([
+      ['object', { text: 'short name' }],
+      ['number', 42],
+      ['null', null],
+      ['boolean', false],
+      ['array', ['short name']],
+    ])('rejects non-string %s descriptions with the property name', (_kind, description) => {
+      const schema = {
+        $defs: {
+          Host_Component: {
+            allOf: [{ properties: { hostname: { type: 'string', description } } }],
+          },
+        },
+      };
+      expect(() => hostIdentityStringFields(schema))
+        .toThrow('Host_Component.hostname description must be a string');
+    });
+
+    it('uses an empty description when none is declared', () => {
+      const schema = {
+        $defs: {
+          Host_Component: {
+            allOf: [{ properties: { hostname: { type: 'string' } } }],
+          },
+        },
+      };
+      expect(hostIdentityStringFields(schema)).toEqual([
+        { name: 'hostname', description: '' },
       ]);
     });
 

@@ -4,8 +4,11 @@
 export interface CCIItem {
   /** Definition/description of the CCI */
   def: string;
-  /** Array of NIST control references this CCI maps to */
-  nist: string[];
+  /**
+   * DISA's NIST SP 800-53 references keyed by revision, as published: "4" and
+   * "5" where DISA gives them, and "3" only for an item with neither
+   */
+  nist: Partial<Record<string, string[]>>;
 }
 
 /**

@@ -56,7 +56,7 @@ Download the latest release for your platform from [GitHub Releases](https://git
 Release assets are versioned, so set `VERSION` to the release you want (without the `v` prefix):
 
 ```bash
-VERSION=3.8.0
+VERSION=3.9.0
 
 # Example: download and install on macOS (Apple Silicon)
 curl -sL https://github.com/mitre/hdf-libs/releases/download/v${VERSION}/hdf_${VERSION}_darwin_arm64.tar.gz | tar xz
@@ -71,7 +71,7 @@ Archive naming: `hdf_<version>_<os>_<arch>.tar.gz` (e.g., `hdf_3.7.2_darwin_arm6
 
 ### Build from source
 
-**Requirements:** Go 1.27.4+, pnpm
+**Requirements:** Go 1.27.5+, pnpm
 
 ```bash
 # From the hdf-libs monorepo root
@@ -170,7 +170,7 @@ EXAMPLES
 
 ### list
 
-Summarize any HDF document, or expand a section to item-level detail with `--detail`. The default summary reports document counts and, for results, the status breakdown — this replaces the former `info` and `stats` commands.
+Summarize an HDF results or system document, or expand a section to item-level detail with `--detail`. The default summary reports document counts, with components by type, and, for results, the status breakdown, compliance beside compliance on raw scan statuses, and the amendments behind each status — this replaces the former `info` and `stats` commands. Another document type is refused and names the command that reads it (`hdf amend list`, `hdf plan info`, `hdf evidence info`).
 
 ```
 USAGE
@@ -178,15 +178,11 @@ USAGE
   (alias: hdf ls)
 
 DETAIL SECTIONS by document type
-  results:           requirements, baselines, components
-  baseline:          requirements, groups
-  system:            components, dataFlows
-  plan:              assessments
-  amendments:        overrides
-  evidence-package:  contents
+  results:  requirements, baselines, components, amendments
+  system:   components, dataFlows
 
   Short aliases: r (requirements), b (baselines), t/c (components),
-    g (groups), a (assessments), o (overrides)
+    o (amendments), d (dataFlows)
 
 FLAGS
   -s, --status string    Filter requirements by status: passed, failed, notApplicable, notReviewed,
@@ -195,13 +191,16 @@ FLAGS
                          rendered from the engine's vocabulary, so help and refusal cannot disagree.
   -a, --all              With --detail requirements, print a flat ID/Status/Title table instead of
                          grouping by status. No effect on the summary or on any other section.
+      --expiring-within int
+                         Summary: count governing amendments that lapse within this many days
+                         (default 30). A negative value is refused.
 
 EXAMPLES
   hdf list results.json                              # summary (counts + status breakdown)
   hdf list results.json --detail requirements        # list individual requirements
   hdf list results.json --detail requirements -s failed
+  hdf list results.json --detail amendments          # list applied waivers/attestations
   hdf list system.json --detail components           # list system components
-  hdf list amendments.json --detail overrides        # list waivers/attestations
   hdf list results.json --json
 ```
 
@@ -210,12 +209,24 @@ Example output, from the shared fixture `hdf-fixtures/results/inspec-multilayere
 ```console
 $ hdf list hdf-fixtures/results/inspec-multilayered.json
 Baselines:    5
-Requirements: 1603
-Components:   0
 
+Requirements: 1603
+
+Components:   1
+  host              1
+
+Statuses:
   ✓ passed          134
   ✗ failed          273
+  ! error           0
+  ○ not_applicable  0
   ? not_reviewed    1196
+
+Amendments:   0 applied
+  expired           0
+  expiring ≤30d     0
+
+Compliance:   8.36% (raw 8.36%)
 
 $ hdf list hdf-fixtures/results/inspec-multilayered.json --detail requirements -s failed
 Requirements: 273
@@ -226,6 +237,54 @@ SV-257777  failed  RHEL 9 must be a vendor-supported release.
 SV-257777  failed  RHEL 9 must be a vendor-supported release.
 V-242387   failed  The Kubernetes Kubelet must have the read-only port flag ...
 V-242391   failed  The Kubernetes Kubelet must have anonymous authentication...
+```
+
+This is `hdf-fixtures/results/merge-grype.json` after `hdf amend apply` with `hdf-cli/cmd/hdf/cmd/testdata/threshold-smoke-amendments.json`:
+
+```console
+$ hdf list amended.json
+Baselines:    1
+
+Requirements: 26
+
+Components:   1
+  containerImage    1
+
+Statuses:
+  ✓ passed          4  (1 by attestation, 2 by inherited, 1 by waiver)
+  ✗ failed          6  (2 by poam)
+  ! error           0
+  ○ not_applicable  2  (2 by falsePositive)
+  ? not_reviewed    14
+
+Amendments:   8 applied
+  attestation       1
+  falsePositive     2
+  inherited         2
+  poam              2
+  waiver            1
+  expired           0
+  expiring ≤30d     0
+
+Compliance:   16.67% (raw 0.00%)
+```
+
+The Amendments block counts each requirement under the amendment that governs it, the most recent one in force and the rule `hdf query --disposition` uses. Each status line names the amendment that set the status, or the governing one where none did, so a POA&M appears under `failed`. The two differ only when a newer entry that sets no status governs: a POA&M added after a false positive counts as `poam` in the block and as `falsePositive` on the `not_applicable` line. `expired` counts amendments present but lapsed, so no longer applied. `--json` adds the effective compliance as `compliance` (16.67 here) and the remaining numbers as an `amendments` object:
+
+```json
+"amendments": {
+  "applied": 8,
+  "byType": { "attestation": 1, "falsePositive": 2, "inherited": 2, "poam": 2, "waiver": 1 },
+  "byEffectiveStatus": {
+    "failed": { "total": 6, "byType": { "poam": 2 } },
+    "notApplicable": { "total": 2, "byType": { "falsePositive": 2 } },
+    "notReviewed": { "total": 14, "byType": {} },
+    "passed": { "total": 4, "byType": { "attestation": 1, "inherited": 2, "waiver": 1 } }
+  },
+  "expired": 0,
+  "expiringWithin": { "days": 30, "count": 0 },
+  "rawCompliance": 0
+}
 ```
 
 ### query
@@ -257,7 +316,9 @@ FLAGS
                                never tags.cwe, so a SARIF-derived document matches nothing
                                until the SARIF converter populates cwe[]
       --cci stringArray        Filter by CCI identifier (repeatable, OR logic; e.g., CCI-000366)
-      --nist stringArray       Filter by NIST control (repeatable, OR logic; supports globs; e.g., AC-2, CM-6*)
+      --nist stringArray       Filter by NIST control (repeatable, OR logic). Exact by default, so
+                               AC-2 reaches neither AC-2 (1) nor CM-6 b; a * or ? wildcard globs —
+                               AC-2* for one control's enhancements and sub-parts, AC-* for the family
       --id string              Filter by requirement ID, STIG ID, GID, or group title (exact; * or ? globs)
   -t, --tag stringArray        Filter by tag key:value (repeatable, OR logic; e.g., severity:high)
       --status / --severity    A value outside the vocabulary is rejected, not matched against nothing.
@@ -274,7 +335,8 @@ FLAGS
                                which kind it is, and reads the GOVERNING plan only
       --poams string           Filter by remediation-plan validity: valid (a POA&M still in force) or
                                none-valid (none, an empty list, or only lapsed ones)
-      --search string          Search in control title and description
+      --search string          Search requirement id, title, and description (case-insensitive
+                               substring). It does not read code.
   -p, --baseline string        Filter by profile name
       --baseline-label stringArray  Filter by the BASELINE's labels as key:value (repeatable, OR logic;
                                glob allowed on the value, e.g. environment:prod*). Labels say which
@@ -436,8 +498,8 @@ Example loop (real output):
 $ hdf events derive --prev scan-before.json --next scan-after.json \
     --system-ref prod.hdf-system.json --component-id 6e0f2a3b-... -o events.ndjson
 $ cut -c1-80 events.ndjson | head -2
-{"after":{"descriptions":[{"data":"The system must disable root SSH login","labe
-{"after":{"descriptions":[{"data":"The audit subsystem must be active","label":"
+{"after":[{"descriptions":[{"data":"The system must disable root SSH login","lab
+{"after":[{"descriptions":[{"data":"The audit subsystem must be active","label":
 $ hdf events apply --seed scan-before.json events.ndjson -o reconciled.hdf.json
 $ hdf validate reconciled.hdf.json
 ✓ reconciled.hdf.json is a valid HDF results file
@@ -522,6 +584,80 @@ Agent-attributed overrides: 0
 On auto-detection the source format and a confidence score are reported on the `Detected:` line; an explicit `--from` skips only that line. Both forms write to `-o` (or stdout) and print the per-file `<file>: N requirements, ...` summary on stderr whenever the converter declares how many requirements its input must yield; if the produced count differs, the conversion is refused and no output is written.
 
 See [Supported Conversions](#supported-conversions) for the full list.
+
+#### convert --bundle
+
+Deliver one HDF assessment as searchable ECS, Splunk or OCSF findings together
+with its exact original source in a standard evidence-package ZIP:
+
+```bash
+hdf convert results.json --to ecs --bundle -o export.zip
+```
+
+Use `--to splunk` or `--to ocsf` for the other targets. The deterministic archive
+contains `evidence-package.json`, `events.ndjson`, byte-identical `source.json`
+and the existing SIEM `manifest.json`. The package records explicit SHA512
+checksums for all three artifacts. Empty assessments retain all four files,
+including a zero-byte event stream. No timestamp, system identity or completeness
+claim is invented for the package.
+
+Bundle mode requires one local source file and a file output. Directories,
+multiple inputs, stdin and transformation flags such as `--from`, `--force`,
+`--labels` and `--nist-rev` are rejected. `--overwrite` replaces an existing
+archive but never the input or its filesystem aliases; it requires `--bundle`.
+The archive is staged beside `-o` and published complete, the same way `hdf evidence
+bundle` publishes one: `--output-access private` (the default) or `inherit` sets who
+may read it, an `-o` that already exists or appears during the run is refused unless
+`--overwrite` is passed, and a failed run leaves `-o` untouched. [`evidence`](#evidence)
+describes what each access mode checks on Linux, macOS and Windows, and which
+filesystems cannot publish without `--overwrite`. Archive permissions do not travel
+inside the ZIP; move it between jobs with an authenticated artifact transfer.
+Ordinary conversion is unchanged, including for an input file named `bundle`.
+
+#### evidence resolve
+
+Verify the selected packaged export and recover the complete original source:
+
+```bash
+unzip export.zip -d retained
+head -n 1 retained/events.ndjson > retained/event.json
+hdf evidence resolve retained/evidence-package.json --event retained/event.json > recovered.json
+cmp retained/source.json recovered.json
+```
+
+This example requires at least one finding. Empty assessments have no event to
+resolve; their source remains in the archive and can be verified with
+`hdf evidence info retained/evidence-package.json --verify --require-checksums --require-reachable`.
+
+Recovery validates the package, selects one registered SIEM profile, verifies
+the source/events/manifest checksums and compares the finding's preserved
+requirement with its original occurrence. It writes the exact source bytes to
+stdout only after success. Missing or changed artifacts, unsupported checksums,
+wrong types/formats, ambiguous references and record disagreements fail.
+
+A package with multiple exports requires `--manifest` naming one registered
+package-relative profile URI. Keep each export in its own directory. References
+decode percent escapes exactly once, must agree between package and manifest,
+and remain within the package directory. Size limits and the configured symlink
+policy apply to all reads. Recovery does not fetch URLs or extract archives.
+It verifies the selected export, not unrelated package contents or completeness.
+Use `evidence info --verify` for whole-package verification.
+
+`--event` takes one complete event in the exporter's shape, not a vendor search
+response. For Elasticsearch, retain the raw `_source` JSON. For Splunk, retain
+the decoded `_raw` string and wrap that JSON as `{"event":<raw JSON>}` without
+parsing and reserializing its inner numbers. OCSF uses its complete event. Do not
+round numeric tokens through ordinary JavaScript object parsing before recovery.
+
+Retain the package and its artifacts for the lifetime of the finding events.
+NDJSON alone cannot recover baseline and document context. Checksums establish
+consistency with the supplied inventory, not authenticity of an unsigned
+package. Signatures are retained but not authenticated; source data is not
+automatically redacted. Shell redirection creates or truncates its destination
+before the command runs, so use a new recovery filename, never `source.json`.
+The initial `legacy-additive/1` profile retains native projections and legacy
+repeated fields. Real SIEM ingestion/readback remains separate integration
+verification.
 
 ### system
 
@@ -697,6 +833,8 @@ SUBCOMMANDS
   add-reference Reference inert external context (CTI/STIX, advisories, BOMs); alias add-ref
   update        Record newer results in an existing package, keeping its identity and history
   bundle        Bundle a package and every document it references into one portable archive
+  resolve       Verify a packaged SIEM finding and recover its original HDF source
+                (documented under `convert` above, since it reads a SIEM export)
 
 EXAMPLES
   hdf evidence build --system system.json --results r1.json --results r2.json -o q1.hdf-evidence-package.json
@@ -720,6 +858,7 @@ EXAMPLES
   hdf evidence update q1.hdf-evidence-package.json --results "scans/*.json" --overwrite
   hdf evidence bundle q1.hdf-evidence-package.json -o portal-q3-evidence.zip
   hdf evidence bundle q1.hdf-evidence-package.json -o portal-q3-evidence.zip --overwrite
+  hdf evidence bundle q1.hdf-evidence-package.json -o shared/q3-evidence.zip --output-access inherit
   hdf evidence export q1.hdf-evidence-package.json --format oscal -o oscal/
 ```
 
@@ -751,7 +890,9 @@ To attach context to a **results** document's findings instead of to the package
 
 **`update` accumulates; it does not supersede.** A results document is replaced only when it sits at the same `contents[]` reference — the same slot, a file refreshed in place. A document at any other path is ADDED, even when it covers a baseline the package already covers, because a baseline is a set of requirements that can apply to many components. Nothing is ever removed: the package is meant to hold the scan history, which is what makes a trend over time tellable. Two scans of one baseline are told apart by their own `timestamp` and `components`, both of which are optional in HDF — when they are absent the run says so rather than implying the entries are distinguishable.
 
-Because a package is an attestation, `update` never silently rewrites one: name the package to write with `-o`, or pass `--overwrite` deliberately. `--dry-run` reports what would change and writes nothing. `bundle` takes the same posture toward the archive it writes: an `-o` that already exists is refused, because a previous archive may already have been handed to an assessor, and `--overwrite` replaces it deliberately. `--overwrite` does not lift the input protections — a path naming the package or a document it records is refused either way, and that specific refusal is what is reported, so the tool never suggests overwriting evidence. Under `--overwrite` a failed run leaves whatever was already at that path untouched rather than deleting a file you may still want, and says so on stderr naming the path — `no archive written` alone would read as "the path is empty".
+Because a package is an attestation, `update` never silently rewrites one: name the package to write with `-o`, or pass `--overwrite` deliberately. `--dry-run` reports what would change and writes nothing. `bundle` takes the same posture toward the archive it writes: an `-o` that already exists is refused, because a previous archive may already have been handed to an assessor, and `--overwrite` replaces it deliberately. The refusal also covers a file that appears at `-o` while the archive is being built: the archive is published with an exclusive rename, or where the filesystem has none a hard link, and both fail rather than replace a name that already exists. A filesystem with neither — exFAT on macOS, or a FUSE filesystem such as an rclone or sshfs mount that implements no hard links — cannot publish without that risk, so `bundle` refuses there unless you write to another directory or pass `--overwrite`. If the archive is published but flushing its directory entry to disk then fails, the error says the archive was written to `-o`. `--overwrite` does not lift the input protections — a path naming the package or a document it records is refused either way, and that specific refusal is what is reported, so the tool never suggests overwriting evidence. Under `--overwrite` a failed run leaves whatever was already at that path untouched rather than deleting a file you may still want, and says so on stderr naming the path — `no archive written` alone would read as "the path is empty".
+
+**`bundle` archives are private by default.** `--output-access private` (the default) creates the archive owner-only (mode 0600) at the moment it is created and, before writing anything, reads the owner and mode back from the open file; if the storage cannot show owner-only — a default SMB mount reads back 0755, and a FAT volume reads back whatever its mount mask allows — the run fails, removes its staged file and leaves `-o` untouched, rather than trust a mode the filesystem did not apply. `--output-access inherit` creates the archive with the directory's normal access instead (mode 0666 under your umask, plus any default ACL), for a directory provisioned for sharing between accounts; with umask 077 it is still private. Neither mode changes permissions after writing, and a failed private check never falls back to `inherit`. On Linux, `private` also reads the file's NFSv4 ACL and refuses one that gives anyone but the owner access to the data, or the right to change the file's ACL or owner — on NFSv4 an entry inherited from the directory can survive a 0600 create. On Windows, where a file mode only sets the read-only attribute, `private` creates the archive with a protected access list whose one entry grants your account full access, so the folder's inherited grants do not reach it, then reads it back before writing; a volume that does not keep access lists (FAT, exFAT) is refused, and `inherit` keeps the folder's inherited grants. On macOS, `private` creates the archive with an empty, non-inheriting ACL, so an entry a shared folder passes to new files does not reach it, then reads the ACL back and refuses any entry; a volume that ignores ownership (most external drives) is refused. On network or shared storage one line notes that the server and its mount options also control who can read the file; it is a note, not a refusal, and it is best-effort by filesystem type (on Linux: NFS, SMB, FUSE, 9p, Ceph, OCFS2, AFS, GFS2 and Lustre; on macOS any non-local volume). On other Unix systems `private` is the 0600 create and the owner-and-mode read-back; ACL inheritance is not checked there. Administrators are outside any file-mode guarantee. A container that runs as root writes a root-owned archive that an upload step running as another user cannot read: run the container as the invoking user (`docker run --user "$(id -u):$(id -g)"`) or pass `--output-access inherit`.
 
 `--uri` is repeatable and stays literal. For local discovery, repeat `--file` with filesystem paths or quoted globs relative to the working directory — each selected file is recorded as a package-relative reference, and a selection outside the package's directory is refused (use `--uri` to reference an external artifact deliberately) — or use `--from-dir` (immediate files, with `--recursive` to include nested directories). Give one `--format` for everything or one per selector group in `--uri`, `--file`, `--from-dir` order, preserving repeat order within each flag. Formats are assigned before expansion, so every file matched by a selector gets its group's format. Omit `--format` and pass `--infer` to accept a format read from the artifact's own content discriminator (CycloneDX `bomFormat`, SPDX 2.x `spdxVersion`) — never from its filename; without `--infer` a missing format is an error naming what it would have inferred.
 
@@ -853,6 +994,7 @@ SUBCOMMANDS
 EXAMPLES
   hdf generate inspec-profile baseline.json my-profile/           # <input> <output-dir>
   hdf generate inspec-profile U_RHEL_9_STIG_xccdf.xml rhel9-stig/  # XCCDF auto-detected
+  hdf generate inspec-profile benchmark.xml my-profile/ --id-type group  # key controls on V-...
   hdf generate threshold results.json -o threshold.yml
   hdf generate upgrade profile/ new-stig-xccdf.xml               # <current> <upstream>
 ```
@@ -1198,7 +1340,7 @@ Environment variables:
 |----------|-------------|---------|
 | `HDF_MCP_ROOT` | Path-confinement root; every tool path and write output is resolved under it and anything outside is refused | process working directory |
 | `HDF_MCP_ENABLE_WRITES` | Write gate; `1`, `true`, `yes`, or `on` permits writes to disk, anything else leaves the write tools in preview mode | disabled |
-| `HDF_MCP_MAX_SIZE` | Per-document input ceiling in bytes, applied before a file is read | 50 MB |
+| `HDF_MCP_MAX_SIZE` | Per-document input ceiling in bytes, applied before a file is read | 256 MB |
 | `HDF_MCP_CACHE_BYTES` | Budget for the parsed-document cache | 256 MB |
 | `HDF_MCP_LOG_LEVEL` | Stderr log level: `error`, `warn`, `info`, or `debug` | `info` |
 | `HDF_MCP_TOOLS` | Same syntax as `--tools`; the flag takes precedence when both are set | all tools |

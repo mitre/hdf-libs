@@ -302,7 +302,7 @@ export function productIDsFor(o: StandaloneOverride): string[] {
 }
 
 export function stripProductsLine(reason: string): string {
-  return reason.replace(PRODUCTS_LINE, '').replace(/\n+$/, '');
+  return reason.replace(PRODUCTS_LINE, '').replace(/(?<!\n)\n+$/, '');
 }
 
 /**
