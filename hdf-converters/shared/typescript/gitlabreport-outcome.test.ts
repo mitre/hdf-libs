@@ -43,7 +43,8 @@ describe('an export that writes nothing', () => {
     quiet();
     const e = await emptyOf(run('dependency_scanning', results(failed('A'), failed('B')), { version: '15.0.7' }));
     expect(e.unwritable).toBe(2);
-    expect(e.message).toBe('hdf-to-gitlab-test: no finding was written, but 2 failed finding(s) could not be: '
+    expect(e.message).toBe('hdf-to-gitlab-test: no finding was written, but 2 failed finding(s) that no override '
+      + 'leaves out could not be written: '
       + 'the report is empty, which does not mean they are fixed');
     expect((JSON.parse(e.output) as Obj).vulnerabilities).toEqual([]);
   });

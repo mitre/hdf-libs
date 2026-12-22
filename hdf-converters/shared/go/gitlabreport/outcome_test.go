@@ -42,7 +42,8 @@ func TestExport_EmptyReportWhenEveryFailedFindingWasUnwritable(t *testing.T) {
 	require.ErrorAs(t, err, &empty)
 	assert.True(t, empty.IncompleteOutput())
 	assert.Equal(t, 2, empty.Unwritable)
-	assert.EqualError(t, err, "hdf-to-gitlab-test: no finding was written, but 2 failed finding(s) could not be: "+
+	assert.EqualError(t, err, "hdf-to-gitlab-test: no finding was written, but 2 failed finding(s) that no override "+
+		"leaves out could not be written: "+
 		"the report is empty, which does not mean they are fixed")
 	var report map[string]any
 	require.NoError(t, json.Unmarshal(out, &report))

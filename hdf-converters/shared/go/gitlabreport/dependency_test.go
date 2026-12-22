@@ -72,7 +72,7 @@ func TestDependencyScanning_SkippedByReason(t *testing.T) {
 
 	_ = exportEmpty(t, DependencyScanning, testhdf.Results(reqs...), Options{})
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 5 failed finding(s) not written: 1 with a location that is not a file, "+
-		"1 with a package with no name or version, 2 with a package with no sourceTree location, 1 with no affected package\n", logged.String())
+		"1 with a package with no name or version, 2 with a package with no sourceTree location, 1 with no affected package (as with a license finding)\n", logged.String())
 }
 
 // A package listed twice at one manifest is written once; an absolute path not

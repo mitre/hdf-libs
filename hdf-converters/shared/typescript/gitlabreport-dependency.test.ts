@@ -92,7 +92,7 @@ describe('dependency scanning from package locations', () => {
     expect(e).toBeInstanceOf(EmptyReportError);
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 5 failed finding(s) not written: 1 with a location that is not a file, ' +
-        '1 with a package with no name or version, 2 with a package with no sourceTree location, 1 with no affected package'
+        '1 with a package with no name or version, 2 with a package with no sourceTree location, 1 with no affected package (as with a license finding)'
     );
   });
 

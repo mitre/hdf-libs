@@ -49,7 +49,7 @@ export const SKIP_NO_SOURCE_TREE_LOCATION = 'a package with no sourceTree locati
 export const SKIP_NO_IMAGE = 'no containerImage component';
 export const SKIP_AMBIGUOUS_IMAGE = 'no one containerImage component for its baseline';
 export const SKIP_NO_OPERATING_SYSTEM = 'an image with no osName or osVersion';
-export const SKIP_NO_PACKAGE = 'no affected package';
+export const SKIP_NO_PACKAGE = 'no affected package (as with a license finding)';
 export const SKIP_NO_PACKAGE_VERSION = 'a package with no name or version';
 
 /** RFC 3986 §3.1's scheme, 2+ characters so a Windows drive letter stays a path. */
@@ -93,8 +93,8 @@ export class EmptyReportError extends Error {
     readonly unwritable: number,
     readonly output: string
   ) {
-    super(`${converter}: no finding was written, but ${unwritable} failed finding(s) could not be: `
-      + 'the report is empty, which does not mean they are fixed');
+    super(`${converter}: no finding was written, but ${unwritable} failed finding(s) that no override `
+      + 'leaves out could not be written: the report is empty, which does not mean they are fixed');
     this.name = 'EmptyReportError';
   }
 }

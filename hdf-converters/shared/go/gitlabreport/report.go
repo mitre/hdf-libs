@@ -56,7 +56,7 @@ const (
 	SkipNoImage           = "no containerImage component"
 	SkipAmbiguousImage    = "no one containerImage component for its baseline"
 	SkipNoOperatingSystem = "an image with no osName or osVersion"
-	SkipNoPackage         = "no affected package"
+	SkipNoPackage         = "no affected package (as with a license finding)"
 	SkipNoPackageVersion  = "a package with no name or version"
 )
 
@@ -134,8 +134,9 @@ type EmptyReportError struct {
 }
 
 func (e *EmptyReportError) Error() string {
-	return fmt.Sprintf("%s: no finding was written, but %d failed finding(s) could not be: "+
-		"the report is empty, which does not mean they are fixed", e.Converter, e.Unwritable)
+	return fmt.Sprintf("%s: no finding was written, but %d failed finding(s) that no override "+
+		"leaves out could not be written: the report is empty, which does not mean they are fixed",
+		e.Converter, e.Unwritable)
 }
 
 // IncompleteOutput marks the output that comes with this error as written.

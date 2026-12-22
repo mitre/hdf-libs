@@ -244,7 +244,7 @@ func TestOverrides_ClearedWithNoFindingCountsNoOverride(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{SkipNoPackage: 1}, built.Skipped)
 	_ = export(t, DependencyScanning, doc, Options{})
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no affected package\n", logged.String())
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no affected package (as with a license finding)\n", logged.String())
 }
 
 func TestOverrides_FalsePositiveWithNoReasonStillDescribed(t *testing.T) {
@@ -506,7 +506,7 @@ func TestDependencyScanning_NeverFromSourceLocation(t *testing.T) {
 	))
 	report := exportEmpty(t, DependencyScanning, testhdf.Results(trivy, failed("R"), testhdf.Req("NOFILE", testhdf.Status(hdf.Failed))), Options{})
 	assert.Empty(t, vulns(t, report))
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package\n", logged.String())
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package (as with a license finding)\n", logged.String())
 }
 
 func TestDependencyScanning_DependencyFilesOnlyAt1507(t *testing.T) {

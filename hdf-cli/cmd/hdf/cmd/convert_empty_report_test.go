@@ -31,7 +31,7 @@ func TestConvert_EmptyGitLabReportIsWrittenAndExitsPartial(t *testing.T) {
 			code, report := ExitStatus(err)
 			assert.Equal(t, exitPartial, code)
 			assert.True(t, report, "the reason is printed")
-			assert.ErrorContains(t, err, "hdf-to-"+target+": no finding was written, but 1 failed finding(s) could not be")
+			assert.ErrorContains(t, err, "hdf-to-"+target+": no finding was written, but 1 failed finding(s) that no override leaves out could not be written")
 
 			written, readErr := os.ReadFile(filepath.Clean(output))
 			require.NoError(t, readErr, "the report is written all the same")

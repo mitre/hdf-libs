@@ -158,7 +158,7 @@ describe('what is written', () => {
       tags: { 'sarif-results': [{ location: { ref: 'package-lock.json' } }, { location: { ref: 'yarn.lock' } }] },
     });
     const ds = await buildReport(JSON.stringify(results_(twoPlaces)), 'dependency_scanning', CONVERTER, '', {}, ds1507);
-    expect(ds.skipped).toEqual({ 'no affected package': 1 });
+    expect(ds.skipped).toEqual({ 'no affected package (as with a license finding)': 1 });
   });
 
   it('writes only requirements whose effective status is failed', async () => {
@@ -218,9 +218,9 @@ describe('what is written', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const waived = results(overridden('WAIVED', 'waiver', 'passed', 'accepted'));
     const built = await buildReport(JSON.stringify(waived), 'dependency_scanning', CONVERTER, '', {}, ds1507);
-    expect(built.skipped).toEqual({ 'no affected package': 1 });
+    expect(built.skipped).toEqual({ 'no affected package (as with a license finding)': 1 });
     await vulns('dependency_scanning', waived);
-    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no affected package');
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no affected package (as with a license finding)');
   });
 
   it('describes a false positive with no reason', async () => {
@@ -484,7 +484,7 @@ describe('dependency scanning', () => {
     });
     expect((await emptyExported('dependency_scanning', results(trivy, failed('R'), req('NOFILE', { status: 'failed' })))).vulnerabilities).toEqual([]);
     expect(warn).toHaveBeenCalledWith(
-      'WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package'
+      'WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 1 with a package with no sourceTree location, 2 with no affected package (as with a license finding)'
     );
   });
 
