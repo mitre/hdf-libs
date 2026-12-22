@@ -3,7 +3,7 @@ module github.com/mitre/hdf-libs/hdf-fixtures/v3
 go 1.27.5
 
 require (
-	github.com/mitre/hdf-libs/hdf-validators/go/v3 v3.9.0
+	github.com/mitre/hdf-libs/hdf-validators/go/v3 v3.9.1-next.51179455664.1
 	github.com/stretchr/testify v1.12.1
 )
 
