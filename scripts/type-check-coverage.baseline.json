@@ -1,0 +1,54 @@
+{
+  "_comment": "Test files each package's own type-check script never loads, as tsc --listFilesOnly reports its program. A file outside the program is unchecked: vitest strips types, so nothing else looks at it. This is a ratchet \u2014 the guard fails when a count rises AND when it falls, so a package that gets wired records the gain and cannot lose it. Lowering a row means wiring that package's tsconfig.test.json into its type-check script and clearing the errors that surfaces.",
+  "recorded": "2026-12-18",
+  "packages": {
+    "hdf-converters": {
+      "uncoveredTestFiles": 255,
+      "testFiles": 255
+    },
+    "hdf-diff": {
+      "uncoveredTestFiles": 42,
+      "testFiles": 42
+    },
+    "hdf-engine": {
+      "uncoveredTestFiles": 12,
+      "testFiles": 12
+    },
+    "hdf-extension-graph": {
+      "uncoveredTestFiles": 0,
+      "testFiles": 5
+    },
+    "hdf-fixtures": {
+      "uncoveredTestFiles": 0,
+      "testFiles": 0
+    },
+    "hdf-generators": {
+      "uncoveredTestFiles": 11,
+      "testFiles": 11
+    },
+    "hdf-mappings": {
+      "uncoveredTestFiles": 0,
+      "testFiles": 18
+    },
+    "hdf-openapi": {
+      "uncoveredTestFiles": 0,
+      "testFiles": 7
+    },
+    "hdf-parsers": {
+      "uncoveredTestFiles": 8,
+      "testFiles": 8
+    },
+    "hdf-schema": {
+      "uncoveredTestFiles": 23,
+      "testFiles": 23
+    },
+    "hdf-utilities": {
+      "uncoveredTestFiles": 0,
+      "testFiles": 18
+    },
+    "hdf-validators": {
+      "uncoveredTestFiles": 0,
+      "testFiles": 9
+    }
+  }
+}
