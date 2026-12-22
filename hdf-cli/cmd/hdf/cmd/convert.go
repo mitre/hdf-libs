@@ -73,7 +73,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
 	cmd.Flags().Bool("trust-report-overrides", false, "With --from gitlab, keep the overrides (statusOverrides, disposition, effectiveStatus, effectiveImpact) of a requirement carried in details[\"hdf\"], which are otherwise dropped because a report is untrusted; for a pipeline that reads back its own reports")
 	cmd.Flags().Bool("gitlab-hdf-details", false, "With --to gitlab-sast, gitlab-dependency-scanning or gitlab-container-scanning, carry each requirement in details[\"hdf\"] on its first finding, so the report converts back to the same HDF; GitLab shows it on the vulnerability page")
-	cmd.Flags().String(convertProjectRootFlag, "", "With --to gitlab-sast or gitlab-codequality, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / and named in a warning (default: $CI_PROJECT_DIR when set)")
+	cmd.Flags().String(convertProjectRootFlag, "", "With --to gitlab-sast, gitlab-codequality or gitlab-dependency-scanning, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / and named in a warning (default: $CI_PROJECT_DIR when set)")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
 
@@ -190,9 +190,10 @@ func applyHDFDetails(cmd *cobra.Command, converter Converter, toFormat string) e
 	return nil
 }
 
-// applyProjectRoot hands --project-root, else $CI_PROJECT_DIR, to the GitLab SAST
-// and Code Quality exporters, always, so an earlier conversion's root does not
-// carry over. Only the flag, not the environment, is a mistake for another target.
+// applyProjectRoot hands --project-root, else $CI_PROJECT_DIR, to the GitLab
+// SAST, Code Quality and Dependency Scanning exporters, always, so an earlier
+// conversion's root does not carry over. Only the flag, not the environment, is
+// a mistake for another target.
 func applyProjectRoot(cmd *cobra.Command, converter Converter, toFormat string) error {
 	root, _ := cmd.Flags().GetString(convertProjectRootFlag)
 	setter, ok := converter.(ProjectRootSetter)
@@ -271,17 +272,27 @@ Use format@version to specify a format version:
 GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning,
 --to gitlab-container-scanning; add @15.0.7, @15.1.4 or @15.2.5 for the schema
 version, 15.0.7 by default):
-  --to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a
-  GitLab Dependency Scanning report, because nothing else in HDF names the manifest
-  a package came from. Other findings are counted in a warning, not written.
+  --to gitlab-dependency-scanning writes one finding per affected package with a
+  name and version and per sourceTree location of it, its manifest in the repository.
+  A path inside an image (a containerImage location) is never a manifest. A finding
+  with no affected package, a package with no name or version, a package with no
+  sourceTree location, or a location with no file or that is not a file is counted
+  in a warning, not written. A finding gitlab-to-hdf read from a Dependency Scanning
+  report keeps its location.
   --to gitlab-container-scanning writes one finding per affected package with a
   version, on the document's containerImage component (with several, the one whose
   baselineRefs names the baseline) and its osName:osVersion. A finding with no
   image or no one image for its baseline, no operating system, no affected package,
   or a package with no version is counted in a warning, not written.
-  --to gitlab-sast and --to gitlab-codequality write each location as a path from
-  the repository root, which is all GitLab can link: --project-root (default
-  $CI_PROJECT_DIR) is the checkout an absolute path or file: URI is made relative to.
+  --to gitlab-sast, --to gitlab-codequality and --to gitlab-dependency-scanning
+  write each location as a path from the repository root, which is all GitLab can
+  link: --project-root (default $CI_PROJECT_DIR) is the checkout an absolute path or
+  file: URI is made relative to.
+  A document from the GitLab Vulnerability Report records each baseline's report
+  type, and each target writes only the baselines of its own type unless
+  --baseline names one. When nothing is written but failed findings could not be,
+  the report is still written and the command exits 3: GitLab would read the empty
+  report as clean.
   --from gitlab drops the overrides (waivers, false positives and the like) of a
   requirement a report carries in details["hdf"], because anyone can edit a report;
   --trust-report-overrides keeps them, for a pipeline reading back its own reports.
@@ -494,7 +505,8 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 
 	// Run conversion with version handling
 	output, err := runVersionedConvert(converter, data, fromVersion, toVersion, inputPath)
-	if err != nil {
+	partial := partialOutput(err)
+	if err != nil && partial == nil {
 		return err
 	}
 
@@ -502,19 +514,39 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 	if err != nil {
 		return err
 	}
-
-	// Write output (with schema validation if target is HDF and --no-validate not set)
-	if strings.EqualFold(toFormat, "hdf") {
-		output, err = stampConvertOutput(output)
-		if err != nil {
-			return err
-		}
-		if w := outputSizeWarning(len(output)); w != "" {
-			fmt.Fprintln(os.Stderr, "Warning: "+w)
-		}
-		return writeValidatedHDFOutput(cmd, output, outputPath)
+	if err := writeConversion(cmd, output, outputPath, toFormat); err != nil {
+		return err
 	}
-	return writeConvertOutput(output, outputPath)
+	if partial != nil {
+		return partial
+	}
+	return nil
+}
+
+// writeConversion writes output, schema-validated when the target is HDF and
+// --no-validate is not set.
+func writeConversion(cmd *cobra.Command, output []byte, outputPath, toFormat string) error {
+	if !strings.EqualFold(toFormat, "hdf") {
+		return writeConvertOutput(output, outputPath)
+	}
+	output, err := stampConvertOutput(output)
+	if err != nil {
+		return err
+	}
+	if w := outputSizeWarning(len(output)); w != "" {
+		fmt.Fprintln(os.Stderr, "Warning: "+w)
+	}
+	return writeValidatedHDFOutput(cmd, output, outputPath)
+}
+
+// partialOutput is the exit the command ends with after writing output that came
+// with an IncompleteOutput error, or nil for any other error.
+func partialOutput(err error) *exitCodeError {
+	var incomplete convreg.IncompleteOutput
+	if !errors.As(err, &incomplete) {
+		return nil
+	}
+	return &exitCodeError{code: exitPartial, message: incomplete.Error(), report: true}
 }
 
 // normalizeHDFVersion maps an hdf@ version onto the schema that exists for it,
@@ -754,9 +786,10 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		ovs.SetOutputVersion(toVersion)
 	}
 
-	// Convert
+	// Convert. Output that comes with an IncompleteOutput error is still written.
 	output, err := converter.Convert(data)
-	if err != nil {
+	incomplete := err
+	if err != nil && (partialOutput(err) == nil || output == nil) {
 		return nil, fmt.Errorf("conversion failed: %w", err)
 	}
 	printDebug("Conversion produced %d bytes", len(output))
@@ -780,7 +813,7 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		}
 	}
 
-	return output, nil
+	return output, incomplete
 }
 
 // autoDetectFormat runs fingerprint detection on the input and returns the

@@ -7,6 +7,8 @@ import {
   Ecosystem,
   type EvaluatedBaseline,
   type EvaluatedRequirement,
+  type PackageLocation,
+  PackageLocationContext,
   type Reference,
   ResultStatus,
   type SourceLocation,
@@ -37,6 +39,7 @@ import {convertAsffToHdf} from '../../asff-to-hdf/typescript/converter.js';
 import {convertGitlabToHdf} from '../../gitlab-to-hdf/typescript/converter.js';
 
 const BASELINE_NAME = 'Trivy Scan';
+const CONTAINER_IMAGE_ARTIFACT = 'container_image';
 const STATIC_CCI = nistToCci(DEFAULT_STATIC_ANALYSIS_NIST_TAGS);
 const CWE_ID_PATTERN = /^CWE-[1-9]\d*$/;
 
@@ -177,7 +180,7 @@ async function convertNative(input: string, converterVersion: string): Promise<s
 
   const requirements: EvaluatedRequirement[] = [];
   for (const res of report.Results ?? []) {
-    for (const v of res.Vulnerabilities ?? []) requirements.push(convertVuln(v, res, startTime));
+    for (const v of res.Vulnerabilities ?? []) requirements.push(convertVuln(v, res, report.ArtifactType, startTime));
     for (const m of res.Misconfigurations ?? []) requirements.push(convertMisconf(m, res, startTime));
     for (const s of res.Secrets ?? []) requirements.push(convertSecret(s, res, startTime));
     for (const l of res.Licenses ?? []) requirements.push(convertLicense(l, res, startTime));
@@ -208,7 +211,7 @@ async function convertNative(input: string, converterVersion: string): Promise<s
   });
 }
 
-function convertVuln(v: TrivyVuln, res: TrivyResult, startTime: Date): EvaluatedRequirement {
+function convertVuln(v: TrivyVuln, res: TrivyResult, artifactType: string | undefined, startTime: Date): EvaluatedRequirement {
   const descriptions: Description[] = [
     {label: 'default', data: firstNonEmpty(v.Description ?? '', v.Title ?? '', v.VulnerabilityID ?? '')},
   ];
@@ -245,7 +248,11 @@ function convertVuln(v: TrivyVuln, res: TrivyResult, startTime: Date): Evaluated
     ],
   };
   const ap = buildTrivyAffectedPackage(v);
-  if (ap) req.affectedPackages = [ap];
+  if (ap) {
+    const locations = trivyPackageLocations(v.PkgPath, artifactType);
+    if (locations) ap.locations = locations;
+    req.affectedPackages = [ap];
+  }
   if (v.PkgPath) req.sourceLocation = {ref: v.PkgPath};
   return req;
 }
@@ -345,7 +352,7 @@ function convertLicense(l: TrivyLicense, res: TrivyResult, startTime: Date): Eva
 
 function buildComponent(report: TrivyReport): Component | undefined {
   if (!report.ArtifactName) return undefined;
-  if (report.ArtifactType !== 'container_image') {
+  if (report.ArtifactType !== CONTAINER_IMAGE_ARTIFACT) {
     return {name: report.ArtifactName, type: TargetType.Artifact};
   }
   const c: Component = {name: report.ArtifactName, type: TargetType.ContainerImage};
@@ -406,6 +413,18 @@ function buildCvssEntries(m?: Record<string, TrivyCvss>): Cvss[] | undefined {
     }
   }
   return entries.length > 0 ? entries : undefined;
+}
+
+/**
+ * Carries PkgPath as a path inside the image. Only an image scan says that; a
+ * filesystem or repository scan's PkgPath is not carried.
+ */
+export function trivyPackageLocations(
+  pkgPath: string | undefined,
+  artifactType: string | undefined,
+): PackageLocation[] | undefined {
+  if (!pkgPath || artifactType !== CONTAINER_IMAGE_ARTIFACT) return undefined;
+  return [{path: pkgPath, context: PackageLocationContext.ContainerImage}];
 }
 
 // Returns undefined when the identifiers don't satisfy the schema's anyOf —

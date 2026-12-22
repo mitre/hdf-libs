@@ -15,6 +15,7 @@ import {
   getStr,
   governingOverrideOf,
   impactOverrideInForce,
+  hasOwnLocation,
   resultLocation,
   setIf,
   statusOf,
@@ -42,13 +43,13 @@ const DEPENDENCY_FILES_VERSION = '15.0.7';
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
 export const SKIP_NOT_A_FILE = 'a location that is not a file';
-/** A Dependency Scanning finding with no GitLab record to name its manifest. */
-export const SKIP_NOT_GITLAB_ORIGIN = 'no GitLab Dependency Scanning record';
+/** A Dependency Scanning package with no sourceTree location to name as its manifest. */
+export const SKIP_NO_SOURCE_TREE_LOCATION = 'a package with no sourceTree location';
 /** Container Scanning: no image, operating system or package; never a placeholder. */
 export const SKIP_NO_IMAGE = 'no containerImage component';
 export const SKIP_AMBIGUOUS_IMAGE = 'no one containerImage component for its baseline';
 export const SKIP_NO_OPERATING_SYSTEM = 'an image with no osName or osVersion';
-export const SKIP_NO_PACKAGE = 'no affected package';
+export const SKIP_NO_PACKAGE = 'no affected package (as with a license finding)';
 export const SKIP_NO_PACKAGE_VERSION = 'a package with no name or version';
 
 /** RFC 3986 §3.1's scheme, 2+ characters so a Windows drive letter stays a path. */
@@ -75,6 +76,42 @@ export interface Report {
   skipped: Record<string, number>;
   /** SAST findings written as repo-relative: an absolute path outside the root. */
   rerooted: number;
+  /** Failed results not written again at their requirement's location (ADR-0027 §2). */
+  unlocated: number;
+  /** Skipped findings of requirements no override cleared. */
+  unwritable: number;
+}
+
+/**
+ * Thrown with a report that holds no finding although failed findings could not
+ * be written: in GitLab an empty report reads as clean. output is the report,
+ * valid and meant to be written. Mirrors Go's EmptyReportError.
+ */
+export class EmptyReportError extends Error {
+  constructor(
+    readonly converter: string,
+    readonly unwritable: number,
+    readonly output: string
+  ) {
+    super(`${converter}: no finding was written, but ${unwritable} failed finding(s) that no override `
+      + 'leaves out could not be written: the report is empty, which does not mean they are fixed');
+    this.name = 'EmptyReportError';
+  }
+}
+
+/** The encoded report, or an EmptyReportError carrying it. Mirrors Go's emptyReport. */
+function emptyChecked(converterName: string, output: string, written: number, unwritable: number): string {
+  if (written === 0 && unwritable > 0) throw new EmptyReportError(converterName, unwritable, output);
+  return output;
+}
+
+/** Whether a requirement's findings are open: uncleared, or a falsePositive's. */
+function isOpen(cleared: string): boolean {
+  return cleared === '' || cleared === FALSE_POSITIVE;
+}
+
+function total(counts: Record<string, number>): number {
+  return Object.values(counts).reduce((n, v) => n + v, 0);
 }
 
 /** Vendored schemas by version. */
@@ -104,7 +141,9 @@ export async function exportReport(
   }
   warnSkipped(converterName, report.skipped);
   warnRerooted(converterName, report.rerooted, options.projectRoot ?? '');
-  return `${stringifyDocument(canonicalize(report.document))}\n`;
+  warnUnlocated(converterName, report.unlocated);
+  const written = (asArr(report.document.vulnerabilities) ?? []).length;
+  return emptyChecked(converterName, `${stringifyDocument(canonicalize(report.document))}\n`, written, report.unwritable);
 }
 
 function warnSkipped(converterName: string, skipped: Record<string, number>): void {
@@ -126,6 +165,14 @@ function warnRerooted(converterName: string, n: number, projectRoot: string): vo
   );
 }
 
+/** Counts the failed results with no location of their own written once. Mirrors Go. */
+function warnUnlocated(converterName: string, n: number): void {
+  if (n === 0) return;
+  emitConverterWarning(
+    `${converterName}: ${n} failed result(s) carry no location of their own and were not written again at their requirement's location`
+  );
+}
+
 function versionOf(options: Options): string {
   return options.version || DEFAULT_VERSION;
 }
@@ -141,7 +188,7 @@ export async function buildReport(
 ): Promise<Report> {
   const version = versionOf(options);
   const vectors = schemaVectors(schema, converterName, version);
-  const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '');
+  const { doc, selected, considered } = selection(input, converterName, options.baseline ?? '', kind);
   const t: Target = {
     kind,
     vectors,
@@ -156,11 +203,15 @@ export async function buildReport(
     considered.map((c) => findings(c.req, c.baseline, t).then((f) => ({ req: c.req, cleared: c.cleared, ...f })))
   );
   let rerooted = 0;
+  let unwritable = 0;
+  let unlocated = 0;
   const keys = new FixKeys();
-  for (const { req, cleared, found, skips, moved } of perRequirement) {
+  for (const { req, cleared, found, skips, moved, shared } of perRequirement) {
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
+    if (isOpen(cleared)) unwritable += total(skips);
     if (!written(req, cleared, found, skipped)) continue;
     rerooted += moved;
+    unlocated += shared;
     keys.add(req, found, t);
     if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
     vulnerabilities.push(...found);
@@ -172,7 +223,7 @@ export async function buildReport(
   }
   const remediations = restoredRemediations(doc, keys, t.ownRecords);
   if (remediations) document.remediations = remediations;
-  return { document, skipped, rerooted };
+  return { document, skipped, rerooted, unlocated, unwritable };
 }
 
 /**
@@ -291,9 +342,14 @@ interface ConsideredRequirement {
 }
 
 /** The document, chosen baselines and requirements to consider. Mirrors Go. */
-function selection(input: string, converterName: string, want: string): { doc: Obj; selected: Obj[]; considered: ConsideredRequirement[] } {
+function selection(
+  input: string,
+  converterName: string,
+  want: string,
+  kind: Kind | ''
+): { doc: Obj; selected: Obj[]; considered: ConsideredRequirement[] } {
   const { doc, items } = requireHdfResults(input, converterName);
-  const selected = selectBaselines(items, want, converterName);
+  const selected = selectBaselines(items, want, converterName, kind);
   const considered: ConsideredRequirement[] = [];
   for (const baseline of selected) {
     for (const raw of asArr(baseline.requirements) ?? []) {
@@ -321,20 +377,43 @@ function gitlabRecord(req: Obj): string {
   return '';
 }
 
-function selectBaselines(baselines: unknown[], want: string, converterName: string): Obj[] {
+/**
+ * The baseline named want, else every baseline except those recorded as another
+ * GitLab report type than kind; kind '' keeps them all. Mirrors Go.
+ */
+function selectBaselines(baselines: unknown[], want: string, converterName: string, kind: Kind | ''): Obj[] {
   const selected: Obj[] = [];
   const names: string[] = [];
+  const otherTypes: string[] = [];
   for (const raw of baselines) {
     const b = asMap(raw);
     if (!b) continue;
     const name = getStr(b, 'name');
     names.push(name);
-    if (want === '' || name === want) selected.push(b);
+    if (want !== '') {
+      if (name === want) selected.push(b);
+    } else if (kind !== '' && !ofReportType(b, kind)) {
+      otherTypes.push(name);
+    } else {
+      selected.push(b);
+    }
   }
   if (want !== '' && selected.length === 0) {
     throw new Error(`${converterName}: no baseline named "${want}"; the document has: ${names.join(', ')}`);
   }
+  if (otherTypes.length > 0) {
+    emitConverterWarning(`${converterName}: ${otherTypes.length} baseline(s) of other GitLab report types left out: ${otherTypes.join(', ')}`);
+  }
   return selected;
+}
+
+/**
+ * Whether baseline b may hold findings of kind: it records no GitLab report type,
+ * or records kind's, which GitLab's API spells in upper case. Mirrors Go.
+ */
+function ofReportType(b: Obj, kind: Kind): boolean {
+  const recorded = getStr(asMap(asMap(asMap(b.extensions)?.passthrough)?.gitlab), 'reportType');
+  return recorded === '' || recorded.toLowerCase() === kind;
 }
 
 /** What one report's findings are built against. Mirrors Go's target. */
@@ -348,15 +427,22 @@ interface Target {
   images: Obj[];
 }
 
-/** One failed requirement's vulnerabilities, and each location not written, by reason. */
-async function findings(req: Obj, baseline: string, t: Target): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number }> {
+/**
+ * One failed requirement's vulnerabilities, each location not written by reason,
+ * the paths rerooted, and the failed results that shared the requirement's location.
+ */
+async function findings(
+  req: Obj,
+  baseline: string,
+  t: Target
+): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number; shared: number }> {
   const origin = t.ownRecords ? originVulnerability(req, t.kind) : undefined;
-  if (origin) return { found: [await fromOrigin(req, origin, t.vectors)], skips: {}, moved: 0 };
-  if (t.kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 }, moved: 0 };
-  if (t.kind === CONTAINER_SCANNING) return { ...(await containerFindings(req, baseline, t)), moved: 0 };
-  const { places, skips, rerooted } = sastPlaces(req, t.refsAreFiles, t.root);
+  if (origin) return { found: [await fromOrigin(req, origin, t.vectors)], skips: {}, moved: 0, shared: 0 };
+  if (t.kind === 'dependency_scanning') return { ...(await dependencyFindings(req, baseline, t)), shared: 0 };
+  if (t.kind === CONTAINER_SCANNING) return { ...(await containerFindings(req, baseline, t)), moved: 0, shared: 0 };
+  const { places, skips, rerooted, unlocated } = sastPlaces(req, t.refsAreFiles, t.root);
   const found = await Promise.all(places.map((loc) => vulnerability(req, idName(baseline, req, loc, ''), sastLocation(loc), undefined, t.vectors)));
-  return { found, skips, moved: rerooted };
+  return { found, skips, moved: rerooted, shared: unlocated };
 }
 
 /** The container image a Container Scanning finding names. */
@@ -408,11 +494,16 @@ function containerLocation(img: Image, p: Pkg): Obj {
 }
 
 /** The requirement's locations as linkable repository paths, no repeats. Mirrors Go. */
-function sastPlaces(req: Obj, refsAreFiles: boolean, root: string): { places: Location[]; skips: Record<string, number>; rerooted: number } {
+function sastPlaces(
+  req: Obj,
+  refsAreFiles: boolean,
+  root: string
+): { places: Location[]; skips: Record<string, number>; rerooted: number; unlocated: number } {
   const places: Location[] = [];
   const skips: Record<string, number> = {};
   let rerooted = 0;
-  for (const loc of locations(req)) {
+  const { locations: all, unlocated } = locations(req);
+  for (const loc of all) {
     for (const ref of splitPaths(loc.file)) {
       const r = repoFile(ref, refsAreFiles, root);
       if ('reason' in r) {
@@ -425,7 +516,7 @@ function sastPlaces(req: Obj, refsAreFiles: boolean, root: string): { places: Lo
       if (r.moved) rerooted++;
     }
   }
-  return { places, skips, rerooted };
+  return { places, skips, rerooted, unlocated };
 }
 
 /** The paths a ref joins with newlines (Veracode), or the ref. Mirrors Go. */
@@ -525,22 +616,95 @@ interface Pkg {
 /** Operating-system purl types, named without the distribution namespace. Mirrors Go. */
 const OS_PURL_TYPES = new Set(['apk', 'deb', 'rpm']);
 
+/** The requirement's affectedPackages entries. Mirrors Go's packageMaps. */
+function packageMaps(req: Obj): Obj[] {
+  return (asArr(req.affectedPackages) ?? []).map(asMap).filter((p): p is Obj => p !== undefined);
+}
+
 /** The affectedPackages GitLab can name. Mirrors Go's packages. */
 export function packages(req: Obj): Pkg[] {
-  const out: Pkg[] = [];
-  for (const raw of asArr(req.affectedPackages) ?? []) {
-    const p = asMap(raw);
-    if (!p) continue;
-    let name = getStr(p, 'name');
-    let version = getStr(p, 'version');
-    const parsed = parsePurl(getStr(p, 'purl'));
-    if (parsed) {
-      name = purlName(parsed);
-      if (parsed.version !== null) version = parsed.version;
-    }
-    if (name !== '' && version !== '') out.push({ name, version });
+  return packageMaps(req)
+    .map(namedPackage)
+    .filter((p): p is Pkg => p !== undefined);
+}
+
+/** A package as GitLab names it, or undefined without a name and version. Mirrors Go. */
+function namedPackage(p: Obj): Pkg | undefined {
+  let name = getStr(p, 'name');
+  let version = getStr(p, 'version');
+  const parsed = parsePurl(getStr(p, 'purl'));
+  if (parsed) {
+    name = purlName(parsed);
+    if (parsed.version !== null) version = parsed.version;
   }
-  return out;
+  return name !== '' && version !== '' ? { name, version } : undefined;
+}
+
+/** A package's sourceTree location paths, its manifests (ADR-0027 §2). Mirrors Go. */
+function sourceTreePaths(p: Obj): string[] {
+  return (asArr(p.locations) ?? [])
+    .map(asMap)
+    .filter((loc): loc is Obj => getStr(loc, 'context') === 'sourceTree')
+    .map((loc) => getStr(loc, 'path'));
+}
+
+/**
+ * One finding per package GitLab can name and per sourceTree location of it,
+ * written as a repository path by SAST's rule. Mirrors Go's dependencyFindings.
+ */
+async function dependencyFindings(
+  req: Obj,
+  baseline: string,
+  t: Target
+): Promise<{ found: Obj[]; skips: Record<string, number>; moved: number }> {
+  const list = packageMaps(req);
+  if (list.length === 0) return { found: [], skips: { [SKIP_NO_PACKAGE]: 1 }, moved: 0 };
+  const skips: Record<string, number> = {};
+  const count = (reason: string): void => {
+    skips[reason] = (skips[reason] ?? 0) + 1;
+  };
+  const pending: Array<{ name: string; file: string; p: Pkg }> = [];
+  let moved = 0;
+  for (const raw of list) {
+    const p = namedPackage(raw);
+    const paths = sourceTreePaths(raw);
+    if (!p) count(SKIP_NO_PACKAGE_VERSION);
+    else if (paths.length === 0) count(SKIP_NO_SOURCE_TREE_LOCATION);
+    else moved += manifestPlaces(req, baseline, t, p, paths, pending, count);
+  }
+  const found = await Promise.all(
+    pending.map(({ name, file, p }) => vulnerability(req, name, dependencyLocation(file, p), undefined, t.vectors))
+  );
+  return { found, skips, moved };
+}
+
+/** Adds p at each path, once per id; returns how many were written repo-relative. */
+function manifestPlaces(
+  req: Obj,
+  baseline: string,
+  t: Target,
+  p: Pkg,
+  paths: string[],
+  pending: Array<{ name: string; file: string; p: Pkg }>,
+  count: (reason: string) => void
+): number {
+  let moved = 0;
+  for (const ref of paths.flatMap(splitPaths)) {
+    const r = repoFile(ref, t.refsAreFiles, t.root);
+    if ('reason' in r) {
+      count(r.reason);
+      continue;
+    }
+    const name = idName(baseline, req, { file: r.file, start: 0, end: 0 }, '', p);
+    if (pending.some((w) => w.name === name)) continue;
+    pending.push({ name, file: r.file, p });
+    if (r.moved) moved++;
+  }
+  return moved;
+}
+
+function dependencyLocation(file: string, p: Pkg): Obj {
+  return { file, dependency: { package: { name: p.name }, version: p.version } };
 }
 
 /** The purl's name, after its namespace unless an operating-system type. Mirrors Go. */
@@ -561,34 +725,53 @@ interface Place extends Location {
 
 const sameLocation = (a: Location, b: Location): boolean => a.file === b.file && a.start === b.start && a.end === b.end;
 
-/** Where the requirement failed, with messages, no repeats. Mirrors Go's places. */
-function places(req: Obj): Place[] {
+/**
+ * Where the requirement failed, with messages, no repeats. With several failed
+ * results, those with no location of their own share the requirement's once
+ * (ADR-0027 §2); `unlocated` counts the rest. Mirrors Go's places.
+ */
+function places(req: Obj): { places: Place[]; unlocated: number } {
   const results = asArr(req.results) ?? [];
   const ordinals: number[] = [];
   results.forEach((raw, i) => {
     if (getStr(asMap(raw), 'status') === 'failed') ordinals.push(i);
   });
   const out: Place[] = [];
+  let unlocated = 0;
+  let sharing = false;
   for (const ordinal of ordinals) {
-    const { source, region } = resultLocation(req, ordinal);
-    const p: Place = {
-      file: getStr(source, 'ref'),
-      start: typeof region.startLine === 'number' ? region.startLine : 0,
-      end: typeof region.endLine === 'number' ? region.endLine : 0,
-      message: ordinal >= 0 ? getStr(asMap(results[ordinal]), 'message') : '',
-    };
+    if (ordinals.length > 1 && !hasOwnLocation(req, ordinal)) {
+      if (sharing) {
+        unlocated++;
+        continue;
+      }
+      sharing = true;
+    }
+    const p = placeOf(req, ordinal, getStr(asMap(results[ordinal]), 'message'));
     if (!out.some((o) => sameLocation(o, p) && o.message === p.message)) out.push(p);
   }
-  return out;
+  return { places: out, unlocated };
+}
+
+/** The result at `ordinal`'s location, with its message. Mirrors Go's placeOf. */
+function placeOf(req: Obj, ordinal: number, message: string): Place {
+  const { source, region } = resultLocation(req, ordinal);
+  return {
+    file: getStr(source, 'ref'),
+    start: typeof region.startLine === 'number' ? region.startLine : 0,
+    end: typeof region.endLine === 'number' ? region.endLine : 0,
+    message,
+  };
 }
 
 /** The requirement's places without messages, no repeats. Mirrors Go's locations. */
-function locations(req: Obj): Location[] {
+function locations(req: Obj): { locations: Location[]; unlocated: number } {
   const out: Location[] = [];
-  for (const { file, start, end } of places(req)) {
+  const { places: all, unlocated } = places(req);
+  for (const { file, start, end } of all) {
     if (!out.some((o) => sameLocation(o, { file, start, end }))) out.push({ file, start, end });
   }
-  return out;
+  return { locations: out, unlocated };
 }
 
 function sastLocation(loc: Location): Obj {
@@ -924,6 +1107,10 @@ export interface CodeQualityReport {
   skipped: Record<string, number>;
   /** Issues whose absolute path was written as repo-relative. */
   rerooted: number;
+  /** Skipped places of requirements no override cleared. */
+  unwritable: number;
+  /** Failed results not written again at their requirement's location (ADR-0027 §2). */
+  unlocated: number;
 }
 
 /**
@@ -944,14 +1131,15 @@ export async function exportCodeQuality(input: string, converterName: string, op
   }
   warnSkipped(converterName, report.skipped);
   warnRerooted(converterName, report.rerooted, options.projectRoot ?? '');
-  return `${stringifyDocument(canonicalize(report.issues))}\n`;
+  warnUnlocated(converterName, report.unlocated);
+  return emptyChecked(converterName, `${stringifyDocument(canonicalize(report.issues))}\n`, report.issues.length, report.unwritable);
 }
 
 /** Assembles a Code Quality report, unchecked. Mirrors Go's BuildCodeQuality. */
 export async function buildCodeQuality(input: string, converterName: string, options: Options): Promise<CodeQualityReport> {
-  const { doc, considered } = selection(input, converterName, options.baseline ?? '');
+  const { doc, considered } = selection(input, converterName, options.baseline ?? '', '');
   const kind = recordKind(doc);
-  const report: CodeQualityReport = { issues: [], skipped: {}, rerooted: 0 };
+  const report: CodeQualityReport = { issues: [], skipped: {}, rerooted: 0, unlocated: 0, unwritable: 0 };
   const paths: PathRule = {
     refsAreFiles: !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name')),
     root: options.projectRoot ?? '',
@@ -959,7 +1147,10 @@ export async function buildCodeQuality(input: string, converterName: string, opt
   const candidates: CodeQualityCandidate[] = [];
   for (const f of considered) {
     const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
-    candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped, paths));
+    const before = total(report.skipped);
+    candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report, paths));
+    // Code Quality has no flags, so a falsePositive clears its issues too.
+    if (f.cleared === '') report.unwritable += total(report.skipped) - before;
   }
   const occurrences = new Map<string, number>();
   const written = new Set<string>();
@@ -1012,9 +1203,12 @@ interface PathRule {
 }
 
 /** f's places with a file and a line; counts the rest. Mirrors Go's add. */
-function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<string, number>, paths: PathRule): CodeQualityCandidate[] {
+function candidatesOf(f: ConsideredRequirement, level: string, report: CodeQualityReport, paths: PathRule): CodeQualityCandidate[] {
   const out: CodeQualityCandidate[] = [];
-  for (const p of places(f.req)) {
+  const skipped = report.skipped;
+  const { places: all, unlocated } = places(f.req);
+  if (f.cleared === '') report.unlocated += unlocated;
+  for (const p of all) {
     for (const ref of splitPaths(p.file)) {
       const r = repoFile(ref, paths.refsAreFiles, paths.root);
       if ('reason' in r) {

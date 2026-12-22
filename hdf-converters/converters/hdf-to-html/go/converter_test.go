@@ -80,7 +80,7 @@ func richDoc(t *testing.T) hdf.HDFResults {
 			c.ComponentID = hdfutil.Ptr("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d")
 			c.ExternalIDS = map[string]string{"emass": "1234"}
 		}),
-		testhdf.Component("registry.example.com/portal:1.4", hdf.ContainerImage),
+		testhdf.Component("registry.example.com/portal:1.4", hdf.TargetTypeContainerImage),
 	}
 	return doc
 }

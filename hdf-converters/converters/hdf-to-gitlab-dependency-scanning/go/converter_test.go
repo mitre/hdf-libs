@@ -46,3 +46,31 @@ func TestConvert_RejectsNonHDF(t *testing.T) {
 	assert.Nil(t, out)
 	assert.ErrorContains(t, err, "hdf-to-gitlab-dependency-scanning")
 }
+
+// snyk-to-hdf's nodejs-goof-local golden carries each package's displayTargetFile
+// as a sourceTree location, so every finding names package-lock.json and its
+// package. 15.2.5 so the report carries no dependency_files.
+func TestConvert_WritesASourceTreeManifest(t *testing.T) {
+	input, err := os.ReadFile(filepath.Join("..", "..", "snyk-to-hdf", "fixtures", "expected", "nodejs-goof-local.json.hdf.json"))
+	require.NoError(t, err)
+	out, err := ConvertHDFToGitLabDependencyScanning(input, "1.0.0", gitlabreport.Options{Version: "15.2.5"})
+	require.NoError(t, err)
+	var report struct {
+		Vulnerabilities []struct {
+			Location struct {
+				File       string `json:"file"`
+				Dependency struct {
+					Package struct{ Name string } `json:"package"`
+					Version string                `json:"version"`
+				} `json:"dependency"`
+			} `json:"location"`
+		} `json:"vulnerabilities"`
+	}
+	require.NoError(t, json.Unmarshal(out, &report))
+	require.NotEmpty(t, report.Vulnerabilities)
+	for _, v := range report.Vulnerabilities {
+		assert.Equal(t, "package-lock.json", v.Location.File)
+		assert.NotEmpty(t, v.Location.Dependency.Package.Name)
+		assert.NotEmpty(t, v.Location.Dependency.Version)
+	}
+}

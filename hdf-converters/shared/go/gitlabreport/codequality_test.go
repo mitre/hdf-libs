@@ -180,7 +180,7 @@ func TestCodeQuality_NotAFileIsSkippedAndARerootIsNamed(t *testing.T) {
 func TestCodeQuality_ScoutSuiteLocationsAreNotFiles(t *testing.T) {
 	doc := testhdf.Results(failed("TRAIL", at("cloudtrail.regions.id.trails.id", 1)))
 	doc.Generator = &hdf.Generator{Name: "scoutsuite-to-hdf", Version: "1.0.0"}
-	assert.Empty(t, issues(t, doc, Options{}))
+	assert.Empty(t, issuesEmpty(t, doc, Options{}))
 }
 
 func TestCodeQuality_NewlineJoinedPathsAreOneIssueEach(t *testing.T) {
@@ -357,7 +357,7 @@ func atLines(start, end any) testhdf.ReqOption {
 func TestCodeQuality_LineIsAWholeNumberBothLanguagesHold(t *testing.T) {
 	for _, start := range []any{1.5, 0, -3, 9007199254740992.0, 1e21, math.Pow(2, 63)} {
 		logs := captureLog(t)
-		assert.Empty(t, issues(t, testhdf.Results(failed("R", atLines(start, nil))), Options{}), start)
+		assert.Empty(t, issuesEmpty(t, testhdf.Results(failed("R", atLines(start, nil))), Options{}), start)
 		assert.Contains(t, logs.String(), "1 with no line", start)
 	}
 	got := issues(t, testhdf.Results(failed("R", atLines(9007199254740991.0, nil))), Options{})
@@ -420,4 +420,41 @@ func TestCodeQuality_ClearedCountedOncePerDistinctPlace(t *testing.T) {
 		assert.Empty(t, report.Issues, name)
 		assert.Equal(t, c.want, report.Skipped, name)
 	}
+}
+
+func TestCodeQuality_EachResultsOwnSourceLocationIsAnIssue(t *testing.T) {
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3"),
+		ownAt(srcAt("src/a.ts", 7), srcAt("src/b.ts", 9), srcAt("src/c.ts", 11)))
+	got := issues(t, testhdf.Results(r), Options{})
+	require.Len(t, got, 3)
+	for i, want := range []string{"src/a.ts", "src/b.ts", "src/c.ts"} {
+		assert.Equal(t, want, got[i]["location"].(map[string]any)["path"])
+		assert.Equal(t, "m"+string(rune('1'+i)), got[i]["description"])
+	}
+}
+
+func TestCodeQuality_ResultsWithoutTheirOwnShareTheRequirementsOnce(t *testing.T) {
+	logs := captureLog(t)
+	got := issues(t, testhdf.Results(failed("R", at("src/a.ts", 7), failedWith("m1", "m2", "m3"))), Options{})
+	require.Len(t, got, 1, "not three issues at the first place")
+	assert.Equal(t, "m1", got[0]["description"])
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed result(s) carry no location of their own"+
+		" and were not written again at their requirement's location\n", logs.String())
+
+	waived := overridden("WAIVED", hdf.OverrideTypeWaiver, ptr(hdf.Passed), "accepted")
+	failedWith("m1", "m2")(&waived)
+	report, err := BuildCodeQuality(marshal(t, testhdf.Results(waived)), testConverter, Options{})
+	require.NoError(t, err)
+	assert.Zero(t, report.Unlocated, "an omitted requirement's results are not counted twice")
+}
+
+// A result with its own file but no line is skipped, never pinned to line 1.
+func TestCodeQuality_AResultsOwnLocationWithNoLineIsSkipped(t *testing.T) {
+	r := failed("R", at("src/a.ts", 7), failedWith("m1", "m2"),
+		ownAt(srcAt("src/a.ts", 7), &hdf.SourceLocation{Ref: ptr("src/b.ts")}))
+	report, err := BuildCodeQuality(marshal(t, testhdf.Results(r)), testConverter, Options{})
+	require.NoError(t, err)
+	assert.Len(t, report.Issues, 1)
+	assert.Equal(t, map[string]int{SkipNoLine: 1}, report.Skipped)
+	assert.Zero(t, report.Unlocated)
 }

@@ -23,7 +23,7 @@ const (
 func validComponentType(s string) bool {
 	switch hdf.TargetType(s) {
 	case hdf.AIModel, hdf.Application, hdf.Artifact, hdf.CloudAccount,
-		hdf.CloudResource, hdf.ContainerImage, hdf.ContainerInstance,
+		hdf.CloudResource, hdf.TargetTypeContainerImage, hdf.ContainerInstance,
 		hdf.ContainerPlatform, hdf.Database, hdf.Dataset, hdf.Host,
 		hdf.Network, hdf.Repository:
 		return true

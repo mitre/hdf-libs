@@ -77,8 +77,9 @@ function mergeRequirement(
   // results: concatenate, in source order.
   merged.results = [...dst.results, ...src.results];
 
-  // affectedPackages: union, de-duplicated on purl where present, else name + version.
-  merged.affectedPackages = unionBy(dst.affectedPackages, src.affectedPackages, packageIdentity);
+  // affectedPackages: union, de-duplicated on purl where present, else name +
+  // version; a repeated package's locations join the first one's.
+  merged.affectedPackages = mergePackages(dst.affectedPackages, src.affectedPackages);
 
   // code: first-wins.
 
@@ -189,6 +190,27 @@ function withoutUnratedMarker(tags: EvaluatedRequirement['tags']): EvaluatedRequ
     if (k !== UNRATED_SEVERITY_TAG) out[k] = v;
   }
   return out as EvaluatedRequirement['tags'];
+}
+
+/**
+ * The union of a and b on packageIdentity, in order. A package b repeats keeps
+ * a's entry, with b's locations appended in order, each once. Mirrors Go.
+ */
+export function mergePackages(a: AffectedPackage[] | undefined, b: AffectedPackage[] | undefined): AffectedPackage[] | undefined {
+  if (b === undefined || b.length === 0) return a;
+  const out = [...(a ?? [])];
+  const at = new Map(out.map((p, i) => [packageIdentity(p), i]));
+  for (const p of b) {
+    const i = at.get(packageIdentity(p));
+    if (i === undefined) {
+      at.set(packageIdentity(p), out.length);
+      out.push(p);
+      continue;
+    }
+    const locations = unionBy(out[i]!.locations, p.locations, canonical);
+    if (locations !== undefined) out[i] = { ...out[i]!, locations };
+  }
+  return out;
 }
 
 /**

@@ -42,7 +42,7 @@ func TestHdfToGitLabContainerScanningConverter_ConvertCommand(t *testing.T) {
 	assert.Equal(t, "alpine:3.11.3", vulns[0].(map[string]any)["location"].(map[string]any)["operating_system"])
 
 	report, err = runGitLabExport(t, "--to", "gitlab-container-scanning")
-	require.NoError(t, err)
+	requirePartial(t, err)
 	assert.Equal(t, "15.0.7", report["version"])
 	assert.Equal(t, []any{}, report["vulnerabilities"], "no containerImage component names an image")
 

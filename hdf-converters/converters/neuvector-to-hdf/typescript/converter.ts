@@ -5,8 +5,9 @@ import {
 } from '@mitre/hdf-mappings';
 import { buildAffectedPackage, buildNoFindingsRequirement, deriveControlTypeFromTags, digestToChecksums, inputChecksum, limitArray, mapCWEToNIST, extractCWEIDs, validateInputSize, buildHdfResults, packageInstanceId } from '../../../shared/typescript/converterutil.js';
 import { buildCvss, cvssVersionFromVector, cvssVersionFromString } from '../../../shared/typescript/cvss.js';
-import { Ecosystem } from '@mitre/hdf-schema';
+import { Ecosystem, PackageLocationContext } from '@mitre/hdf-schema';
 import type {
+  AffectedPackage,
   Component,
   Cvss,
   EvaluatedBaseline,
@@ -291,22 +292,9 @@ function buildRefs(vuln: NeuVectorVuln): Reference[] | undefined {
   return [{ url: vuln.link }];
 }
 
-/**
- * Builds a single EvaluatedRequirement from a NeuVector vulnerability.
- * The scan-wide report.cmds is baseline-scope metadata and lives on
- * baseline.extensions, not per requirement.
- */
-function buildRequirement(vuln: NeuVectorVuln, scanTime: Date, ml: ModuleLookup): EvaluatedRequirement {
-  const cweIDs = extractCWEs(vuln.description);
-  const cveIDs = extractCVEs(vuln);
-  const nist = mapCWEToNIST(cweIDs, DEFAULT_REMEDIATION_NIST_TAGS);
-  const cciTags = nistToCci(nist);
-
-  const tags: Record<string, unknown> = {
-    nist,
-    cci: cciTags,
-  };
-
+/** The NeuVector-specific tags a vulnerability carries. Mirrors Go's vulnExtras. */
+function vulnExtraTags(vuln: NeuVectorVuln, cveIDs: string[], ml: ModuleLookup): Record<string, unknown> {
+  const tags: Record<string, unknown> = {};
   if (cveIDs.length > 0) {
     tags['cve'] = cveIDs;
   }
@@ -336,6 +324,49 @@ function buildRequirement(vuln: NeuVectorVuln, scanTime: Date, ml: ModuleLookup)
   if (vuln.last_modified_timestamp) {
     tags['last_modified_timestamp'] = vuln.last_modified_timestamp;
   }
+  return tags;
+}
+
+/** The vulnerability's package, with its file_names. Mirrors Go's affectedPackages. */
+function buildNeuVectorPackages(vuln: NeuVectorVuln, fileNames: string[]): AffectedPackage[] | undefined {
+  // NeuVector scans container images; the package ecosystem isn't
+  // disambiguated by the source format (could be rpm/deb/python/etc.
+  // depending on the base image), so we record `generic`. NeuVector
+  // emits CPE 2.2 URIs (`cpe:/...`); the schema requires CPE 2.3, so
+  // only the first 2.3-shaped entry is carried through.
+  const cpe23 = (vuln.cpes ?? []).find((c) => /^cpe:2\.3:[aho]:/.test(c));
+  const pkg = buildAffectedPackage({
+    name: vuln.package_name,
+    version: vuln.package_version,
+    ecosystem: vuln.package_name && vuln.package_version ? Ecosystem.Generic : undefined,
+    cpe: cpe23,
+    fixedInVersion: vuln.fixed_version,
+  });
+  if (!pkg) return undefined;
+  // NeuVector scans images, so file_name is a path inside the image.
+  if (fileNames.length > 0) {
+    pkg.locations = fileNames.map((path) => ({ path, context: PackageLocationContext.ContainerImage }));
+  }
+  return [pkg];
+}
+
+/**
+ * Builds a single EvaluatedRequirement from a NeuVector vulnerability.
+ * The scan-wide report.cmds is baseline-scope metadata and lives on
+ * baseline.extensions, not per requirement.
+ */
+function buildRequirement(vuln: NeuVectorVuln, fileNames: string[], scanTime: Date, ml: ModuleLookup): EvaluatedRequirement {
+  const cweIDs = extractCWEs(vuln.description);
+  const cveIDs = extractCVEs(vuln);
+  const nist = mapCWEToNIST(cweIDs, DEFAULT_REMEDIATION_NIST_TAGS);
+  const cciTags = nistToCci(nist);
+
+  const tags: Record<string, unknown> = {
+    nist,
+    cci: cciTags,
+  };
+
+  Object.assign(tags, vulnExtraTags(vuln, cveIDs, ml));
 
   const descriptions: Description[] = [
     { label: 'default', data: vuln.description },
@@ -376,22 +407,8 @@ function buildRequirement(vuln: NeuVectorVuln, scanTime: Date, ml: ModuleLookup)
     req.refs = refs;
   }
 
-  // NeuVector scans container images; the package ecosystem isn't
-  // disambiguated by the source format (could be rpm/deb/python/etc.
-  // depending on the base image), so we record `generic`. NeuVector
-  // emits CPE 2.2 URIs (`cpe:/...`); the schema requires CPE 2.3, so
-  // only the first 2.3-shaped entry is carried through.
-  const cpe23 = (vuln.cpes ?? []).find((c) => /^cpe:2\.3:[aho]:/.test(c));
-  const pkg = buildAffectedPackage({
-    name: vuln.package_name,
-    version: vuln.package_version,
-    ecosystem: vuln.package_name && vuln.package_version ? Ecosystem.Generic : undefined,
-    cpe: cpe23,
-    fixedInVersion: vuln.fixed_version,
-  });
-  if (pkg) {
-    req.affectedPackages = [pkg];
-  }
+  const affectedPackages = buildNeuVectorPackages(vuln, fileNames);
+  if (affectedPackages) req.affectedPackages = affectedPackages;
   return req;
 }
 
@@ -511,17 +528,19 @@ export async function convertNeuvectorToHdf(input: string, converterVersion = '1
 
   const moduleLookup = new ModuleLookup(scan.report.modules ?? []);
 
-  // Deduplicate by composite ID (name/package_name/package_version)
-  const seen = new Set<string>();
-  const requirements: EvaluatedRequirement[] = [];
+  // Deduplicate by composite ID (name/package_name/package_version), keeping
+  // each id's distinct file_names in order. Mirrors Go's uniqueVulns.
+  const fileNames = new Map<string, string[]>();
+  const unique: NeuVectorVuln[] = [];
   for (const vuln of limitedVulns) {
     const id = vulnID(vuln);
-    if (seen.has(id)) {
-      continue;
-    }
-    seen.add(id);
-    requirements.push(buildRequirement(vuln, scanTime, moduleLookup));
+    const names = fileNames.get(id);
+    if (names === undefined) unique.push(vuln);
+    const list = names ?? [];
+    if (vuln.file_name && !list.includes(vuln.file_name)) list.push(vuln.file_name);
+    fileNames.set(id, list);
   }
+  const requirements = unique.map((vuln) => buildRequirement(vuln, fileNames.get(vulnID(vuln)) ?? [], scanTime, moduleLookup));
 
   const target = targetNameFromReport(scan.report);
   if (requirements.length === 0) {

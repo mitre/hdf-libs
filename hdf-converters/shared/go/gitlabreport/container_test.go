@@ -10,7 +10,7 @@ import (
 )
 
 func containerImage(name, osName, osVersion string, baselines ...string) hdf.Component {
-	c := hdf.Component{Name: name, Type: hdf.ContainerImage, BaselineRefs: baselines}
+	c := hdf.Component{Name: name, Type: hdf.TargetTypeContainerImage, BaselineRefs: baselines}
 	if osName != "" {
 		c.OSName = &osName
 	}

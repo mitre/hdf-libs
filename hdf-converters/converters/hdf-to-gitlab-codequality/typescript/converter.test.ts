@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { writtenReport } from '../../../shared/typescript/gitlabreport-testing.js';
 import { doc, baseline, req } from '@mitre/hdf-schema/testhdf';
 import type { EvaluatedRequirement } from '@mitre/hdf-schema';
 import { checkCodeQuality } from '../../../shared/typescript/gitlabreport.js';
@@ -17,7 +18,12 @@ const CONVERTERS = join(HERE, '..', '..');
 const CASES: Array<[string, string, number, string | undefined]> = [
   ['flawfinder-sarif', 'sarif-to-hdf/fixtures/expected/sarif_input.sarif.hdf.json', 73, undefined],
   ['gitlab-qa-sast', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-sast.hdf.json', 8, undefined],
-  ['hadolint-real', 'hadolint-to-hdf/fixtures/expected/real.json.hdf.json', 3, undefined],
+  [
+    'hadolint-real',
+    'hadolint-to-hdf/fixtures/expected/real.json.hdf.json',
+    3,
+    "WARNING: hdf-to-gitlab-codequality: 1 failed result(s) carry no location of their own and were not written again at their requirement's location",
+  ],
   [
     'gitlab-qa-dependency-scanning',
     'gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json',
@@ -38,7 +44,7 @@ const golden = (name: string): string =>
 describe('hdf-to-gitlab-codequality goldens (TS↔Go parity)', () => {
   it.each(CASES)('%s', async (name, input, issues, warning) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const out = await convertHdfToGitLabCodeQuality(readFileSync(join(CONVERTERS, input), 'utf-8'));
+    const out = await writtenReport(convertHdfToGitLabCodeQuality(readFileSync(join(CONVERTERS, input), 'utf-8')), issues);
     expect(JSON.parse(out) as unknown[]).toHaveLength(issues);
     expect(out).toBe(golden(name));
     if (warning) expect(warn).toHaveBeenCalledWith(warning);

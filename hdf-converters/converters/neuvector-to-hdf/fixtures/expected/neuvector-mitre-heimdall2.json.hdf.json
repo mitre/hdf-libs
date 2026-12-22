@@ -6555,6 +6555,16 @@
             {
               "ecosystem": "generic",
               "fixedInVersion": "3.0.3",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "path": "app/apps/backend/node_modules/braces/package.json"
+                },
+                {
+                  "context": "containerImage",
+                  "path": "usr/lib/node_modules/nodemon/node_modules/braces/package.json"
+                }
+              ],
               "name": "braces",
               "version": "3.0.2"
             }
@@ -6619,6 +6629,12 @@
             {
               "ecosystem": "generic",
               "fixedInVersion": "4.0.8",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "path": "app/apps/backend/node_modules/micromatch/package.json"
+                }
+              ],
               "name": "micromatch",
               "version": "4.0.5"
             }

@@ -255,6 +255,12 @@
             {
               "ecosystem": "generic",
               "fixedInVersion": "\u003e=1.13.4",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "path": "var/www/heimdall/vendor/bundle/ruby/2.6.0/specifications/nokogiri-1.10.9"
+                }
+              ],
               "name": "ruby:nokogiri",
               "version": "1.10.9"
             }
@@ -381,6 +387,12 @@
             {
               "ecosystem": "generic",
               "fixedInVersion": "\u003e=1.6.1",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "path": "usr/local/lib/ruby/gems/2.6.0/specifications/default/webrick-1.4.2"
+                }
+              ],
               "name": "ruby:webrick",
               "version": "1.4.2"
             }
