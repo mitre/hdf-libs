@@ -201,7 +201,7 @@ func refsFor(metadata Metadata) []hdf.Reference {
 	}
 	refs := make([]hdf.Reference, len(urls))
 	for i, url := range urls {
-		refs[i] = hdf.Reference{URL: hdfutil.Ptr(url)}
+		refs[i] = shared.ReferenceFor(url)
 	}
 	return refs
 }

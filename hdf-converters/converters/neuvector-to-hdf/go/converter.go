@@ -319,8 +319,7 @@ func buildRefs(vuln NeuVectorVuln) []hdf.Reference {
 	if vuln.Link == "" {
 		return nil
 	}
-	url := vuln.Link
-	return []hdf.Reference{{URL: &url}}
+	return []hdf.Reference{shared.ReferenceFor(vuln.Link)}
 }
 
 // buildRequirement converts a NeuVector vulnerability to an EvaluatedRequirement.

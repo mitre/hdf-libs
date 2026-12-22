@@ -188,3 +188,23 @@ describe('convertOscalSarToHdf component reconstitution', () => {
     expect(doc.components ?? []).toHaveLength(0);
   });
 });
+
+describe('convertOscalSarToHdf evidence references', () => {
+  it('carries a resolvable href that is not a valid URI verbatim in ref', async () => {
+    const observation = {
+      ...observationWithSubjects([]),
+      'relevant-evidence': [
+        { href: 'https://example.com/evidence?id=a|b' },
+        { href: '#local' },
+        { href: 'https://example.com/evidence/1' },
+      ],
+    };
+    const doc = JSON.parse(await convertOscalSarToHdf(sar([satisfiedFinding('o1')], [observation]))) as HDFResults;
+    const v = validateResults(doc);
+    expect(v.valid, v.getErrorMessage()).toBe(true);
+    expect(doc.baselines[0]!.requirements[0]!.refs).toStrictEqual([
+      { ref: 'https://example.com/evidence?id=a|b' },
+      { url: 'https://example.com/evidence/1' },
+    ]);
+  });
+});

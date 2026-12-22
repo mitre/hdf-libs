@@ -31,6 +31,7 @@ import {
   createRequirement,
   createResult,
 } from '@mitre/hdf-schema';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 
 
 /** Required CSV columns that must be present */
@@ -243,7 +244,7 @@ function buildRequirement(rec: PrismaRecord, scanTime: Date): EvaluatedRequireme
 function buildRefs(rec: PrismaRecord): Reference[] | undefined {
   const url = rec['Vulnerability Link']?.trim();
   if (!url) return undefined;
-  return [{ url }];
+  return [referenceFor(url)];
 }
 
 /**

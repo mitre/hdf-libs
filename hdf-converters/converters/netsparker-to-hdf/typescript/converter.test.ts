@@ -818,3 +818,28 @@ describe('XML input gate', () => {
     );
   });
 });
+
+describe('netsparker-to-hdf references', () => {
+  it('carries a kept href that is not a valid URI in ref', async () => {
+    const input = `<?xml version="1.0" encoding="utf-8" ?>
+<netsparker-enterprise>
+	<target>
+		<url>https://example.com/</url>
+	</target>
+	<vulnerabilities>
+		<vulnerability>
+			<LookupId>bad-href</LookupId>
+			<name>Bad Href Vuln</name>
+			<severity>Low</severity>
+			<external-references><![CDATA[<a href="https://example.com/x">ok</a><a href="https://example.com/a b">bad</a>]]></external-references>
+		</vulnerability>
+	</vulnerabilities>
+</netsparker-enterprise>`;
+    const hdf = parseResult(await convertNetsparkerToHdf(input));
+    expectValidResults(hdf);
+    expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([
+      {url: 'https://example.com/x'},
+      {ref: 'https://example.com/a b'},
+    ]);
+  });
+});

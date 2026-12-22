@@ -26,6 +26,7 @@ import {
   severityToImpact,
   type Description,
 } from '@mitre/hdf-schema';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 
 /**
  * Snyk JSON output structures
@@ -267,7 +268,7 @@ function buildSnykRefs(refs: SnykReference[] | undefined): Reference[] | undefin
   if (!refs) return undefined;
   const out: Reference[] = [];
   for (const r of refs) {
-    if (r.url) out.push({ url: r.url });
+    if (r.url) out.push(referenceFor(r.url));
   }
   return out.length > 0 ? out : undefined;
 }

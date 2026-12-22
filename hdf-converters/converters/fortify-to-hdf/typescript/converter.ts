@@ -15,6 +15,7 @@ import {
   serializeHdf,
   synthesizedNoResultsResult,
 } from '../../../shared/typescript/converterutil.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import type {
   HDFResults,
   EvaluatedBaseline,
@@ -249,7 +250,7 @@ function isExternalURL(s: string): boolean {
   return s.startsWith('http://') || s.startsWith('https://');
 }
 
-// Emit one Reference{url} per distinct external URL carried in a Description's
+// Emit one Reference per distinct external URL carried in a Description's
 // References (<Source> element), preserving first-seen order. Returns undefined
 // when no reference carries an external URL.
 function buildRefs(refs: FVDLReference[]): Reference[] | undefined {
@@ -260,7 +261,7 @@ function buildRefs(refs: FVDLReference[]): Reference[] | undefined {
     if (!isExternalURL(url)) continue;
     if (seen.has(url)) continue;
     seen.add(url);
-    hdfRefs.push({ url });
+    hdfRefs.push(referenceFor(url));
   }
   return hdfRefs.length > 0 ? hdfRefs : undefined;
 }

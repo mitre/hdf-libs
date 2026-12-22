@@ -227,6 +227,19 @@ describe('sparse and malformed rules', () => {
     });
   }
 
+  it('carries a scheme-less reference verbatim in ref', async () => {
+    const hdf = JSON.parse(
+      await convertSemgrepToHdf(scan([{ check_id: 'refs.rule', path: 'a.py', extra: { metadata: {
+        references: ['owasp.org/Top10/A03_2021-Injection/', 'https://cwe.mitre.org/data/definitions/79.html'],
+      } } }])),
+    ) as HDFResults;
+    expectValidResults(hdf);
+    expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([
+      { ref: 'owasp.org/Top10/A03_2021-Injection/' },
+      { url: 'https://cwe.mitre.org/data/definitions/79.html' },
+    ]);
+  });
+
   it('converts a rule that declares no metadata at all', async () => {
     const hdf = JSON.parse(
       await convertSemgrepToHdf(scan([{ check_id: 'bare.rule', path: 'a.py' }])),

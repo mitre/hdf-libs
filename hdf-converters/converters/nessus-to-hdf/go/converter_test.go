@@ -1355,3 +1355,14 @@ func TestConvertNessusToHDF_SyntheticCasesKeepTheirPluginMetadata(t *testing.T) 
 		})
 	}
 }
+
+func TestBuildRefs_SchemeLessSeeAlsoGoesToRef(t *testing.T) {
+	refs := buildRefs(&ReportItem{SeeAlso: "https://nvd.nist.gov/vuln/detail/CVE-2021-44228\naccess.redhat.com/downloads/content/package-browser"})
+	require.Len(t, refs, 2)
+	require.NotNil(t, refs[0].URL)
+	assert.Equal(t, "https://nvd.nist.gov/vuln/detail/CVE-2021-44228", *refs[0].URL)
+	assert.Nil(t, refs[1].URL)
+	require.NotNil(t, refs[1].Ref)
+	require.NotNil(t, refs[1].Ref.String)
+	assert.Equal(t, "access.redhat.com/downloads/content/package-browser", *refs[1].Ref.String)
+}

@@ -621,4 +621,32 @@ describe('asff product special-cases', () => {
     expect(req.code).toBeUndefined();
   });
 
+  it('carries a scheme-less reference URL in ref and an absolute one in url', async () => {
+    const nvd = 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228';
+    const redhat = 'access.redhat.com/downloads/content/package-browser';
+    const input = JSON.stringify({
+      Findings: [
+        {
+          SchemaVersion: '2018-10-08',
+          Id: 'f-ref',
+          ProductArn: 'arn:aws:securityhub:us-east-1::product/aws/securityhub',
+          GeneratorId: 'g-ref',
+          AwsAccountId: '123456789123',
+          Types: ['Software and Configuration Checks/Vulnerabilities/CVE'],
+          Severity: { Label: 'HIGH', Normalized: 70 },
+          Title: 'A finding with references',
+          Description: 'd',
+          SourceUrl: redhat,
+          Vulnerabilities: [{ Id: 'CVE-2021-44228', ReferenceUrls: [nvd, '', redhat, nvd] }],
+          Resources: [{ Type: 'AwsS3Bucket', Id: 'arn:aws:s3:::some-bucket', Region: 'us-east-1' }],
+          Compliance: { Status: 'FAILED' },
+          RecordState: 'ACTIVE',
+        },
+      ],
+    });
+    const hdf = JSON.parse(await convertAsffToHdf(input)) as HDFResults;
+    expectValidResults(hdf);
+    expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([{ ref: redhat }, { url: nvd }, { ref: redhat }]);
+  });
+
 });

@@ -999,3 +999,20 @@ func TestConvertCycloneDX_UsesTheUnresolvedRefAsIdentityForVEX(t *testing.T) {
 		"urn:cdx:3e671687-395b-41f5-a30f-a58921a69b79/1#pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.10.0?type=jar",
 		*req.Results[0].ResourceID)
 }
+
+func TestBuildRefs_SchemeLessURLGoesToRef(t *testing.T) {
+	const nvd = "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"
+	const redhat = "access.redhat.com/downloads/content/package-browser"
+	vuln := CDXVulnerability{
+		Source:     &CDXSource{URL: nvd},
+		References: []CDXReference{{Source: &CDXSource{URL: redhat}}, {Source: &CDXSource{URL: ""}}},
+		Advisories: []CDXAdvisory{{URL: redhat}, {URL: nvd}},
+	}
+	refs := buildRefs(vuln)
+	require.Len(t, refs, 2)
+	require.NotNil(t, refs[0].URL)
+	assert.Equal(t, nvd, *refs[0].URL)
+	require.NotNil(t, refs[1].Ref)
+	assert.Equal(t, redhat, *refs[1].Ref.String)
+	assert.Nil(t, refs[1].URL)
+}

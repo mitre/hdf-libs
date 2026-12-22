@@ -5,6 +5,7 @@ import {
 } from '@mitre/hdf-mappings';
 import { buildAffectedPackage, buildNoFindingsRequirement, deriveControlTypeFromTags, digestToChecksums, inputChecksum, limitArray, mapCWEToNIST, extractCWEIDs, validateInputSize, buildHdfResults, packageInstanceId } from '../../../shared/typescript/converterutil.js';
 import { buildCvss, cvssVersionFromVector, cvssVersionFromString } from '../../../shared/typescript/cvss.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import { Ecosystem } from '@mitre/hdf-schema';
 import type {
   Component,
@@ -288,7 +289,7 @@ function buildRefs(vuln: NeuVectorVuln): Reference[] | undefined {
   if (!vuln.link) {
     return undefined;
   }
-  return [{ url: vuln.link }];
+  return [referenceFor(vuln.link)];
 }
 
 /**

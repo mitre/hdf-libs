@@ -1425,3 +1425,26 @@ describe('a built case keeps its own plugin metadata', () => {
     expect(req!.descriptions?.[0]?.data).toContain(`Plugin Family: ${c.family}`);
   });
 });
+
+describe('nessus-to-hdf references', () => {
+  it('carries a scheme-less see_also entry in ref and keeps an absolute one in url', async () => {
+    const xml = `<?xml version="1.0"?>
+<NessusClientData_v2>
+  <Policy><policyName>Test Policy</policyName></Policy>
+  <Report name="See Also Scan">
+    <ReportHost name="host1">
+      <ReportItem port="0" svc_name="general" protocol="tcp" severity="2" pluginID="99998" pluginName="See Also Plugin" pluginFamily="Misc">
+        <description>plugin with a scheme-less see_also</description>
+        <see_also>https://nvd.nist.gov/vuln/detail/CVE-2021-44228
+access.redhat.com/downloads/content/package-browser</see_also>
+      </ReportItem>
+    </ReportHost>
+  </Report>
+</NessusClientData_v2>`;
+    const result = await convertNessusToHdf(xml);
+    expect(findReqAcrossBaselines(result, '99998')?.refs).toStrictEqual([
+      {url: 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228'},
+      {ref: 'access.redhat.com/downloads/content/package-browser'},
+    ]);
+  });
+});

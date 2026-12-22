@@ -223,8 +223,7 @@ func buildRefs(reference string) []hdf.Reference {
 	}
 	refs := make([]hdf.Reference, 0, len(urls))
 	for _, u := range urls {
-		url := u
-		refs = append(refs, hdf.Reference{URL: &url})
+		refs = append(refs, shared.ReferenceFor(u))
 	}
 	return refs
 }

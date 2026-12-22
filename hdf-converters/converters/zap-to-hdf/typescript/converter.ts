@@ -22,6 +22,7 @@ import {detectConverter} from '../../../shared/typescript/fingerprint.js';
 import {registerAllFingerprints} from '../../../shared/typescript/register-all.js';
 import {convertSarifToHdf} from '../../sarif-to-hdf/typescript/converter.js';
 import {buildNoFindingsRequirement, deriveControlTypeFromTags, ensureDefaultDescription, inputChecksum, buildNistCciTags, limitArray, stripHTML, synthesizedNoResultsResult, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
+import {referenceFor} from '../../../shared/typescript/reference.js';
 
 // --- ZAP JSON input types ---
 
@@ -203,7 +204,7 @@ function buildRefs(reference: string | undefined): Reference[] | undefined {
   if (!urls || urls.length === 0) {
     return undefined;
   }
-  return urls.map(url => ({url}));
+  return urls.map(url => referenceFor(url));
 }
 
 // --- Per-site labeling ---

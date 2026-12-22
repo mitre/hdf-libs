@@ -321,7 +321,7 @@ func buildRefs(rec prismaRecord) []hdf.Reference {
 	if url == "" {
 		return nil
 	}
-	return []hdf.Reference{{URL: &url}}
+	return []hdf.Reference{shared.ReferenceFor(url)}
 }
 
 // buildCvssEntries maps the CSV CVSS column to a structured cvss[] entry.

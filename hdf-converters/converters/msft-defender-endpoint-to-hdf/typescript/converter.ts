@@ -1,5 +1,6 @@
 import { parseJSON, parseTimestamp, severityToImpact } from '@mitre/hdf-utilities';
 import { buildNoFindingsRequirement, deriveControlTypeFromTags, inputChecksum, limitArray, validateInputSize, buildHdfResults, defaultOverrideExpiry} from '../../../shared/typescript/converterutil.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import type {
   EvaluatedBaseline,
   EvaluatedRequirement,
@@ -399,7 +400,7 @@ function alertToRequirement(alert: MdeAlert, scanTime: Date): EvaluatedRequireme
   }
   req.verificationMethod = VerificationMethodEnum.Automated;
   if (alert.alertWebUrl) {
-    const refs: Reference[] = [{ url: alert.alertWebUrl }];
+    const refs: Reference[] = [referenceFor(alert.alertWebUrl)];
     req.refs = refs;
   }
 

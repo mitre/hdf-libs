@@ -16,6 +16,7 @@ import type {
 } from '@mitre/hdf-schema';
 import { ResultStatus, TargetType, createMinimalBaseline, Version as CvssVersion } from '@mitre/hdf-schema';
 import { buildCvss, cvssSeverityFromScore, cvssVersionFromVector } from '../../../shared/typescript/cvss.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 
 const CVE_SOURCE_RE = /^CVE-\d{4}-\d{4,}$/;
 const CWE_PATTERN = /CWE[- ]?(\d+)/gi;
@@ -586,10 +587,9 @@ function buildRefs(item: ReportItem): Reference[] | undefined {
 
   if (item.see_also) {
     // Nessus see_also is a whitespace-separated list of URLs (typically
-    // newline-delimited). Emit one Reference per URL so each .url is a
-    // standalone URI (schema requires format: uri).
+    // newline-delimited); each becomes its own Reference.
     for (const url of item.see_also.split(/\s+/).filter(Boolean)) {
-      refs.push({ url });
+      refs.push(referenceFor(url));
     }
   }
 
