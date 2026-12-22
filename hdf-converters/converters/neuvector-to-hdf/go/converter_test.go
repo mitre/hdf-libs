@@ -954,3 +954,12 @@ func TestConvertNeuVector_FallsBackToPackageIdentityWithoutFileName(t *testing.T
 	require.NotNil(t, req.Results[0].ResourceID)
 	assert.Equal(t, "nodejs-nodemon@3.0.1-1.module+el8.10.0+21159+f5a7145d", *req.Results[0].ResourceID)
 }
+
+func TestBuildRefs_SchemeLessLinkGoesToRef(t *testing.T) {
+	out := buildRefs(NeuVectorVuln{Link: "access.redhat.com/downloads/content/package-browser"})
+	require.Len(t, out, 1)
+	assert.Nil(t, out[0].URL)
+	require.NotNil(t, out[0].Ref)
+	require.NotNil(t, out[0].Ref.String)
+	assert.Equal(t, "access.redhat.com/downloads/content/package-browser", *out[0].Ref.String)
+}

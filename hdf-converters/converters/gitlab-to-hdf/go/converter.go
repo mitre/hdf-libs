@@ -193,8 +193,7 @@ func buildRefs(vuln GitLabVulnerability) []hdf.Reference {
 			return
 		}
 		seen[u] = true
-		urlCopy := u
-		refs = append(refs, hdf.Reference{URL: &urlCopy})
+		refs = append(refs, shared.ReferenceFor(u))
 	}
 	for _, link := range vuln.Links {
 		appendURL(link.URL)

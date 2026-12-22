@@ -156,6 +156,21 @@ describe('trivy-to-hdf native conversion', () => {
     expect(findReq(hdf, 'Trivy/')?.affectedPackages).toBeUndefined();
   });
 
+  it('carries a scheme-less reference in ref, skipping empty and duplicate values', async () => {
+    const nvd = 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228';
+    const redhat = 'access.redhat.com/downloads/content/package-browser';
+    const input = JSON.stringify({
+      SchemaVersion: 2, ArtifactName: 'x', ArtifactType: 'filesystem',
+      Results: [{Class: 'os-pkgs', Vulnerabilities: [{
+        VulnerabilityID: 'CVE-REF', PkgName: 'p', InstalledVersion: '1', Severity: 'LOW',
+        PrimaryURL: nvd, References: [redhat, '', nvd, redhat],
+      }]}],
+    });
+    const hdf = JSON.parse(await convertTrivyToHdf(input, '0.1.0')) as HDFResults;
+    expectValidResults(hdf);
+    expect(findReq(hdf, 'Trivy/CVE-REF')?.refs).toStrictEqual([{url: nvd}, {ref: redhat}]);
+  });
+
   it('omits misconfig_type when Type is absent or empty', async () => {
     // Tags are presence-based: an absent or empty Type must omit the key
     // entirely, never emit "misconfig_type": "". Pins the direction the Go

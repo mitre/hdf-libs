@@ -46,6 +46,7 @@ import { findVocabularyProp } from './vocabulary.js';
 import { readComponentSubjectProps } from './component-props.js';
 import { OSCAL_PROPS_TAG, carryForeignProps, type CarriedProp } from './carriage.js';
 import type { IdentifiesTheSubject } from './types.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 
 /**
  * Converts an OSCAL Assessment Results (SAR) document to HDF Results JSON.
@@ -650,7 +651,7 @@ function sarBuildRefs(
         const href = ev.href;
         if (!href || !isResolvableUrl(href) || seenUrl.has(href)) continue;
         seenUrl.add(href);
-        refs.push({ url: href });
+        refs.push(referenceFor(href));
       }
     }
   }

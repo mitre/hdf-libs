@@ -760,3 +760,31 @@ func TestConvertFortifyToHDF_DescriptionWithNoMatchingVulnIsSchemaValid(t *testi
 	v := validators.Validate(raw, validators.TypeResults)
 	assert.Truef(t, v.Valid, "output must validate: %s", v.Error())
 }
+
+func TestConvertFortifyToHDF_RefsInvalidURIGoesToRef(t *testing.T) {
+	input := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<FVDL xmlns="xmlns://www.fortifysoftware.com/schema/fvdl" version="1.12">
+<Vulnerabilities>
+  <Vulnerability>
+    <ClassInfo><ClassID>CR</ClassID><DefaultSeverity>3.0</DefaultSeverity></ClassInfo>
+    <InstanceInfo><InstanceID>I</InstanceID><InstanceSeverity>3.0</InstanceSeverity></InstanceInfo>
+  </Vulnerability>
+</Vulnerabilities>
+<Description classID="CR">
+  <Abstract>Refs</Abstract><Explanation>e</Explanation>
+  <References>
+    <Reference><Title>t1</Title><Source>https://example.com/a|b</Source></Reference>
+    <Reference><Title>t2</Title><Source>https://nvd.nist.gov/vuln/detail/CVE-2021-44228</Source></Reference>
+  </References>
+</Description>
+</FVDL>`)
+	result, err := ConvertFortifyToHDF(input, converterVersion)
+	require.NoError(t, err)
+	refs := result.Baselines[0].Requirements[0].Refs
+	require.Len(t, refs, 2)
+	require.NotNil(t, refs[0].Ref)
+	assert.Equal(t, "https://example.com/a|b", *refs[0].Ref.String)
+	assert.Nil(t, refs[0].URL)
+	require.NotNil(t, refs[1].URL)
+	assert.Equal(t, "https://nvd.nist.gov/vuln/detail/CVE-2021-44228", *refs[1].URL)
+}

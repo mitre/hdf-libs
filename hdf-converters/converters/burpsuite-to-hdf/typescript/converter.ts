@@ -15,6 +15,7 @@ import {
   validateXmlInput,
   serializeHdf,
 } from '../../../shared/typescript/converterutil.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import type {
   HDFResults,
   EvaluatedBaseline,
@@ -103,13 +104,13 @@ function buildRefs(references: string | undefined): Reference[] | undefined {
   for (const m of references.matchAll(HREF_RE)) {
     const url = m[1]!.trim();
     if (url.includes('://')) {
-      refs.push({ url });
+      refs.push(referenceFor(url));
     }
   }
   if (refs.length === 0) {
     for (const tok of stripHTML(references).split(/\s+/).filter(Boolean)) {
       if (tok.includes('://')) {
-        refs.push({ url: tok });
+        refs.push(referenceFor(tok));
       }
     }
   }

@@ -427,14 +427,14 @@ func buildRequirement(id string, group []asffFinding) hdf.EvaluatedRequirement {
 	}
 	var refs []hdf.Reference
 	if primary.SourceURL != "" {
-		refs = append(refs, hdf.Reference{URL: hdfutil.Ptr(primary.SourceURL)})
+		refs = append(refs, shared.ReferenceFor(primary.SourceURL))
 	}
 	seen := map[string]bool{}
 	for _, v := range primary.Vulnerabilities {
 		for _, u := range v.ReferenceUrls {
 			if u != "" && !seen[u] {
 				seen[u] = true
-				refs = append(refs, hdf.Reference{URL: hdfutil.Ptr(u)})
+				refs = append(refs, shared.ReferenceFor(u))
 			}
 		}
 	}

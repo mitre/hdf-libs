@@ -634,3 +634,20 @@ func TestConvertGitlabToHDF_UnratedSeverityMarker(t *testing.T) {
 		assert.False(t, has, "%s: rated severity must not carry the severity_rating tag", id)
 	}
 }
+
+func TestBuildRefs_SchemeLessURLGoesToRef(t *testing.T) {
+	const nvd = "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"
+	const redhat = "access.redhat.com/downloads/content/package-browser"
+	source := []byte(`{"id":"x","severity":"High","links":[{"url":"` + redhat + `"},{"url":""}],` +
+		`"identifiers":[{"type":"cve","name":"CVE-2021-44228","value":"CVE-2021-44228","url":"` + nvd + `"},` +
+		`{"type":"cve","name":"dup","value":"dup","url":"` + redhat + `"}]}`)
+	var vuln GitLabVulnerability
+	require.NoError(t, json.Unmarshal(source, &vuln))
+	refs := buildRefs(vuln)
+	require.Len(t, refs, 2)
+	require.NotNil(t, refs[0].Ref)
+	assert.Equal(t, redhat, *refs[0].Ref.String)
+	assert.Nil(t, refs[0].URL)
+	require.NotNil(t, refs[1].URL)
+	assert.Equal(t, nvd, *refs[1].URL)
+}

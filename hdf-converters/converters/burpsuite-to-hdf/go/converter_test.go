@@ -691,3 +691,28 @@ func TestConvertBurpsuiteToHDF_DistinctTypeAnchor(t *testing.T) {
 	shared.AssertRequirementCount(t, result, countDistinctBurpTypes(t, input),
 		"zero.webappsecurity.com.xml: one requirement per distinct <issue> <type>")
 }
+
+func TestConvertBurpsuiteToHDF_RefsInvalidURIGoesToRef(t *testing.T) {
+	input := []byte(`<?xml version="1.0"?><issues burpVersion="2020.1" exportTime="Thu Feb 27 09:28:17 EST 2020">
+  <issue>
+    <serialNumber>1</serialNumber>
+    <type>999998</type>
+    <name>Test Issue</name>
+    <host ip="1.2.3.4">http://test.com</host>
+    <path>/test</path>
+    <location>/test</location>
+    <severity>Low</severity>
+    <confidence>Certain</confidence>
+    <references><![CDATA[<ul><li><a href="https://example.com/a|b">a</a></li><li><a href="https://nvd.nist.gov/vuln/detail/CVE-2021-44228">b</a></li></ul>]]></references>
+  </issue>
+</issues>`)
+	result, err := ConvertBurpsuiteToHDF(input, testConverterVersion)
+	require.NoError(t, err)
+	req := shared.MustFindRequirement(t, result.Baselines[0].Requirements, "999998")
+	require.Len(t, req.Refs, 2)
+	require.NotNil(t, req.Refs[0].Ref)
+	assert.Equal(t, "https://example.com/a|b", *req.Refs[0].Ref.String)
+	assert.Nil(t, req.Refs[0].URL)
+	require.NotNil(t, req.Refs[1].URL)
+	assert.Equal(t, "https://nvd.nist.gov/vuln/detail/CVE-2021-44228", *req.Refs[1].URL)
+}

@@ -255,8 +255,7 @@ func buildRequirement(id, ruleID string, finding Finding, startTime string) hdf.
 		if ref == "" {
 			continue
 		}
-		urlCopy := ref
-		hdfRefs = append(hdfRefs, hdf.Reference{URL: &urlCopy})
+		hdfRefs = append(hdfRefs, shared.ReferenceFor(ref))
 	}
 
 	// Determine status and message

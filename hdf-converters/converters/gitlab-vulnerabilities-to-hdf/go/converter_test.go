@@ -75,3 +75,20 @@ func TestConvert_DismissedFalsePositive_KeepsRawFailedAndEmitsFalsePositiveOverr
 	assert.Equal(t, "DISMISSED", req.Tags["gitlab/state"])
 	assert.Equal(t, "FALSE_POSITIVE", req.Tags["gitlab/dismissalReason"])
 }
+
+func TestBuildRefs_SchemeLessURLGoesToRef(t *testing.T) {
+	nvd := "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"
+	redhat := "access.redhat.com/downloads/content/package-browser"
+	v := &Vulnerability{
+		WebURL:      nvd,
+		Identifiers: []Identifier{{ExternalType: "cve", URL: &redhat}, {ExternalType: "cwe"}},
+		Links:       []Link{{URL: ""}, {URL: redhat}},
+	}
+	refs := buildRefs(v)
+	require.Len(t, refs, 2)
+	require.NotNil(t, refs[0].URL)
+	assert.Equal(t, nvd, *refs[0].URL)
+	require.NotNil(t, refs[1].Ref)
+	assert.Equal(t, redhat, *refs[1].Ref.String)
+	assert.Nil(t, refs[1].URL)
+}

@@ -696,3 +696,23 @@ describe('grype-to-hdf CVSS from same-id related vulnerabilities (Go parity)', (
       .toEqual(want.map(w => ({...w, source: id})));
   });
 });
+
+describe('grype-to-hdf references', () => {
+  it('carries a scheme-less vulnerability URL in ref and keeps an absolute one in url', async () => {
+    const nvd = 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228';
+    const redhat = 'access.redhat.com/downloads/content/package-browser';
+    const input = JSON.stringify({
+      descriptor: {name: 'grype', version: '0.79.3'},
+      source: {target: {userInput: 'test-image'}},
+      matches: [{
+        vulnerability: {id: 'CVE-2024-9998', severity: 'High', urls: [nvd, redhat]},
+        matchDetails: [{type: 'exact-direct-match'}],
+        artifact: {name: 'pkg', version: '1.0', type: 'rpm'},
+      }],
+    });
+    const hdf = JSON.parse(await convertGrypeToHdf(input, 'test-version')) as HDFResults;
+    expectValidResults(hdf);
+    const req = hdf.baselines[0]!.requirements.find(r => r.id === 'Grype/CVE-2024-9998');
+    expect(req?.refs).toStrictEqual([{url: nvd}, {ref: redhat}]);
+  });
+});

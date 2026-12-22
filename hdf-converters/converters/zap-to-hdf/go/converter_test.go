@@ -983,3 +983,17 @@ func TestConvertZapToHDF_AlertWithSolutionButNoDescIsSchemaValid(t *testing.T) {
 	v := validators.Validate(raw, validators.TypeResults)
 	assert.Truef(t, v.Valid, "output must validate: %s", v.Error())
 }
+
+func Test_buildRefs_InvalidURIGoesToRef(t *testing.T) {
+	refs := buildRefs("<p>https://example.com/search?q=a|b</p><p>https://owasp.org/www-community/attacks/xss/</p>")
+	assert.Equal(t, []hdf.Reference{
+		schemeRefText("https://example.com/search?q=a|b"),
+		schemeRefURL("https://owasp.org/www-community/attacks/xss/"),
+	}, refs)
+}
+
+func schemeRefURL(s string) hdf.Reference { return hdf.Reference{URL: &s} }
+
+func schemeRefText(s string) hdf.Reference {
+	return hdf.Reference{Ref: &hdf.Ref{String: &s}}
+}

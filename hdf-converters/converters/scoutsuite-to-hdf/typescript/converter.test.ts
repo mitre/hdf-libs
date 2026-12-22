@@ -271,6 +271,28 @@ describe('ScoutSuite to HDF Converter', () => {
       expect(fixDesc!.data).toContain('CloudWatch Logs group');
     });
 
+    it('carries a scheme-less reference verbatim in ref', async () => {
+      const report = {
+        account_id: '123', provider_name: 'AWS',
+        last_run: { time: '2021-01-01 00:00:00+0000', version: '5.0.0', ruleset_name: 'test', ruleset_about: 'test' },
+        services: { iam: { findings: { 'iam-root-account-used-recently': {
+          description: 'Root account used recently', rationale: 'r', level: 'danger',
+          checked_items: 1, flagged_items: 1, items: ['iam.root'], service: 'IAM',
+          references: [
+            'docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html', '',
+            'https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html',
+          ],
+        } } } },
+      };
+      const out = parseOutput(await convertScoutsuiteToHdf(JSON.stringify(report)));
+      expectValidResults(out as unknown as HDFResults);
+      const req = findRequirement(out.baselines as Array<Record<string, unknown>>, 'iam-root-account-used-recently');
+      expect(req!.refs).toStrictEqual([
+        { ref: 'docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html' },
+        { url: 'https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html' },
+      ]);
+    });
+
     it('should map references[] to refs[]', async () => {
       const input = loadFixture('input/scoutsuite_sample.js');
       const out = parseOutput(await convertScoutsuiteToHdf(input));

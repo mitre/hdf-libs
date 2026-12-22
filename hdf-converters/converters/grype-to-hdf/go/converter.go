@@ -592,8 +592,7 @@ func convertMatchToRequirement(match GrypeMatch, isIgnored bool, targetName stri
 	if len(refs) > 0 {
 		hdfRefs = make([]hdf.Reference, len(refs))
 		for i, url := range refs {
-			urlCopy := url
-			hdfRefs[i] = hdf.Reference{URL: &urlCopy}
+			hdfRefs[i] = shared.ReferenceFor(url)
 		}
 	}
 

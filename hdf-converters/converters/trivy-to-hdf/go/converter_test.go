@@ -170,6 +170,21 @@ func TestConvert_VulnWithoutPurlOmitsAffectedPackages(t *testing.T) {
 	assertSchemaValid(t, res)
 }
 
+func TestConvertVuln_SchemeLessReferenceGoesToRef(t *testing.T) {
+	input := []byte(`{"SchemaVersion":2,"ArtifactName":"x","ArtifactType":"filesystem","Results":[{"Class":"os-pkgs","Vulnerabilities":[{"VulnerabilityID":"CVE-REF","PkgName":"p","InstalledVersion":"1","Severity":"LOW","PrimaryURL":"https://nvd.nist.gov/vuln/detail/CVE-2021-44228","References":["access.redhat.com/downloads/content/package-browser","","https://nvd.nist.gov/vuln/detail/CVE-2021-44228","access.redhat.com/downloads/content/package-browser"]}]}]}`)
+	res, err := ConvertTrivyToHDF(input, converterVersion)
+	require.NoError(t, err)
+	assertSchemaValid(t, res)
+	req := findReq(res, "Trivy/CVE-REF")
+	require.NotNil(t, req)
+	require.Len(t, req.Refs, 2, "empty and duplicate references stay skipped")
+	assert.Equal(t, shared.ReferenceFor("https://nvd.nist.gov/vuln/detail/CVE-2021-44228"), req.Refs[0])
+	require.NotNil(t, req.Refs[1].Ref)
+	require.NotNil(t, req.Refs[1].Ref.String)
+	assert.Equal(t, "access.redhat.com/downloads/content/package-browser", *req.Refs[1].Ref.String)
+	assert.Nil(t, req.Refs[1].URL)
+}
+
 func TestConvertMisconf_OmitsMisconfigTypeTagWhenTypeIsEmpty(t *testing.T) {
 	// Tags are presence-based: an absent or empty Type must omit the key
 	// entirely (the TS peer's behavior), never emit "misconfig_type": "".

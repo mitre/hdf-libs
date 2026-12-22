@@ -437,3 +437,20 @@ describe('unscored controls', () => {
     expect(getImpact([profile], {controlName: 'C1', score: 10} as ControlScore)).toBeCloseTo(1.0, 5);
   });
 });
+
+describe('msft-secure-score-to-hdf references', () => {
+  it('carries a scheme-less profile actionUrl in ref', async () => {
+    const input = JSON.stringify({
+      secureScore: {value: [{
+        id: 'ss-1', azureTenantId: 't1', createdDateTime: '2026-01-01T00:00:00Z',
+        controlScores: [{controlName: 'C1', controlCategory: 'Identity', description: 'd'}],
+      }]},
+      profiles: {value: [{
+        id: 'C1', controlCategory: 'Identity', title: 't', actionUrl: 'admin.microsoft.com/Adminportal/Home',
+      }]},
+    });
+    const hdf = JSON.parse(await convertMsftSecureScoreToHdf(input)) as HDFResults;
+    expectValidResults(hdf);
+    expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([{ref: 'admin.microsoft.com/Adminportal/Home'}]);
+  });
+});
