@@ -145,22 +145,36 @@ func TestCodeQuality_SkipsNoFileAndNoLineWithOneWarning(t *testing.T) {
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no line\n", logs.String())
 }
 
-// ADR-0027 §2's repository paths, and a leading "./" dropped as GitLab's table asks.
-func TestCodeQuality_PathsAreRepositoryPaths(t *testing.T) {
-	for in, want := range map[string]string{
-		"./src/a.py":         "src/a.py",
-		"././src/a.py":       "src/a.py",
-		"src/./a.py":         "src/./a.py",
-		"/main.tf":           "main.tf",
-		"file:///w/pnpm.yml": "pnpm.yml",
-		"/w/lib/b.go":        "lib/b.go",
-		"../up.py":           "../up.py",
-	} {
-		got := issues(t, testhdf.Results(failed("R", at(in, 5))), Options{ProjectRoot: "/w"})
-		require.Len(t, got, 1, in)
-		assert.Equal(t, want, got[0]["location"].(map[string]any)["path"], in)
-		assert.Equal(t, fingerprintOf("test", "R", want, "R", "0"), got[0]["fingerprint"], "the fingerprint hashes the written path")
+// ADR-0027 §2: Code Quality writes each ref in the shared table exactly as
+// SAST does, and its fingerprint hashes the written path.
+func TestCodeQuality_RepoPathCases(t *testing.T) {
+	for _, c := range repoPathCases(t) {
+		t.Run(c.Name, func(t *testing.T) {
+			doc := testhdf.Results(failed("R", at(c.Ref, 5)))
+			built, err := BuildCodeQuality(marshal(t, doc), testConverter, Options{ProjectRoot: c.Root})
+			require.NoError(t, err)
+			if c.Reason != "" {
+				assert.Empty(t, built.Issues)
+				assert.Equal(t, map[string]int{c.Reason: 1}, built.Skipped)
+				return
+			}
+			require.Len(t, built.Issues, 1)
+			issue := built.Issues[0].(map[string]interface{})
+			assert.Equal(t, c.File, issue["location"].(map[string]interface{})["path"])
+			assert.Equal(t, fingerprintOf(doc.Baselines[0].Name, "R", c.File, "R", "0"), issue["fingerprint"])
+			assert.Empty(t, built.Skipped)
+			assert.Equal(t, map[bool]int{true: 1, false: 0}[c.Moved], built.Rerooted)
+		})
 	}
+}
+
+// HDF admits an empty requirement id; its issues are skipped, not the report.
+func TestCodeQuality_EmptyRequirementIDIsSkippedAndCounted(t *testing.T) {
+	logs := captureLog(t)
+	got := issues(t, testhdf.Results(failed("", at("src/a.go", 1)), failed("KEEP", at("src/b.go", 2))), Options{})
+	require.Len(t, got, 1)
+	assert.Equal(t, "src/b.go", got[0]["location"].(map[string]any)["path"])
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no requirement id\n", logs.String())
 }
 
 func TestCodeQuality_NotAFileIsSkippedAndARerootIsNamed(t *testing.T) {
@@ -371,12 +385,6 @@ func TestCodeQuality_EndLineOnlyWhenWhole(t *testing.T) {
 		require.Len(t, got, 1, end)
 		assert.Equal(t, map[string]any{"begin": 3.0}, got[0]["location"].(map[string]any)["lines"], end)
 	}
-}
-
-// A report that fails GitLab's field table is an error, never output.
-func TestCodeQuality_FailingTheFieldTableIsNeverWritten(t *testing.T) {
-	_, err := ExportCodeQuality(marshal(t, testhdf.Results(failed(""))), testConverter, Options{})
-	assert.EqualError(t, err, "hdf-to-gitlab-test: the report does not meet GitLab's Code Quality field table: issue 0: description must be a non-empty string")
 }
 
 // ADR-0027 Decision 2 with no flags: every override that clears a failure, a

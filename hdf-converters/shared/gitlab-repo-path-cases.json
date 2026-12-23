@@ -1,0 +1,351 @@
+{
+  "$comment": "ADR-0027 Decision 2: how the GitLab report exporters write a location ref as a repository path. Read by hdf-converters/shared/go/gitlabreport and shared/typescript/gitlabreport tests. A case gives either file (and moved, whether it was outside the root and written repo-relative) or the skip reason.",
+  "cases": [
+    {
+      "name": "relative path",
+      "ref": "src/app.js",
+      "root": "/builds/group/project",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "relative path, no root",
+      "ref": "src/app.js",
+      "root": "",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "Checkov root-relative path, no root",
+      "ref": "/main.tf",
+      "root": "",
+      "file": "main.tf",
+      "moved": true
+    },
+    {
+      "name": "absolute path under the root",
+      "ref": "/builds/group/project/lib/db.py",
+      "root": "/builds/group/project",
+      "file": "lib/db.py",
+      "moved": false
+    },
+    {
+      "name": "root with a trailing slash",
+      "ref": "/builds/group/project/lib/db.py",
+      "root": "/builds/group/project/",
+      "file": "lib/db.py",
+      "moved": false
+    },
+    {
+      "name": "absolute path outside the root",
+      "ref": "/opt/src/app.js",
+      "root": "/builds/group/project",
+      "file": "opt/src/app.js",
+      "moved": true
+    },
+    {
+      "name": "sibling directory sharing the root's prefix",
+      "ref": "/builds/group/project2/x.go",
+      "root": "/builds/group/project",
+      "file": "builds/group/project2/x.go",
+      "moved": true
+    },
+    {
+      "name": "POSIX root is case-sensitive",
+      "ref": "/Builds/group/project/a.js",
+      "root": "/builds/group/project",
+      "file": "Builds/group/project/a.js",
+      "moved": true
+    },
+    {
+      "name": "root / holds every absolute path",
+      "ref": "/main.tf",
+      "root": "/",
+      "file": "main.tf",
+      "moved": false
+    },
+    {
+      "name": "relative root is no root",
+      "ref": "/x/a.js",
+      "root": "relative/dir",
+      "file": "x/a.js",
+      "moved": true
+    },
+    {
+      "name": "the root itself is not a file",
+      "ref": "/builds/group/project",
+      "root": "/builds/group/project",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "slashes only",
+      "ref": "/",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "empty ref",
+      "ref": "",
+      "root": "",
+      "reason": "no file"
+    },
+    {
+      "name": "file URI under the root",
+      "ref": "file:///builds/group/project/src/app.js",
+      "root": "/builds/group/project",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "file URI scheme in upper case",
+      "ref": "FILE:///builds/group/project/up.js",
+      "root": "/builds/group/project",
+      "file": "up.js",
+      "moved": false
+    },
+    {
+      "name": "file URI with localhost and an escape",
+      "ref": "file://localhost/builds/group/project/src/my%20app.js",
+      "root": "/builds/group/project",
+      "file": "src/my app.js",
+      "moved": false
+    },
+    {
+      "name": "file URI, no root",
+      "ref": "file:///home/runner/work/x/src/app.js",
+      "root": "",
+      "file": "home/runner/work/x/src/app.js",
+      "moved": true
+    },
+    {
+      "name": "file URI naming another host",
+      "ref": "file://server/share/app.js",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "file URI host that only folds to localhost outside ASCII",
+      "ref": "file://localhoſt/src/app.js",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "file URI with a bad escape",
+      "ref": "file:///src/a%zz.js",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "file URI that decodes to invalid UTF-8",
+      "ref": "file:///src/%ff.js",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "file URI with nothing after the scheme",
+      "ref": "file:",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "file URI with a relative path",
+      "ref": "file:src/a.js",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "URL",
+      "ref": "https://example.com/login",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "ARN",
+      "ref": "arn:aws:config:us-east-1:123456789012:config-rule/config-rule-abc",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "leading ./",
+      "ref": "./src/app.js",
+      "root": "",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "repeated leading ./",
+      "ref": "././src/app.js",
+      "root": "",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "dot segments inside a relative path",
+      "ref": "src/./lib/../app.js",
+      "root": "",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "empty segments",
+      "ref": "src//app.js",
+      "root": "",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "relative path climbing out of the repository",
+      "ref": "../lib/x.js",
+      "root": "",
+      "reason": "a path outside the repository"
+    },
+    {
+      "name": "relative path climbing out after descending",
+      "ref": "src/../../x.js",
+      "root": "",
+      "reason": "a path outside the repository"
+    },
+    {
+      "name": "a single dot",
+      "ref": "./",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "dot segments resolved before the root check",
+      "ref": "/builds/group/project/src/../../etc/x",
+      "root": "/builds/group/project",
+      "file": "builds/group/etc/x",
+      "moved": true
+    },
+    {
+      "name": "dot segments that stay under the root",
+      "ref": "/builds/group/project/a/../src/app.js",
+      "root": "/builds/group/project",
+      "file": "src/app.js",
+      "moved": false
+    },
+    {
+      "name": "dot-dot above the filesystem root is dropped",
+      "ref": "/../x.js",
+      "root": "",
+      "file": "x.js",
+      "moved": true
+    },
+    {
+      "name": "Windows path under a Windows root",
+      "ref": "C:\\builds\\group\\project\\src\\App.cs",
+      "root": "C:\\builds\\group\\project",
+      "file": "src/App.cs",
+      "moved": false
+    },
+    {
+      "name": "Windows root and path differ in ASCII case",
+      "ref": "c:\\Builds\\GROUP\\project\\src\\App.cs",
+      "root": "C:/builds/group/project",
+      "file": "src/App.cs",
+      "moved": false
+    },
+    {
+      "name": "forward-slash Windows path under a backslash root",
+      "ref": "C:/builds/group/project/src/App.cs",
+      "root": "C:\\builds\\group\\project\\",
+      "file": "src/App.cs",
+      "moved": false
+    },
+    {
+      "name": "Windows case folding is ASCII only",
+      "ref": "C:\\CAFÉ\\a.cs",
+      "root": "C:\\café",
+      "file": "CAFÉ/a.cs",
+      "moved": true
+    },
+    {
+      "name": "Windows path on another drive",
+      "ref": "D:\\builds\\group\\project\\src\\App.cs",
+      "root": "C:\\builds\\group\\project",
+      "file": "builds/group/project/src/App.cs",
+      "moved": true
+    },
+    {
+      "name": "Windows path, no root",
+      "ref": "C:\\src\\App.cs",
+      "root": "",
+      "file": "src/App.cs",
+      "moved": true
+    },
+    {
+      "name": "Windows drive root holds every path on that drive",
+      "ref": "C:\\src\\App.cs",
+      "root": "C:\\",
+      "file": "src/App.cs",
+      "moved": false
+    },
+    {
+      "name": "Windows dot segments",
+      "ref": "C:\\builds\\group\\project\\..\\other\\a.cs",
+      "root": "C:\\builds\\group\\project",
+      "file": "builds/group/other/a.cs",
+      "moved": true
+    },
+    {
+      "name": "drive-letter file URI under a Windows root",
+      "ref": "file:///C:/builds/group/project/src/App.cs",
+      "root": "C:\\builds\\group\\project",
+      "file": "src/App.cs",
+      "moved": false
+    },
+    {
+      "name": "drive-letter file URI, no root",
+      "ref": "file:///c:/src/App.cs",
+      "root": "",
+      "file": "src/App.cs",
+      "moved": true
+    },
+    {
+      "name": "POSIX path against a Windows root",
+      "ref": "/builds/group/project/src/app.js",
+      "root": "C:\\builds\\group\\project",
+      "file": "builds/group/project/src/app.js",
+      "moved": true
+    },
+    {
+      "name": "Windows path against a POSIX root",
+      "ref": "C:\\builds\\group\\project\\src\\App.cs",
+      "root": "/builds/group/project",
+      "file": "builds/group/project/src/App.cs",
+      "moved": true
+    },
+    {
+      "name": "backslashes in a relative path",
+      "ref": "src\\main\\App.java",
+      "root": "",
+      "file": "src/main/App.java",
+      "moved": false
+    },
+    {
+      "name": "UNC path",
+      "ref": "\\\\server\\share\\App.cs",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "drive-relative path",
+      "ref": "C:src\\App.cs",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "drive letter alone",
+      "ref": "C:",
+      "root": "",
+      "reason": "a location that is not a file"
+    },
+    {
+      "name": "Windows drive root alone",
+      "ref": "C:\\",
+      "root": "",
+      "reason": "a location that is not a file"
+    }
+  ]
+}

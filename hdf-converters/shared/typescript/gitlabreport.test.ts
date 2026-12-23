@@ -1,6 +1,9 @@
 // Mirrors shared/go/gitlabreport/report_test.go: the same cases, the same
 // expected values, so the two builders are held to one contract.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { baseline, doc, req, results } from '@mitre/hdf-schema/testhdf';
 
@@ -52,6 +55,19 @@ function failed(id: string, extra: Partial<EvaluatedRequirement> & Obj = {}, opt
 function at(ref: string, line: number): Obj {
   return { sourceLocation: { ref, line } };
 }
+
+/** ADR-0027 Decision 2's repository-path cases, shared with Go. */
+interface RepoPathCase {
+  name: string;
+  ref: string;
+  root: string;
+  file?: string;
+  moved?: boolean;
+  reason?: string;
+}
+const table = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gitlab-repo-path-cases.json'), 'utf-8')
+) as { cases: RepoPathCase[] };
 
 /** A GitLab vulnerability on the first result, as gitlab-to-hdf writes it. */
 function record(content: string, extra: Obj = {}): (r: EvaluatedRequirement) => EvaluatedRequirement {
@@ -229,8 +245,11 @@ describe('what is written', () => {
       )
     );
     expect(v.map((x) => x.name)).toEqual(['WINDOWS', 'PLAIN']);
-    expect(v[0]!.location).toEqual({ file: 'C:\\src\\app.cs', start_line: 3 });
+    expect(v[0]!.location).toEqual({ file: 'src/app.cs', start_line: 3 });
     expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with a location that is not a file');
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given'
+    );
   });
 
   it("reads ScoutSuite's configuration paths as not files", async () => {
@@ -1011,18 +1030,27 @@ describe('Code Quality', () => {
     expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no line');
   });
 
-  it.each([
-    ['./src/a.py', 'src/a.py'],
-    ['././src/a.py', 'src/a.py'],
-    ['src/./a.py', 'src/./a.py'],
-    ['/main.tf', 'main.tf'],
-    ['file:///w/pnpm.yml', 'pnpm.yml'],
-    ['/w/lib/b.go', 'lib/b.go'],
-    ['../up.py', '../up.py'],
-  ])('writes path %s as %s', async (input, want) => {
-    const [issue] = await issuesOf(results(failed('R', at(input, 5))), { projectRoot: '/w' });
-    expect((issue?.location as Obj).path).toBe(want);
-    expect(issue?.fingerprint).toBe(fingerprintOf('test', 'R', want, 'R', '0'));
+  // Mirrors Go's TestCodeQuality_RepoPathCases.
+  it.each(table.cases.map((c) => [c.name, c] as const))('writes the shared path case: %s', async (_name, c) => {
+    const document = results(failed('R', at(c.ref, 5)));
+    const built = await buildCodeQuality(JSON.stringify(document), CONVERTER, { projectRoot: c.root });
+    if (c.reason !== undefined) {
+      expect(built.issues).toEqual([]);
+      expect(built.skipped).toEqual({ [c.reason]: 1 });
+      return;
+    }
+    expect(built.issues.map((i) => (i.location as Obj).path)).toEqual([c.file]);
+    expect(built.issues[0]?.fingerprint).toBe(fingerprintOf(document.baselines[0]!.name, 'R', c.file!, 'R', '0'));
+    expect(built.skipped).toEqual({});
+    expect(built.rerooted).toBe(c.moved === true ? 1 : 0);
+  });
+
+  // Mirrors Go's TestCodeQuality_EmptyRequirementIDIsSkippedAndCounted.
+  it('skips and counts the issues of a requirement with an empty id, and writes the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const got = await issuesOf(results(failed('', at('src/a.go', 1)), failed('KEEP', at('src/b.go', 2))));
+    expect(got.map((i) => (i.location as Obj).path)).toEqual(['src/b.go']);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no requirement id');
   });
 
   const origin = '{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';
@@ -1194,12 +1222,6 @@ describe('Code Quality', () => {
     expect(lines(issue)).toEqual({ begin: 3 });
   });
 
-  it('never writes a report that fails the field table', async () => {
-    await expect(issuesOf(results(failed('')))).rejects.toThrow(
-      "hdf-to-gitlab-test: the report does not meet GitLab's Code Quality field table: issue 0: description must be a non-empty string"
-    );
-  });
-
   describe('checkCodeQuality: the documented field table', () => {
     const valid = (): Obj => ({
       description: 'd',
@@ -1302,32 +1324,39 @@ describe('flags', () => {
 describe('repository paths', () => {
   const fileOf = (v: Obj | undefined) => (v?.location as Obj).file;
 
-  it('writes each ref as the repository path GitLab links', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const v = await vulns(
+  it('reads the shared case table', () => {
+    expect(table.cases.length).toBeGreaterThan(0);
+  });
+
+  // Mirrors Go's TestSAST_RepoPathCases.
+  it.each(table.cases.map((c) => [c.name, c] as const))('%s', async (_name, c) => {
+    const built = await buildReport(
+      JSON.stringify(results(failed('R', at(c.ref, 1)))),
       'sast',
-      results(
-        failed('URI', at('file:///builds/group/project/src/app.js', 2)),
-        failed('UPPER', at('FILE:///builds/group/project/up.js', 2)),
-        failed('ENCODED', at('file://localhost/builds/group/project/src/my%20app.js', 3)),
-        failed('ABS', at('/builds/group/project/lib/db.py', 4)),
-        failed('CHECKOV', at('/main.tf', 5)),
-        failed('SIBLING', at('/builds/group/project2/x.go', 6)),
-        failed('RELATIVE', at('src/plain.py', 7)),
-        failed('WINURI', at('file:///C:/src/app.cs', 8))
-      ),
+      CONVERTER,
+      '',
+      { projectRoot: c.root },
+      SCHEMAS.sast[DEFAULT_VERSION]!
+    );
+    const list = built.document.vulnerabilities as Obj[];
+    if (c.reason !== undefined) {
+      expect(list).toEqual([]);
+      expect(built.skipped).toEqual({ [c.reason]: 1 });
+      return;
+    }
+    expect(list.map(fileOf)).toEqual([c.file]);
+    expect(built.skipped).toEqual({});
+    expect(built.rerooted).toBe(c.moved === true ? 1 : 0);
+  });
+
+  // Mirrors Go's TestSAST_RerootWarningNamesTheRoot.
+  it('names the root in the reroot warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await vulns(
+      'sast',
+      results(failed('IN', at('/builds/group/project/lib/db.py', 4)), failed('OUT', at('/opt/x.go', 6)), failed('WIN', at('D:\\src\\App.cs', 7))),
       { projectRoot: '/builds/group/project/' }
     );
-    expect(Object.fromEntries(v.map((x) => [x.name, fileOf(x)]))).toEqual({
-      URI: 'src/app.js',
-      UPPER: 'up.js',
-      ENCODED: 'src/my app.js',
-      ABS: 'lib/db.py',
-      CHECKOV: 'main.tf',
-      SIBLING: 'builds/group/project2/x.go',
-      RELATIVE: 'src/plain.py',
-      WINURI: 'C:/src/app.cs',
-    });
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 2 finding(s) not under the project root /builds/group/project, written as repo-relative'
     );
@@ -1340,20 +1369,6 @@ describe('repository paths', () => {
     expect(warn).toHaveBeenCalledWith(
       'WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given'
     );
-  });
-
-  it('skips a file URI that names no local file or does not decode', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const document = results(
-      failed('HOST', at('file://server/share/app.js', 1)),
-      failed('LONGS', at('file://localhoſt/src/app.js', 1)),
-      failed('BADESCAPE', at('file:///src/a%zz.js', 1)),
-      failed('BADUTF8', at('file:///src/%ff.js', 1)),
-      failed('EMPTY', at('file:', 1)),
-      failed('RELURI', at('file:src/a.js', 1))
-    );
-    expect(await vulns('sast', document)).toEqual([]);
-    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 6 failed finding(s) not written: 6 with a location that is not a file');
   });
 
   it('writes one finding per path a ref joins with newlines', async () => {
@@ -1387,10 +1402,29 @@ it('writes a failure an override leaves in place at the effective impact', async
   expect(v[0]).not.toHaveProperty('flags');
 });
 
-// Mirrors Go's TestSAST_ProjectRootSlashHoldsEveryAbsolutePath.
-it('reads a project root of / as holding every absolute path, with no warning', async () => {
+// Mirrors Go's TestSAST_EndLineIsPartOfTheID.
+it('gives two ranges starting on one line two ids', async () => {
+  const two = failed('R', {
+    results: [
+      { status: 'failed', codeDesc: 'a', startTime: '2026-01-01T00:00:00Z' },
+      { status: 'failed', codeDesc: 'b', startTime: '2026-01-01T00:00:00Z' },
+    ],
+    tags: {
+      'sarif-results': [
+        { location: { ref: 'src/a.go', region: { startLine: 10, endLine: 10 } } },
+        { location: { ref: 'src/a.go', region: { startLine: 10, endLine: 14 } } },
+      ],
+    },
+  });
+  const v = await vulns('sast', results(two));
+  expect(v).toHaveLength(2);
+  expect(v[0]?.id).not.toBe(v[1]?.id);
+});
+
+// Mirrors Go's TestSAST_EmptyRequirementIDIsSkippedAndCounted.
+it('skips and counts the findings of a requirement with an empty id, and writes the rest', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  const v = await vulns('sast', results(failed('R', at('/main.tf', 5))), { projectRoot: '/' });
-  expect((v[0]?.location as Obj).file).toBe('main.tf');
-  expect(warn).not.toHaveBeenCalled();
+  const v = await vulns('sast', results(failed('', at('src/a.go', 1)), failed('KEEP', at('src/b.go', 2))));
+  expect(v.map((x) => (x.location as Obj).file)).toEqual(['src/b.go']);
+  expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no requirement id');
 });

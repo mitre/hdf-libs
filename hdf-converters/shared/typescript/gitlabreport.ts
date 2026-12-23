@@ -40,6 +40,10 @@ const DEPENDENCY_FILES_VERSION = '15.0.7';
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
 export const SKIP_NOT_A_FILE = 'a location that is not a file';
+/** A relative path whose ".." segments climb above it. */
+export const SKIP_OUTSIDE_REPO = 'a path outside the repository';
+/** A requirement with an empty id, which gives no identifier. */
+export const SKIP_NO_ID = 'no requirement id';
 /** A Dependency Scanning finding with no GitLab record to name its manifest. */
 export const SKIP_NOT_GITLAB_ORIGIN = 'no GitLab Dependency Scanning record';
 
@@ -218,6 +222,7 @@ function consideration(req: Obj): { cleared: string } | undefined {
 
 /** Names an omitted override type in the skipped-findings warning. */
 function clearedReason(overrideType: string): string {
+  if (overrideType === '') return 'an override in force';
   return `${'aeiou'.includes(overrideType.charAt(0)) ? 'an' : 'a'} ${overrideType} in force`;
 }
 
@@ -298,6 +303,10 @@ async function findings(
   if (origin) return { found: [await fromOrigin(req, origin, vectors)], skips: {}, moved: 0 };
   if (kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 }, moved: 0 };
   const { places, skips, rerooted } = sastPlaces(req, refsAreFiles, root);
+  if (getStr(req, 'id') === '') {
+    if (places.length > 0) skips[SKIP_NO_ID] = (skips[SKIP_NO_ID] ?? 0) + places.length;
+    return { found: [], skips, moved: 0 };
+  }
   const found = await Promise.all(places.map((loc) => vulnerability(req, idName(baseline, req, loc), sastLocation(loc), undefined, vectors)));
   return { found, skips, moved: rerooted };
 }
@@ -349,25 +358,65 @@ function repoFile(ref: string, refsAreFiles: boolean, root: string): { file: str
   if (FILE_SCHEME.test(ref)) {
     const decoded = fileUriPath(ref.slice(5));
     if (decoded === undefined) return { reason: SKIP_NOT_A_FILE };
-    if (DRIVE_PATH.test(decoded)) return { file: decoded.slice(1), moved: false };
-    path = decoded;
+    path = DRIVE_PATH.test(decoded) ? decoded.slice(1) : decoded;
   } else if (URI_SCHEME.test(ref)) {
     return { reason: SKIP_NOT_A_FILE };
   }
-  if (!path.startsWith('/')) return { file: path, moved: false };
-  return underRoot(path, root) ?? { reason: SKIP_NOT_A_FILE };
+  const p = parsePath(path);
+  if (p === undefined) return { reason: SKIP_NOT_A_FILE };
+  if (p.escapes) return { reason: SKIP_OUTSIDE_REPO };
+  if (p.segments.length === 0) return { reason: SKIP_NOT_A_FILE };
+  if (!p.absolute) return { file: p.segments.join('/'), moved: false };
+  const base = parsePath(root);
+  if (base === undefined || !base.absolute || base.drive !== p.drive || !hasPrefix(p.segments, base.segments, p.drive !== '')) {
+    return { file: p.segments.join('/'), moved: true };
+  }
+  if (p.segments.length === base.segments.length) return { reason: SKIP_NOT_A_FILE };
+  return { file: p.segments.slice(base.segments.length).join('/'), moved: false };
 }
 
-/** An absolute path made relative to root, or repo-relative and moved. Mirrors Go. */
-function underRoot(path: string, root: string): { file: string; moved: boolean } | undefined {
-  const rel = path.replace(/^\/+/, '');
-  if (rel === '') return undefined;
-  const base = trimTrailingSlashes(root);
-  if (root !== '' && base === '') return { file: rel, moved: false };
-  if (base !== '' && path.startsWith(`${base}/`) && path.length > base.length + 1) {
-    return { file: path.slice(base.length + 1), moved: false };
+/** Whether path starts with root's segments, ASCII case aside on a drive. Mirrors Go. */
+function hasPrefix(path: string[], root: string[], windows: boolean): boolean {
+  if (path.length < root.length) return false;
+  return root.every((segment, i) => segment === path[i] || (windows && asciiLower(segment) === asciiLower(path[i]!)));
+}
+
+/** Only ASCII folds, so Go and JavaScript, whose Unicode case folding differs, agree. */
+function asciiLower(s: string): string {
+  return s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+}
+
+/** A ref read as a path, dot segments resolved (RFC 3986 §5.2.4). Mirrors Go. */
+interface ParsedPath {
+  drive: string;
+  absolute: boolean;
+  segments: string[];
+  escapes: boolean;
+}
+
+/** ref as a POSIX or Windows path; undefined for UNC and C:src. Mirrors Go. */
+function parsePath(ref: string): ParsedPath | undefined {
+  if (ref.startsWith('\\\\')) return undefined;
+  let s = ref.replace(/\\/g, '/');
+  const p: ParsedPath = { drive: '', absolute: false, segments: [], escapes: false };
+  if (/^[A-Za-z]:/.test(s)) {
+    if (s.length === 2 || s[2] !== '/') return undefined;
+    p.drive = s[0]!.toUpperCase();
+    p.absolute = true;
+    s = s.slice(3);
+  } else if (s.startsWith('/')) {
+    p.absolute = true;
   }
-  return { file: rel, moved: true };
+  for (const segment of s.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      if (p.segments.length > 0) p.segments.pop();
+      else if (!p.absolute) p.escapes = true;
+      continue;
+    }
+    p.segments.push(segment);
+  }
+  return p;
 }
 
 /** A file URI's decoded path after its scheme, for an empty or localhost authority. */
@@ -491,6 +540,7 @@ const MAX_SOLUTION = 7000;
 
 function idName(baseline: string, req: Obj, loc: Location, p?: Pkg): string {
   const parts = [baseline, getStr(req, 'id'), loc.file, loc.start > 0 ? String(Math.trunc(loc.start)) : ''];
+  if (loc.end > 0) parts.push(String(Math.trunc(loc.end)));
   if (p) parts.push(p.name, p.version);
   return ID_PREFIX + parts.join('\u0000');
 }
@@ -906,8 +956,12 @@ function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<s
         skipped[SKIP_NO_LINE] = (skipped[SKIP_NO_LINE] ?? 0) + 1;
         continue;
       }
-      const path = repoPath(r.file);
-      out.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved, cleared: f.cleared });
+      const id = getStr(f.req, 'id');
+      if (id === '') {
+        skipped[SKIP_NO_ID] = (skipped[SKIP_NO_ID] ?? 0) + 1;
+        continue;
+      }
+      out.push({ baseline: f.baseline, id, path: r.file, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved, cleared: f.cleared });
     }
   }
   return out;
@@ -916,13 +970,6 @@ function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<s
 // A whole number from 1 to 2^53-1, read alike in both languages. Mirrors Go's isLine.
 function isLine(v: number): boolean {
   return Number.isSafeInteger(v) && v >= 1;
-}
-
-// Drops the leading "./" GitLab's table forbids; any other path is kept as carried.
-function repoPath(file: string): string {
-  let out = file;
-  while (out.startsWith('./')) out = out.slice(2);
-  return out;
 }
 
 /** Asserts GitLab's documented Code Quality table. Mirrors Go's CheckCodeQuality. */
