@@ -23,7 +23,7 @@
 - **Branch:** `feat/xccdf-benchmark-metadata` (off `origin/main` at `6fbb858c`)
 - **Issue:** hdf-libs #499
 - **Numbering:** 0019 because 0018 (hardening playbook generation, the first consumer of the fields this ADR adds)
-  is claimed on the unmerged `feat/ansible-playbook-generator` branch.
+  is claimed on the unmerged `feat/ansible-playbook-generator` branch. That ADR is now ADR-0028.
 - **Relates to:** [ADR-0017](adr-0017-raw-source-artifact-carriage-and-requirement-rollup.md) §1 — `extensions` is
   closed; `extensions.passthrough` is the catch-all, keys flat, producers outside this repository namespace by tool;
   the `xccdf-results-to-hdf` converter's benchmark path (`ConvertXccdfBenchmarkToHDF` / `convertXccdfBenchmarkToHdf`);
@@ -58,7 +58,7 @@ that the parse is complete. Every missing field has therefore been found one at 
   `FalseNegatives`, `Documentable`, `Mitigations`, `SeverityOverrideGuidance`, `PotentialImpacts`,
   `ThirdPartyTools`, `MitigationControl`, `Responsibility`, `IAControls`), only `VulnDiscussion` survives
   (`extractVulnDiscussion`, `:1474`).
-- The latest, found while designing the hardening generator (ADR-0018): DISA's release and benchmark date live in
+- The latest, found while designing the hardening generator (ADR-0028): DISA's release and benchmark date live in
   `<plain-text id="release-info">Release: 9 Benchmark Date: 01 Jul 2026</plain-text>` beside `<version>2</version>`.
   The converter reads only `<version>` (`:880`), so RHEL 9 V2R5 and V2R9 both become a Baseline with
   `version: "2"`, `hdf generate inspec-profile` writes `version: '2'` into `inspec.yml`, and nothing downstream can
@@ -232,7 +232,7 @@ string for CIS and SSG), the description labels, and the tags, which it still wr
 makes them right per family. A Baseline with no family renders the generic style and the generator says so. Before
 this revision one STIG-shaped template rendered every family: a CIS control came out as
 `control 'xccdf_org.cisecurity.benchmarks_rule_1.1.1_L1_Ensure_…'` with `tag stig_id: ''` and `tag nist: []`.
-ADR-0018 reads the same family and row for its playbooks.
+ADR-0028 reads the same family and row for its playbooks.
 
 ### 5. Fixtures are the real files, and the record says what they do not carry
 
@@ -240,7 +240,7 @@ DISA RHEL 9 V2R9 Manual XCCDF (1.1), downloaded from DISA's STIG library, and th
 (1.2) from `mitre/cis-bench` `tests/fixtures/xccdf/official/cis/`, both trimmed by whole-element drops to the size
 guideline, with provenance recording the source, sha256 as retrieved, retrieval date and the elements dropped. The
 CIS file is trimmed with its `Profile` `select` lists so every kept rule keeps its level. They stay in the converter's
-`fixtures/input` as its tested contract; ADR-0018 promotes the converted Baselines to `hdf-fixtures` when its
+`fixtures/input` as its tested contract; ADR-0028 promotes the converted Baselines to `hdf-fixtures` when its
 generators become the second consumer.
 
 In RHEL 9 V2R5 (and Ubuntu 24.04 V1R1) every DISA sub-element except `Documentable` (always `false`) is empty in
@@ -315,7 +315,7 @@ No dependency is adopted; the footprint change is zero in both `go.mod` and `pac
 
 ### G: Do nothing
 
-- **Why rejected:** ADR-0018's release check and disposition hints cannot be built, and the next consumer finds the
+- **Why rejected:** ADR-0028's release check and disposition hints cannot be built, and the next consumer finds the
   next gap.
 
 ### 6. The parser identifies the document first, and every mapping follows the family
@@ -342,7 +342,7 @@ The signals, measured on the 2026-10-29 corpora:
 
 No CIS or SSG file carries a DISA signal; the detector asserts exactly one family or `unknown`, never a guess.
 
-**The family row.** Every per-rule mapping, the generators and ADR-0018's identity read one row. The generic part
+**The family row.** Every per-rule mapping, the generators and ADR-0028's identity read one row. The generic part
 applies to every family: `gid`, `gtitle`, `rid` (the XCCDF ids as published, DISA 1.2 prefixes stripped), `severity`
 (the rule's own `low`, `medium` or `high`; medium, with impact 0.5, when the file gives none or says `unknown`),
 `profiles` (the ids of the profiles that select the rule), `default`/`rationale`/`fix`/`check`/`warning`
@@ -356,7 +356,7 @@ descriptions when the text exists. The family part is:
 | Descriptions | `default` from `VulnDiscussion`, `check`, `fix`; the ten sub-elements as tags | `default`, `rationale`, `fix`; `check` when inline content exists (the six CIS fixtures carry no separate audit, default-value or impact elements) | `default`, `rationale`, `warning`; `fix` is the shell `fix` script, because SSG publishes no `fixtext` (0 of 1,540 RHEL 9 rules), and the scripts for the other systems (Ansible and six smaller ones, about 5 MB in the RHEL 9 build) are not carried yet: where they live is deferred until the hardening generator needs them |
 | Severity model | `high`/`medium`/`low` → impact 0.7/0.5/0.3, CAT I/II/III | none in the file: `severity` medium and impact 0.5, the convention MITRE's CIS baselines use | `high`/`medium`/`low` as DISA; `unknown` (3% to 7% of rules in v0.1.82) becomes medium and 0.5, which is DISA's own rating for the four `unknown` rules in RHEL 9's STIG profile |
 | `inspec.yml` | `name` kebab of the benchmark id, `version` `<version>.<release>.0` | `name` the benchmark slug with `-cis` (`google-chrome-cis`), `version` as published (`2.1.0`) | `name` the id after `_benchmark_`, `version` as published |
-| Ansible (hardening ADR-0018, unmerged) | `cat1`–`cat3`, toggles `<role>_sv_NNNNNN` | `level1`–`level3`, toggles `<role>_rule_1_1_11`; upgrade matching needs the title tier because CIS renumbers sections between versions | the rule short name as key: toggles `<role>_<short name>` (lowercased, any other character as `_`), unique across the benchmark; group switches `<role>_high`, `<role>_medium`, `<role>_low`, and `<role>_info` for an `informational` rule (SSG tags it `info_severity`); an `unknown` rule is medium and falls under `<role>_medium` |
+| Ansible (hardening ADR-0028, unmerged) | `cat1`–`cat3`, toggles `<role>_sv_NNNNNN` | `level1`–`level3`, toggles `<role>_rule_1_1_11`; upgrade matching needs the title tier because CIS renumbers sections between versions | the rule short name as key: toggles `<role>_<short name>` (lowercased, any other character as `_`), unique across the benchmark; group switches `<role>_high`, `<role>_medium`, `<role>_low`, and `<role>_info` for an `informational` rule (SSG tags it `info_severity`); an `unknown` rule is medium and falls under `<role>_medium` |
 
 **One builder, one table.** The family table is data: `hdf-converters/shared/xccdf-families.json`, loaded by both
 parsers and the InSpec generator, with a schema and a test that every row is exercised by a fixture. One
@@ -478,7 +478,7 @@ that way.
 - Reading the Manual XCCDF out of a DISA zip (its own issue).
 - Mapping CPE platform names into `supports[]`.
 - Teaching the CKL exporter to read the XCCDF tag names (its own card, when wanted).
-- Filling `verificationMethod` or `applicability` from the new tags (consumers decide; ADR-0018 says why).
+- Filling `verificationMethod` or `applicability` from the new tags (consumers decide; ADR-0028 says why).
 - Any change to the results path beyond fields it was also missing and the shared rule-identity builder of
   decision 6.
 - Generated parse types (Alternative A).
@@ -665,7 +665,7 @@ children, done) and `lrgu7.20` (vendor schemas for the DISA and CIS vocabularies
   goldens byte-identical.
 - The completeness test green with zero unexplained `skip`s and every `fixture: none` row named; deleting one
   allowlist row fails it; adding a fake row fails it.
-- V2R5 (from the ADR-0018 fixture work, or the `cis-bench` copy) and V2R9 Baselines differ in
+- V2R5 (from the ADR-0028 fixture work, or the `cis-bench` copy) and V2R9 Baselines differ in
   `extensions.passthrough.benchmarkRelease`; `hdf generate inspec-profile` on V2R9 writes `version: '2.9.0'`, and
   every generated control's tags render identically in Go and TS.
 - Full workspace `pnpm check` and `pnpm test:go` after the golden regeneration; CI green on every module.
