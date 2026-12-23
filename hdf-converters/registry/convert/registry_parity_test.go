@@ -16,8 +16,9 @@ import (
 // oscal-component and oscal-sap aliases, the names auto-detect derives for
 // component definitions and assessment plans. 85 adds gitlab-vulnerabilities,
 // the Vulnerability Report envelope converter, 86 hadolint, 87 hdf→html, 88
-// hdf→sarif, and 90 hdf→gitlab-sast and hdf→gitlab-dependency-scanning.)
-const wantRegisteredPairs = 90
+// hdf→sarif, 90 hdf→gitlab-sast and hdf→gitlab-dependency-scanning, and 91
+// hdf→gitlab-codequality.)
+const wantRegisteredPairs = 91
 
 // TestRegistry_ListsAllConverters asserts count parity: importing this package
 // self-registers every converter, so ListConverters must report the full set.

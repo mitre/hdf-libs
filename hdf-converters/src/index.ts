@@ -187,6 +187,7 @@ export { convertHdfToSarif } from '../converters/hdf-to-sarif/typescript/index.j
 // HDF to GitLab SAST and Dependency Scanning report converters
 export { convertHdfToGitLabSast } from '../converters/hdf-to-gitlab-sast/typescript/index.js';
 export { convertHdfToGitLabDependencyScanning } from '../converters/hdf-to-gitlab-dependency-scanning/typescript/index.js';
+export { convertHdfToGitLabCodeQuality } from '../converters/hdf-to-gitlab-codequality/typescript/index.js';
 
 // Ion Channel to HDF converter
 export { convertIonchannelToHdf } from '../converters/ionchannel-to-hdf/typescript/index.js';

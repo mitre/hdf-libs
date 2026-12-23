@@ -69,7 +69,7 @@ export interface Options {
 export interface Report {
   document: Obj;
   skipped: Record<string, number>;
-  /** Written SAST findings whose absolute path was outside the root, made repo-relative. */
+  /** SAST findings written as repo-relative: an absolute path outside the root. */
   rerooted: number;
 }
 
@@ -490,21 +490,39 @@ interface Location {
   end: number;
 }
 
-/** Where the requirement failed, without repeats. Mirrors Go's locations. */
-function locations(req: Obj): Location[] {
+/** One failed result's location and message. */
+interface Place extends Location {
+  message: string;
+}
+
+const sameLocation = (a: Location, b: Location): boolean => a.file === b.file && a.start === b.start && a.end === b.end;
+
+/** Where the requirement failed, with messages, no repeats. Mirrors Go's places. */
+function places(req: Obj): Place[] {
+  const results = asArr(req.results) ?? [];
   const ordinals: number[] = [];
-  (asArr(req.results) ?? []).forEach((raw, i) => {
+  results.forEach((raw, i) => {
     if (getStr(asMap(raw), 'status') === 'failed') ordinals.push(i);
   });
-  const out: Location[] = [];
+  const out: Place[] = [];
   for (const ordinal of ordinals) {
     const { source, region } = resultLocation(req, ordinal);
-    const loc: Location = {
+    const p: Place = {
       file: getStr(source, 'ref'),
       start: typeof region.startLine === 'number' ? region.startLine : 0,
       end: typeof region.endLine === 'number' ? region.endLine : 0,
+      message: ordinal >= 0 ? getStr(asMap(results[ordinal]), 'message') : '',
     };
-    if (!out.some((o) => o.file === loc.file && o.start === loc.start && o.end === loc.end)) out.push(loc);
+    if (!out.some((o) => sameLocation(o, p) && o.message === p.message)) out.push(p);
+  }
+  return out;
+}
+
+/** The requirement's places without messages, no repeats. Mirrors Go's locations. */
+function locations(req: Obj): Location[] {
+  const out: Location[] = [];
+  for (const { file, start, end } of places(req)) {
+    if (!out.some((o) => sameLocation(o, { file, start, end }))) out.push({ file, start, end });
   }
   return out;
 }
@@ -617,7 +635,7 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
 }
 
 /** The GitLab vulnerability kept in rawSourceRecord, if this type can restore it. */
-function originVulnerability(req: Obj, kind: Kind): Obj | undefined {
+function originVulnerability(req: Obj, kind: string): Obj | undefined {
   // asMap rejects anything that is not one JSON object; parseHdf throws on non-JSON.
   let v: Obj | undefined;
   try {
@@ -814,4 +832,173 @@ export function slug(name: string): string {
       .toLowerCase()
       .replace(/^-|-$/g, '') || name
   );
+}
+
+/** Why a Code Quality finding with no line is skipped. Mirrors Go's SkipNoLine. */
+export const SKIP_NO_LINE = 'no line';
+
+// ADR-0027 §6's scale moved one step down.
+const CODE_QUALITY_SEVERITIES: ReadonlyMap<string, string> = new Map([
+  ['Critical', 'blocker'],
+  ['High', 'critical'],
+  ['Medium', 'major'],
+  ['Low', 'minor'],
+  ['Info', 'info'],
+  ['Unknown', 'info'],
+]);
+
+const CODE_QUALITY_LEVELS: readonly string[] = ['info', 'minor', 'major', 'critical', 'blocker'];
+
+/** A built Code Quality report and the findings not written. */
+export interface CodeQualityReport {
+  issues: Obj[];
+  skipped: Record<string, number>;
+  /** Issues whose absolute path was written as repo-relative. */
+  rerooted: number;
+}
+
+/**
+ * Builds a GitLab Code Quality report (ADR-0027 §8), checks it against GitLab's
+ * documented field table, and encodes it. Mirrors Go's ExportCodeQuality.
+ */
+export async function exportCodeQuality(input: string, converterName: string, options: Options): Promise<string> {
+  if (options.version) {
+    throw new Error(`${converterName}: GitLab Code Quality has no schema versions; drop "@${options.version}"`);
+  }
+  const report = await buildCodeQuality(input, converterName, options);
+  try {
+    checkCodeQuality(report.issues);
+  } catch (e) {
+    throw new Error(
+      `${converterName}: the report does not meet GitLab's Code Quality field table: ${e instanceof Error ? e.message : String(e)}`
+    );
+  }
+  warnSkipped(converterName, report.skipped);
+  warnRerooted(converterName, report.rerooted, options.projectRoot ?? '');
+  return `${stringifyDocument(canonicalize(report.issues))}\n`;
+}
+
+/** Assembles a Code Quality report, unchecked. Mirrors Go's BuildCodeQuality. */
+export async function buildCodeQuality(input: string, converterName: string, options: Options): Promise<CodeQualityReport> {
+  const { doc, considered } = selection(input, converterName, options.baseline ?? '');
+  const kind = recordKind(doc);
+  const report: CodeQualityReport = { issues: [], skipped: {}, rerooted: 0 };
+  const paths: PathRule = {
+    refsAreFiles: !CONFIG_PATH_GENERATORS.has(getStr(asMap(doc.generator), 'name')),
+    root: options.projectRoot ?? '',
+  };
+  const candidates: CodeQualityCandidate[] = [];
+  for (const f of considered) {
+    const origin = kind === '' ? undefined : originVulnerability(f.req, kind);
+    candidates.push(...candidatesOf(f, CODE_QUALITY_SEVERITIES.get(severity(f.req, origin)) ?? '', report.skipped, paths));
+  }
+  const occurrences = new Map<string, number>();
+  const written = new Set<string>();
+  const numbered: Array<CodeQualityCandidate & { occurrence: number }> = [];
+  for (const c of candidates) {
+    const key = [c.baseline, c.id, c.path, c.description].join('\0');
+    const place = `${key}\0${c.place.start}\0${c.place.end}`;
+    if (written.has(place)) continue;
+    written.add(place);
+    if (c.cleared !== '') {
+      const reason = clearedReason(c.cleared);
+      report.skipped[reason] = (report.skipped[reason] ?? 0) + 1;
+      continue;
+    }
+    const occurrence = occurrences.get(key) ?? 0;
+    occurrences.set(key, occurrence + 1);
+    numbered.push({ ...c, occurrence });
+  }
+  const hashed = await Promise.all(
+    numbered.map(async (c) => ({
+      ...c,
+      fingerprint: await sha256(new TextEncoder().encode([c.baseline, c.id, c.path, c.description, String(c.occurrence)].join('\0'))),
+    }))
+  );
+  for (const c of hashed) {
+    if (c.moved) report.rerooted++;
+    const lines: Obj = { begin: c.place.start };
+    if (isLine(c.place.end)) lines.end = c.place.end;
+    report.issues.push({ description: c.description, check_name: c.id, fingerprint: c.fingerprint, severity: c.level, location: { path: c.path, lines } });
+  }
+  return report;
+}
+
+interface CodeQualityCandidate {
+  baseline: string;
+  id: string;
+  path: string;
+  place: Place;
+  description: string;
+  level: string;
+  moved: boolean;
+  /** The override type that cleared the requirement, or '' (ADR-0027 §2). */
+  cleared: string;
+}
+
+/** How a document's refs become repository paths (ADR-0027 §2). Mirrors Go. */
+interface PathRule {
+  refsAreFiles: boolean;
+  root: string;
+}
+
+/** f's places with a file and a line; counts the rest. Mirrors Go's add. */
+function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<string, number>, paths: PathRule): CodeQualityCandidate[] {
+  const out: CodeQualityCandidate[] = [];
+  for (const p of places(f.req)) {
+    for (const ref of splitPaths(p.file)) {
+      const r = repoFile(ref, paths.refsAreFiles, paths.root);
+      if ('reason' in r) {
+        skipped[r.reason] = (skipped[r.reason] ?? 0) + 1;
+        continue;
+      }
+      if (!isLine(p.start)) {
+        skipped[SKIP_NO_LINE] = (skipped[SKIP_NO_LINE] ?? 0) + 1;
+        continue;
+      }
+      const id = getStr(f.req, 'id');
+      if (id === '') {
+        skipped[SKIP_NO_ID] = (skipped[SKIP_NO_ID] ?? 0) + 1;
+        continue;
+      }
+      out.push({ baseline: f.baseline, id, path: r.file, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved, cleared: f.cleared });
+    }
+  }
+  return out;
+}
+
+// A whole number from 1 to 2^53-1, read alike in both languages. Mirrors Go's isLine.
+function isLine(v: number): boolean {
+  return Number.isSafeInteger(v) && v >= 1;
+}
+
+/** Asserts GitLab's documented Code Quality table. Mirrors Go's CheckCodeQuality. */
+export function checkCodeQuality(issues: unknown[]): void {
+  issues.forEach((raw, i) => {
+    const issue = asMap(raw);
+    if (!issue) throw new Error(`issue ${i} is not an object`);
+    const problem = issueProblem(issue);
+    if (problem) throw new Error(`issue ${i}: ${problem}`);
+  });
+}
+
+function issueProblem(issue: Obj): string | undefined {
+  for (const key of ['description', 'check_name', 'fingerprint']) {
+    const v = issue[key];
+    if (typeof v !== 'string' || v === '') return `${key} must be a non-empty string`;
+  }
+  const level = typeof issue.severity === 'string' ? issue.severity : '';
+  if (!CODE_QUALITY_LEVELS.includes(level)) {
+    return `severity "${level}" is not one of ${CODE_QUALITY_LEVELS.join(', ')}`;
+  }
+  const loc = asMap(issue.location);
+  if (!loc) return 'location must be an object';
+  const path = loc.path;
+  if (typeof path !== 'string' || path === '') return 'location.path must be a non-empty string';
+  if (path.startsWith('./')) return `location.path "${path}" must not start with ./`;
+  const lines = asMap(loc.lines);
+  if (!lines) return 'location.lines must be an object';
+  if (!Number.isInteger(lines.begin)) return 'location.lines.begin must be an integer';
+  if ('end' in lines && !Number.isInteger(lines.end)) return 'location.lines.end must be an integer';
+  return undefined;
 }

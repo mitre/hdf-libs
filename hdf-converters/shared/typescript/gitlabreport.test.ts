@@ -1,5 +1,6 @@
 // Mirrors shared/go/gitlabreport/report_test.go: the same cases, the same
 // expected values, so the two builders are held to one contract.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,10 @@ import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import {
   DEFAULT_VERSION,
   VERSIONS,
+  buildCodeQuality,
   buildReport,
+  checkCodeQuality,
+  exportCodeQuality,
   exportReport,
   packages,
   rfc3339,
@@ -51,6 +55,19 @@ function failed(id: string, extra: Partial<EvaluatedRequirement> & Obj = {}, opt
 function at(ref: string, line: number): Obj {
   return { sourceLocation: { ref, line } };
 }
+
+/** ADR-0027 Decision 2's repository-path cases, shared with Go. */
+interface RepoPathCase {
+  name: string;
+  ref: string;
+  root: string;
+  file?: string;
+  moved?: boolean;
+  reason?: string;
+}
+const table = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gitlab-repo-path-cases.json'), 'utf-8')
+) as { cases: RepoPathCase[] };
 
 /** A GitLab vulnerability on the first result, as gitlab-to-hdf writes it. */
 function record(content: string, extra: Obj = {}): (r: EvaluatedRequirement) => EvaluatedRequirement {
@@ -923,6 +940,324 @@ describe('pinned after the end-to-end run of review #8', () => {
   });
 });
 
+describe('Code Quality', () => {
+  const issuesOf = async (document: HDFResults, options: Options = {}) =>
+    JSON.parse(await exportCodeQuality(JSON.stringify(document), CONVERTER, options)) as Obj[];
+  const fingerprintOf = (...parts: string[]) => createHash('sha256').update(parts.join('\0')).digest('hex');
+  const failedWith = (...msgs: string[]) =>
+    msgs.map((m) => ({ status: 'failed', codeDesc: m, message: m, startTime: '2020-01-01T00:00:00Z' }));
+  const carriedAt = (...locs: Obj[]) => ({ 'sarif-results': locs.map((location) => ({ location })) });
+  const lines = (issue: Obj | undefined) => (issue?.location as Obj).lines as Obj;
+
+  it('has a stable fingerprint that changes with the message', async () => {
+    const document = results(failed('R', { results: failedWith('buffer overflow') }));
+    const [first] = await issuesOf(document);
+    const [second] = await issuesOf(document);
+    expect(first?.fingerprint).toBe(fingerprintOf('test', 'R', 'src/app.py', 'buffer overflow', '0'));
+    expect(second?.fingerprint).toBe(first?.fingerprint);
+    const [changed] = await issuesOf(results(failed('R', { results: failedWith('buffer overrun') })));
+    expect(changed?.fingerprint).not.toBe(first?.fingerprint);
+  });
+
+  it('takes its fields from the requirement', async () => {
+    const r = failed('RULE-1', {
+      results: failedWith('strcpy into a fixed buffer'),
+      tags: carriedAt({ ref: 'src/copy.c', region: { startLine: 12, endLine: 14 } }),
+    }, { title: 'Unchecked buffer' });
+    expect(await issuesOf(results(r))).toEqual([
+      {
+        description: 'strcpy into a fixed buffer',
+        check_name: 'RULE-1',
+        fingerprint: fingerprintOf('test', 'RULE-1', 'src/copy.c', 'strcpy into a fixed buffer', '0'),
+        severity: 'info',
+        location: { path: 'src/copy.c', lines: { begin: 12, end: 14 } },
+      },
+    ]);
+  });
+
+  it('falls back to the title, then the id', async () => {
+    const [titled] = await issuesOf(results(failed('R', {}, { title: 'Hard-coded password' })));
+    expect(titled?.description).toBe('Hard-coded password');
+    const [bare] = await issuesOf(results(failed('R')));
+    expect(bare?.description).toBe('R');
+    expect(lines(bare)).toEqual({ begin: 1 });
+  });
+
+  it('writes one issue per place and message', async () => {
+    const at1 = { ref: 'x.go', region: { startLine: 1 } };
+    const r = failed('R', { results: failedWith('a', 'a', 'b', 'a'), tags: carriedAt(at1, at1, at1, { ref: 'x.go', region: { startLine: 2 } }) });
+    const got = await issuesOf(results(r));
+    expect(got.map((i) => `${String(i.description)}@${String(lines(i).begin)}`)).toEqual(['a@1', 'b@1', 'a@2']);
+  });
+
+  it('keeps repeats in one file distinct, numbered in document order', async () => {
+    const r = failed('R', {
+      results: failedWith('a', 'a'),
+      tags: carriedAt({ ref: 'x.go', region: { startLine: 3, endLine: 4 } }, { ref: 'x.go', region: { startLine: 7 } }),
+    });
+    const got = await issuesOf(results(r));
+    expect(got.map((i) => i.fingerprint)).toEqual([fingerprintOf('test', 'R', 'x.go', 'a', '0'), fingerprintOf('test', 'R', 'x.go', 'a', '1')]);
+  });
+
+  it('keeps the fingerprint when the code moves', async () => {
+    const [before] = await issuesOf(results(failed('R', { results: failedWith('a'), ...at('x.go', 5) })));
+    const [after] = await issuesOf(results(failed('R', { results: failedWith('a'), ...at('x.go', 9) })));
+    expect(after?.fingerprint).toBe(before?.fingerprint);
+  });
+
+  it('writes only effectively failed requirements', async () => {
+    const waived = failed('WAIVED', {
+      statusOverrides: [
+        {
+          type: 'waiver',
+          status: 'passed',
+          reason: 'accepted',
+          appliedAt: '2020-01-01T00:00:00Z',
+          expiresAt: FAR_FUTURE,
+          appliedBy: { type: 'simple', identifier: 'test' },
+        },
+      ],
+    });
+    const notReviewed = { ...req('NR'), ...at('a.py', 1) } as EvaluatedRequirement;
+    expect((await issuesOf(results(failed('R'), waived, notReviewed))).map((i) => i.check_name)).toEqual(['R']);
+  });
+
+  it('skips no file and no line, in one warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const noFile = { ...req('NOFILE', { status: 'failed' }) } as EvaluatedRequirement;
+    const noLine = failed('NOLINE', { sourceLocation: { ref: 'pom.xml' } });
+    expect(await issuesOf(results(failed('R'), noFile, noLine))).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with no file, 1 with no line');
+  });
+
+  // Mirrors Go's TestCodeQuality_RepoPathCases.
+  it.each(table.cases.map((c) => [c.name, c] as const))('writes the shared path case: %s', async (_name, c) => {
+    const document = results(failed('R', at(c.ref, 5)));
+    const built = await buildCodeQuality(JSON.stringify(document), CONVERTER, { projectRoot: c.root });
+    if (c.reason !== undefined) {
+      expect(built.issues).toEqual([]);
+      expect(built.skipped).toEqual({ [c.reason]: 1 });
+      return;
+    }
+    expect(built.issues.map((i) => (i.location as Obj).path)).toEqual([c.file]);
+    expect(built.issues[0]?.fingerprint).toBe(fingerprintOf(document.baselines[0]!.name, 'R', c.file!, 'R', '0'));
+    expect(built.skipped).toEqual({});
+    expect(built.rerooted).toBe(c.moved === true ? 1 : 0);
+  });
+
+  // Mirrors Go's TestCodeQuality_EmptyRequirementIDIsSkippedAndCounted.
+  it('skips and counts the issues of a requirement with an empty id, and writes the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const got = await issuesOf(results(failed('', at('src/a.go', 1)), failed('KEEP', at('src/b.go', 2))));
+    expect(got.map((i) => (i.location as Obj).path)).toEqual(['src/b.go']);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no requirement id');
+  });
+
+  const origin = '{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';
+  const reScored = {
+    statusOverrides: [
+      {
+        type: 'riskAdjustment',
+        impact: { value: 0.95 },
+        reason: 're-scored',
+        appliedAt: '2020-01-01T00:00:00Z',
+        expiresAt: FAR_FUTURE,
+        appliedBy: { type: 'simple', identifier: 'test' },
+      },
+    ],
+  };
+  it.each<[string, Obj, Parameters<typeof req>[1], string]>([
+    ['impact override in force wins', reScored, { impact: 0.3 }, 'blocker'],
+    ['GitLab-origin severity next', {}, { impact: 0.9 }, 'minor'],
+    ['structured severity next', {}, { impact: 0.3, severity: 'high' }, 'critical'],
+    ['unrated marker is info', {}, { impact: 0.5, tags: { severity_rating: 'unrated' } }, 'info'],
+    ['impact 1 is blocker', {}, { impact: 1 }, 'blocker'],
+    ['impact 0.9 is blocker', {}, { impact: 0.9 }, 'blocker'],
+    ['impact 0.8999 is critical', {}, { impact: 0.8999 }, 'critical'],
+    ['impact 0.7 is critical', {}, { impact: 0.7 }, 'critical'],
+    ['impact 0.6999 is major', {}, { impact: 0.6999 }, 'major'],
+    ['impact 0.4 is major', {}, { impact: 0.4 }, 'major'],
+    ['impact 0.3999 is minor', {}, { impact: 0.3999 }, 'minor'],
+    ['impact 0.0001 is minor', {}, { impact: 0.0001 }, 'minor'],
+    ['impact 0 is info', {}, { impact: 0 }, 'info'],
+  ])('severity: %s', async (name, extra, opts, want) => {
+    const r = failed('R', extra, opts);
+    const got = await issuesOf(fromGitLab('sast', name === 'GitLab-origin severity next' ? record(origin)(r) : r));
+    expect(got).toHaveLength(1);
+    expect(got[0]?.severity).toBe(want);
+  });
+
+  const dependency =
+    '{"id":"abc","severity":"Low","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"go.sum","dependency":{"package":{"name":"p"},"version":"1"}}}';
+  it.each<[string, () => HDFResults, string]>([
+    ['a record from any GitLab security report', () => fromGitLab('dependency_scanning', record(dependency)(failed('R', {}, { impact: 0.9 }))), 'minor'],
+    ['a record with no GitLab scan is not GitLab-origin', () => results(record(origin)(failed('R', {}, { impact: 0.9 }))), 'blocker'],
+    ['the record left in code is not read', () => fromGitLab('sast', failed('R', {}, { impact: 0.9, code: origin })), 'blocker'],
+  ])('severity from a GitLab-origin record only: %s', async (_name, build, want) => {
+    const got = await issuesOf(build());
+    expect(got).toHaveLength(1);
+    expect(got[0]?.severity).toBe(want);
+  });
+
+  it('skips what is not a file and names a path written as repo-relative', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const got = await issuesOf(
+      results(
+        failed('URL', at('https://example.com/login', 1)),
+        failed('ARN', at('arn:aws:config:us-east-1:123456789012:config-rule/config-rule-7hytm9', 1)),
+        failed('ABS', at('/home/runner/work/x/src/a.py', 2))
+      )
+    );
+    expect(got.map((i) => (i.location as Obj).path)).toEqual(['home/runner/work/x/src/a.py']);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 2 with a location that is not a file');
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given'
+    );
+  });
+
+  it("reads ScoutSuite's configuration paths as not files", async () => {
+    const document = { ...results(failed('TRAIL', at('cloudtrail.regions.id.trails.id', 1))), generator: { name: 'scoutsuite-to-hdf', version: '1.0.0' } };
+    expect(await issuesOf(document)).toEqual([]);
+  });
+
+  it('writes one issue per path a ref joins with newlines', async () => {
+    const got = await issuesOf(results(failed('R', at('BlabController.java\nIgnoreCommand.java\nIgnoreCommand.java', 9))));
+    expect(got.map((i) => (i.location as Obj).path)).toEqual(['BlabController.java', 'IgnoreCommand.java']);
+  });
+
+  it('omits and counts every override that clears a failure, a false positive included', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const cleared = (id: string, type: string, status: string): EvaluatedRequirement =>
+      failed(id, {
+        statusOverrides: [
+          { type, status, reason: 'r', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+        ],
+      });
+    const got = await issuesOf(results(cleared('FP', 'falsePositive', 'notApplicable'), cleared('WAIVED', 'waiver', 'passed'), cleared('POAM', 'poam', 'failed')));
+    expect(got.map((i) => i.check_name)).toEqual(['POAM']);
+    expect(warn).toHaveBeenCalledWith(
+      'WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 1 with a falsePositive in force, 1 with a waiver in force'
+    );
+  });
+
+  // As SAST counts: skip reasons first, then the override, once per distinct place.
+  it.each<[string, Obj, Record<string, number>]>([
+    [
+      'two distinct places',
+      { results: failedWith('a', 'a'), tags: carriedAt({ ref: 'x.go', region: { startLine: 1 } }, { ref: 'x.go', region: { startLine: 2 } }) },
+      { 'a waiver in force': 2 },
+    ],
+    ['an exact repeat', at('x.go\nx.go', 1), { 'a waiver in force': 1 }],
+    ['no file', { sourceLocation: undefined }, { 'no file': 1 }],
+  ])('counts a cleared requirement once per distinct place: %s', async (_name, extra, want) => {
+    const waived = failed('WAIVED', {
+      ...extra,
+      statusOverrides: [
+        { type: 'waiver', status: 'passed', reason: 'accepted', appliedAt: '2020-01-01T00:00:00Z', expiresAt: FAR_FUTURE, appliedBy: { type: 'simple', identifier: 'test' } },
+      ],
+    });
+    const report = await buildCodeQuality(JSON.stringify(results(waived)), CONVERTER, {});
+    expect(report.issues).toEqual([]);
+    expect(report.skipped).toEqual(want);
+  });
+
+  it('writes every baseline, or the one named', async () => {
+    const document = doc(baseline('site-a', failed('A')), baseline('site-b', failed('B')));
+    expect(await issuesOf(document)).toHaveLength(2);
+    const one = await issuesOf(document, { baseline: 'site-b' });
+    expect(one.map((i) => i.fingerprint)).toEqual([fingerprintOf('site-b', 'B', 'src/app.py', 'B', '0')]);
+    await expect(issuesOf(document, { baseline: 'site-c' })).rejects.toThrow(
+      'hdf-to-gitlab-test: no baseline named "site-c"; the document has: site-a, site-b'
+    );
+  });
+
+  it('has no schema versions', async () => {
+    await expect(issuesOf(results(failed('R')), { version: '15.0.7' })).rejects.toThrow(
+      'hdf-to-gitlab-test: GitLab Code Quality has no schema versions; drop "@15.0.7"'
+    );
+  });
+
+  it('writes an empty report as an empty array', async () => {
+    expect(await exportCodeQuality(JSON.stringify(results(req('NR'))), CONVERTER, {})).toBe('[]\n');
+  });
+
+  it('encodes sorted, indented JSON', async () => {
+    expect(await exportCodeQuality(JSON.stringify(results(failed('R'))), CONVERTER, {})).toBe(`[
+  {
+    "check_name": "R",
+    "description": "R",
+    "fingerprint": "${fingerprintOf('test', 'R', 'src/app.py', 'R', '0')}",
+    "location": {
+      "lines": {
+        "begin": 1
+      },
+      "path": "src/app.py"
+    },
+    "severity": "info"
+  }
+]
+`);
+  });
+
+  it('rejects input that is not HDF results', async () => {
+    await expect(exportCodeQuality('{"baselines":"x"}', CONVERTER, {})).rejects.toThrow();
+  });
+
+  const atLines = (start: unknown, end?: unknown) =>
+    carriedAt({ ref: 'a.go', region: end === undefined ? { startLine: start } : { startLine: start, endLine: end } });
+
+  it.each([1.5, 0, -3, 2 ** 53, 1e21, 2 ** 63])('treats line %s as no line, as Go does', async (start) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await issuesOf(results(failed('R', { tags: atLines(start) })))).toEqual([]);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no line');
+  });
+
+  it('writes the largest line both languages hold', async () => {
+    const [issue] = await issuesOf(results(failed('R', { tags: atLines(2 ** 53 - 1) })));
+    expect(lines(issue)).toEqual({ begin: 2 ** 53 - 1 });
+  });
+
+  it.each([4.5, 0, 2 ** 53])('leaves out end line %s', async (end) => {
+    const [issue] = await issuesOf(results(failed('R', { tags: atLines(3, end) })));
+    expect(lines(issue)).toEqual({ begin: 3 });
+  });
+
+  describe('checkCodeQuality: the documented field table', () => {
+    const valid = (): Obj => ({
+      description: 'd',
+      check_name: 'c',
+      fingerprint: 'f',
+      severity: 'major',
+      location: { path: 'a.py', lines: { begin: 3 } },
+    });
+    const loc = (i: Obj) => i.location as Obj;
+
+    it('accepts a valid issue, an end line, and an empty report', () => {
+      expect(() => checkCodeQuality([valid()])).not.toThrow();
+      expect(() => checkCodeQuality([])).not.toThrow();
+      const withEnd = valid();
+      (loc(withEnd).lines as Obj).end = 5;
+      expect(() => checkCodeQuality([withEnd])).not.toThrow();
+    });
+
+    it.each<[string, (i: Obj) => unknown]>([
+      ['issue 0 is not an object', () => 'x'],
+      ['issue 0: description must be a non-empty string', (i) => ({ ...i, description: '' })],
+      ['issue 0: check_name must be a non-empty string', (i) => { delete i.check_name; return i; }],
+      ['issue 0: fingerprint must be a non-empty string', (i) => ({ ...i, fingerprint: 1 })],
+      ['issue 0: severity "Major" is not one of info, minor, major, critical, blocker', (i) => ({ ...i, severity: 'Major' })],
+      ['issue 0: location must be an object', (i) => ({ ...i, location: 'a.py' })],
+      ['issue 0: location.path must be a non-empty string', (i) => { delete loc(i).path; return i; }],
+      ['issue 0: location.path "./a.py" must not start with ./', (i) => { loc(i).path = './a.py'; return i; }],
+      ['issue 0: location.lines must be an object', (i) => { delete loc(i).lines; return i; }],
+      ['issue 0: location.lines.begin must be an integer', (i) => { loc(i).lines = { begin: 1.5 }; return i; }],
+      ['issue 0: location.lines.end must be an integer', (i) => { loc(i).lines = { begin: 1, end: '2' }; return i; }],
+    ])('%s', (want, mutate) => {
+      expect(() => checkCodeQuality([mutate(valid())])).toThrow(want);
+    });
+  });
+});
+
 // Mirrors Go's TestLinks_*; the pattern guard over the shared schemas is Go's.
 describe('links', () => {
   it('writes one link per refs URL the schema admits, in order, without repeats', async () => {
@@ -988,18 +1323,6 @@ describe('flags', () => {
 // Mirrors Go's TestSAST_* for ADR-0027 Decision 2's repository paths.
 describe('repository paths', () => {
   const fileOf = (v: Obj | undefined) => (v?.location as Obj).file;
-
-  interface RepoPathCase {
-    name: string;
-    ref: string;
-    root: string;
-    file?: string;
-    moved?: boolean;
-    reason?: string;
-  }
-  const table = JSON.parse(
-    readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gitlab-repo-path-cases.json'), 'utf-8')
-  ) as { cases: RepoPathCase[] };
 
   it('reads the shared case table', () => {
     expect(table.cases.length).toBeGreaterThan(0);

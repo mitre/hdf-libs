@@ -89,9 +89,49 @@ func convertReport(t *testing.T, c Converter) reportSummary {
 	return reportSummary{r.Version, len(r.Vulnerabilities), details}
 }
 
-// The SAST wrapper passes --project-root through; Dependency Scanning, which
-// writes only GitLab's own locations, takes none.
-func TestGitLabWrappers_ProjectRootOnlyForSAST(t *testing.T) {
+// The Code Quality wrapper passes --baseline through, refuses any @version (the
+// format has none) and names its converter in a failure.
+func TestGitLabCodeQualityWrapper(t *testing.T) {
+	c, err := GetConverter("hdf", "gitlab-codequality")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name() != "HDF Results to GitLab Code Quality" {
+		t.Errorf("name %q", c.Name())
+	}
+	count := func() int {
+		t.Helper()
+		out, err := c.Convert([]byte(gitlabWrapperInput))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var issues []any
+		if err := json.Unmarshal(out, &issues); err != nil {
+			t.Fatal(err)
+		}
+		return len(issues)
+	}
+	c.(BaselineSetter).SetBaseline("b")
+	if got := count(); got != 1 {
+		t.Errorf("with --baseline b: %d issues", got)
+	}
+	c.(BaselineSetter).SetBaseline("")
+	if got := count(); got != 2 {
+		t.Errorf("every baseline: %d issues", got)
+	}
+	c.(OutputVersionSetter).SetOutputVersion("1")
+	if _, err := c.Convert([]byte(gitlabWrapperInput)); err == nil || !strings.Contains(err.Error(), `has no schema versions; drop "@1"`) {
+		t.Errorf("version error %v", err)
+	}
+	c.(OutputVersionSetter).SetOutputVersion("")
+	if _, err := c.Convert([]byte(`not json`)); err == nil || !strings.Contains(err.Error(), "hdf-to-gitlab-codequality conversion failed") {
+		t.Errorf("error %v", err)
+	}
+}
+
+// The SAST and Code Quality wrappers pass --project-root through; Dependency
+// Scanning, which writes only GitLab's own locations, takes none.
+func TestGitLabWrappers_ProjectRootForSASTAndCodeQuality(t *testing.T) {
 	const input = `{"generator":{"name":"t","version":"1"},"baselines":[{"name":"a","requirements":[
 {"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
 "sourceLocation":{"ref":"file:///builds/g/p/src/a.go","line":2},
@@ -132,4 +172,14 @@ func TestGitLabWrappers_ProjectRootOnlyForSAST(t *testing.T) {
 	if _, ok := ds.(ProjectRootSetter); ok {
 		t.Error("Dependency Scanning takes no project root")
 	}
+	cq, err := GetConverter("hdf", "gitlab-codequality")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cq.(ProjectRootSetter).SetProjectRoot("/builds/g/p")
+	out, err := cq.Convert([]byte(input))
+	if err != nil || !strings.Contains(string(out), `"path": "src/a.go"`) {
+		t.Errorf("Code Quality with a root: %s %v", out, err)
+	}
+	cq.(ProjectRootSetter).SetProjectRoot("")
 }

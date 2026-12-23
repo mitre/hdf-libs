@@ -504,9 +504,15 @@ type location struct {
 	start, end float64
 }
 
-// locations are where the requirement failed: each failed result's own carried
-// location, or the requirement's sourceLocation, without repeats.
-func locations(req map[string]interface{}) []location {
+// place is one failed result's location and message.
+type place struct {
+	location
+	message string
+}
+
+// places are where the requirement failed, without repeats: each failed result's
+// own carried location and message, or the requirement's sourceLocation.
+func places(req map[string]interface{}) []place {
 	results, _ := exportmap.AsSlice(req["results"])
 	var ordinals []int
 	for i, raw := range results {
@@ -514,14 +520,29 @@ func locations(req map[string]interface{}) []location {
 			ordinals = append(ordinals, i)
 		}
 	}
-	var out []location
+	var out []place
 	for _, ordinal := range ordinals {
 		source, region := exportmap.ResultLocation(req, ordinal)
-		loc := location{file: exportmap.GetStr(source, "ref")}
-		loc.start, _ = region["startLine"].(float64)
-		loc.end, _ = region["endLine"].(float64)
-		if !slices.Contains(out, loc) {
-			out = append(out, loc)
+		p := place{location: location{file: exportmap.GetStr(source, "ref")}}
+		p.start, _ = region["startLine"].(float64)
+		p.end, _ = region["endLine"].(float64)
+		if ordinal >= 0 {
+			result, _ := exportmap.AsMap(results[ordinal])
+			p.message = exportmap.GetStr(result, "message")
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// locations are the requirement's places without their messages, without repeats.
+func locations(req map[string]interface{}) []location {
+	var out []location
+	for _, p := range places(req) {
+		if !slices.Contains(out, p.location) {
+			out = append(out, p.location)
 		}
 	}
 	return out

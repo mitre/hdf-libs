@@ -73,7 +73,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
 	cmd.Flags().Bool("trust-report-overrides", false, "With --from gitlab, keep the overrides (statusOverrides, disposition, effectiveStatus, effectiveImpact) of a requirement carried in details[\"hdf\"], which are otherwise dropped because a report is untrusted; for a pipeline that reads back its own reports")
 	cmd.Flags().Bool("gitlab-hdf-details", false, "With --to gitlab-sast or gitlab-dependency-scanning, carry each requirement in details[\"hdf\"] on its first finding, so the report converts back to the same HDF; GitLab shows it on the vulnerability page")
-	cmd.Flags().String(convertProjectRootFlag, "", "With --to gitlab-sast, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / or drive and named in a warning (default: $CI_PROJECT_DIR when set)")
+	cmd.Flags().String(convertProjectRootFlag, "", "With --to gitlab-sast or gitlab-codequality, the checkout an absolute path or file URI is written relative to, since GitLab links only repository paths; one outside it is written without its leading / or drive and named in a warning (default: $CI_PROJECT_DIR when set)")
 	cmd.Flags().Bool("nist-strict", false, "Fail if input references rules mapped only at a different NIST revision")
 	addNoValidateFlag(cmd)
 
@@ -191,8 +191,8 @@ func applyHDFDetails(cmd *cobra.Command, converter Converter, toFormat string) e
 }
 
 // applyProjectRoot hands --project-root, else $CI_PROJECT_DIR, to the GitLab SAST
-// exporter, always, so an earlier conversion's root does not carry over. Only
-// the flag, not the environment, is a mistake for another target.
+// and Code Quality exporters, always, so an earlier conversion's root does not
+// carry over. Only the flag, not the environment, is a mistake for another target.
 func applyProjectRoot(cmd *cobra.Command, converter Converter, toFormat string) error {
 	root, _ := cmd.Flags().GetString(convertProjectRootFlag)
 	setter, ok := converter.(ProjectRootSetter)
@@ -273,9 +273,9 @@ GitLab security reports (--to gitlab-sast, --to gitlab-dependency-scanning; add
   --to gitlab-dependency-scanning writes only the findings gitlab-to-hdf read from a
   GitLab Dependency Scanning report, because nothing else in HDF names the manifest
   a package came from. Other findings are counted in a warning, not written.
-  --to gitlab-sast writes each location as a path from the repository root, which
-  is all GitLab can link: --project-root (default $CI_PROJECT_DIR) is the checkout
-  an absolute path or file: URI is made relative to.
+  --to gitlab-sast and --to gitlab-codequality write each location as a path from
+  the repository root, which is all GitLab can link: --project-root (default
+  $CI_PROJECT_DIR) is the checkout an absolute path or file: URI is made relative to.
   --from gitlab drops the overrides (waivers, false positives and the like) of a
   requirement a report carries in details["hdf"], because anyone can edit a report;
   --trust-report-overrides keeps them, for a pipeline reading back its own reports.

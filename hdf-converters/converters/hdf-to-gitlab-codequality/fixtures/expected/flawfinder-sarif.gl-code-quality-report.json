@@ -1,0 +1,878 @@
+[
+  {
+    "check_name": "FF1014",
+    "description": "buffer/gets",
+    "fingerprint": "8e33d94728747fa42c597fa7842d84deb7c3270bf21530db165ec9067d9bbad7",
+    "location": {
+      "lines": {
+        "begin": 36
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1014",
+    "description": "buffer/gets",
+    "fingerprint": "38d7549503fa6e758fae250e18f2902d062c4c37f3b5b7280fe86a96fb10d913",
+    "location": {
+      "lines": {
+        "begin": 32
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1010",
+    "description": "buffer/strncat",
+    "fingerprint": "8cb793847ec10d0f63cb3c59a4d15e9e2d414606a008712d28fe724238d9ba5d",
+    "location": {
+      "lines": {
+        "begin": 60
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1010",
+    "description": "buffer/strncat",
+    "fingerprint": "8e448b74fe2252b14f84c4a388af0057aa3eec2b2f09021245c6a674007eb763",
+    "location": {
+      "lines": {
+        "begin": 60
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1010",
+    "description": "buffer/strncat",
+    "fingerprint": "5b98c46cc7a71878df770410f78a1289e706150330dd952c9ee765540445bed3",
+    "location": {
+      "lines": {
+        "begin": 59
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1010",
+    "description": "buffer/strncat",
+    "fingerprint": "66f4e284ee1bd7cfd530c392ca1d1b97a5c791effb535605e2bb7b765cb4ee83",
+    "location": {
+      "lines": {
+        "begin": 59
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1011",
+    "description": "buffer/_tcsncat",
+    "fingerprint": "6925a6ccba9b0115e40a766518580149c3cfe787315fd7ed8e8c934f0de3b83f",
+    "location": {
+      "lines": {
+        "begin": 61
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1011",
+    "description": "buffer/_tcsncat",
+    "fingerprint": "e98057e06b2011d1714a972a678eefbf8fbbc19b33333255e1c936797faea010",
+    "location": {
+      "lines": {
+        "begin": 61
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "ab04087f3f809b4a4ccf7e11f806ecd02264478b3e26c933840202de0174bc2b",
+    "location": {
+      "lines": {
+        "begin": 64
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "9795a40f9eecc048ad4c1499acbf2e83eec26912869768c6c50d25abfc7f53b4",
+    "location": {
+      "lines": {
+        "begin": 66
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "0a300c50e7ec5531753b6359795cd465337c3fb0760f90cb96b708bb2f6b98dc",
+    "location": {
+      "lines": {
+        "begin": 64
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "99dcf6ea6fc1f93f41edde9122c485d9c58a5421fc5d49cf18bbcb4376ec336c",
+    "location": {
+      "lines": {
+        "begin": 66
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "cf0f145bb70b0440bfb9ea9b321bccb5b52121241d9544c7511110f2176365da",
+    "location": {
+      "lines": {
+        "begin": 68
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "fc492ee73c811695af96cf2b5ad716f8df409220593bf487c579d64b1c8f0f47",
+    "location": {
+      "lines": {
+        "begin": 70
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "a778c117c03d8eac9c6390a4d0205244d246fed4dcb9a9871c2db45df51cf447",
+    "location": {
+      "lines": {
+        "begin": 68
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1023",
+    "description": "buffer/MultiByteToWideChar",
+    "fingerprint": "1e29f2cc97158db04334d1964051dc305bf5ebbc59f748eaeec1ba54b0058a21",
+    "location": {
+      "lines": {
+        "begin": 70
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1060",
+    "description": "misc/SetSecurityDescriptorDacl",
+    "fingerprint": "b2bb4bb10b100243451e8d66117b09c517c4fbd586a6df6502e13ab65ac9fb85",
+    "location": {
+      "lines": {
+        "begin": 77
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1060",
+    "description": "misc/SetSecurityDescriptorDacl",
+    "fingerprint": "15441563d073685b3c51e4db4a1e02b084f284b302d66a0d8037730bb72dea31",
+    "location": {
+      "lines": {
+        "begin": 77
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1001",
+    "description": "buffer/strcpy",
+    "fingerprint": "d2848c1c0a8a84a47500425567b67b89dc5048c7e9168f28005a31450a9b663e",
+    "location": {
+      "lines": {
+        "begin": 13
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1001",
+    "description": "buffer/strcpy",
+    "fingerprint": "19dd2147126075ad35ad84539f8b86e268dd322a09eba97638f1c766136d248a",
+    "location": {
+      "lines": {
+        "begin": 21
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1001",
+    "description": "buffer/strcpy",
+    "fingerprint": "f83a4ce05fcd88183bfdb7d953aca3aca4f9257f400cc8e751883b748443cc05",
+    "location": {
+      "lines": {
+        "begin": 17
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1001",
+    "description": "buffer/strcpy",
+    "fingerprint": "1c68727c306c2f7a68552f38556a9658334dfb823623a1c98a5461ee1ec66b70",
+    "location": {
+      "lines": {
+        "begin": 20
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1001",
+    "description": "buffer/strcpy",
+    "fingerprint": "61e5e669016befd5ab61419b0701763f1c0b644a522d15645f35ab3c6e615311",
+    "location": {
+      "lines": {
+        "begin": 16
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1001",
+    "description": "buffer/strcpy",
+    "fingerprint": "bf19b8aad5b575f321344ebeb49922b34852005b04ea888f4599f333e94b8b97",
+    "location": {
+      "lines": {
+        "begin": 19
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1001",
+    "description": "buffer/strcpy",
+    "fingerprint": "b62bdd2a661cdc52ab0fe8a0976a31154353596615a986634c7100c67124899f",
+    "location": {
+      "lines": {
+        "begin": 15
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "c80bf57ce4af29bf97c78283fd82daf840407a653d11f8fc6f0a7ba1631308f1",
+    "location": {
+      "lines": {
+        "begin": 24
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "871807d6ce51b5b99f1939d3dd5de83f49022f54d690f9967a91c05687f2ecd0",
+    "location": {
+      "lines": {
+        "begin": 25
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "9869aac6759b72a4f48097ba06d9721862f98025ec74025b40c2f42afc2612b2",
+    "location": {
+      "lines": {
+        "begin": 26
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "915eec99da9891c0c41464920fcf175b8f3da7ba443f337e37d4b76de80b359d",
+    "location": {
+      "lines": {
+        "begin": 20
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "a207a3eac3803b2d9dfec0a54997a33389bcd35e7eff088810e701f70df162f6",
+    "location": {
+      "lines": {
+        "begin": 21
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "96c79db7282614e82fbfcadf83495c7fe21246f9c402ca2aecf1397d8e17123d",
+    "location": {
+      "lines": {
+        "begin": 22
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "5b02437ca873c352c2f67f49597c67a23af11266ccc0b004b483ab3b7c2bc59c",
+    "location": {
+      "lines": {
+        "begin": 23
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "af1e4f89a144ae8b3b25a5a751e70b02a9d19d1b0ad4c94631fe3df3b148a424",
+    "location": {
+      "lines": {
+        "begin": 19
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "fbef51254cf24d8b08d0ebf28071dc0c5925c0893f68d6f86269f4bfb8036161",
+    "location": {
+      "lines": {
+        "begin": 22
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1015",
+    "description": "buffer/sprintf",
+    "fingerprint": "84beec4e8311efedc9efac6e430777b59046917df84e1c4835ae5da10c74ea88",
+    "location": {
+      "lines": {
+        "begin": 18
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1016",
+    "description": "format/printf",
+    "fingerprint": "26df4157ea78879954c484864ca5554d0a24e231a28c18e736f11a464d6d3567",
+    "location": {
+      "lines": {
+        "begin": 27
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1016",
+    "description": "format/printf",
+    "fingerprint": "c4ab42c974d79e9aa849106fcbb00dba00713c98d73d06efd93ec0995284a47a",
+    "location": {
+      "lines": {
+        "begin": 23
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1020",
+    "description": "buffer/scanf",
+    "fingerprint": "100c27ba845a56c907fd35d994fa8bb54e8c447db2ec30f0b67ea90b6d97aafe",
+    "location": {
+      "lines": {
+        "begin": 29
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1020",
+    "description": "buffer/scanf",
+    "fingerprint": "0551e0d5195eba67899be144902a4b2d59ea009ab6139e0a9b7aa5a88a0540fa",
+    "location": {
+      "lines": {
+        "begin": 31
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1020",
+    "description": "buffer/scanf",
+    "fingerprint": "1ca9199a4954f18e25fc1ff3afd569cab09c5b3bc6ff93a4c9184012c4b78125",
+    "location": {
+      "lines": {
+        "begin": 25
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1020",
+    "description": "buffer/scanf",
+    "fingerprint": "15aa32f136d1b0b46e546b683ae6432790fb11411f811bae04e406362b8c8515",
+    "location": {
+      "lines": {
+        "begin": 27
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1020",
+    "description": "buffer/scanf",
+    "fingerprint": "bc4fdf56c1a92e3158336eb44e40117028d5c51cb05e225f8b874c59cdf103e8",
+    "location": {
+      "lines": {
+        "begin": 30
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1020",
+    "description": "buffer/scanf",
+    "fingerprint": "71503b7eb2483ce985c08f220d65d42c0ab03208d4246f0604b34298257f0235",
+    "location": {
+      "lines": {
+        "begin": 26
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1018",
+    "description": "format/syslog",
+    "fingerprint": "d8f591d3683b077357c79486d48cfda7b0d1d369ee479b812731c0a892f1032c",
+    "location": {
+      "lines": {
+        "begin": 42
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1018",
+    "description": "format/syslog",
+    "fingerprint": "5f83de34a7ae9b5671261a946fdbbdd54cdbe178a3d4e3d8f4cef9f483d41449",
+    "location": {
+      "lines": {
+        "begin": 38
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1003",
+    "description": "buffer/_mbscpy",
+    "fingerprint": "0f387e339c433ec24b541243ad597ab5fbbf5d646560e8e9c734409fd913c054",
+    "location": {
+      "lines": {
+        "begin": 53
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1003",
+    "description": "buffer/_mbscpy",
+    "fingerprint": "8f5bd0566f9a3d1eb5ceb5440d76b1ff769f450f52a838d62e572d649643fe92",
+    "location": {
+      "lines": {
+        "begin": 49
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1006",
+    "description": "buffer/lstrcat",
+    "fingerprint": "65753e9ebd93ada092e6ffe4508492df69d7dd3a77c54451aee5f2a2a1e716bf",
+    "location": {
+      "lines": {
+        "begin": 56
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1006",
+    "description": "buffer/lstrcat",
+    "fingerprint": "1ee5a5842e975b6a49b4152ed9fd55dc5f6a5477387b9083a1cf4625d15e4211",
+    "location": {
+      "lines": {
+        "begin": 56
+      },
+      "path": "test/test.c"
+    },
+    "severity": "critical"
+  },
+  {
+    "check_name": "FF1046",
+    "description": "shell/CreateProcess",
+    "fingerprint": "db2841f3ae70613267acf81da10e77f5114601535664cf0f8df040406c553aed",
+    "location": {
+      "lines": {
+        "begin": 79
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "FF1046",
+    "description": "shell/CreateProcess",
+    "fingerprint": "307ee4db6a20fd20795105945bc0f5903e48a1ae77007fcb4b2c2e7debbc5f27",
+    "location": {
+      "lines": {
+        "begin": 79
+      },
+      "path": "test/test.c"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "FF1027",
+    "description": "buffer/getopt_long",
+    "fingerprint": "223db5ec13b47ba6b13903392a0d4d4a9984edd36e838564ff8918f74e3d8ce3",
+    "location": {
+      "lines": {
+        "begin": 95
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "FF1027",
+    "description": "buffer/getopt_long",
+    "fingerprint": "a652eb177a0cddc4b8063bfd9f714ce71607758f136755c99ef264f3362ac99d",
+    "location": {
+      "lines": {
+        "begin": 99
+      },
+      "path": "test/test.c"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "FF1059",
+    "description": "misc/LoadLibraryEx",
+    "fingerprint": "d9a3ff7f410da96cfbebd94265690527518bfb911488abd26a5a4afdded9c80b",
+    "location": {
+      "lines": {
+        "begin": 81
+      },
+      "path": "test/test.c"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "FF1013",
+    "description": "buffer/char",
+    "fingerprint": "e91c2e8796ae7d96aeab810a154c6ceda848d4c5484378581b3a87547c9ef21d",
+    "location": {
+      "lines": {
+        "begin": 10
+      },
+      "path": "test/no-ending-newline.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1013",
+    "description": "buffer/char",
+    "fingerprint": "8cc4e540c9d6a5f27dcccaace8d93e17c34cc510fca118cc338455986ffa2fd7",
+    "location": {
+      "lines": {
+        "begin": 49
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1013",
+    "description": "buffer/char",
+    "fingerprint": "7cace92ebd1e63b4cc9448240864a6042fe8c281dd4edd1ec18b1dd80b855588",
+    "location": {
+      "lines": {
+        "begin": 50
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1013",
+    "description": "buffer/char",
+    "fingerprint": "eb792993772b69986777a19c7182f8043a1cd34ba84377f69809deec5c3c1535",
+    "location": {
+      "lines": {
+        "begin": 45
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1013",
+    "description": "buffer/char",
+    "fingerprint": "27ce89420ace90d1ee69d5067b5a20c31cfd3346913d6fb4ef72c05bc83a1c0f",
+    "location": {
+      "lines": {
+        "begin": 46
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1004",
+    "description": "buffer/memcpy",
+    "fingerprint": "e05d1a2fe968d7cbed907b12df7f1c136f500480e4bb1fe104e96edf6be7411b",
+    "location": {
+      "lines": {
+        "begin": 54
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1004",
+    "description": "buffer/memcpy",
+    "fingerprint": "8123274737e96b1002903321690bda5c32b328be155186f9a00786b1ebdb3497",
+    "location": {
+      "lines": {
+        "begin": 55
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1004",
+    "description": "buffer/memcpy",
+    "fingerprint": "f37b23e182935428e0bdc795257a1a65b5d9c7cf5d23b08864e74b7e560f0de7",
+    "location": {
+      "lines": {
+        "begin": 50
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1004",
+    "description": "buffer/memcpy",
+    "fingerprint": "5e9dc3d0d6ba120e43933cebd689f07d080ebb9f28d2ea7b7a5b718b3c310402",
+    "location": {
+      "lines": {
+        "begin": 53
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1004",
+    "description": "buffer/memcpy",
+    "fingerprint": "0162c3504fe7662dd096a3b462b850784b59555e369db653e53aa0199d7363b3",
+    "location": {
+      "lines": {
+        "begin": 54
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1004",
+    "description": "buffer/memcpy",
+    "fingerprint": "f99d7e2dcf51be66ca3ff97cd499a8c45fd5df41e43575038fd0f38399e23879",
+    "location": {
+      "lines": {
+        "begin": 55
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1040",
+    "description": "misc/fopen",
+    "fingerprint": "40de8028c0bf2f5f3a7f3513d49ebf0862a475f67ea3145916ef1a71f5a8fb40",
+    "location": {
+      "lines": {
+        "begin": 101
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1040",
+    "description": "misc/fopen",
+    "fingerprint": "5298238b6ef83f17f9a0802e9e09112c53a30f183dce5c7c66932e3fa3a13d14",
+    "location": {
+      "lines": {
+        "begin": 105
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1008",
+    "description": "buffer/strncpy",
+    "fingerprint": "803ade833c2e539b7ba38238340434d12580019511f6a16e192a88b2434c12b5",
+    "location": {
+      "lines": {
+        "begin": 57
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1008",
+    "description": "buffer/strncpy",
+    "fingerprint": "8a521d464cca5dfe057fbe4ea2c65eb2ebffd2e8924a9744e5a28f1c4cbe241a",
+    "location": {
+      "lines": {
+        "begin": 57
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1009",
+    "description": "buffer/_tcsncpy",
+    "fingerprint": "2b9f9cda42393089f42840e35ad91f6244bc163e02bb0ba5d4841a4d3aa7da3d",
+    "location": {
+      "lines": {
+        "begin": 58
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1009",
+    "description": "buffer/_tcsncpy",
+    "fingerprint": "aae399e27eec01b62a0c2cf7c4ab3ce5cdbf2c6496b3667e88541abf52ba1aa4",
+    "location": {
+      "lines": {
+        "begin": 58
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1022",
+    "description": "buffer/strlen",
+    "fingerprint": "0d083482142b7210bd551628c4a947cabc9a4cd0f614e526847732fcd5d30a94",
+    "location": {
+      "lines": {
+        "begin": 62
+      },
+      "path": "test/test-patched.c"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "FF1022",
+    "description": "buffer/strlen",
+    "fingerprint": "90a09708012fca55335fc71d1c25cbcf2462155188c39f92f57099a6e6d55877",
+    "location": {
+      "lines": {
+        "begin": 62
+      },
+      "path": "test/test.c"
+    },
+    "severity": "minor"
+  }
+]
