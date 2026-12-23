@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -351,8 +352,10 @@ func TestNewHTTPClient_ClientCertificateErrors(t *testing.T) {
 		_, err := NewHTTPClient(TLSOptions{ClientCertPath: absent, ClientKeyPath: keyPath})
 		require.Error(t, err)
 		// The offending path must appear, not just the static prefix — otherwise
-		// the assertion survives the message dropping the thing it names.
-		require.Contains(t, err.Error(), absent)
+		// the assertion survives the message dropping the thing it names. Match the
+		// quoted form the %q verb emits: on Windows a raw path's backslashes are
+		// escaped in the message and never match literally.
+		require.Contains(t, err.Error(), strconv.Quote(absent))
 	})
 
 	t.Run("mismatched pair", func(t *testing.T) {
@@ -362,8 +365,8 @@ func TestNewHTTPClient_ClientCertificateErrors(t *testing.T) {
 			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: otherCert.Raw}), 0o600))
 		_, err := NewHTTPClient(TLSOptions{ClientCertPath: otherPath, ClientKeyPath: keyPath})
 		require.Error(t, err)
-		require.Contains(t, err.Error(), otherPath, "the error must name which certificate failed")
-		require.Contains(t, err.Error(), keyPath, "and which key it was paired against")
+		require.Contains(t, err.Error(), strconv.Quote(otherPath), "the error must name which certificate failed")
+		require.Contains(t, err.Error(), strconv.Quote(keyPath), "and which key it was paired against")
 	})
 }
 
