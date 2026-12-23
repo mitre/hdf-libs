@@ -80,6 +80,10 @@ Output defaults to stdout when no output path is given.`,
 			if err := validateFetchFormat(format); err != nil {
 				return err
 			}
+			ids, err := fetchIDOptions(cmd, format)
+			if err != nil {
+				return err
+			}
 
 			// Token is resolved inside the fetcher (env vars + glab config).
 			// We check env vars early for a fast user-friendly error, but the
@@ -122,7 +126,7 @@ Output defaults to stdout when no output path is given.`,
 				return fmt.Errorf("failed to serialize HDF output: %w", err)
 			}
 
-			return writeConvertOutput(output, outputPath)
+			return writeFetchedHDF(cmd, output, outputPath, ids)
 		},
 	}
 
@@ -135,6 +139,7 @@ Output defaults to stdout when no output path is given.`,
 	cmd.Flags().StringVar(&format, "format", "hdf", "Output format: hdf (convert to HDF) or raw (native GitLab report)")
 	cmd.Flags().Int64Var(&maxResponseSize, "max-response-size", 0, "Maximum response size in bytes (default: 10MB, -1 for no limit)")
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file path (default: stdout)")
+	addNoValidateFlag(cmd)
 
 	_ = cmd.MarkFlagRequired("project")
 	_ = cmd.MarkFlagRequired("job")

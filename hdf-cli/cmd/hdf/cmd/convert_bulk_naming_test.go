@@ -144,3 +144,17 @@ func TestConvertBulk_RepeatedRunIsStable(t *testing.T) {
 		assert.Equal(t, string(a), string(b), "%s differed between runs", name)
 	}
 }
+
+// An output directory that cannot be created fails the run before any input is
+// converted.
+func TestConvertBulk_UncreatableOutputDirIsRefused(t *testing.T) {
+	inputs := stageScans(t, "a.json", "b.json")
+	notADir := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
+	args := append([]string{"convert", "--from", "legacyhdf"}, inputs...)
+	_, stderr, err := executeCommand(append(args, "-o", filepath.Join(notADir, "out"))...)
+	require.ErrorContains(t, err, "failed to create output directory")
+	for _, in := range inputs {
+		assert.NotContains(t, stderr, in)
+	}
+}

@@ -18,6 +18,7 @@ require (
 	github.com/mitre/hdf-libs/hdf-mappings/go/v3 v3.9.0
 	github.com/mitre/hdf-libs/hdf-parsers/go/v3 v3.9.0
 	github.com/mitre/hdf-libs/hdf-schema/dist/go/v3 v3.9.0
+	github.com/mitre/hdf-libs/hdf-schema/testhdf/go/v3 v3.9.0
 	github.com/mitre/hdf-libs/hdf-utilities/go/v3 v3.9.0
 	github.com/mitre/hdf-libs/hdf-validators/go/v3 v3.9.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0

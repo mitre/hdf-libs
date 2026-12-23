@@ -178,7 +178,9 @@
         "CIS AWS Foundations Benchmark v1.2.0"
       ],
       "name": "123456789123",
-      "type": "cloudAccount"
+      "type": "cloudAccount",
+      "accountId": "123456789123",
+      "provider": "aws"
     }
   ],
   "generator": {

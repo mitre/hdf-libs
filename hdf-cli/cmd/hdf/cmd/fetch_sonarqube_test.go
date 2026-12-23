@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 
 	sonarqubeconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/sonarqube-to-hdf/go"
@@ -147,4 +148,21 @@ func TestFetchSonarqubeCmd_Success(t *testing.T) {
 	s := string(data)
 	assert.Contains(t, s, "sonarqube-to-hdf")
 	assert.Contains(t, s, "proj")
+}
+
+// A pinned --sonarqube-version skips the version probe, so the issues search is the
+// first request, and its failure is the command's.
+func TestFetchSonarqubeCmd_SearchFailureIsReported(t *testing.T) {
+	t.Setenv("SONARQUBE_TOKEN", "tok")
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		http.Error(w, `{"errors":[{"msg":"Insufficient privileges"}]}`, http.StatusForbidden)
+	}))
+	defer srv.Close()
+	out := filepath.Join(t.TempDir(), "out.json")
+	_, _, err := executeCommand("fetch", "sonarqube", "--url", srv.URL, "--project-key", "proj", "--sonarqube-version", "10.8.1", out)
+	require.ErrorContains(t, err, "failed to fetch SonarQube data")
+	assert.Equal(t, []string{"/api/issues/search"}, paths)
+	assert.NoFileExists(t, out)
 }

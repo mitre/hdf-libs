@@ -30,8 +30,12 @@ hdf validate /tmp/example-hdf-results.json
 # Convert with explicit format
 hdf convert --from cyclonedx $RESULTS -o /tmp/example-hdf-explicit.json
 
-# Stamp a componentId during conversion
-hdf convert $RESULTS -o /tmp/example-hdf-stamped.json --component-id "aaaaaaaa-1111-2222-3333-444444444444"
+# Stamp a componentId on the output's one component
+hdf convert $RESULTS -o /tmp/example-hdf-stamped.json --component-id "9b2f6c3e-1a4d-4e8b-9c7f-2d5e8a1b3c4d"
+
+# Derive each component's componentId from the system's UUID
+hdf convert $NESSUS -o /tmp/example-hdf-nessus-ids.json --system-id "919108f7-52d1-4320-9bac-f847db4148a8"
+hdf system create /tmp/example-hdf-nessus-ids.json --system-id "919108f7-52d1-4320-9bac-f847db4148a8" -o /tmp/example-hdf-system.json
 
 # Apply labels during conversion
 hdf convert $RESULTS -o /tmp/example-hdf-labeled.json --labels "env=prod,system=Portal"
@@ -44,7 +48,7 @@ hdf convert $NESSUS -o /tmp/example-hdf-nessus.json
 hdf validate /tmp/example-hdf-nessus.json
 ```
 
-**Expected**: Each conversion produces valid HDF with `components[]`, embedded SBOM for CycloneDX, and labels/componentId when flags are used.
+**Expected**: Each conversion produces valid HDF with `components[]`, embedded SBOM for CycloneDX, and labels/componentId when flags are used. A `--component-id` that is not an RFC 9562 UUID is refused and nothing is written. With `--system-id`, the three Nessus hosts get `65814c17-6402-5aff-899e-c6afe7fbc1d8`, `3713d891-2a16-5812-aad1-ac6601d916e0` and `6c1fda65-a60e-5df1-80d1-b6996c0bfa9a` in both the results and the system document, and each records `externalIds.systemUUID`. See [Component identity](../packages/hdf-cli.md#component-identity).
 
 ---
 
@@ -226,7 +230,7 @@ hdf label remove /tmp/example-hdf-label-test.json env
 # Stamp componentId
 hdf label set /tmp/example-hdf-label-test.json --component-id "deadbeef-1234-5678-9abc-def012345678"
 
-# Generate unique componentIds
+# Derive componentIds for components that have none; the stamped id is kept
 hdf label set /tmp/example-hdf-label-test.json --generate-component-id
 
 # Attach identifiers owned by other systems
@@ -237,7 +241,7 @@ hdf label show /tmp/example-hdf-label-test.json
 hdf label remove /tmp/example-hdf-label-test.json --external-id emass
 ```
 
-**Expected**: Labels are applied/removed on components[]. componentId is stamped correctly; a `--component-id` that is not a UUID is rejected and nothing is written. External IDs land in `components[].externalIds` (not in `labels`), merge by scheme, and are listed by `hdf label show`.
+**Expected**: Labels are applied/removed on components[]. componentId is stamped correctly; a `--component-id` that is not a UUID is rejected and nothing is written. `--generate-component-id` never replaces an existing componentId, and warns that ids derived without `--system-id` or `--uuid-issuer` are the same for anyone deriving them. External IDs land in `components[].externalIds` (not in `labels`), merge by scheme, and are listed by `hdf label show`; `systemUUID` and `uuidIssuer` are refused as `--external-id` schemes.
 
 ---
 

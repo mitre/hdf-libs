@@ -75,7 +75,10 @@ const (
 	// intended. hdf-libs-5cim9, the audit this block has named as due since the 5580
 	// raise, should settle the value and the ordinal scheme rather than each raise
 	// re-deriving them.
-	ToolsListTotalBudget = 5850
+	// Raised to 5900 (owner decision 2026-12-15) for hdf_convert's systemId,
+	// uuidIssuer and uuidV4, the CLI's id flags; measured 5899 with each
+	// description cut to a few words.
+	ToolsListTotalBudget = 5900
 	// ToolsListPerToolBudget is the ceiling for any single tool's schema. No tool
 	// may exceed it regardless of how many tools exist — the invariant that keeps
 	// any one schema from bloating (hdf_aggregate measured 589). Raised from 600

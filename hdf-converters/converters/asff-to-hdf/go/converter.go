@@ -30,6 +30,7 @@ type asffFinding struct {
 	GeneratorID    string            `json:"GeneratorId"`
 	ProductArn     string            `json:"ProductArn"`
 	AwsAccountID   string            `json:"AwsAccountId"`
+	Region         string            `json:"Region"`
 	Title          string            `json:"Title"`
 	Description    string            `json:"Description"`
 	Types          []string          `json:"Types"`
@@ -249,12 +250,16 @@ func ConvertAsffToHDF(input []byte, converterVersion string) (*hdf.HDFResults, e
 
 	baselineOrder, byBaseline := groupByBaseline(findings)
 	var accounts []string
-	seenAccount := map[string]bool{}
+	regions := map[string]map[string]bool{}
 	for _, f := range findings {
-		if f.AwsAccountID != "" && !seenAccount[f.AwsAccountID] {
-			seenAccount[f.AwsAccountID] = true
+		if f.AwsAccountID == "" {
+			continue
+		}
+		if _, seen := regions[f.AwsAccountID]; !seen {
+			regions[f.AwsAccountID] = map[string]bool{}
 			accounts = append(accounts, f.AwsAccountID)
 		}
+		regions[f.AwsAccountID][f.Region] = true
 	}
 
 	baselines := make([]hdf.EvaluatedBaseline, 0, len(baselineOrder))
@@ -282,11 +287,16 @@ func ConvertAsffToHDF(input []byte, converterVersion string) (*hdf.HDFResults, e
 	if len(accounts) > 0 {
 		refs := baselineNames(baselines)
 		for _, acct := range accounts {
-			components = append(components, hdf.Component{
+			provider := hdf.Aws
+			c := hdf.Component{
 				Name:         acct,
 				Type:         hdf.CloudAccount,
+				Provider:     &provider,
+				AccountID:    hdfutil.Ptr(acct),
 				BaselineRefs: refs,
-			})
+			}
+			c.Region = soleRegion(regions[acct])
+			components = append(components, c)
 		}
 	}
 
@@ -976,4 +986,18 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// soleRegion is the one region every finding of an account names, or nil when
+// any names none or they disagree, so no region is claimed for the account.
+func soleRegion(seen map[string]bool) *string {
+	if len(seen) != 1 {
+		return nil
+	}
+	for r := range seen {
+		if r != "" {
+			return hdfutil.Ptr(r)
+		}
+	}
+	return nil
 }

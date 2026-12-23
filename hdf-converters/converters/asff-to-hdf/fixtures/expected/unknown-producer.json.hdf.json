@@ -140,7 +140,9 @@
         "acme - future-scanner"
       ],
       "name": "123456789012",
-      "type": "cloudAccount"
+      "type": "cloudAccount",
+      "accountId": "123456789012",
+      "provider": "aws"
     }
   ],
   "generator": {

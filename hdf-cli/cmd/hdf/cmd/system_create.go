@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/atomicfile"
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
 	bom "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/bom"
 	"github.com/spf13/cobra"
@@ -17,15 +17,13 @@ import (
 
 func newSystemCreateCmd() *cobra.Command {
 	var (
-		fromFormat          string
-		outputPath          string
-		systemName          string
-		componentName       string
-		ownerEmail          string
-		systemID            string
-		description         string
-		embed               bool
-		generateComponentID bool
+		fromFormat    string
+		outputPath    string
+		systemName    string
+		componentName string
+		ownerEmail    string
+		description   string
+		embed         bool
 	)
 
 	cmd := &cobra.Command{
@@ -50,18 +48,21 @@ Examples:
   hdf system create model.cdx.json --from cyclonedx-mlbom -o system.json
   hdf system create results.json --owner team@agency.gov --description "Prod portal"`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			idOpts, err := idOptionsFrom(cmd)
+			if err != nil {
+				return err
+			}
 			opts := systemCreateOpts{
-				fromFile:            args[0],
-				fromFormat:          fromFormat,
-				systemName:          systemName,
-				componentName:       componentName,
-				outputPath:          outputPath,
-				ownerEmail:          ownerEmail,
-				systemID:            systemID,
-				description:         description,
-				embed:               embed,
-				generateComponentID: generateComponentID,
+				fromFile:      args[0],
+				fromFormat:    fromFormat,
+				systemName:    systemName,
+				componentName: componentName,
+				outputPath:    outputPath,
+				ownerEmail:    ownerEmail,
+				description:   description,
+				embed:         embed,
+				ids:           idOpts,
 			}
 			return runSystemCreate(opts)
 		},
@@ -72,10 +73,13 @@ Examples:
 	cmd.Flags().StringVar(&systemName, "name", "", "System name (default: derived from input)")
 	cmd.Flags().StringVar(&componentName, "component-name", "", "Component name (for SBOM input)")
 	cmd.Flags().StringVar(&ownerEmail, "owner", "", "System owner (email or plain text name)")
-	cmd.Flags().StringVar(&systemID, "system-id", "", "System UUID (auto-generated if omitted)")
+	cmd.Flags().String("system-id", "",
+		"System UUID, any RFC 9562 version; seeds v5 componentIds (if omitted, a fresh v5, or v4 under --uuid-v4)")
 	cmd.Flags().StringVar(&description, "description", "", "System description")
 	cmd.Flags().BoolVar(&embed, "embed", false, "Embed referenced data (e.g. SBOM) inline instead of storing a reference")
-	cmd.Flags().BoolVar(&generateComponentID, "generate-component-id", false, "Auto-assign UUID componentId to each component")
+	cmd.Flags().Bool("generate-component-id", false,
+		"Derive a v5 componentId for each component from its identity fields, without a --system-id or --uuid-issuer seed")
+	addSeedFlags(cmd)
 
 	return cmd
 }
@@ -160,22 +164,39 @@ func targetTypeToComponentType(targetType string) string {
 	}
 }
 
+// componentTypeFields lists the properties each component type adds to the base
+// component in primitives/component.schema.json; a test pins it to the schema.
+var componentTypeFields = map[string][]string{
+	"host":              {"domain", "fqdn", "hostname", "ipAddress", "macAddress", "osName", "osVersion"},
+	"containerImage":    {"imageId", "registry", "repository", "tag"},
+	"containerInstance": {"containerId", "image", "runtime"},
+	"containerPlatform": {"clusterName", "namespace", "platformType", "version"},
+	"cloudAccount":      {"accountId", "provider", "region"},
+	"cloudResource":     {"arn", "provider", "region", "resourceId", "resourceType"},
+	"repository":        {"branch", "commit", "url"},
+	"application":       {"environment", "url", "version"},
+	"artifact":          {"packageManager", "packageName", "version"},
+	"network":           {"cidr", "gateway"},
+	"database":          {"engine", "host", "port", "version"},
+	"aiModel":           {"modelId", "version"},
+	"dataset":           {"datasetId", "version"},
+}
+
 // isURL returns true if the string looks like an HTTP(S) URL.
 func isURL(s string) bool {
 	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
 }
 
 type systemCreateOpts struct {
-	fromFile            string
-	fromFormat          string
-	systemName          string
-	componentName       string
-	outputPath          string
-	ownerEmail          string
-	systemID            string
-	description         string
-	embed               bool
-	generateComponentID bool
+	fromFile      string
+	fromFormat    string
+	systemName    string
+	componentName string
+	outputPath    string
+	ownerEmail    string
+	description   string
+	embed         bool
+	ids           hdfdoc.IDOptions
 }
 
 func runSystemCreate(opts systemCreateOpts) error {
@@ -485,6 +506,12 @@ func extractSBOMComponentName(doc map[string]interface{}, format string) string 
 // (the closed 11-value enum). CycloneDX uses a different vocabulary than
 // HDF, so we map across.
 func extractSBOMComponentType(doc map[string]interface{}, format string) string {
+	if format == bomFormatSPDX {
+		if subject := sbomSubject(doc, format); subject != nil && subject["primaryPackagePurpose"] == "CONTAINER" {
+			return compTypeContainerImage
+		}
+		return compTypeApplication
+	}
 	if format == bomFormatCycloneDX {
 		if meta, ok := doc["metadata"].(map[string]interface{}); ok {
 			if comp, ok := meta["component"].(map[string]interface{}); ok {
@@ -492,7 +519,7 @@ func extractSBOMComponentType(doc map[string]interface{}, format string) string 
 				case "application", "library", "framework":
 					return compTypeApplication
 				case "container":
-					return "containerImage"
+					return compTypeContainerImage
 				case "firmware", "device", "operating-system", "platform":
 					return "host"
 				}
@@ -517,19 +544,12 @@ func extractSBOMComponentVersion(doc map[string]interface{}, format string) stri
 }
 
 func writeSystemDoc(systemName string, components []map[string]interface{}, outputPath string, opts systemCreateOpts) error {
-	// Auto-generate systemId if not provided
-	systemID := opts.systemID
-	if systemID == "" {
-		systemID = uuid.New().String()
+	systemID, err := hdfdoc.NewSystemID(opts.ids)
+	if err != nil {
+		return err
 	}
-
-	// Stamp componentId on components that lack one
-	if opts.generateComponentID {
-		for _, comp := range components {
-			if _, hasID := comp["componentId"]; !hasID {
-				comp["componentId"] = uuid.New().String()
-			}
-		}
+	if err := assignComponentIDs(components, opts.ids); err != nil {
+		return err
 	}
 
 	sysDoc := map[string]interface{}{
@@ -602,9 +622,10 @@ func buildComponentFromTarget(target map[string]interface{}, baselineNames []str
 	name, _ := target["name"].(string)
 	targetType, _ := target["type"].(string)
 
+	compType := targetTypeToComponentType(targetType)
 	comp := map[string]interface{}{
 		"name": name,
-		"type": targetTypeToComponentType(targetType),
+		"type": compType,
 	}
 
 	// Wire all baselines as refs
@@ -615,6 +636,13 @@ func buildComponentFromTarget(target map[string]interface{}, baselineNames []str
 	// Carry forward componentId if present
 	if id, ok := target["componentId"].(string); ok && id != "" {
 		comp["componentId"] = id
+	}
+
+	// Carry forward the type's own fields, which hold the component's identity
+	for _, field := range componentTypeFields[compType] {
+		if v, ok := target[field]; ok && v != nil {
+			comp[field] = v
+		}
 	}
 
 	// Carry forward version
