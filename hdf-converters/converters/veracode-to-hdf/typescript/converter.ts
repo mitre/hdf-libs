@@ -538,27 +538,25 @@ function buildCVERequirements(
 }
 
 /**
- * Assemble the structured CVSS entry for an SCA CVE. Veracode reports a bare
- * numeric base score (no vector, no version), so the version defaults to 3.1 via
- * the shared helper. When the vulnerability itself carries no cvss_score, the
- * first affected component's max_cvss_score is used as a fallback. A missing or
- * non-numeric score yields no entry.
+ * Assemble the structured CVSS entry for an SCA vulnerability, sourced to the
+ * cve_id the score belongs to (a CVE, or a SourceClear SID). Veracode reports a
+ * bare numeric base score (no vector, no version), so the version defaults to 3.1
+ * via the shared helper. A missing or non-numeric score yields no entry: the
+ * component's max_cvss_score is the highest across all of its vulnerabilities, so
+ * it describes a different one.
  */
-function buildVeracodeCvss(vuln: Record<string, unknown>, components: Record<string, unknown>[]): Cvss[] {
-  let scoreStr = attr(vuln, 'cvss_score');
-  if (!scoreStr) {
-    for (const comp of components) {
-      const max = attr(comp, 'max_cvss_score');
-      if (max) {
-        scoreStr = max;
-        break;
-      }
-    }
-  }
+function buildVeracodeCvss(vuln: Record<string, unknown>): Cvss[] {
+  const scoreStr = attr(vuln, 'cvss_score');
   if (!scoreStr) return [];
   const score = Number(scoreStr);
   if (!Number.isFinite(score)) return [];
-  return [buildCvss({ version: cvssVersionFromString(undefined), baseScore: score })];
+  return [
+    buildCvss({
+      version: cvssVersionFromString(undefined),
+      baseScore: score,
+      source: attr(vuln, 'cve_id'),
+    }),
+  ];
 }
 
 /** Build a single CVE-based requirement. */
@@ -621,7 +619,7 @@ function buildCVERequirement(
   }
   req.verificationMethod = VerificationMethodEnum.Automated;
 
-  const cvss = buildVeracodeCvss(vuln, components);
+  const cvss = buildVeracodeCvss(vuln);
   if (cvss.length > 0) {
     req.cvss = cvss;
   }

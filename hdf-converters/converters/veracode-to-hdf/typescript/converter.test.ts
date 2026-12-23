@@ -328,10 +328,18 @@ describe('veracode structured scoring (CVSS / CWE)', () => {
     expect(medium.cvss![0]!.version).toBe('3.1');
     expect(medium.cvss![0]!.baseSeverity).toBe('medium');
     expect(medium.cvss![0]!.baseVector).toBeUndefined();
+    expect(medium.cvss![0]!.source).toBe('CVE-2012-5783');
 
     const high = reqs.find(r => r.id === 'CVE-2021-42550')!;
     expect(high.cvss![0]!.baseScore).toBe(8.5);
     expect(high.cvss![0]!.baseSeverity).toBe('high');
+    expect(high.cvss![0]!.source).toBe('CVE-2021-42550');
+
+    // cve_id is not always a CVE — Veracode also reports SourceClear SIDs there,
+    // and the source names whichever identifier the score belongs to.
+    const srcclr = reqs.find(r => r.id === 'SRCCLR-SID-2367')!;
+    expect(srcclr.cvss).toHaveLength(1);
+    expect(srcclr.cvss![0]!.source).toBe('SRCCLR-SID-2367');
   });
 
   it('does not emit a tags.cve duplicate (CVE is already the requirement id)', async () => {
@@ -363,7 +371,9 @@ describe('veracode structured scoring (CVSS / CWE)', () => {
     expect(noCwe.cvss![0]!.baseScore).toBe(5.8);
   });
 
-  it('falls back to component max_cvss_score when the vulnerability carries no cvss_score', async () => {
+  // A component's max_cvss_score is the highest across every vulnerability affecting
+  // that component, so it describes some other CVE.
+  it('ignores the component max_cvss_score when the vulnerability carries no cvss_score', async () => {
     const xml = `<?xml version="1.0" encoding="ISO-8859-1"?>
 <detailedreport xmlns="https://www.veracode.com/schema/reports/export/1.0" app_name="Fallback" first_build_submitted_date="2021-12-29 22:16:36 UTC">
   <software_composition_analysis>
@@ -378,11 +388,10 @@ describe('veracode structured scoring (CVSS / CWE)', () => {
 </detailedreport>`;
     const output: HDFResults = JSON.parse(await convert(xml));
     const req = output.baselines[0]!.requirements.find(r => r.id === 'CVE-9999-0001')!;
-    expect(req.cvss).toHaveLength(1);
-    expect(req.cvss![0]!.baseScore).toBe(6.4);
+    expect(req.cvss).toBeUndefined();
   });
 
-  it('emits no cvss[] when neither vulnerability nor component carries a score', async () => {
+  it('emits no cvss[] when the vulnerability carries no score', async () => {
     const xml = `<?xml version="1.0" encoding="ISO-8859-1"?>
 <detailedreport xmlns="https://www.veracode.com/schema/reports/export/1.0" app_name="NoScore" first_build_submitted_date="2021-12-29 22:16:36 UTC">
   <software_composition_analysis>
