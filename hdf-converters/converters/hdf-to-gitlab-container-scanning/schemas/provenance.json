@@ -1,0 +1,22 @@
+{
+  "schemas": [
+    {
+      "file": "container-scanning-report-format-15.0.7.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.0.7/dist/container-scanning-report-format.json",
+      "sha256": "e3f19301fa5fe4b44233189c3125507c79423b03e403b87470a58da4ea8209d5",
+      "retrieved": "2026-12-16"
+    },
+    {
+      "file": "container-scanning-report-format-15.1.4.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.1.4/dist/container-scanning-report-format.json",
+      "sha256": "bf0cd9afb8e1345d0b555e88af1438d4d5f0c1ca8209185fd883656afa667756",
+      "retrieved": "2026-12-16"
+    },
+    {
+      "file": "container-scanning-report-format-15.2.5.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.2.5/dist/container-scanning-report-format.json",
+      "sha256": "031610191ec4b3e3dee40da116009245cce3f7638a7cc8375a71711858f83fbf",
+      "retrieved": "2026-12-16"
+    }
+  ]
+}
