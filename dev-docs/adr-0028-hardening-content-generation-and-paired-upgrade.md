@@ -1,4 +1,4 @@
-# ADR-0018: Hardening content generation from benchmarks, and one upgrade for validation and hardening
+# ADR-0028: Hardening content generation from benchmarks, and one upgrade for validation and hardening
 
 - **Status:** Proposed
 - **Date:** 2026-10-26
@@ -13,11 +13,17 @@
   withdrawn rules instead of dropping them silently; authored automation beats an upstream "manual" marker; the Junos
   row moves to `juniper.device`; the converter work moved out to hdf-libs issue #499, which this ADR now depends on;
   the card plan is 19 cards; a Phases section records what comes after the stubs.
+- **Revised:** 2026-12-23. Renumbered from 0018, which `adr-0018-validator-dialect.md` now holds on `main`. The stable
+  key and the toggle name are defined for any DISA-shaped rule id, not only DISA's own numbers (decision 2). The
+  converter fields are named as `main` writes them, and the family rows follow ADR-0024 decision 6.
 - **Deciders:** Aaron Lippold
-- **Depends on:** hdf-libs #499 — the XCCDF benchmark converter captures every benchmark and rule field (DISA and
-  CIS) with an XSD-driven completeness test. This ADR's identity, release check and disposition hints read fields that
-  #499 adds (`extensions.release`, `legacy_id`, normalised `gid`/`rid`, the DISA description sub-elements, the CIS
-  level and controls).
+- **Depends on:** hdf-libs #499 and its design, [ADR-0024](adr-0024-xccdf-benchmark-metadata-capture.md). State on
+  2026-12-23:
+  - On `main` (PR #609): `extensions.passthrough.benchmarkRelease` and `benchmarkDate`, the DISA description
+    sub-elements, and the RHEL 9 V2R9 and CIS fixtures.
+  - In review (PR #708): `extensions.passthrough.benchmarkFamily`.
+  - Not on `main`: `legacy_id` on the benchmark path (the results path has it), and the CIS and SSG rows of ADR-0024
+    decision 6.
 - **Relates to:**
   - `hdf generate inspec-profile` (XCCDF benchmark → HDF Baseline → InSpec profile stubs) and `hdf generate upgrade`
     (smart-merge an existing baseline or profile onto a newer benchmark). This ADR adds hardening outputs beside the
@@ -89,9 +95,9 @@ hardening and validation in step across releases.
 **What the input provides.** The input is DISA's *Manual* XCCDF (the SCAP benchmark carries only the automated subset
 of rules), or a CIS XCCDF once CIS is in scope. The benchmark path of `xccdf-results-to-hdf` produces an HDF Baseline
 whose requirement `id` is the revision-free SV number and whose `controlType` is derived from the NIST families. After
-#499 the Baseline carries everything else the file says: at benchmark level `extensions.release`, `benchmarkDate`,
-`releaseInfo`, the XCCDF status and date, notices, publisher, platforms and profiles; per rule the tags `gid`, `rid`
-(normalised to `V-…` / `SV-…r…_rule` for XCCDF 1.2 input), `stig_id`, `severity`, `cci`, `gtitle`, `nist`,
+#499 the Baseline carries everything else the file says: at benchmark level, under `extensions.passthrough`,
+`benchmarkRelease`, `benchmarkDate`, the XCCDF status and date, notices, publisher, platforms and profiles; per rule
+the tags `gid`, `rid` (normalised to `V-…` / `SV-…r…_rule` for XCCDF 1.2 input), `stig_id`, `severity`, `cci`, `gtitle`, `nist`,
 `legacy_id`, `cce`, `fix_id`, `check_id`, `weight`, `role`, the ten DISA description sub-elements (`documentable`,
 `responsibility`, `mitigations`, `severity_override_guidance`, …) and the CIS fields (`cis_level`, `cis_controls`,
 `cis_implementation_groups`, …), with `check`, `fix`, `rationale` and `warning` as descriptions. Nothing here parses
@@ -172,7 +178,7 @@ New generators in `hdf-generators` (Go and TypeScript, kept in parity like the p
 Baseline and build their output in memory, with no file I/O; the CLI writes it with `hdfutil.SafePath` and
 `atomicfile.WriteFile`, as `generate inspec-profile` does. Input comes only through the existing converters
 (XCCDF benchmark → Baseline); no XCCDF parser is added. DISA STIG input first; CIS XCCDF once the #499 fixture
-converts and the CIS rows of the identity (see Phases) are decided.
+converts and the CIS row of ADR-0024 decision 6 is on `main` (see Phases).
 
 ### 2. One requirement identity, written into every artifact
 
@@ -185,6 +191,14 @@ not change.
   (three of the four values `generate upgrade` accepts; `cis` keys on the revisioned `rid` and is rejected here)
   changes only what block names and filenames show (V-ID or STIG ID), never the key the match or the toggles use.
   `generate inspec-profile` has no `--id-type` and always keys on the SV number.
+- **"SV number" in this ADR means that key, whoever assigned it.** The key is the Baseline requirement's `id`, which
+  ADR-0024 decision 6 defines per family. An organisation that tailors a STIG and publishes it under its own ids keeps
+  DISA's shape, for example rule id `SV-ACME-01-100030r1_rule` and key `SV-ACME-01-100030`. Every rule here applies to
+  it unchanged, and nothing may assume that digits alone follow `SV-`. The converter ends the key at the first
+  lowercase `r`, so such ids use capital letters, digits and hyphens.
+- **A tailored rule keeps the id of the rule it came from** in `legacy_id`, when the benchmark records it as an ident
+  with system `http://cyber.mil/legacy`. It is carried as metadata and is never a match key; phase 2 can use it to find
+  prior work written for the original rule.
 - **Full identity in metadata:** `rid` with revision (`SV-215807r1186318_rule`), `gid` (`V-215807`), `stig_id`,
   severity, CCIs, SRG, NIST controls (from the Baseline's `tags.nist`), and legacy IDs. The revision changes every
   release, so it is never a key.
@@ -192,12 +206,17 @@ not change.
   stable key** (`SV-215807`). The reader of decision 5 matches on that tag alone. Every other tag is carried for
   people and for `--tags` selection; CCI, SRG, CAT and NIST tags are shared across rules and are never used to match.
 - **The role records how it was generated.** `meta/main.yml` carries, under a role-prefixed key, the id type, the
-  platform row, and the source benchmark's release (`V2R9`, from the Baseline's `version` and `extensions.release`)
+  platform row, and the source benchmark's release (`V2R9`, from the Baseline's `version` and
+  `extensions.passthrough.benchmarkRelease`)
   and benchmark date. The reader and the validator read the id type from there rather than from a flag, and the
   upgrade refuses a playbook whose recorded id type or platform does not match the run.
 - **Toggles key on the SV number always** (`<role>_sv_215807`), whatever `--id-type` names the blocks and files: an
   operator sets toggles in `group_vars`, outside anything the upgrade can rewrite, and the SV number is the key that
   held for 444 of 445 rules while two STIG IDs changed under it.
+- **The toggle name is derived one way for every DISA-shaped key:** the role name, `_`, then the key in lowercase with
+  every character other than `a`-`z` and `0`-`9` written as `_`. `SV-215807` gives `<role>_sv_215807`, and
+  `SV-ACME-01-100030` gives `<role>_sv_acme_01_100030`. This is the rule ADR-0024 uses for SSG short names. Two keys
+  that give the same toggle name are an error that names both rules.
 - **Tag normalisation:** tags are the value as DISA prints it where it has no spaces (`SV-215807`, `V-215807`,
   `CCI-000366`, `SRG-OS-000480-GPOS-00227`, `CAT2`, the full `rid`); NIST values carry spaces (`CM-6 b`,
   `AU-12.1 (iv)`), so a NIST tag is `NIST800-53R<rev>_` + the value with every run of whitespace removed
@@ -519,7 +538,7 @@ Context stays.
 - The upgrade's strategy order, its `--id-type` semantics, its `--prefer current` handling of identity tags and its
   reporting change for profiles too. That is a behaviour change for existing users, and a deliberate one: the measured
   misroute and the silent drops affect them today.
-- This ADR waits on #499 for the converter fields it reads.
+- This ADR waits on the parts of #499 that are not yet on `main` (see Depends on).
 
 **Risks:**
 
@@ -571,10 +590,10 @@ not prose, and never machine-guessed), the `needs_review` tag (every uncertain m
 markers as tags (the authoring step sees what the benchmark expected), and the byte-preserving reader (authored content
 comes back exactly as written).
 
-**CIS.** The identity contract is DISA-shaped in two places: the stable key (SV number; for CIS it is the
-recommendation number, `1.1.1`) and the category switches (`cat1`–`cat3`; for CIS, `cis_level` L1/L2). Both become a
-row per benchmark family rather than a second design, decided when #499's CIS fixture converts and before any CIS
-playbook is generated.
+**CIS and SSG.** The identity contract is DISA-shaped in two places: the stable key and the category switches
+(`cat1`-`cat3`). ADR-0024 decision 6 now defines both per benchmark family: the key, the toggle form and the switches
+for CIS (`level1`-`level3`) and for SSG (by severity). The generator reads that row rather than a second design. Phase 1
+generates for the `disa-stig` family only and refuses any other, until those rows are on `main`.
 
 **Later.** Galaxy collection packaging; more platform rows; disruption and reboot metadata once an input carries it.
 
@@ -598,7 +617,7 @@ playbook is generated.
 
 **OUT of scope:**
 
-- The converter changes (#499): `legacy_id`, normalised `gid`/`rid`, `extensions.release`, the DISA and CIS
+- The converter changes (#499): `legacy_id`, normalised `gid`/`rid`, `benchmarkRelease`, the DISA and CIS
   metadata, the completeness test.
 - Writing remediation content for any rule (phase 2).
 - Running playbooks against devices; generated AUDIT tasks; compliance results from Ansible runs.
@@ -677,7 +696,7 @@ generators, the match function and the CLI all load them.
   `hdf-fixtures/baseline/`, `fixtures.go`, `src/index.ts`, the gate test, `README.md`
 - ACs: provenance records the source URL, release, sha256 as retrieved, retrieval date and the whole elements
   dropped; every file converts through the benchmark converter (post-#499) to a Baseline that validates against the
-  schema and carries `extensions.release`; the rotation still reproduces on V2R5 → V2R9 (the SRG groups involved are
+  schema and carries `extensions.passthrough.benchmarkRelease`; the rotation still reproduces on V2R5 → V2R9 (the SRG groups involved are
   kept whole); each release pair keeps at least one withdrawn rule and one revision-only change, the RHEL 9 pairs keep
   a severity change and a STIG-ID-only change; every promoted Baseline is byte-identical to its converter golden.
 - Verification: the converter's tests on the new fixtures in both languages; the `hdf-fixtures` gate.
@@ -686,8 +705,9 @@ generators, the match function and the CLI all load them.
 - Files: `hdf-generators/go/identity.go`, `hdf-generators/src/identity.ts`, their tests
 - ACs: the stable key is the SV number; for each `--id-type` (`rule`, `group`, `version`) the display key and the
   filename of a fixture requirement match the benchmark; `cis` is rejected; the toggle name is `<role>_sv_<n>` under
-  every id type; the full identity (`rid`, `gid`, `stig_id`, severity, CCIs, SRG, legacy IDs) and the tag list match,
-  with the bare stable key present, NIST tags normalised from `tags.nist` with the revision passed as an option, and
+  every id type, and a key with letters and hyphens (`SV-ACME-01-100030`) gives `<role>_sv_acme_01_100030`; two keys
+  that give one toggle name are an error naming both; the full identity (`rid`, `gid`, `stig_id`, severity, CCIs, SRG, legacy IDs) and the tag list match,
+  with the bare stable key present, `legacy_id` carried when the Baseline has it, NIST tags normalised from `tags.nist` with the revision passed as an option, and
   the single-value metadata tags copied; the generation record (id type, platform, release, benchmark date)
   round-trips; Go and TS agree.
 
