@@ -36,7 +36,9 @@ describe('Nessus Mapping Functions', () => {
     it('should return mappings for valid plugin family', () => {
       const mappings = getNessusPluginFamilyMappings('AIX Local Security Checks');
       expect(mappings.length).toBeGreaterThan(0);
-      expect(mappings[0].pluginFamily).toBe('AIX Local Security Checks');
+      const first = mappings[0];
+      expect(first).toBeDefined();
+      expect(first?.pluginFamily).toBe('AIX Local Security Checks');
     });
 
     it('should return empty array for invalid plugin family', () => {

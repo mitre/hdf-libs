@@ -3,6 +3,8 @@ package hdftosarif
 import (
 	"regexp"
 	"strings"
+
+	hdfvalidators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 )
 
 // uriScheme matches the scheme RFC 3986 requires of an absolute URI.
@@ -27,15 +29,9 @@ func EncodeURIReference(s string) string {
 	if uriScheme.MatchString(encoded) {
 		return encoded
 	}
-	// RFC 3986 §4.2: a relative reference whose FIRST path segment contains a
-	// colon cannot be parsed as one — it reads as a malformed scheme — so that
-	// colon is encoded too. Without this the output of a correct percent-encoder
-	// is still rejected by the uri-reference format.
-	head, tail := encoded, ""
-	if slash := strings.IndexByte(encoded, '/'); slash >= 0 {
-		head, tail = encoded[:slash], encoded[slash:]
-	}
-	return strings.ReplaceAll(head, ":", "%3A") + tail
+	// A correct percent-encoder is still not enough: RFC 3986 §4.2 bars a colon from
+	// a relative reference's first segment, and hdf-validators owns that rule.
+	return hdfvalidators.EscapeFirstSegmentColon(encoded)
 }
 
 // percentEncode escapes every byte RFC 3986 does not admit unescaped, leaving an

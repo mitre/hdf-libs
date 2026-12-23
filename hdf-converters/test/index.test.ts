@@ -72,6 +72,9 @@ import {
   enrichStix,
   detectStixBundle,
   parseStixBundle,
+  downgradeToLegacyHdf,
+  type HDFV2Results,
+  type LegacyDowngradeResult,
 } from '../src/index.js';
 
 describe('Main exports', () => {
@@ -87,6 +90,57 @@ describe('Main exports', () => {
     for (const removed of ['convertV1ToV2', 'isHDFV1']) {
       expect(Object.keys(publicApi)).not.toContain(removed);
     }
+  });
+
+  it('should export downgradeToLegacyHdf from main index', () => {
+    expect(typeof downgradeToLegacyHdf).toBe('function');
+  });
+
+  // The barrel is the only thing standing between a consumer and the downgrade:
+  // the exports map publishes no path that reaches the converter directly, so
+  // dropping this re-export silently removes the v3->v2 direction from the whole
+  // published package while the upgrade direction keeps working.
+  it('keeps both legacy HDF directions reachable from the package root', () => {
+    expect(Object.keys(publicApi)).toEqual(
+      expect.arrayContaining(['convertLegacyHdf', 'downgradeToLegacyHdf']),
+    );
+  });
+
+  it('should have working downgrade from main export', () => {
+    // Typed as the real input contract rather than cast: `as never` would be
+    // assignable to any parameter type, so it would keep compiling even if the
+    // signature changed, and would hide a fixture/type mismatch instead of showing it.
+    const v3: HDFV2Results = {
+      // Not hdf-schema's createMinimalBaseline: its EvaluatedBaseline is unassignable to
+      // V2Baseline, because generated startTime is Date where this is string. Casting
+      // past that would hide the divergence rather than record it. See hdf-libs-h1932.
+      baselines: [{name: 'test-baseline', version: '1.0.0', requirements: []}],
+      components: [{name: 'test-host', type: 'host', osName: 'test-host', osVersion: '9.7'}],
+      statistics: {duration: 0.5},
+      tool: {name: 'InSpec', version: '5.22.65'},
+    };
+
+    // Annotated with the barrel's own exported result type rather than a restated
+    // {hdf; warnings} literal, which is what a consumer would otherwise have to
+    // write. This proves the type is REACHABLE; it is the function's own declared
+    // return type, so it cannot catch shape drift -- the behavioural assertions
+    // below are what do that.
+    const result: LegacyDowngradeResult = downgradeToLegacyHdf(v3);
+    const {hdf, warnings} = result;
+
+    expect(hdf.version).toBe('5.22.65');
+    expect(hdf.platform).toEqual({name: 'test-host', release: '9.7', target_id: 'test-host'});
+    // Asserted on the array rather than by index: tsconfig.test.json enables
+    // noUncheckedIndexedAccess, and matching the whole array keeps the specific
+    // expected values without a non-null assertion.
+    expect(hdf.profiles).toHaveLength(1);
+    expect(hdf.profiles).toMatchObject([{name: 'test-baseline', controls: []}]);
+    expect(hdf.statistics).toEqual({duration: 0.5});
+    // components[] has no native v2 slot, so it rides the passthrough carrier and
+    // the caller is told the UI will render only the first one.
+    expect(hdf.passthrough?.hdf_components).toEqual(v3.components);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('passthrough.hdf_components');
   });
 
   it('should have working converter from main export', () => {
