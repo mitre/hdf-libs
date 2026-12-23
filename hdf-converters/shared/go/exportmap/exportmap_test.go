@@ -353,21 +353,6 @@ func TestBuildHDFBlock(t *testing.T) {
 // work on generically-parsed JSON. Same rule: most recently applied non-expired
 // override, never array position — our own writers append, so position is the
 // opposite of recency on a document amended twice.
-// A revoked override is history: an older one still in force governs instead.
-func TestGoverningOverrideIndex_MapShapedSkipsRevoked(t *testing.T) {
-	older := map[string]interface{}{
-		"type": "waiver", "status": "passed", "appliedAt": "2024-06-01T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z",
-	}
-	revoked := map[string]interface{}{
-		"type": "attestation", "status": "passed", "appliedAt": "2025-01-01T00:00:00Z",
-		"expiresAt": "2099-12-31T00:00:00Z", "revokedAt": "2025-02-01T00:00:00Z",
-	}
-	ref := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	if got := GoverningOverrideIndex([]interface{}{older, revoked}, ref); got != 0 {
-		t.Errorf("got %d, want 0 (the revoked override governs nothing)", got)
-	}
-}
-
 func TestGoverningOverrideIndex_MapShaped(t *testing.T) {
 	older := map[string]interface{}{
 		"type": "waiver", "status": "passed", "reason": "older",

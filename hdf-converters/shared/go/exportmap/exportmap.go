@@ -142,20 +142,13 @@ func overrideInputs(overrides []interface{}) []hdfutil.StatusOverrideInput {
 		if !ok {
 			continue
 		}
-		inputs = append(inputs, OverrideInput(o))
+		inputs = append(inputs, hdfutil.StatusOverrideInput{
+			Status:    GetStr(o, "status"),
+			AppliedAt: hdfutil.ParseTimestamp(GetStr(o, "appliedAt")),
+			ExpiresAt: hdfutil.ParseTimestamp(GetStr(o, "expiresAt")),
+		})
 	}
 	return inputs
-}
-
-// OverrideInput maps one raw statusOverride object onto the ladder's neutral shape,
-// carrying the whole in-force window so no caller judges expiry or revocation alone.
-func OverrideInput(o map[string]interface{}) hdfutil.StatusOverrideInput {
-	return hdfutil.StatusOverrideInput{
-		Status:    GetStr(o, "status"),
-		AppliedAt: parseOverrideTime(o, "appliedAt"),
-		ExpiresAt: parseOverrideTime(o, "expiresAt"),
-		RevokedAt: parseOverrideTime(o, "revokedAt"),
-	}
 }
 
 // resultStatuses lists results[].status losslessly for the canonical roll-up.
@@ -522,7 +515,11 @@ func GoverningOverrideIndex(overrides []interface{}, ref time.Time) int {
 		if !ok {
 			continue
 		}
-		inputs[i] = OverrideInput(m)
+		inputs[i] = hdfutil.StatusOverrideInput{
+			Status:    GetStr(m, "status"),
+			AppliedAt: parseOverrideTime(m, "appliedAt"),
+			ExpiresAt: parseOverrideTime(m, "expiresAt"),
+		}
 	}
 	anyOverride := func(i int) bool { _, ok := AsMap(overrides[i]); return ok }
 	return hdfutil.GoverningOverrideIndex(inputs, anyOverride, ref)

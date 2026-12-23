@@ -35,12 +35,6 @@ func TestVerifyAmendments_JudgesExpiryByThePackageClock(t *testing.T) {
 	after, err := VerifyAmendments([]byte(doc))
 	require.NoError(t, err)
 	assert.Equal(t, 1, after.ExpiredCount, "lapsed by the clock's day")
-
-	// The ladder's rule: a deadline at the instant has passed, so apply would not honour it.
-	setClock(t, "2020-06-30T00:00:00Z")
-	at, err := VerifyAmendments([]byte(doc))
-	require.NoError(t, err)
-	assert.Equal(t, 1, at.ExpiredCount, "lapsed at its own deadline")
 }
 
 func TestMergeAmendments_UndatedDocumentIsJudgedByThePackageClock(t *testing.T) {

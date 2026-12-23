@@ -38,13 +38,11 @@ func extractResults(t *testing.T) []byte {
 		{"type": "falsePositive", "status": "notApplicable", "reason": "Second review.", ` + reviewer + `,
 		 "appliedAt": "2026-05-03T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"},
 		{"type": "waiver", "status": "passed", "reason": "Initial triage.", ` + reviewer + `,
-		 "appliedAt": "2026-05-03T00:00:00Z", "expiresAt": "2027-05-03T00:00:00Z",
-		 "revokedAt": "2026-05-03T00:00:00Z"}]`
+		 "appliedAt": "2026-05-03T00:00:00Z", "expiresAt": "2026-05-03T00:00:00Z"}]`
 	impactOnly := `[{"type": "riskAdjustment", "impact": {"value": 0.3}, "reason": "MEDIUM to LOW", ` + reviewer + `,
 		"appliedAt": "2026-05-04T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"}]`
-	revoked := `[{"type": "attestation", "status": "passed", "reason": "Confirmed.", ` + reviewer + `,
-		"appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z",
-		"revokedAt": "2020-03-01T00:00:00Z"}]`
+	lapsed := `[{"type": "attestation", "status": "passed", "reason": "Confirmed.", ` + reviewer + `,
+		"appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z"}]`
 	attest := `[{"type": "attestation", "status": "passed", "reason": "Reviewed.", ` + reviewer + `,
 		"appliedAt": "2026-05-05T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"}]`
 
@@ -52,7 +50,7 @@ func extractResults(t *testing.T) []byte {
 		extractRequirement("REQ-1", "["+inForceWaiver+"]") + `,` +
 		extractRequirement("REQ-2", sameInstantPair) + `,` +
 		extractRequirement("REQ-3", impactOnly) + `,` +
-		extractRequirement("REQ-4", revoked) + `,` +
+		extractRequirement("REQ-4", lapsed) + `,` +
 		extractRequirement("REQ-5", "[]") + `]}`
 	baselineB := `{"name": "Baseline B", "requirements": [` + extractRequirement("REQ-1", attest) + `]}`
 	doc := []byte(`{"timestamp": "` + extractTimestamp + `",
@@ -145,11 +143,11 @@ func TestExtractOverrides_OneEntryPerInForceInlineOverride(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, validators.ValidateAmendments(res.Output).Valid, validators.ValidateAmendments(res.Output).Error())
 	assert.Equal(t, 4, res.Extracted)
-	assert.Equal(t, 2, res.Revoked, "REQ-2's waiver and REQ-4's attestation were revoked by the results timestamp")
+	assert.Equal(t, 2, res.Lapsed, "REQ-2's waiver and REQ-4's attestation lapsed at the results timestamp")
 
 	var want []locatedOverride
 	for _, src := range inlineOverrides(t, results) {
-		if _, revoked := src.override["revokedAt"]; revoked {
+		if src.override["expiresAt"] != "2099-12-31T00:00:00Z" {
 			continue
 		}
 		want = append(want, src)
@@ -274,20 +272,18 @@ func TestExtractOverrides_NamesTheDocumentFromTheResults(t *testing.T) {
 }
 
 func TestExtractOverrides_NothingInForceIsAnError(t *testing.T) {
-	revokedOnly := []byte(`{"timestamp": "` + extractTimestamp + `", "baselines": [{"name": "B", "requirements": [` +
+	lapsedOnly := []byte(`{"timestamp": "` + extractTimestamp + `", "baselines": [{"name": "B", "requirements": [` +
 		extractRequirement("REQ-1", `[{"type": "attestation", "status": "passed", "reason": "r", `+reviewer+`,
-		"appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z",
-		"revokedAt": "2020-06-30T00:00:00Z"}]`) + `]}]}`)
+		"appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z"}]`) + `]}]}`)
 	none := []byte(`{"timestamp": "` + extractTimestamp + `", "baselines": [{"name": "B", "requirements": [` +
 		extractRequirement("REQ-1", `[]`) + `]}]}`)
 
 	_, err := extract(t, none, ExtractOptions{})
 	require.ErrorIs(t, err, ErrNoInForceOverrides)
 
-	res, err := extract(t, revokedOnly, ExtractOptions{})
+	res, err := extract(t, lapsedOnly, ExtractOptions{})
 	require.ErrorIs(t, err, ErrNoInForceOverrides)
-	assert.Contains(t, err.Error(), "1 revoked")
-	assert.Equal(t, 1, res.Revoked)
+	assert.Contains(t, err.Error(), "1 lapsed")
 	assert.Empty(t, res.Output, "no document is written for nothing")
 }
 
@@ -336,7 +332,7 @@ func TestExtractOverrides_UndatedResultsAreJudgedByThePackageClock(t *testing.T)
 
 	setClock(t, "2020-07-01T00:00:00Z")
 	_, err = extract(t, results, ExtractOptions{})
-	require.ErrorIs(t, err, ErrExpiredOverrides, "by the clock's day the attestation lapsed unrevoked")
+	require.ErrorIs(t, err, ErrNoInForceOverrides)
 }
 
 func TestExtractOverrides_DatedResultsAreJudgedAtTheirTimestampNotTheClock(t *testing.T) {
@@ -351,42 +347,15 @@ func TestExtractOverrides_DatedResultsAreJudgedAtTheirTimestampNotTheClock(t *te
 	res, err := extract(t, dated("2020-03-01T00:00:00Z"), ExtractOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 2, res.Extracted, "REQ-1 was in force at the results timestamp, though lapsed by the clock")
-	assert.Equal(t, 0, res.Revoked)
+	assert.Equal(t, 0, res.Lapsed)
 	assert.Equal(t, "2020-03-01T00:00:00Z", res.Reference)
 
 	setClock(t, "2020-03-01T00:00:00Z")
 	res, err = extract(t, dated("2020-07-01T00:00:00Z"), ExtractOptions{})
-	require.ErrorIs(t, err, ErrExpiredOverrides, "REQ-1 had lapsed at the results timestamp, though in force by the clock")
-	assert.Contains(t, err.Error(), `requirement "REQ-1"`)
-	assert.Empty(t, res.Output)
-}
-
-// An override whose own deadline passed unrevoked is a failure, not history: extract
-// writes nothing and names every one, while a revoked one past its deadline is history.
-func TestExtractOverrides_RefusesAnExpiredUnrevokedOverride(t *testing.T) {
-	expired := func(overrideType string) string {
-		return `[{"type": "` + overrideType + `", "status": "passed", "reason": "r", ` + reviewer + `,
-		"appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z"}]`
-	}
-	results := []byte(`{"timestamp": "` + extractTimestamp + `", "baselines": [{"name": "B", "requirements": [` +
-		extractRequirement("REQ-1", expired("waiver")) + `,` +
-		extractRequirement("REQ-2", expired("attestation")) + `,` +
-		extractRequirement("REQ-3", `[{"type": "waiver", "status": "passed", "reason": "r", `+reviewer+`,
-		"appliedAt": "2020-01-01T00:00:00Z", "expiresAt": "2020-06-30T00:00:00Z",
-		"revokedAt": "2020-03-01T00:00:00Z"}]`) + `,` +
-		extractRequirement("REQ-4", `[{"type": "waiver", "status": "passed", "reason": "r", `+reviewer+`,
-		"appliedAt": "2026-05-01T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"}]`) + `]}]}`)
-
-	for _, opts := range []ExtractOptions{{}, {Draft: true}} {
-		res, err := extract(t, results, opts)
-		require.ErrorIs(t, err, ErrExpiredOverrides)
-		assert.Contains(t, err.Error(), `requirement "REQ-1" in baseline "B", statusOverrides[0] (waiver) expired at 2020-06-30T00:00:00Z`)
-		assert.Contains(t, err.Error(), `requirement "REQ-2" in baseline "B", statusOverrides[0] (attestation) expired at 2020-06-30T00:00:00Z`)
-		assert.Contains(t, err.Error(), extractTimestamp)
-		assert.NotContains(t, err.Error(), "REQ-3", "a revoked override is history, whatever its deadline")
-		assert.NotContains(t, err.Error(), "REQ-4")
-		assert.Empty(t, res.Output, "nothing is written")
-	}
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.Extracted, "REQ-1 had lapsed at the results timestamp, though in force by the clock")
+	assert.Equal(t, 1, res.Lapsed)
+	assert.Equal(t, "2020-07-01T00:00:00Z", res.Reference)
 }
 
 func TestStripOverrides_RemovesTheAmendmentFieldsAndStaysValid(t *testing.T) {
@@ -475,7 +444,7 @@ func chainedOrSignedResults(t *testing.T) []byte {
 	doc := []byte(`{"timestamp": "` + extractTimestamp + `", "baselines": [{"name": "B", "requirements": [` +
 		extractRequirement("REQ-1", override(link, "2099-12-31T00:00:00Z")) + `,` +
 		extractRequirement("REQ-2", override(`, "signature": `+schemaSignature, "2099-12-31T00:00:00Z")) + `,` +
-		extractRequirement("REQ-3", override(link+`, "revokedAt": "2026-05-02T00:00:00Z"`, "2027-05-01T00:00:00Z")) + `,` +
+		extractRequirement("REQ-3", override(link, "2026-05-02T00:00:00Z")) + `,` +
 		extractRequirement("REQ-4", override("", "2099-12-31T00:00:00Z")) + `]}]}`)
 	return validResults(t, doc)
 }
@@ -554,10 +523,10 @@ func TestExtractOverrides_RefusesAnExistingChainThatDoesNotVerify(t *testing.T) 
 			func(ov map[string]interface{}) { ov["reason"] = "edited after the chain was written" }},
 		{"a missing link", "override 3 (REQ-3): no previousChecksum", 2,
 			func(ov map[string]interface{}) { delete(ov, "previousChecksum") }},
-		{"a revoked override left out", "override 2 (REQ-3): previousChecksum does not match override 1 (REQ-1)", 1,
-			func(ov map[string]interface{}) { ov["revokedAt"] = "2026-05-20T00:00:00Z" }},
-		{"a revoked first override left out", `requirement "REQ-2" in baseline "Baseline A", statusOverrides[0]`, 0,
-			func(ov map[string]interface{}) { ov["revokedAt"] = "2026-05-20T00:00:00Z" }},
+		{"a lapsed override left out", "override 2 (REQ-3): previousChecksum does not match override 1 (REQ-1)", 1,
+			func(ov map[string]interface{}) { ov["expiresAt"] = "2020-01-01T00:00:00Z" }},
+		{"a lapsed first override left out", `requirement "REQ-2" in baseline "Baseline A", statusOverrides[0]`, 0,
+			func(ov map[string]interface{}) { ov["expiresAt"] = "2020-01-01T00:00:00Z" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res, err := extract(t, editInline(t, appliedResults(t), tc.index, tc.edit), ExtractOptions{})

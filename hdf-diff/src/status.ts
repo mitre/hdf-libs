@@ -1,10 +1,4 @@
-import {
-  computeEffectiveStatus as canonicalEffectiveStatus,
-  overrideExpired,
-  overrideInForce,
-  parseTimestamp,
-  type StatusOverrideInput,
-} from '@mitre/hdf-utilities';
+import { computeEffectiveStatus as canonicalEffectiveStatus, parseTimestamp } from '@mitre/hdf-utilities';
 import type { ChangeReason, RequirementState } from './types.js';
 
 /** Statuses that count as "passing" for fixed/regressed classification */
@@ -21,12 +15,6 @@ interface OverrideLike {
   status?: string;
   appliedAt?: string;
   expiresAt: string;
-  revokedAt?: string;
-}
-
-/** The override's in-force window in the shared ladder's shape. */
-export function overrideWindow(o: OverrideLike): StatusOverrideInput {
-  return { appliedAt: o.appliedAt, expiresAt: o.expiresAt, revokedAt: o.revokedAt };
 }
 
 /**
@@ -50,7 +38,11 @@ export function computeEffectiveStatus(
       // The ladder ignores impact; it is carried only by the shared input shape.
       impact: (requirement['impact'] as number | undefined) ?? 0,
       resultStatuses: results.map((r) => r.status),
-      overrides: overrides.map((o) => ({ ...overrideWindow(o), status: o.status })),
+      overrides: overrides.map((o) => ({
+        status: o.status,
+        appliedAt: o.appliedAt,
+        expiresAt: o.expiresAt,
+      })),
     },
     referenceTimestamp,
   );
@@ -89,15 +81,18 @@ export function classifyChangeReasons(
 
   // Check for override expiration between scans. parseTimestamp keeps
   // zone-less scan timestamps host-independent (repo timestamp convention);
-  // null means unparseable, so the check is skipped. A revocation ends an
-  // override without it expiring, so it is not reported here.
+  // null means unparseable, so the check is skipped.
   if (oldTimestamp && newTimestamp && oldOverrides.length > 0) {
-    if (parseTimestamp(oldTimestamp) && parseTimestamp(newTimestamp)) {
-      const lapsed = oldOverrides.some((o) => {
-        const window = overrideWindow(o);
-        return overrideInForce(window, oldTimestamp) && overrideExpired(window, newTimestamp);
-      });
-      if (lapsed) reasons.push('overrideExpired');
+    const oldTime = parseTimestamp(oldTimestamp)?.getTime();
+    const newTime = parseTimestamp(newTimestamp)?.getTime();
+    if (oldTime !== undefined && newTime !== undefined) {
+      for (const override of oldOverrides) {
+        const expiresAt = parseTimestamp(override.expiresAt)?.getTime();
+        if (expiresAt !== undefined && expiresAt > oldTime && expiresAt <= newTime) {
+          reasons.push('overrideExpired');
+          break; // Only report once
+        }
+      }
     }
   }
 

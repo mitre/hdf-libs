@@ -16,10 +16,6 @@ import (
 // ErrNoInForceOverrides is returned when the results hold no override to extract.
 var ErrNoInForceOverrides = errors.New("the results carry no inline override in force at their timestamp")
 
-// ErrExpiredOverrides is returned when an inline override's own deadline has passed
-// without a later decision revoking it: a lapse to review, never something to drop.
-var ErrExpiredOverrides = errors.New("inline overrides expired without being revoked")
-
 // amendmentFields are the requirement fields an amendment writes or derives.
 var amendmentFields = []string{
 	"statusOverrides", "disposition", "effectiveStatus", "effectiveImpact", "effectiveChecksum",
@@ -35,8 +31,8 @@ type ExtractOptions struct {
 type ExtractResult struct {
 	Output    []byte
 	Extracted int
-	// Revoked counts the inline overrides a later decision ended by Reference, left out.
-	Revoked int
+	// Lapsed counts the inline overrides expired at Reference and left out.
+	Lapsed int
 	// Reference is the instant expiry was judged at: the results timestamp when it has one.
 	Reference string
 	// KeptChain reports that the overrides' own verified chain was written unchanged.
@@ -67,18 +63,12 @@ func ExtractOverrides(results []byte, opts ExtractOptions) (ExtractResult, error
 	if err != nil {
 		return ExtractResult{}, err
 	}
-	collected, err := collectInForce(doc, hdfutil.ParseTimestamp(reference))
+	overrides, sources, lapsed, err := collectInForce(doc, hdfutil.ParseTimestamp(reference))
 	if err != nil {
 		return ExtractResult{}, err
 	}
-	if len(collected.expired) > 0 {
-		return ExtractResult{}, fmt.Errorf("%w at %s; review each at its source before extracting:\n  %s",
-			ErrExpiredOverrides, reference, strings.Join(collected.expired, "\n  "))
-	}
-	overrides, sources, revoked := collected.overrides, collected.sources, collected.revoked
 	if len(overrides) == 0 {
-		return ExtractResult{Revoked: revoked, Reference: reference},
-			fmt.Errorf("%w (%d revoked by %s)", ErrNoInForceOverrides, revoked, reference)
+		return ExtractResult{Lapsed: lapsed, Reference: reference}, fmt.Errorf("%w (%d lapsed by %s)", ErrNoInForceOverrides, lapsed, reference)
 	}
 	kept := false
 	if !opts.Draft {
@@ -101,7 +91,7 @@ func ExtractOverrides(results []byte, opts ExtractOptions) (ExtractResult, error
 	if err != nil {
 		return ExtractResult{}, fmt.Errorf("failed to serialize amendments: %w", err)
 	}
-	return ExtractResult{Output: out, Extracted: len(overrides), Revoked: revoked, Reference: reference,
+	return ExtractResult{Output: out, Extracted: len(overrides), Lapsed: lapsed, Reference: reference,
 		KeptChain: kept}, nil
 }
 
@@ -194,18 +184,11 @@ func eachRequirement(doc map[string]interface{}, fn func(baseline map[string]int
 	return nil
 }
 
-// inForceOverrides is what collectInForce found: the overrides in force with their
-// sources, how many were revoked, and a description of each that expired unrevoked.
-type inForceOverrides struct {
-	overrides []map[string]interface{}
-	sources   []overrideSource
-	revoked   int
-	expired   []string
-}
-
 // collectInForce gathers the standalone form of every inline override in force at ref.
-func collectInForce(doc map[string]interface{}, ref time.Time) (inForceOverrides, error) {
-	var out inForceOverrides
+func collectInForce(doc map[string]interface{}, ref time.Time) ([]map[string]interface{}, []overrideSource, int, error) {
+	var overrides []map[string]interface{}
+	var sources []overrideSource
+	lapsed := 0
 	err := eachRequirement(doc, func(baseline map[string]interface{}, index int, req map[string]interface{}) error {
 		name, _ := baseline["name"].(string)
 		id, _ := req["id"].(string)
@@ -215,34 +198,22 @@ func collectInForce(doc map[string]interface{}, ref time.Time) (inForceOverrides
 		}
 		for i, ovRaw := range inline {
 			ov, _ := ovRaw.(map[string]interface{})
-			out.add(ov, overrideSource{baseline: name, requirement: id, index: i}, ref)
+			if lapsedAt(ov, ref) {
+				lapsed++
+				continue
+			}
+			overrides = append(overrides, standaloneOverride(ov, id, name))
+			sources = append(sources, overrideSource{baseline: name, requirement: id, index: i})
 		}
 		return nil
 	})
-	return out, err
+	return overrides, sources, lapsed, err
 }
 
-// add files one inline override by the ladder's verdict at ref.
-func (c *inForceOverrides) add(ov map[string]interface{}, src overrideSource, ref time.Time) {
-	window := inlineWindow(ov)
-	switch {
-	case hdfutil.OverrideRevoked(window, ref):
-		c.revoked++
-	case hdfutil.OverrideExpired(window, ref):
-		c.expired = append(c.expired, fmt.Sprintf("%s (%v) expired at %s", src, ov["type"], ov["expiresAt"]))
-	default:
-		c.overrides = append(c.overrides, standaloneOverride(ov, src.requirement, src.baseline))
-		c.sources = append(c.sources, src)
-	}
-}
-
-// inlineWindow is the inline override's in-force window in the ladder's shape.
-func inlineWindow(ov map[string]interface{}) hdfutil.StatusOverrideInput {
-	at := func(key string) time.Time {
-		value, _ := ov[key].(string)
-		return hdfutil.ParseTimestamp(value)
-	}
-	return hdfutil.StatusOverrideInput{ExpiresAt: at("expiresAt"), RevokedAt: at("revokedAt")}
+// lapsedAt applies the ladder's expiry rule: a deadline at or before ref has passed.
+func lapsedAt(ov map[string]interface{}, ref time.Time) bool {
+	expires, _ := ov["expiresAt"].(string)
+	return hdfutil.OverrideExpired(hdfutil.StatusOverrideInput{ExpiresAt: hdfutil.ParseTimestamp(expires)}, ref)
 }
 
 // standaloneOverride copies every inline field and adds where the override applies.

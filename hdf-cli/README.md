@@ -269,7 +269,7 @@ Amendments:   8 applied
 Compliance:   16.67% (raw 0.00%)
 ```
 
-The Amendments block counts each requirement under the amendment that governs it, the most recent one in force and the rule `hdf query --disposition` uses. Each status line names the amendment that set the status, or the governing one where none did, so a POA&M appears under `failed`. The two differ only when a newer entry that sets no status governs: a POA&M added after a false positive counts as `poam` in the block and as `falsePositive` on the `not_applicable` line. `expired` counts amendments present but lapsed, so no longer applied; one a later decision revoked is history and is not counted. `--json` adds the effective compliance as `compliance` (16.67 here) and the remaining numbers as an `amendments` object:
+The Amendments block counts each requirement under the amendment that governs it, the most recent one in force and the rule `hdf query --disposition` uses. Each status line names the amendment that set the status, or the governing one where none did, so a POA&M appears under `failed`. The two differ only when a newer entry that sets no status governs: a POA&M added after a false positive counts as `poam` in the block and as `falsePositive` on the `not_applicable` line. `expired` counts amendments present but lapsed, so no longer applied. `--json` adds the effective compliance as `compliance` (16.67 here) and the remaining numbers as an `amendments` object:
 
 ```json
 "amendments": {
@@ -334,7 +334,7 @@ FLAGS
                                disposition reports every governing plan as "poam"; this names
                                which kind it is, and reads the GOVERNING plan only
       --poams string           Filter by remediation-plan validity: valid (a POA&M still in force) or
-                               none-valid (none, empty, or only lapsed or revoked)
+                               none-valid (none, an empty list, or only lapsed ones)
       --search string          Search requirement id, title, and description (case-insensitive
                                substring). It does not read code.
   -p, --baseline string        Filter by profile name
@@ -354,7 +354,7 @@ the most recent non-expired override of any kind — which is not always the one
 that set the status, since an override carrying only an impact governs the
 disposition without touching the status — and `--poams` reports whether a
 remediation plan is still in force — `none-valid` deliberately covers "no POA&M", "an empty list" and "only
-lapsed or revoked ones" as one condition, because a plan that has expired or been ended is not a plan.
+lapsed ones" as one condition, because a plan that has expired is not a plan.
 
 EXAMPLES
   hdf query results.json --status failed
@@ -794,15 +794,13 @@ merging them, as does the `hdf_apply_amendment` MCP tool.
 `extract` is the inverse of `apply`. Each inline `statusOverrides[]` entry in
 force at the results document's own `timestamp` becomes one amendment, in
 document order, with every field unchanged plus `requirementId` and
-`baselineRef` (the baseline's name); entries a later decision revoked by that
-timestamp (`revokedAt`) are history, left out and counted, and an entry whose
-own `expiresAt` has passed unrevoked is a failure: `extract` refuses, names
-each one and writes nothing. `disposition`, `effectiveStatus` and `effectiveImpact`
+`baselineRef` (the baseline's name); entries already expired at that timestamp
+are left out and counted. `disposition`, `effectiveStatus` and `effectiveImpact`
 are never copied, because `apply` recomputes them. The document is chained with
 `previousChecksum`, so `verify` reports the chain as verified. Overrides that
 already carry `previousChecksum` links, as `apply` writes them, keep that chain
 unchanged when it verifies over the overrides extracted ("kept the existing
-verified chain"); a broken or missing link, including one a revoked override
+verified chain"); a broken or missing link, including one an expired override
 left out breaks, is refused, naming the first. An override carrying a
 `signature` is refused, since a chain would invalidate it.
 `--draft` writes the document unchained and marked `"_draft": true` instead,
@@ -819,7 +817,7 @@ posture:
 $ hdf amend extract --from triaged.hdf.json -o amendments.json --stripped-results scan.json
 Stripped results written to scan.json
 Amendments written to amendments.json
-Extracted 8 in-force override(s) as a chained amendments document; 3 revoked by 2026-09-21T02:31:44Z left out
+Extracted 8 in-force override(s) as a chained amendments document; 3 lapsed by 2026-09-21T02:31:44Z left out
 $ hdf amend apply --results scan.json --amendments amendments.json -o merged.json
 Applied 8 of 8 override(s)
 Merged output written to merged.json

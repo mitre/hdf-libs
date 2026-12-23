@@ -340,7 +340,7 @@ The **Form** column says how a field accepts values. *List* fields take the thre
 | `baselineLabel` | list | `key:value` | The labels of the baseline a requirement sits in. Globs allowed on the value (`environment:prod*`). |
 | `disposition` | list | `waiver`, `attestation`, `poam`, `inherited`, `falsePositive`, `riskAdjustment`, `operationalRequirement` | What governs the requirement: the most recently applied non-expired override **or** POA&M. `false_positive` also accepted. |
 | `poamType` | list | `remediation`, `mitigation`, `riskAcceptance`, `vendorDependency` | Which *kind* of POA&M governs. `disposition` reports every governing plan flatly as `poam`; this names the kind. |
-| `poams` | exact | `valid`, `none-valid` | Whether the requirement *carries* a live remediation plan — a `poam` override in `statusOverrides[]` (what `hdf amend apply` writes) or an entry in `poams[]`. `none-valid` covers no plan, an empty list, and only lapsed or revoked ones. Distinct from `disposition: poam`, which asks whether a plan *governs* it; see above. |
+| `poams` | exact | `valid`, `none-valid` | Whether the requirement *carries* a live remediation plan — a `poam` override in `statusOverrides[]` (what `hdf amend apply` writes) or an entry in `poams[]`. `none-valid` covers no plan, an empty list, and only-lapsed ones. Distinct from `disposition: poam`, which asks whether a plan *governs* it; see above. |
 
 Predicates within one rule are **AND**ed — every field listed must hold. Values *within* one field are **OR**ed. So this means "failing, and critical or high, and unadjudicated":
 

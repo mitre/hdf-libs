@@ -13,7 +13,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1118,7 +1117,7 @@ func dismissalDecision(reason string) (decision, bool) {
 }
 
 // buildStatusOverrides replays the state history, one override per transition
-// into a mapped state. A revert creates no override of its own; it revokes the
+// into a mapped state. A revert creates no override of its own; it expires the
 // previous one at the revert time, so the record survives while the ladder
 // stops honouring it.
 func buildStatusOverrides(v *Vulnerability, fetchedAt time.Time) []hdf.StatusOverride {
@@ -1126,9 +1125,9 @@ func buildStatusOverrides(v *Vulnerability, fetchedAt time.Time) []hdf.StatusOve
 	var overrides []hdf.StatusOverride
 	for _, tr := range v.StateTransitions.Nodes {
 		if tr.ToState == "DETECTED" {
-			if n := len(overrides); n > 0 && overrides[n-1].RevokedAt == nil {
+			if n := len(overrides); n > 0 {
 				if at := hdfutil.ParseTimestamp(tr.CreatedAt); !at.IsZero() {
-					revoke(&overrides[n-1], at)
+					overrides[n-1].ExpiresAt = at
 				}
 			}
 			continue
@@ -1158,23 +1157,19 @@ func buildStatusOverrides(v *Vulnerability, fetchedAt time.Time) []hdf.StatusOve
 	return overrides
 }
 
-// closeOpenOverrides revokes at `at` every override not already revoked; the
-// review deadline in ExpiresAt is never moved.
+// closeOpenOverrides brings every expiry back to at, never earlier than the
+// override's own appliedAt so the record stays internally consistent.
 func closeOpenOverrides(overrides []hdf.StatusOverride, at time.Time) {
 	for i := range overrides {
-		if overrides[i].RevokedAt == nil {
-			revoke(&overrides[i], at)
+		if !overrides[i].ExpiresAt.After(at) {
+			continue
 		}
+		if at.Before(overrides[i].AppliedAt) {
+			overrides[i].ExpiresAt = overrides[i].AppliedAt
+			continue
+		}
+		overrides[i].ExpiresAt = at
 	}
-}
-
-// revoke records that a later decision ended o at `at`, never earlier than o's
-// own appliedAt so the record stays internally consistent.
-func revoke(o *hdf.StatusOverride, at time.Time) {
-	if at.Before(o.AppliedAt) {
-		at = o.AppliedAt
-	}
-	o.RevokedAt = &at
 }
 
 func currentDecisionProvenance(v *Vulnerability, fetchedAt time.Time) (time.Time, *User) {
@@ -1286,13 +1281,9 @@ func sortMostRecentFirst(overrides []hdf.StatusOverride) {
 
 // applyEffectivePosture fills effectiveStatus, effectiveImpact and
 // disposition from the shared ladder, judged at the fetch time so the output
-// is deterministic for a given envelope. With no override in force it writes
-// none of them: the results alone decide, as they would with no overrides.
+// is deterministic for a given envelope.
 func applyEffectivePosture(req *hdf.EvaluatedRequirement, ref time.Time) {
 	inputs := shared.StatusOverrideInputs(req.StatusOverrides)
-	if !slices.ContainsFunc(inputs, func(o hdfutil.StatusOverrideInput) bool { return hdfutil.OverrideInForce(o, ref) }) {
-		return
-	}
 
 	status := hdf.ResultStatus(hdfutil.ComputeEffectiveStatus(shared.RequirementStatusInput(*req), ref))
 	req.EffectiveStatus = &status

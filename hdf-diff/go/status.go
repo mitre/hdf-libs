@@ -41,11 +41,15 @@ func ComputeEffectiveStatus(req hdf.EvaluatedRequirement, referenceTimestamp str
 	for _, result := range req.Results {
 		input.ResultStatuses = append(input.ResultStatuses, string(result.Status))
 	}
-	input.Overrides = overrideWindows(req.StatusOverrides)
-	for i, override := range req.StatusOverrides {
-		if override.Status != nil {
-			input.Overrides[i].Status = string(*override.Status)
+	for _, override := range req.StatusOverrides {
+		in := hdfutil.StatusOverrideInput{
+			AppliedAt: override.AppliedAt,
+			ExpiresAt: override.ExpiresAt,
 		}
+		if override.Status != nil {
+			in.Status = string(*override.Status)
+		}
+		input.Overrides = append(input.Overrides, in)
 	}
 	return hdfutil.ComputeEffectiveStatus(input, ref)
 }
@@ -82,9 +86,9 @@ func ClassifyChangeReasons(
 		oldTime := hdfutil.ParseTimestamp(oldTimestamp)
 		newTime := hdfutil.ParseTimestamp(newTimestamp)
 		if !oldTime.IsZero() && !newTime.IsZero() {
-			for _, window := range overrideWindows(oldReq.StatusOverrides) {
-				// A revocation ends an override without it expiring, so it is not reported here.
-				if hdfutil.OverrideInForce(window, oldTime) && hdfutil.OverrideExpired(window, newTime) {
+			for _, override := range oldReq.StatusOverrides {
+				expiresAt := override.ExpiresAt
+				if expiresAt.After(oldTime) && !expiresAt.After(newTime) {
 					reasons = append(reasons, ReasonOverrideExpired)
 					break // Only report once
 				}

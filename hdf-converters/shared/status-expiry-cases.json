@@ -134,62 +134,6 @@
           }
         ]
       }
-    },
-    {
-      "name": "a past revocation governs nothing",
-      "note": "A later decision ended the override; its deadline is still open, but it falls back to the result roll-up in both languages.",
-      "want": "failed",
-      "requirement": {
-        "id": "SV-230221",
-        "title": "RHEL 8 must be a vendor-supported release.",
-        "impact": 0.7,
-        "results": [
-          {
-            "status": "failed",
-            "codeDesc": "System Package redhat-release should be installed",
-            "startTime": "2025-03-14T09:12:44Z"
-          }
-        ],
-        "statusOverrides": [
-          {
-            "type": "waiver",
-            "status": "passed",
-            "reason": "Vendor support contract renewed; waiver recorded in the SSP.",
-            "appliedBy": {"type": "simple", "identifier": "isso@example.test"},
-            "appliedAt": "2019-06-01T00:00:00Z",
-            "expiresAt": "2099-12-31T00:00:00Z",
-            "revokedAt": "2020-01-01T00:00:00Z"
-          }
-        ]
-      }
-    },
-    {
-      "name": "a future revocation still governs",
-      "note": "Revocation is judged at the reference instant like expiry, so a revocation that has not happened yet leaves the override in force.",
-      "want": "passed",
-      "requirement": {
-        "id": "SV-230221",
-        "title": "RHEL 8 must be a vendor-supported release.",
-        "impact": 0.7,
-        "results": [
-          {
-            "status": "failed",
-            "codeDesc": "System Package redhat-release should be installed",
-            "startTime": "2025-03-14T09:12:44Z"
-          }
-        ],
-        "statusOverrides": [
-          {
-            "type": "waiver",
-            "status": "passed",
-            "reason": "Vendor support contract renewed; waiver recorded in the SSP.",
-            "appliedBy": {"type": "simple", "identifier": "isso@example.test"},
-            "appliedAt": "2019-06-01T00:00:00Z",
-            "expiresAt": "2099-12-31T00:00:00Z",
-            "revokedAt": "2099-01-01T00:00:00Z"
-          }
-        ]
-      }
     }
   ]
 }

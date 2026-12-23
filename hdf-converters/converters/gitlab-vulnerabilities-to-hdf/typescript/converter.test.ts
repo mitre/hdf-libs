@@ -95,18 +95,15 @@ describe('gitlab-vulnerabilities-to-hdf triage mapping', () => {
     expect(req.tags['gitlab/resolvedOnDefaultBranch']).toBe(false);
   });
 
-  it('revokes the attestation when a later scan re-detects the finding, keeping its deadline', async () => {
+  it('expires the attestation when a later scan re-detects the finding', async () => {
     const req = requirementByGID(await convert('triaged.json'), '72');
     expect(req.tags['gitlab/state']).toBe('DETECTED');
     expect(req.results[0]!.status).toBe(ResultStatus.Failed);
     expect(req.statusOverrides).toHaveLength(1);
     expect(req.statusOverrides![0]!.type).toBe(OverrideType.Attestation);
-    expect(String(req.statusOverrides![0]!.expiresAt)).toBe('2027-09-20T19:27:19Z');
-    expect(String(req.statusOverrides![0]!.revokedAt)).toBe('2026-09-21T02:04:51Z');
+    expect(String(req.statusOverrides![0]!.expiresAt)).toBe('2026-09-21T02:04:51Z');
     expect(req.disposition).toBeUndefined();
-    // Nothing is in force, so nothing is cached: the results decide.
-    expect(req.effectiveStatus).toBeUndefined();
-    expect(req.effectiveImpact).toBeUndefined();
+    expect(req.effectiveStatus).toBe(ResultStatus.Failed);
   });
 
   it('treats a resolution the scanner has confirmed as a raw pass with no override', async () => {
@@ -143,9 +140,8 @@ describe('gitlab-vulnerabilities-to-hdf triage mapping', () => {
     expect(req.tags['gitlab/state']).toBe('CONFIRMED');
     expect(req.statusOverrides).toHaveLength(1);
     expect(req.statusOverrides![0]!.type).toBe(OverrideType.Waiver);
-    expect(String(req.statusOverrides![0]!.revokedAt)).toBe('2026-09-21T02:19:29Z');
-    expect(String(req.statusOverrides![0]!.expiresAt)).not.toBe('2026-09-21T02:19:29Z');
-    expect(req.effectiveStatus).toBeUndefined();
+    expect(String(req.statusOverrides![0]!.expiresAt)).toBe('2026-09-21T02:19:29Z');
+    expect(req.effectiveStatus).toBe(ResultStatus.Failed);
     expect(req.disposition).toBeUndefined();
   });
 
@@ -160,15 +156,13 @@ describe('gitlab-vulnerabilities-to-hdf triage mapping', () => {
     expect(requirementByGID(result, '97').tags['gitlab/confirmedBy']).toBe('sec-reviewer');
   });
 
-  it('keeps a reverted decision as revoked history and lets the re-dismissal govern', async () => {
+  it('keeps a reverted decision as expired history and lets the re-dismissal govern', async () => {
     const req = requirementByGID(await convert('triaged.json'), '80');
     expect(req.statusOverrides).toHaveLength(2);
     const [current, superseded] = req.statusOverrides!;
     expect(current!.type).toBe(OverrideType.FalsePositive);
     expect(superseded!.type).toBe(OverrideType.Waiver);
-    expect(String(superseded!.expiresAt)).toBe('2027-09-20T19:27:20Z');
-    expect(String(superseded!.revokedAt)).toBe('2026-09-20T19:27:20Z');
-    expect(current!.revokedAt).toBeUndefined();
+    expect(String(superseded!.expiresAt)).toBe('2026-09-20T19:27:20Z');
     expect(req.disposition).toBe(OverrideType.FalsePositive);
     expect(req.effectiveStatus).toBe(ResultStatus.NotApplicable);
     expect(req.tags['gitlab/stateTransitionCount']).toBe(3);

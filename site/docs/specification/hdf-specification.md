@@ -510,16 +510,6 @@ A deliberate change to an assessed requirement's compliance status. Waivers gran
 | milestones | Milestone[] | no | Remediation milestones (primarily for `poam` type) |
 | externalReferences | External_Reference[] | no | Inert references to the external artifacts behind this override (e.g. the STIX bundle/object motivating an E:H riskAdjustment); distinct from `evidence` *(v3.5.0)* |
 
-### StatusOverride
-
-The inline form of an override, as it sits in an evaluated requirement's `statusOverrides[]` once applied. It carries the Override fields that describe the decision (`type`, `status`, `impact`, `reason`, `appliedBy`, `appliedAt`, `expiresAt`, `evidence`, `signature`, `previousChecksum`, `cvss`, `justification`, `externalReferences`) and none of the targeting fields (`requirementId`, `baselineRef`, `componentRef`, `inheritedFrom`, `affectedPackages`, `milestones`). It adds one field of its own:
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| revokedAt | date-time | no | When a later decision ended this override, such as a source tool reverting a resolution on re-detection. From this instant the override governs nothing and is kept as history. It is not expired: `expiresAt` stays the review deadline, and passing that deadline is a separate failure. Never before `appliedAt` |
-
-An override is in force at an instant only when its `expiresAt` is after it and it carries no `revokedAt` at or before it (see [Status Determination](../architecture/status-determination.md)).
-
 ---
 
 ## 6. Comparison

@@ -86,12 +86,10 @@ Use --format raw to write the fetched envelope without conversion.
 --amendments (with --project) also writes the triage the report carries as a
 chained HDF amendments document, through the same extraction as 'hdf amend
 extract': each dismissal, resolution and severity change in force at the
-results timestamp becomes one attributed, expiring amendment, and a decision
-GitLab later reverted is left out as revoked. --amendments-dir (with --group)
-writes one per project, named after the project path like the results file,
-with the suffix .amendments.json. A project with no override in force gets no
-amendments document, and a note on stderr says so. A project carrying an
-override whose deadline has passed unrevoked fails, as 'hdf amend extract' does.
+results timestamp becomes one attributed, expiring amendment. --amendments-dir
+(with --group) writes one per project, named after the project path like the
+results file, with the suffix .amendments.json. A project with no override in
+force gets no amendments document, and a note on stderr says so.
 
 Output defaults to stdout when no output path is given.`,
 		Example: `  # One project's triaged findings

@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
-	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/exportmap"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
 
@@ -165,7 +164,11 @@ func statusOverridesOf(req map[string]any) []hdfutil.StatusOverrideInput {
 		if !ok {
 			continue
 		}
-		out = append(out, exportmap.OverrideInput(o))
+		out = append(out, hdfutil.StatusOverrideInput{
+			Status:    str(o, "status"),
+			AppliedAt: hdfutil.ParseTimestamp(str(o, "appliedAt")),
+			ExpiresAt: hdfutil.ParseTimestamp(str(o, "expiresAt")),
+		})
 	}
 	return out
 }

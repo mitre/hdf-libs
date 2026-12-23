@@ -6,10 +6,6 @@ import {
   governingStatusOverride,
   governingOverrideIndex,
   overrideExpired,
-  overrideInForce,
-  overrideRevoked,
-  governingImpactOverrideIndex,
-  governingStatusOverrideIndex,
   computeEffectiveStatus,
   computeEffectiveImpact,
   type EffectiveStatusInput,
@@ -379,56 +375,5 @@ describe('overrideExpired without a reference', () => {
   it('judges against now; the deadlines sit far enough either side of any run', () => {
     expect(overrideExpired({ expiresAt: LONG_AGO })).toBe(true);
     expect(overrideExpired({ expiresAt: FAR_FUTURE })).toBe(false);
-  });
-});
-
-describe('overrideInForce: a revoked override governs nothing (parity: Go TestOverrideInForce_RevokedAtOrBeforeRefGovernsNothing)', () => {
-  const override = { status: 'passed', appliedAt: LONG_AGO, expiresAt: FAR_FUTURE, revokedAt: '2020-06-01T00:00:00Z' };
-  it.each([
-    ['after the revocation it governs nothing', '2021-01-01T00:00:00Z', false],
-    ['exactly at the revocation it governs nothing', '2020-06-01T00:00:00Z', false],
-    ['before the revocation it still governs', '2020-05-01T00:00:00Z', true],
-  ])('%s', (_name, ref, want) => {
-    expect(overrideInForce(override, ref)).toBe(want);
-    expect(governingStatusOverrideIndex([override], ref)).toBe(want ? 0 : -1);
-  });
-});
-
-describe('overrideExpired: a revoked override is history, not expired', () => {
-  it.each([
-    ['revoked before the reference is history, not expired', APPLIED_NEW, false],
-    ['revoked exactly at the reference is history', REF, false],
-    ['revoked after the reference had already lapsed', FAR_FUTURE, true],
-    ['never revoked has lapsed', undefined, true],
-  ])('%s', (_name, revokedAt, want) => {
-    expect(overrideExpired({ appliedAt: APPLIED_OLD, expiresAt: APPLIED_NEW, revokedAt }, REF)).toBe(want);
-  });
-});
-
-describe('overrideRevoked', () => {
-  it.each([
-    ['never revoked', undefined, false],
-    ['revoked before the reference', APPLIED_NEW, true],
-    ['revoked exactly at the reference', REF, true],
-    ['revoked after the reference still stood at it', FAR_FUTURE, false],
-    ['an unparseable revocation is ignored', 'not-a-time', false],
-  ])('%s', (_name, revokedAt, want) => {
-    expect(overrideRevoked({ appliedAt: APPLIED_OLD, expiresAt: FAR_FUTURE, revokedAt }, REF)).toBe(want);
-  });
-
-  it('judges against now without a reference', () => {
-    expect(overrideInForce({ expiresAt: FAR_FUTURE, revokedAt: LONG_AGO })).toBe(false);
-    expect(overrideInForce({ expiresAt: FAR_FUTURE })).toBe(true);
-    expect(overrideRevoked({ revokedAt: FAR_FUTURE })).toBe(false);
-  });
-});
-
-describe('governingImpactOverrideIndex skips a revoked override', () => {
-  it('lets the older re-score govern', () => {
-    const overrides = [
-      { appliedAt: APPLIED_OLD, expiresAt: FAR_FUTURE, impact: 0.1 },
-      { appliedAt: APPLIED_NEW, expiresAt: FAR_FUTURE, revokedAt: APPLIED_NEW, impact: 0.9 },
-    ];
-    expect(governingImpactOverrideIndex(overrides, REF)).toBe(0);
   });
 });

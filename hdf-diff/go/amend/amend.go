@@ -559,7 +559,7 @@ func VerifyAmendments(amendments []byte) (*VerifyResult, error) {
 			continue
 		}
 
-		if hdfutil.OverrideExpired(hdfutil.StatusOverrideInput{ExpiresAt: expiresAt}, now) {
+		if expiresAt.Before(now) {
 			result.ExpiredCount++
 		} else {
 			result.ValidOverrides++

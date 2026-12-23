@@ -7,7 +7,6 @@ import (
 
 	hdfengine "github.com/mitre/hdf-libs/hdf-engine/go/v3"
 	fixtures "github.com/mitre/hdf-libs/hdf-fixtures/v3"
-	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -213,32 +212,4 @@ func TestAmendmentsByDisplayStatus_MergesFoldedStatuses(t *testing.T) {
 		StatusNotReviewed: {"attestation": 1, "waiver": 2},
 		StatusPassed:      {"waiver": 1},
 	}, got)
-}
-
-// A revoked override is history: whether or not its own deadline has passed, it is
-// neither applied nor counted as expired, while an unrevoked lapsed one still is.
-func TestListSummary_RevokedOverrideIsNotExpired(t *testing.T) {
-	override := func(revoked string) string {
-		return `[{"type": "waiver", "status": "passed", "reason": "r",
-			"appliedBy": {"type": "username", "identifier": "reviewer"},
-			"appliedAt": "2019-01-01T00:00:00Z", "expiresAt": "2020-01-01T00:00:00Z"` + revoked + `}]`
-	}
-	requirement := func(id, overrides string) string {
-		return `{"id": "` + id + `", "impact": 0.5, "tags": {}, "title": "t",
-			"descriptions": [{"label": "default", "data": "d"}],
-			"results": [{"status": "failed", "codeDesc": "c", "startTime": "2019-01-01T00:00:00Z"}],
-			"statusOverrides": ` + overrides + `}`
-	}
-	doc := []byte(`{"baselines": [{"name": "b", "requirements": [` +
-		requirement("REVOKED", override(`, "revokedAt": "2019-06-01T00:00:00Z"`)) + `,` +
-		requirement("LAPSED", override("")) + `]}]}`)
-	verdict := validators.ValidateResults(doc)
-	require.True(t, verdict.Valid, verdict.Error())
-
-	var block hdfengine.AmendmentCounts
-	path := smokeDoc(t, t.TempDir(), "revoked.json", doc)
-	require.NoError(t, json.Unmarshal(listSummaryJSON(t, path)["amendments"], &block))
-	assert.Equal(t, 1, block.Expired, "only the unrevoked waiver lapsed")
-	assert.Equal(t, 0, block.Applied, "neither governs")
-	assert.Equal(t, 0, block.ExpiringWithin.Count)
 }

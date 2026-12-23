@@ -1326,7 +1326,7 @@
             ]
           },
           "poams": {
-            "description": "valid | none-valid (none, empty, lapsed or revoked)",
+            "description": "valid | none-valid (none, empty, or lapsed)",
             "type": "string"
           },
           "rawImpact": {

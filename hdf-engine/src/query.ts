@@ -6,7 +6,6 @@
 import type { HDFResults, EvaluatedRequirement } from '@mitre/hdf-schema';
 import {
   governingOverrideIndex,
-  overrideInForce,
   parseTimestamp,
   extractCWEIDs,
 } from '@mitre/hdf-utilities';
@@ -645,25 +644,32 @@ function governingDisposition(control: EvaluatedRequirement, now?: string): stri
 
 /**
  * Whether the requirement carries a POA&M still in force. expiresAt is required
- * by the schema, so a POA&M always has a deadline to judge, and one without a
- * deadline is not counted; otherwise the ladder decides, so a lapsed or revoked
- * plan is not valid.
+ * by the schema, so a POA&M always has a deadline to judge; one exactly at the
+ * reference instant has passed, matching how an override's expiry is judged.
  */
+// Note the inverted zero: hdfutil treats an override with no expiresAt as never
+// expiring, while a POA&M without a deadline is treated as already lapsed. The
+// schema requires poams[].expiresAt so it should not arise, but the two
+// same-shaped fields mean opposite things when empty.
 function hasValidPoam(control: EvaluatedRequirement, now?: string): boolean {
   // parseTimestamp returns null on an unparseable value; falling back to the
   // wall clock there is wrong in the other direction, so an unusable reference
   // is treated as no reference and the caller's own validation catches it.
-  const ref = now && parseTimestamp(now) ? now : undefined;
+  const parsed = now ? parseTimestamp(now) : null;
+  const ref = parsed ? parsed.getTime() : Date.now();
   // A poam-typed statusOverride IS a filed plan, and it is the only form the
   // toolchain actually produces: `hdf amend apply` writes statusOverrides[], no
-  // importer emits poams[], and no committed fixture carries one. "Carries" is
-  // not the question disposition answers: a newer override outranks an older
-  // plan without cancelling it. Parity: go/filter.go hasValidPoam.
-  const overrides = control.statusOverrides ?? [];
-  return amendmentEntries(control).some((entry, i) => {
-    const isPlan = i >= overrides.length || overrides[i]?.type === 'poam';
-    return isPlan && entry.expiresAt !== undefined && overrideInForce(entry, ref);
-  });
+  // importer emits poams[], and no committed fixture carries one. Reading only
+  // poams[] made this predicate dead — "every failure has a current plan" could
+  // never pass however many POA&Ms were filed.
+  //
+  // "Carries" is not the question disposition answers: disposition names the
+  // GOVERNING adjudication, so a newer override outranks an older plan without
+  // cancelling it and the two can disagree. Parity: go/filter.go hasValidPoam.
+  const overridePlan = (control.statusOverrides ?? []).some(
+    (o) => o.type === 'poam' && new Date(o.expiresAt).getTime() > ref
+  );
+  return overridePlan || (control.poams ?? []).some((poam) => new Date(poam.expiresAt).getTime() > ref);
 }
 
 /**

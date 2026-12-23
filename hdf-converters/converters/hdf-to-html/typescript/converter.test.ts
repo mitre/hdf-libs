@@ -290,18 +290,6 @@ describe('hdf-to-html converter', () => {
     expect(out).toContain('Effective status evaluated as of 2020-01-01T00:00:00Z');
   });
 
-  // Parity: TestConvertHDFToHTML_RevokedOverrideIsHistoryNotExpired.
-  it.each([FAR_FUTURE, '2019-12-31T00:00:00Z'])('shows a revoked override as history, never expired (expires %s)', (expiresAt) => {
-    const doc = waived(expiresAt);
-    (doc.baselines as Doc[])[0]!.requirements[0].statusOverrides[0].revokedAt = '2019-09-01T00:00:00Z';
-    expectValidResults(doc as never);
-    const out = render(doc, 'manager');
-    expect(out).toContain(detail('Effective status', badge('failed', 'Failed')));
-    expect(out).toContain('<td>revoked</td>');
-    expect(out).not.toContain('<td>expired</td>');
-    expect(out).not.toContain('<td>governing</td>');
-  });
-
   // An override is judged against the document's own assessment time, never the
   // wall clock, so a report rendered next year is the report rendered today.
   it('judges override expiry at the assessment time', () => {

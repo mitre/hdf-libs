@@ -301,14 +301,6 @@ describe('governingOverrideIndexOf', () => {
   };
   const NOW = '2026-06-01T00:00:00Z';
 
-  it('skips a revoked override, so an older one in force governs (parity: MapShapedSkipsRevoked)', () => {
-    const revoked = {
-      type: 'attestation', status: 'passed', appliedAt: '2025-01-01T00:00:00Z',
-      expiresAt: '2099-12-31T00:00:00Z', revokedAt: '2025-02-01T00:00:00Z',
-    };
-    expect(governingOverrideIndexOf([older, revoked], NOW)).toBe(0);
-  });
-
   it('takes the newest even when append put it last', () => {
     expect(governingOverrideIndexOf([older, newer], NOW)).toBe(1);
   });

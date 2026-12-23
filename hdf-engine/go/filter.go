@@ -717,9 +717,9 @@ func poamInputs(poams []hdf.PoamElement) []hdfutil.StatusOverrideInput {
 // WAIVER-NEWER-THAN-POAM sits in the shared table's `poams valid` case and not
 // in its `disposition poam` case.
 //
-// expiresAt is required by the schema, so a plan always has a deadline to judge,
-// and one without a deadline is not counted. Both arms otherwise ask the ladder
-// whether the plan is in force, so a lapsed or revoked plan is not valid.
+// expiresAt is required by the schema, so a plan always has a deadline to judge;
+// one exactly at the reference instant has passed, matching how an override's
+// expiry is judged. Both arms use the same strict comparison.
 //
 // This is a read-only predicate and writes no poams[], so no effective checksum
 // moves: ComputeEffectiveChecksum hashes {status, impact, disposition} and plan
@@ -735,10 +735,14 @@ func hasValidPoam(control hdf.EvaluatedRequirement, ref time.Time) bool {
 	// only poams[] made this predicate dead — "every failure has a current plan"
 	// could never pass however many POA&Ms were filed. Both are honoured here
 	// until poams[] is retired, so a document from either shape answers the same.
-	entries := amendmentEntries(control)
-	for i, entry := range entries {
-		isPlan := i >= len(control.StatusOverrides) || control.StatusOverrides[i].Type == hdf.Poam
-		if isPlan && !entry.ExpiresAt.IsZero() && hdfutil.OverrideInForce(entry, ref) {
+	for i := range control.StatusOverrides {
+		if control.StatusOverrides[i].Type == hdf.Poam &&
+			control.StatusOverrides[i].ExpiresAt.After(ref) {
+			return true
+		}
+	}
+	for _, poam := range control.Poams {
+		if poam.ExpiresAt.After(ref) {
 			return true
 		}
 	}
@@ -768,9 +772,7 @@ func EffectiveImpactOf(control hdf.EvaluatedRequirement, ref time.Time) float64 
 func statusOverrideInputs(overrides []hdf.StatusOverride) []hdfutil.StatusOverrideInput {
 	inputs := make([]hdfutil.StatusOverrideInput, len(overrides))
 	for i, o := range overrides {
-		inputs[i] = hdfutil.StatusOverrideInput{
-			AppliedAt: o.AppliedAt, ExpiresAt: o.ExpiresAt, RevokedAt: hdfutil.Deref(o.RevokedAt),
-		}
+		inputs[i] = hdfutil.StatusOverrideInput{AppliedAt: o.AppliedAt, ExpiresAt: o.ExpiresAt}
 		if o.Status != nil {
 			inputs[i].Status = string(*o.Status)
 		}

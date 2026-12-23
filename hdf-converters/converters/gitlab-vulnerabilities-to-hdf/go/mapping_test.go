@@ -94,9 +94,9 @@ func TestConvert_MappingRows(t *testing.T) {
 func strPtr(s string) *string { return &s }
 
 // Finding 80 was dismissed as ACCEPTABLE_RISK, reverted, then dismissed again
-// as FALSE_POSITIVE. Both decisions stay in the record; the revert revokes the
-// first at the revert time and leaves its deadline alone, so only the second governs.
-func TestConvert_RevertHistory_KeepsBothOverridesAndRevokesTheReverted(t *testing.T) {
+// as FALSE_POSITIVE. Both decisions stay in the record; the revert closes the
+// first by expiring it at the revert time, so only the second governs.
+func TestConvert_RevertHistory_KeepsBothOverridesAndExpiresTheReverted(t *testing.T) {
 	req := requirementByGID(t, convertFixture(t, "triaged.json"), "80")
 
 	assert.Equal(t, hdf.Failed, req.Results[0].Status)
@@ -109,11 +109,8 @@ func TestConvert_RevertHistory_KeepsBothOverridesAndRevokesTheReverted(t *testin
 
 	assert.Equal(t, hdf.OverrideTypeWaiver, superseded.Type)
 	assert.Equal(t, "Initial triage: accepted pending review.", superseded.Reason)
-	assert.Equal(t, superseded.AppliedAt.AddDate(1, 0, 0), superseded.ExpiresAt, "the review deadline is kept")
-	require.NotNil(t, superseded.RevokedAt)
-	assert.Equal(t, "2026-09-20T19:27:20Z", stamp(*superseded.RevokedAt), "revoked at the revert")
-	assert.Equal(t, superseded.AppliedAt, *superseded.RevokedAt, "the revert landed in the same second as the decision it undid")
-	assert.Nil(t, current.RevokedAt, "the current decision stands")
+	assert.Equal(t, "2026-09-20T19:27:20Z", stamp(superseded.ExpiresAt), "expired at the revert, not a year later")
+	assert.False(t, superseded.ExpiresAt.After(superseded.AppliedAt), "the revert landed in the same second as the decision it undid")
 
 	require.NotNil(t, req.Disposition)
 	assert.Equal(t, hdf.FalsePositive, *req.Disposition)
@@ -191,9 +188,9 @@ func TestConvert_ResolvedOnDefaultBranch_IsRawPassedWithoutOverride(t *testing.T
 }
 
 // GitLab reverts a resolution itself when a later scan re-detects the finding.
-// The attestation stays in the record, revoked at the revert, and nothing is in
-// force, so the requirement carries no effective fields: the results decide.
-func TestConvert_ScannerRevertedResolution_RevokesTheAttestation(t *testing.T) {
+// The attestation stays in the record, closed at the revert, and the
+// requirement reads as failed again.
+func TestConvert_ScannerRevertedResolution_ExpiresTheAttestation(t *testing.T) {
 	req := requirementByGID(t, convertFixture(t, "triaged.json"), "72")
 
 	assert.Equal(t, "DETECTED", req.Tags["gitlab/state"])
@@ -203,12 +200,10 @@ func TestConvert_ScannerRevertedResolution_RevokesTheAttestation(t *testing.T) {
 	assert.Equal(t, hdf.Attestation, o.Type)
 	assert.Equal(t, "Fixed by validating redirect targets against an allow-list.", o.Reason)
 	assert.Equal(t, "2026-09-20T19:27:19Z", stamp(o.AppliedAt))
-	assert.Equal(t, o.AppliedAt.AddDate(1, 0, 0), o.ExpiresAt, "the review deadline is kept")
-	require.NotNil(t, o.RevokedAt)
-	assert.Equal(t, "2026-09-21T02:04:51Z", stamp(*o.RevokedAt), "revoked at the re-detection")
-	assert.Nil(t, req.Disposition, "nothing in force governs")
-	assert.Nil(t, req.EffectiveStatus, "no override is in force, so nothing is cached")
-	assert.Nil(t, req.EffectiveImpact)
+	assert.Equal(t, "2026-09-21T02:04:51Z", stamp(o.ExpiresAt), "expired at the re-detection, not a year later")
+	assert.Nil(t, req.Disposition, "nothing non-expired governs")
+	require.NotNil(t, req.EffectiveStatus)
+	assert.Equal(t, hdf.Failed, *req.EffectiveStatus)
 }
 
 // When GitLab returns a triaged state but no transition history, the
@@ -267,11 +262,10 @@ func TestConvert_InconsistentHistory_IsFlaggedAndCurrentStateWins(t *testing.T) 
 	require.Len(t, req.StatusOverrides, 1, "the historical dismissal is kept as history")
 	o := req.StatusOverrides[0]
 	assert.Equal(t, hdf.OverrideTypeWaiver, o.Type)
-	require.NotNil(t, o.RevokedAt)
-	assert.Equal(t, "2026-09-21T02:19:29Z", stamp(*o.RevokedAt), "the superseded dismissal is revoked at the last state change, not left open")
-	assert.Equal(t, o.AppliedAt.AddDate(1, 0, 0), o.ExpiresAt, "the review deadline is kept")
-	assert.Nil(t, req.EffectiveStatus, "CONFIRMED is the current state, so the stale dismissal no longer governs and nothing is cached")
-	assert.Nil(t, req.Disposition, "no override in force remains to dispose the finding")
+	assert.Equal(t, "2026-09-21T02:19:29Z", stamp(o.ExpiresAt), "the superseded dismissal is closed at the last state change, not left open")
+	require.NotNil(t, req.EffectiveStatus)
+	assert.Equal(t, hdf.Failed, *req.EffectiveStatus, "CONFIRMED is the current state, so the stale dismissal no longer governs")
+	assert.Nil(t, req.Disposition, "no non-expired override remains to dispose the finding")
 }
 
 func TestConvert_DecisionWithoutAuthor_IsAttributedToTheSystem(t *testing.T) {

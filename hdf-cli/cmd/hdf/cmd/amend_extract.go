@@ -29,11 +29,8 @@ reviewed and applied separately.
 Each inline override in force at the results document's own timestamp becomes
 one amendment, in document order, carrying every field unchanged plus
 requirementId (the requirement's id) and baselineRef (its baseline's name).
-An override a later decision ended (revokedAt at or before that timestamp) is
-history: it is left out and counted on stderr. An override whose own expiresAt
-has passed without being revoked is a lapse to review, so extraction refuses,
-names each one and writes nothing, as 'hdf amend apply' refuses an expired
-amendment.
+Overrides already expired at that timestamp are left out and counted on
+stderr; 'hdf amend apply' refuses a document carrying an expired amendment.
 disposition, effectiveStatus and effectiveImpact are never copied: they are
 derived, and 'hdf amend apply' recomputes them. A results file with no
 override in force is an error, since an amendments document needs at least
@@ -43,7 +40,7 @@ The document is chained with previousChecksum, the same tamper evidence
 'hdf amend create' writes, so 'hdf amend verify' reports "Chain: verified".
 Overrides that already carry previousChecksum links, as 'hdf amend apply'
 writes them, keep their chain unchanged when it verifies over the overrides
-extracted; a broken or missing link, including one a left-out revoked override
+extracted; a broken or missing link, including one a left-out expired override
 breaks, is refused, naming the first. An override carrying a signature is
 refused, since a chain would invalidate it. With --draft the document is
 instead marked "_draft": true and left unchained, carrying either unchanged,
@@ -111,8 +108,8 @@ func runAmendExtract(fromPath, outputPath, strippedPath string, draft bool) erro
 	case res.KeptChain:
 		kind = "an amendments document that kept the existing verified chain"
 	}
-	fmt.Fprintf(os.Stderr, "Extracted %d in-force override(s) as %s; %d revoked by %s left out\n",
-		res.Extracted, kind, res.Revoked, res.Reference)
+	fmt.Fprintf(os.Stderr, "Extracted %d in-force override(s) as %s; %d lapsed by %s left out\n",
+		res.Extracted, kind, res.Lapsed, res.Reference)
 	return nil
 }
 

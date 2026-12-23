@@ -71,8 +71,6 @@ export {
   governingStatusOverrideIndex,
   governingImpactOverrideIndex,
   overrideExpired,
-  overrideInForce,
-  overrideRevoked,
   computeEffectiveStatus,
   computeEffectiveImpact,
   type StatusOverrideInput,

@@ -31,17 +31,6 @@ export function schemaTimestamp(v: unknown): string | undefined {
   return undefined;
 }
 
-type SchemaStatusOverride = NonNullable<EvaluatedRequirement['statusOverrides']>[number];
-
-/** The window fields every bridge carries, so none can drop revokedAt. */
-function overrideWindow(o: SchemaStatusOverride | null | undefined): StatusOverrideInput {
-  return {
-    appliedAt: schemaTimestamp(o?.appliedAt),
-    expiresAt: schemaTimestamp(o?.expiresAt),
-    revokedAt: schemaTimestamp(o?.revokedAt),
-  };
-}
-
 /** Maps a requirement onto the canonical effective-status input shape. */
 export function requirementStatusInput(req: EvaluatedRequirement): EffectiveStatusInput {
   return {
@@ -55,8 +44,9 @@ export function requirementStatusInput(req: EvaluatedRequirement): EffectiveStat
     // where the Go peer emitted a row.
     overrides: (req.statusOverrides ?? []).filter((o) => o != null).map(
       (o): StatusOverrideInput => ({
-        ...overrideWindow(o),
         status: o.status ? String(o.status) : undefined,
+        appliedAt: schemaTimestamp(o.appliedAt),
+        expiresAt: schemaTimestamp(o.expiresAt),
         // Carried so effective IMPACT resolves from the same overrides;
         // eligibility is per-field, so an override may govern one and not the
         // other.
@@ -97,14 +87,18 @@ export function requirementEffectiveImpact(req: EvaluatedRequirement, now?: stri
 export function governingOverride(
   req: EvaluatedRequirement,
   now?: string
-): SchemaStatusOverride | undefined {
+): NonNullable<EvaluatedRequirement['statusOverrides']>[number] | undefined {
   // One entry per member, slot preserved: Go's typed decode turns a null
   // member into a zero override that still takes part in the selection, and
   // dropping it here is how the two languages came to disagree about which
   // override governs. Parity: GoverningOverrideIndex in go/status.go.
   const overrides = req.statusOverrides ?? [];
   const i = governingOverrideIndex(
-    overrides.map((o) => ({ ...overrideWindow(o), status: o?.status ? String(o.status) : undefined })),
+    overrides.map((o) => ({
+      status: o?.status ? String(o.status) : undefined,
+      appliedAt: schemaTimestamp(o?.appliedAt),
+      expiresAt: schemaTimestamp(o?.expiresAt),
+    })),
     () => true,
     now
   );
@@ -122,10 +116,14 @@ export function governingOverride(
 export function governingImpactOverride(
   req: EvaluatedRequirement,
   now?: string
-): SchemaStatusOverride | undefined {
+): NonNullable<EvaluatedRequirement['statusOverrides']>[number] | undefined {
   const overrides = (req.statusOverrides ?? []).filter((o) => o != null);
   const i = governingImpactOverrideIndex(
-    overrides.map((o) => ({ ...overrideWindow(o), impact: o.impact?.value })),
+    overrides.map((o) => ({
+      appliedAt: schemaTimestamp(o.appliedAt),
+      expiresAt: schemaTimestamp(o.expiresAt),
+      impact: o.impact?.value,
+    })),
     now
   );
   return i >= 0 ? overrides[i] : undefined;

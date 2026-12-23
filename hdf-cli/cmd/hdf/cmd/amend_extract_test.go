@@ -13,7 +13,6 @@ import (
 	diff "github.com/mitre/hdf-libs/hdf-diff/go/v3"
 	"github.com/mitre/hdf-libs/hdf-diff/go/v3/amend"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
-	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,15 +61,9 @@ func triagedInForce(t *testing.T) []inlineSource {
 	for _, b := range doc.Baselines {
 		for _, r := range b.Requirements {
 			for _, ov := range r.StatusOverrides {
-				var window struct {
-					ExpiresAt time.Time  `json:"expiresAt"`
-					RevokedAt *time.Time `json:"revokedAt"`
-				}
-				raw, err := json.Marshal(ov)
-				require.NoError(t, err)
-				require.NoError(t, json.Unmarshal(raw, &window))
-				in := hdfutil.StatusOverrideInput{ExpiresAt: window.ExpiresAt, RevokedAt: hdfutil.Deref(window.RevokedAt)}
-				if hdfutil.OverrideInForce(in, ref) {
+				var expires time.Time
+				require.NoError(t, json.Unmarshal(ov["expiresAt"], &expires))
+				if expires.After(ref) {
 					out = append(out, inlineSource{b.Name, r.ID, ov})
 				}
 			}
@@ -120,7 +113,7 @@ func TestAmendExtract_TriagedFixtureYieldsOneEntryPerInlineOverride(t *testing.T
 		"--stripped-results", strippedPath)
 	require.NoError(t, err)
 	assert.Contains(t, stderr, "Extracted 8 in-force override(s)")
-	assert.Contains(t, stderr, "3 revoked by "+triagedTimestamp+" left out")
+	assert.Contains(t, stderr, "3 lapsed by "+triagedTimestamp)
 
 	amendments, err := os.ReadFile(amendmentsPath)
 	require.NoError(t, err)
@@ -317,49 +310,6 @@ func triagedWithPriorProof(t *testing.T, fields ...string) string {
 	require.NoError(t, os.WriteFile(path, out, 0o600))
 	require.True(t, validators.ValidateResults(out).Valid)
 	return path
-}
-
-// triagedWithLapsedDeadlines is triaged.hdf.json with two in-force overrides given a
-// deadline before its timestamp and no revocation, in a temp file: a genuine lapse.
-func triagedWithLapsedDeadlines(t *testing.T) string {
-	t.Helper()
-	data, err := os.ReadFile(gitlabVulnFixturePath("triaged.hdf.json"))
-	require.NoError(t, err)
-	var doc map[string]interface{}
-	require.NoError(t, json.Unmarshal(data, &doc))
-	lapse := map[string]bool{
-		"10ec526c-423f-5718-ad4a-4f59e8de00bf": true, "4ce90930-d40c-5a64-939a-c69d534e6f7f": true,
-	}
-	for _, b := range doc["baselines"].([]interface{}) {
-		for _, r := range b.(map[string]interface{})["requirements"].([]interface{}) {
-			req := r.(map[string]interface{})
-			if lapse[req["id"].(string)] {
-				req["statusOverrides"].([]interface{})[0].(map[string]interface{})["expiresAt"] = "2026-01-01T00:00:00Z"
-			}
-		}
-	}
-	out, err := json.Marshal(doc)
-	require.NoError(t, err)
-	require.True(t, validators.ValidateResults(out).Valid, "the lapsed copy stays schema-valid")
-	path := filepath.Join(t.TempDir(), "lapsed.hdf.json")
-	require.NoError(t, os.WriteFile(path, out, 0o600))
-	return path
-}
-
-func TestAmendExtract_RefusesAnExpiredOverrideAndWritesNothing(t *testing.T) {
-	source := triagedWithLapsedDeadlines(t)
-	dir := t.TempDir()
-	out, stripped := filepath.Join(dir, "amendments.json"), filepath.Join(dir, "stripped.json")
-
-	_, _, err := executeCommand("amend", "extract", "--from", source, "-o", out, "--stripped-results", stripped)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "expired without being revoked at "+triagedTimestamp)
-	assert.Contains(t, err.Error(), `requirement "10ec526c-423f-5718-ad4a-4f59e8de00bf"`)
-	assert.Contains(t, err.Error(), `(attestation) expired at 2026-01-01T00:00:00Z`)
-	assert.Contains(t, err.Error(), `requirement "4ce90930-d40c-5a64-939a-c69d534e6f7f"`)
-	assert.Contains(t, err.Error(), `(riskAdjustment) expired at 2026-01-01T00:00:00Z`)
-	assert.NoFileExists(t, out)
-	assert.NoFileExists(t, stripped)
 }
 
 func TestAmendExtract_RefusesToChainOverASignature(t *testing.T) {
