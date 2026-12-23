@@ -9,6 +9,7 @@ export {
   convertLegacyHdf,
   downgradeToLegacyHdf,
   isLegacyHdf,
+  type LegacyDowngradeResult,
   type LegacyHDFResults,
   type HDFV2Results,
   type LegacyProfile,

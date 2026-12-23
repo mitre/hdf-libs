@@ -39,11 +39,10 @@ type SchemaValidator struct {
 	modern  *tekuri.Schema       // draft 2019-09 / 2020-12
 }
 
-// gojsonschema's built-in uuid and date-time checkers disagree with the RFCs and
-// with every other validator here; hdf-validators replaces them in gojsonschema's
-// process-global registry. Calling it explicitly means this harness's draft-07
-// path gets the corrected behaviour because it asked for it, not because some
-// other file in the test binary happened to import hdf-validators.
+// gojsonschema's uuid, date-time, uri and uri-reference checkers disagree with the
+// RFCs; hdf-validators replaces them in its process-global registry (the 2020-12 path
+// registers the same checks on its compiler). Calling it here means the draft-07 path
+// is corrected because it asked, not because another file happened to import it.
 func init() { hdfvalidators.RegisterRFCFormatCheckers() }
 
 // NewSchemaValidator compiles a self-contained JSON Schema from a file path.
@@ -90,6 +89,7 @@ func NewSchemaValidatorWithResources(t *testing.T, schemaPath string, companions
 		// The vocabularies both sides implement are pinned by the shared table
 		// in shared/testdata/format-assertion-cases.json.
 		c.AssertFormat()
+		hdfvalidators.RegisterRFCFormats(c)
 		for refURL, path := range companions {
 			cabs, err := filepath.Abs(path)
 			require.NoError(t, err, "resolve companion %s", path)
