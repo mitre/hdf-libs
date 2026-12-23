@@ -10,6 +10,7 @@
 
 import { readFileSync } from 'fs';
 import { deepStrictEqual } from 'assert';
+import { canonicalJson, compareCodePoint } from '@mitre/hdf-utilities';
 
 interface CompareOptions {
   ignoreFields?: string[];  // Fields to ignore (e.g., timestamps)
@@ -62,7 +63,12 @@ function normalizeData(data: unknown, options: CompareOptions): unknown {
 
   if (Array.isArray(data)) {
     const normalized = data.map(item => normalizeData(item, options));
-    return options.ignoreArrayOrder ? normalized.sort() : normalized;
+    if (!options.ignoreArrayOrder) return normalized;
+    // Keyed by canonical JSON: the default sort reads every object as "[object Object]".
+    return normalized
+      .map((item) => ({ key: canonicalJson(item), item }))
+      .sort((a, b) => compareCodePoint(a.key, b.key))
+      .map(({ item }) => item);
   }
 
   const result: Record<string, unknown> = {};

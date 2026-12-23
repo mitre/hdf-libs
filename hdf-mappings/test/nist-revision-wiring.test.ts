@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   nistControlsAtRevision,
+  nistControlsFromRev3,
   setCurrentNistRevision,
   resetNistRevision,
   translateNistControl,
@@ -40,6 +41,23 @@ describe('nistControlsAtRevision', () => {
 
   it('dedups convergent redirects preserving first-seen order', () => {
     expect(nistControlsAtRevision(['IA-2(7)', 'IA-2(11)', 'IA-2(6)'], 4, 5)).toEqual(['IA-2(6)']);
+  });
+
+  // DISA's CCI list writes an enhancement with a space ("AU-8 (1)"); it is the
+  // same control as the crosswalk's "AU-8(1)", and a redirect keeps the input's
+  // spacing. Same cases as the Go TestAtRevision_SpacedEnhancements.
+  it.each([
+    ['AU-8 (1)', 4, 5, ['SC-45 (1)']],
+    ['CA-3 (1)', 4, 5, ['SC-7 (25)']],
+    ['AU-2 (3)', 4, 5, ['AU-2']],
+    ['AU-8 (1) (a)', 4, 5, ['SC-45 (1)']],
+    ['AC-17 (2)', 4, 5, ['AC-17 (2)']],
+    ['MA-4 (4) (b) (2)', 5, 4, ['MA-4 (4) (b) (2)']],
+    ['AU-8(1)', 4, 5, ['SC-45(1)']],
+    // An enhancement the crosswalk does not list follows its base control.
+    ['DI-1 (2)', 4, 5, ['PM-22', 'SI-18']],
+  ] as const)('translates %s from Rev %d to Rev %d', (input, from, to, want) => {
+    expect(nistControlsAtRevision([input], from, to)).toEqual(want);
   });
 });
 
@@ -106,5 +124,32 @@ describe('revision-neutrality guards', () => {
       'scoutsuite',
       getAllScoutsuiteMappings().flatMap((m) => m['NIST-ID'].split('|'))
     );
+  });
+});
+
+// Same cases as the Go TestAtRevisionFromRev3.
+describe('nistControlsFromRev3', () => {
+  it.each([
+    [['AC-17 (8)'], 5, ['CM-7']],
+    [['AC-17 (8)'], 4, ['CM-7']],
+    [['AC-2 a'], 5, ['AC-2']],
+    [['AU-9 (4) (b)'], 4, ['AU-9 (4)']],
+    [['AU-8 (1)'], 4, ['AU-8 (1)']],
+    [['AU-8 (1)'], 5, ['SC-45 (1)']],
+    [['SI-2 (4)'], 5, ['SI-2']],
+    [['SA-6 (1) (a)'], 5, ['CM-10', 'SI-7']],
+    [['AC-2 (99) (a)'], 4, ['AC-2']],
+    [['AC-2 (99)'], 5, ['AC-2']],
+    [['UM-1 (1)'], 5, []],
+    [['PE-7'], 4, ['PE-2', 'PE-3']],
+    [['CP-10 (3)'], 5, []],
+    [['AC-2 a', 'AC-2 c'], 5, ['AC-2']],
+    [['UM-1x'], 5, []],
+    [['AC-2xyz'], 5, []],
+    [['AU-9 (4)x'], 4, []],
+    [['AC-2'], 3, []],
+    [[], 5, []],
+  ] as const)('%j at Rev %d', (refs, rev, want) => {
+    expect(nistControlsFromRev3([...refs], rev)).toEqual(want);
   });
 });

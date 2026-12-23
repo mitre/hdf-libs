@@ -1,0 +1,11 @@
+{
+  "_comment": "Inline source-format input literals per converter, as the census script counts them. A row's 'before' is the figure measured on main before that converter's suites moved onto a builder, so the script can print the two side by side. Recording only; the guard that fails a rise is hdf-libs-2sjyv.5.",
+  "recorded": "2026-12-01",
+  "converters": {
+    "nessus-to-hdf": {
+      "before": 42,
+      "beforeMeasuredAt": "2026-11-30",
+      "note": "Five Go and four TypeScript envelope-rendering functions, replaced by one builder per language."
+    }
+  }
+}

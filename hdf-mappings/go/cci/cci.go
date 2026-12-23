@@ -1,12 +1,13 @@
 package cci
 
 import (
-	_ "embed"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/mitre/hdf-libs/hdf-mappings/go/v3/datasets"
 	"github.com/mitre/hdf-libs/hdf-mappings/go/v3/nist"
 )
 
@@ -14,15 +15,13 @@ import (
 type CCIItem struct {
 	// Definition/description of the CCI
 	Def string `json:"def"`
-	// Array of NIST control references this CCI maps to
-	Nist []string `json:"nist"`
+	// DISA's NIST SP 800-53 references keyed by revision, as published: 4 and 5
+	// where DISA gives them, and 3 only for an item with neither
+	Nist map[int][]string `json:"nist"`
 }
 
 // CCIMappings represents the complete CCI to NIST mapping database
 type CCIMappings map[string]CCIItem
-
-//go:embed cci-mappings.json
-var cciMappingsData []byte
 
 var (
 	cciData     CCIMappings
@@ -32,7 +31,7 @@ var (
 // loadCCIData lazily loads and parses the CCI mappings data
 func loadCCIData() CCIMappings {
 	cciDataOnce.Do(func() {
-		if err := json.Unmarshal(cciMappingsData, &cciData); err != nil {
+		if err := json.Unmarshal(datasets.CCIMappings, &cciData); err != nil {
 			// This should never happen with embedded data, but handle gracefully
 			cciData = make(CCIMappings)
 		}
@@ -59,30 +58,40 @@ func GetCCIDescription(cciID string) string {
 	return ""
 }
 
-// NativeRevision is the NIST 800-53 revision the DISA CCI list's NIST
-// references were authored against (Rev 4-era list: it references Appendix J
-// privacy controls and SA-12/SA-19, all withdrawn or relocated in Rev 5).
-// GetCCINistMappings (and CCIToNIST atop it) translate to the process-global
-// revision via the NIST crosswalk.
-const NativeRevision = 4
-
 // GetCCINistMappings returns the NIST control mappings for a CCI ID at the
 // process-global NIST revision. Returns nil if the CCI ID is not found.
 //
 // Example:
 //
 //	mappings := GetCCINistMappings("CCI-000001")
-//	// Returns: []string{"AC-1 a", "AC-1.1 (i and ii)", "AC-1 a 1"}
+//	// Returns: []string{"AC-1 a 1"}
 func GetCCINistMappings(cciID string) []string {
-	if cciID == "" {
+	return GetCCINistMappingsForRevision(cciID, nist.Revision())
+}
+
+// GetCCINistMappingsForRevision returns DISA's references for the CCI at rev.
+// When DISA gives none at rev, the other revision's references are translated
+// through the NIST crosswalk, and an item DISA references only at Revision 3
+// is read through it as well, so the result never mixes revisions. Returns nil
+// if the CCI ID is not found, and an empty list at a revision nist does not
+// support.
+func GetCCINistMappingsForRevision(cciID string, rev int) []string {
+	item, exists := loadCCIData()[cciID]
+	if cciID == "" || !exists {
 		return nil
 	}
-
-	data := loadCCIData()
-	if item, exists := data[cciID]; exists {
-		return nist.AtRevision(item.Nist, NativeRevision, nist.Revision())
+	if !slices.Contains(nist.SupportedRevisions(), rev) {
+		return []string{}
 	}
-	return nil
+	if refs := item.Nist[rev]; len(refs) > 0 {
+		return append([]string(nil), refs...)
+	}
+	for _, native := range []int{5, 4} {
+		if refs := item.Nist[native]; native != rev && len(refs) > 0 {
+			return nist.AtRevision(append([]string(nil), refs...), native, rev)
+		}
+	}
+	return nist.AtRevisionFromRev3(item.Nist[3], rev)
 }
 
 // GetAllCCIIDs returns all CCI IDs available in the database.
@@ -103,9 +112,6 @@ func GetAllCCIIDs() []string {
 // NistCCIMappings is the curated NIST control → CCI mapping table.
 type NistCCIMappings map[string][]string
 
-//go:embed nist-cci-mappings.json
-var nistCCIMappingsData []byte
-
 var (
 	nistCCIData     NistCCIMappings
 	nistCCIDataOnce sync.Once
@@ -113,7 +119,7 @@ var (
 
 func loadNistCCIData() NistCCIMappings {
 	nistCCIDataOnce.Do(func() {
-		if err := json.Unmarshal(nistCCIMappingsData, &nistCCIData); err != nil {
+		if err := json.Unmarshal(datasets.NISTCCIMappings, &nistCCIData); err != nil {
 			nistCCIData = make(NistCCIMappings)
 		}
 	})
@@ -158,7 +164,7 @@ func baseNistControl(control string) string {
 // Example:
 //
 //	controls := CCIToNIST([]string{"CCI-000366", "CCI-000001"})
-//	// Returns: []string{"AC-1 a", ..., "CM-6 b", ...}
+//	// Returns: []string{"AC-1 a 1", "CM-6 b"}
 func CCIToNIST(cciIDs []string) []string {
 	seen := make(map[string]bool)
 	for _, cciID := range cciIDs {

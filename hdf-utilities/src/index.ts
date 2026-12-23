@@ -55,10 +55,10 @@ export {
 export { findValuesByKey, extractColumn, findRows } from './object/index.js';
 
 // String utilities
-export { stripHtml, replaceHtmlTags, parseTimestamp, formatTimestamp, formatTimestampSeconds, trimUtcFraction, normalizeHdfTimestamps, encodeBase64Utf8, isGoZeroTime, absentIfGoZeroTime } from './string/index.js';
+export { asciiLower, stripHtml, stripHtmlTags, replaceHtmlTags, parseTimestamp, formatTimestamp, formatTimestampSeconds, trimUtcFraction, normalizeHdfTimestamps, encodeBase64Utf8, isGoZeroTime, absentIfGoZeroTime } from './string/index.js';
 
 // Severity/impact mapping
-export { severityToImpact, severityToImpactWithAliases, impactToSeverity, cvssScoreToSeverity, isUnratedSeverity, roundImpact } from './severity/index.js';
+export { severityToImpact, severityToImpactWithAliases, impactToSeverity, cvssScoreToSeverity, cvssSeverityForVersion, isUnratedSeverity, roundImpact, UNKNOWN_SEVERITY_IMPACT } from './severity/index.js';
 
 // Canonical status ordering + effective-status computation
 export {
@@ -70,6 +70,7 @@ export {
   governingStatusOverride,
   governingStatusOverrideIndex,
   governingImpactOverrideIndex,
+  overrideExpired,
   computeEffectiveStatus,
   computeEffectiveImpact,
   type StatusOverrideInput,
@@ -81,11 +82,13 @@ export {
   parseCvssVector,
   validateCvssVector,
   computeCvssScore,
+  normalizeCvssMetrics,
   computeCvss40Score,
   cvss40MacroVector,
   type ParsedCvssVector,
   type CvssValidationResult,
   type CvssScore,
+  type CvssMetrics,
 } from './cvss/index.js';
 
 // CWE identifier extraction (twin of go/cwe.go)
@@ -99,3 +102,6 @@ export { parsePurl, type ParsedPurl } from './purl/index.js';
 
 // Input-size guard (schema-free; used by the engine loader)
 export { validateInputSize, resolveMaxInputSize, setDefaultMaxInputSize, DEFAULT_MAX_INPUT_SIZE } from './size/index.js';
+
+// Code-point string order (Go's byte order over UTF-8)
+export { compareCodePoint } from './string/index.js';

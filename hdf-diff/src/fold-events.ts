@@ -1,8 +1,8 @@
-import { formatTimestamp, parseTimestamp } from '@mitre/hdf-utilities';
+import { compareCodePoint, formatTimestamp, parseTimestamp } from '@mitre/hdf-utilities';
 import { computeSummary } from './summary.js';
-import { computeEffectiveStatus } from './status.js';
-import { computeFieldChanges, extractDrift, DEFAULT_TRACKED_FIELDS } from './diff.js';
-import { dedupEvents, groupEventChains, verifyEventChain } from './event-stream-common.js';
+import { foldEffectiveState } from './effective-checksum.js';
+import { computeFieldChanges, extractDrift, DEFAULT_TRACKED_FIELDS, recordRequirementBaseline } from './diff.js';
+import { afterEntries, dedupEvents, groupEventChains, verifyEventChain } from './event-stream-common.js';
 import type { ApplyWarning } from './apply-events.js';
 import type { RequirementDiff, ChangeReason, RequirementState } from './types.js';
 
@@ -14,14 +14,28 @@ export interface FoldResult {
   warnings: ApplyWarning[];
 }
 
-function findSeedRequirement(doc: Doc, id: string): Doc | null {
+/**
+ * The raw impact of the entry that scores highest, which is how the fold takes an id's
+ * exposure. One entry gives exactly its own impact.
+ */
+function highestImpact(reqs: readonly Doc[]): number | undefined {
+  const impacts = reqs.map((r) => r['impact']).filter((i): i is number => typeof i === 'number');
+  return impacts.length > 0 ? Math.max(...impacts) : undefined;
+}
+
+/**
+ * Every entry the id carries in the seed, across all baselines, in document order. An
+ * id names the requirement rather than the finding, so resolving it to the first entry
+ * made the fold describe one of several. Peer of the Go seedEntries.
+ */
+function findSeedRequirements(doc: Doc, id: string): Doc[] {
   const baselines = (doc['baselines'] as Doc[] | undefined) ?? [];
+  const entries: Doc[] = [];
   for (const baseline of baselines) {
     const requirements = (baseline['requirements'] as Doc[] | undefined) ?? [];
-    const hit = requirements.find((r) => r['id'] === id);
-    if (hit) return hit;
+    entries.push(...requirements.filter((r) => r['id'] === id));
   }
-  return null;
+  return entries;
 }
 
 /**
@@ -51,6 +65,19 @@ export async function foldChangeEventsIntoComparison(
   let asOfFromEvents = '';
   let systemRef = '';
 
+  // Share batch attribution, including ambiguous ids; keys absent from the seed
+  // fall back to its first baseline. Parity: Go fold_events.
+  let firstBaselineName = '';
+  const baselineByReq = new Map<string, string>();
+  for (const [i, baseline] of ((doc['baselines'] as Doc[] | undefined) ?? []).entries()) {
+    const name = (baseline['name'] as string | undefined) ?? '';
+    if (i === 0) firstBaselineName = name;
+    for (const req of (baseline['requirements'] as Doc[] | undefined) ?? []) {
+      const id = req['id'];
+      if (typeof id === 'string') recordRequirementBaseline(baselineByReq, id, name);
+    }
+  }
+
   for (const id of keys) {
     const chain = byKey.get(id) ?? [];
     const winner = chain[chain.length - 1];
@@ -67,9 +94,10 @@ export async function foldChangeEventsIntoComparison(
       }
     };
 
-    const seedReq = findSeedRequirement(doc, id);
-    const inSeed = seedReq !== null;
-    await verifyEventChain(chain, seedReq, inSeed, keyWarn);
+    const seedReqs = findSeedRequirements(doc, id);
+    const seedReq = seedReqs[0] ?? null;
+    const inSeed = seedReqs.length > 0;
+    await verifyEventChain(chain, seedReqs, inSeed, keyWarn);
 
     // parseTimestamp + formatTimestamp keep the occurrence host-independent
     // and render timestamps as trimmed UTC, matching the Go peer's
@@ -85,6 +113,12 @@ export async function foldChangeEventsIntoComparison(
     // seed must never fall through to the wall clock.
     const seedRef = docTimestamp !== '' ? docTimestamp : newTs;
 
+    // The requirement's prior posture is the fold over every entry it carried, as the new
+    // side is: worst status, highest impact. One entry gives its own.
+    const seedFolded = inSeed ? await foldEffectiveState(seedReqs, seedRef) : null;
+    const oldStatus = seedFolded ? seedFolded.effectiveStatus : '';
+    const oldImpact = highestImpact(seedReqs);
+
     if (winner['state'] === 'absent') {
       if (!seedReq) {
         keyWarn('absentUnknown', 'absent event for a key not present in the seed');
@@ -93,10 +127,11 @@ export async function foldChangeEventsIntoComparison(
       diffs.push({
         id,
         title: seedReq['title'] as string | undefined,
+        baseline: baselineByReq.get(id),
         state: 'absent',
-        oldEffectiveStatus: computeEffectiveStatus(seedReq, seedRef),
+        oldEffectiveStatus: oldStatus,
         changeReasons: [],
-        oldImpact: seedReq['impact'] as number | undefined,
+        oldImpact,
         fieldChanges: [],
         before: seedReq,
         after: null,
@@ -104,12 +139,16 @@ export async function foldChangeEventsIntoComparison(
       continue;
     }
 
-    const after = winner['after'] as Doc | null;
-    if (!after) {
+    // The event carries every entry of the id. The fold emits ONE requirementDiff per key,
+    // so the posture is the folded one and the representative entry is the first.
+    const entries = afterEntries(winner);
+    const after = entries?.[0] ?? null;
+    const afterFolded = entries ? await foldEffectiveState(entries, newTs) : null;
+    if (!after || !afterFolded) {
       keyWarn('chainGap', 'winning event carries no applicable after payload');
       continue;
     }
-    const newStatus = computeEffectiveStatus(after, newTs);
+    const newStatus = afterFolded.effectiveStatus;
 
     // Content-bearing chain for a key the seed does not carry: the
     // comparison vocabulary allows a null before only on new, so the entry
@@ -122,10 +161,11 @@ export async function foldChangeEventsIntoComparison(
       diffs.push({
         id,
         title: after['title'] as string | undefined,
+        baseline: firstBaselineName || undefined,
         state: 'new',
         newEffectiveStatus: newStatus,
         changeReasons: [],
-        newImpact: after['impact'] as number | undefined,
+        newImpact: highestImpact(entries ?? []),
         fieldChanges: [],
         before: null,
         after,
@@ -136,12 +176,15 @@ export async function foldChangeEventsIntoComparison(
     diffs.push({
       id,
       title: (after['title'] as string | undefined) ?? (seedReq['title'] as string | undefined),
+      baseline: baselineByReq.get(id),
       state: winner['state'] as RequirementState,
-      oldEffectiveStatus: computeEffectiveStatus(seedReq, seedRef),
+      oldEffectiveStatus: oldStatus,
       newEffectiveStatus: newStatus,
       changeReasons: ((winner['changeReasons'] as string[] | undefined) ?? []) as ChangeReason[],
-      oldImpact: seedReq['impact'] as number | undefined,
-      newImpact: after['impact'] as number | undefined,
+      oldImpact,
+      // The impact a requirementDiff carries is the requirement's own, not its effective
+      // one — the batch comparison's contract — so the fold takes the highest of them.
+      newImpact: highestImpact(entries ?? []),
       fieldChanges: computeFieldChanges(
         seedReq as FieldChangesInput,
         after as FieldChangesInput,
@@ -152,7 +195,7 @@ export async function foldChangeEventsIntoComparison(
     });
   }
 
-  diffs.sort((a, b) => a.id.localeCompare(b.id));
+  diffs.sort((a, b) => compareCodePoint(a.id, b.id));
 
   const asOf = asOfFromEvents !== '' ? asOfFromEvents : docTimestamp;
   if (asOf === '') {

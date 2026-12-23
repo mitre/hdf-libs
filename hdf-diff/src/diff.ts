@@ -10,9 +10,9 @@ import { computeEffectiveStatus, classifyChangeReasons, classifyDiffStatus } fro
 import { computeSummary } from './summary.js';
 import { normalizeToV2 } from './normalize.js';
 import { matchRequirements } from './matching/index.js';
-import type { MatchOptions } from './matching/index.js';
+import type { MatchOptions, MatchResult } from './matching/index.js';
 import { validateComparison } from './validate.js';
-import { parseCvssVector as parseCvssVectorUtil } from '@mitre/hdf-utilities';
+import { compareCodePoint, parseCvssVector as parseCvssVectorUtil } from '@mitre/hdf-utilities';
 
 /**
  * Options for configuring the diff behavior.
@@ -164,7 +164,7 @@ export function diffHdf(
   );
 
   // Sort by id
-  requirementDiffs.sort((a, b) => a.id.localeCompare(b.id));
+  requirementDiffs.sort((a, b) => compareCodePoint(a.id, b.id));
 
   // Extract drift: unchanged requirements with metadata changes
   const drift = extractDrift(requirementDiffs);
@@ -295,7 +295,7 @@ function diffFleet(
 
   // Sort by id, then by sourceIndex
   allRequirementDiffs.sort((a, b) => {
-    const idCmp = a.id.localeCompare(b.id);
+    const idCmp = compareCodePoint(a.id, b.id);
     if (idCmp !== 0) return idCmp;
     /* c8 ignore next -- sourceIndex is always set in fleet mode; ?? 0 is defensive typing */
     return (a.sourceIndex ?? 0) - (b.sourceIndex ?? 0);
@@ -332,6 +332,19 @@ export function extractDrift(requirementDiffs: RequirementDiff[]): RequirementDi
   return requirementDiffs
     .filter(r => r.state === 'unchanged' && r.changeReasons.length > 0)
     .map(r => ({ ...r }));
+}
+
+/** An id that sits in more than one baseline; parity: Go baselineMultiple. */
+const BASELINE_MULTIPLE = '(multiple)';
+
+/** Shared batch/fold attribution: differing baseline names are ambiguous. */
+export function recordRequirementBaseline(map: Map<string, string>, id: string, name: string): void {
+  const existing = map.get(id);
+  if (existing === undefined) {
+    map.set(id, name);
+  } else if (existing !== name && existing !== BASELINE_MULTIPLE) {
+    map.set(id, BASELINE_MULTIPLE);
+  }
 }
 
 /**
@@ -392,24 +405,72 @@ function comparePair(
     }
   }
 
-  // Collect all requirements across all baselines
-  const oldReqs: Record<string, unknown>[] = [];
-  for (const baseline of oldBaselines) {
-    for (const req of baseline.requirements) {
-      oldReqs.push(req as unknown as Record<string, unknown>);
-    }
-  }
-  const newReqs: Record<string, unknown>[] = [];
-  for (const baseline of newBaselines) {
-    for (const req of baseline.requirements) {
-      newReqs.push(req as unknown as Record<string, unknown>);
-    }
+  const requirementDiffs: RequirementDiff[] = [];
+  for (const pairing of pairBaselinesByName(oldBaselines, newBaselines)) {
+    const matchResult = matchRequirements(pairing.oldReqs, pairing.newReqs, matchOpts);
+    requirementDiffs.push(
+      ...requirementDiffsFor(
+        matchResult,
+        pairing.name,
+        oldTimestamp,
+        newTimestamp,
+        trackedFields,
+      ),
+    );
   }
 
-  // Use the matching system to pair requirements
-  const matchResult = matchRequirements(oldReqs, newReqs, matchOpts);
+  return { baselineDiffs, requirementDiffs };
+}
 
-  // Build requirement diffs from match results
+interface BaselinePairing {
+  name: string;
+  oldReqs: Record<string, unknown>[];
+  newReqs: Record<string, unknown>[];
+}
+
+/**
+ * Pairs baselines by name, as the baseline-diff loop above pairs them, so a requirement
+ * is compared with its counterpart in the SAME baseline. Pooling them made an overlay
+ * chain look like rival entries sharing an id, and a self-comparison then reported every
+ * layer absent AND new.
+ *
+ * Two baselines sharing a name are gathered as one: the name is the only identity the
+ * comparison has. Go peer: pairBaselinesByName.
+ */
+function pairBaselinesByName(
+  oldBaselines: BaselineLike[],
+  newBaselines: BaselineLike[],
+): BaselinePairing[] {
+  const byName = new Map<string, BaselinePairing>();
+  const order: string[] = [];
+  const gather = (baselines: BaselineLike[], old: boolean): void => {
+    for (const baseline of baselines) {
+      let pairing = byName.get(baseline.name);
+      if (!pairing) {
+        pairing = { name: baseline.name, oldReqs: [], newReqs: [] };
+        byName.set(baseline.name, pairing);
+        order.push(baseline.name);
+      }
+      const into = old ? pairing.oldReqs : pairing.newReqs;
+      for (const req of baseline.requirements) {
+        into.push(req as unknown as Record<string, unknown>);
+      }
+    }
+  };
+  gather(oldBaselines, true);
+  gather(newBaselines, false);
+  return order.map((name) => byName.get(name)!);
+}
+
+/** Turns one baseline's match result into requirement diffs, each naming the baseline
+ * it was matched in. */
+function requirementDiffsFor(
+  matchResult: MatchResult,
+  baselineName: string,
+  oldTimestamp: string | undefined,
+  newTimestamp: string | undefined,
+  trackedFields: string[],
+): RequirementDiff[] {
   const requirementDiffs: RequirementDiff[] = [];
 
   // Matched pairs
@@ -441,6 +502,7 @@ function comparePair(
     requirementDiffs.push({
       id,
       title: newReq.title ?? oldReq.title,
+      baseline: baselineName,
       state: diffState,
       oldEffectiveStatus: oldStatus,
       newEffectiveStatus: newStatus,
@@ -466,6 +528,7 @@ function comparePair(
     requirementDiffs.push({
       id,
       title: oldReq.title,
+      baseline: baselineName,
       state: 'absent',
       oldEffectiveStatus: oldStatus,
       changeReasons: [],
@@ -487,6 +550,7 @@ function comparePair(
     requirementDiffs.push({
       id,
       title: newReq.title,
+      baseline: baselineName,
       state: 'new',
       newEffectiveStatus: newStatus,
       changeReasons: [],
@@ -497,7 +561,7 @@ function comparePair(
     });
   }
 
-  return { baselineDiffs, requirementDiffs };
+  return requirementDiffs;
 }
 
 /** Field names handled by dedicated CVE-ecosystem diff handlers (not generic JSON compare). */
@@ -1024,7 +1088,7 @@ export function diffBaselines(
   }
 
   // Sort by id
-  requirementDiffs.sort((a, b) => a.id.localeCompare(b.id));
+  requirementDiffs.sort((a, b) => compareCodePoint(a.id, b.id));
 
   // Build baseline diff from top-level baseline metadata
   const oldName = oldBaseline['name'] as string | undefined ?? '';
@@ -1127,7 +1191,7 @@ export function diffSystems(
     }
   }
 
-  componentDiffs.sort((a, b) => a.name.localeCompare(b.name));
+  componentDiffs.sort((a, b) => compareCodePoint(a.name, b.name));
 
   // Compare top-level system fields
   const systemFieldChanges = computeComponentFieldChanges(

@@ -1,6 +1,6 @@
 {
   "name": "@mitre/hdf-openapi",
-  "version": "3.7.2",
+  "version": "3.9.0",
   "description": "OpenAPI 3.1 components for HDF, generated from the HDF JSON Schema 2020-12 bundles",
   "publishConfig": {
     "access": "public"
@@ -17,6 +17,7 @@
     "./hdf-components.oas.yaml": "./dist/hdf-components.oas.yaml",
     "./problems.json": "./dist/problems.json"
   },
+  "sideEffects": false,
   "files": [
     "dist"
   ],
@@ -29,7 +30,8 @@
     "test:ts": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.test.json",
+    "type-check:tests": "tsc -p tsconfig.test.json",
     "lint:openapi": "REDOCLY_TELEMETRY=off redocly lint dist/hdf-components.oas.json",
     "matrix": "node scripts/openapi-matrix.mjs",
     "matrix:update": "node scripts/openapi-matrix.mjs --update"

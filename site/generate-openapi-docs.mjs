@@ -25,6 +25,12 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 export const COMPONENTS_DOCUMENT = 'hdf-openapi/dist/hdf-components.oas.json';
 const BASELINE = 'hdf-openapi/test/baseline/keywords.json';
 
+// VitePress prepends config.base to an absolute link written in MARKDOWN, but leaves raw
+// HTML untouched, so the same asset needs a different prefix in each.
+const SITE_BASE = '/hdf-libs';
+const MD_ASSETS = '/openapi';
+const RAW_HTML_ASSETS = `${SITE_BASE}${MD_ASSETS}`;
+
 /**
  * The documents this publishes. Derived rather than hardcoded: ADR-0008 ships two, and the
  * first version of this generator carried one document's name as a constant, which is what
@@ -155,16 +161,14 @@ export function generateOpenapiDocs() {
     fs.mkdirSync(archiveDir, { recursive: true });
     fs.writeFileSync(path.join(archiveDir, 'index.json'), raw);
 
-    const base = '/hdf-libs/openapi';
     fs.writeFileSync(
       path.join(PUBLIC_DIR, `viewer-${document.name}.html`),
-      viewerHtml(`${base}/${document.name}.oas.json`),
+      viewerHtml(`${RAW_HTML_ASSETS}/${document.name}.oas.json`),
     );
     published.push({ ...document, version, raw });
   }
 
   const baseline = JSON.parse(read(BASELINE));
-  const base = '/hdf-libs/openapi';
 
   const section = (d) => {
     const parsed = JSON.parse(d.raw);
@@ -175,11 +179,11 @@ export function generateOpenapiDocs() {
 
 \`${parsed.info.title}\` v${d.version} — ${scale}. ${d.blurb}
 
-- [Download JSON](${base}/${d.name}.oas.json)${d.yaml ? `\n- [Download YAML](${base}/${d.name}.oas.yaml)` : ''}
-- <a href="${base}/viewer-${d.name}.html">Open the rendered reference</a>
-- Archive: [v${d.version}](${base}/${d.name}/v${d.version}/index.json)
+- [Download JSON](${MD_ASSETS}/${d.name}.oas.json)${d.yaml ? `\n- [Download YAML](${MD_ASSETS}/${d.name}.oas.yaml)` : ''}
+- <a href="${RAW_HTML_ASSETS}/viewer-${d.name}.html">Open the rendered reference</a>
+- Archive: [v${d.version}](${MD_ASSETS}/${d.name}/v${d.version}/index.json)
 
-<iframe src="${base}/viewer-${d.name}.html" title="${parsed.info.title}" style="width:100%;height:70vh;border:1px solid var(--vp-c-divider);border-radius:8px;"></iframe>
+<iframe src="${RAW_HTML_ASSETS}/viewer-${d.name}.html" title="${parsed.info.title}" style="width:100%;height:70vh;border:1px solid var(--vp-c-divider);border-radius:8px;"></iframe>
 `;
   };
 
@@ -203,4 +207,7 @@ ${compatibilitySection(baseline)}`;
   console.log(`Generated openapi/index.md — ${published.length} document(s): ${names}${note}.`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) generateOpenapiDocs();
+// Compare native paths: import.meta.url is percent-encoded and argv[1] is not.
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  generateOpenapiDocs();
+}

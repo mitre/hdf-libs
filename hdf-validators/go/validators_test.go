@@ -16,7 +16,7 @@ func TestValidateResults_ValidDocuments(t *testing.T) {
 		validResults := []byte(`{
 			"baselines": [{
 				"name": "Test Baseline",
-				"checksum": { "algorithm": "sha256", "value": "abc123" },
+				"integrity": { "algorithm": "sha256", "checksum": "abc123" },
 				"requirements": [{
 					"id": "REQ-001",
 					"descriptions": [{ "label": "default", "data": "Test description" }],
@@ -42,7 +42,7 @@ func TestValidateResults_ValidDocuments(t *testing.T) {
 		validResults := []byte(`{
 			"baselines": [{
 				"name": "Test Baseline",
-				"checksum": { "algorithm": "sha256", "value": "abc123" },
+				"integrity": { "algorithm": "sha256", "checksum": "abc123" },
 				"requirements": [{
 					"id": "REQ-001",
 					"descriptions": [{ "label": "default", "data": "Test" }],
@@ -96,7 +96,7 @@ func TestValidateResults_InvalidDocuments(t *testing.T) {
 	t.Run("should reject baseline missing required name field", func(t *testing.T) {
 		invalid := []byte(`{
 			"baselines": [{
-				"checksum": { "algorithm": "sha256", "value": "abc123" },
+				"integrity": { "algorithm": "sha256", "checksum": "abc123" },
 				"requirements": []
 			}],
 			"components": [],
@@ -117,16 +117,51 @@ func TestValidateResults_InvalidDocuments(t *testing.T) {
 	})
 }
 
+func TestValidateSystem_TrailingDataDiagnostic(t *testing.T) {
+	valid := []byte(`{"name":"test-system","components":[{"name":"c","type":"application"}]}`)
+	require.True(t, ValidateSystem(valid).Valid)
+	for _, suffix := range []string{" EXTRA", " {}", " null", " ]"} {
+		t.Run(suffix, func(t *testing.T) {
+			result := ValidateSystem(append(append([]byte{}, valid...), suffix...))
+			require.False(t, result.Valid)
+			require.Len(t, result.Errors, 1)
+			assert.Contains(t, result.Error(), "trailing data")
+		})
+	}
+	require.True(t, ValidateSystem(append(valid, []byte(" \n\t")...)).Valid)
+}
+
+func TestValidateSystem_RequiredDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{"one missing property", `{"name":"test-system"}`, []string{"components is required"}},
+		{"multiple missing properties", `{}`, []string{"name is required", "components is required"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := ValidateSystem([]byte(tc.input))
+			require.False(t, result.Valid)
+			require.Len(t, result.Errors, len(tc.want))
+			var descriptions []string
+			for _, item := range result.Errors {
+				assert.Equal(t, "(root)", item.Field)
+				assert.Equal(t, "required", item.Keyword)
+				descriptions = append(descriptions, item.Description)
+			}
+			assert.ElementsMatch(t, tc.want, descriptions)
+		})
+	}
+}
+
 func TestValidateBaseline_ValidDocuments(t *testing.T) {
 	t.Run("should validate minimal valid baseline", func(t *testing.T) {
 		validBaseline := []byte(`{
 			"name": "Test Baseline",
 			"title": "Test Baseline Title",
 			"version": "1.0.0",
-			"checksum": {
-				"algorithm": "sha256",
-				"value": "abc123"
-			},
+			"integrity": { "algorithm": "sha256", "checksum": "abc123" },
 			"requirements": [{
 				"id": "REQ-001",
 				"title": "Test Requirement",
@@ -146,7 +181,7 @@ func TestValidateBaseline_ValidDocuments(t *testing.T) {
 			"name": "Test Baseline",
 			"title": "Test Title",
 			"version": "1.0.0",
-			"checksum": { "algorithm": "sha256", "value": "abc123" },
+			"integrity": { "algorithm": "sha256", "checksum": "abc123" },
 			"requirements": [{
 				"id": "REQ-001",
 				"title": "Test Requirement",
@@ -166,7 +201,7 @@ func TestValidateBaseline_InvalidDocuments(t *testing.T) {
 		invalid := []byte(`{
 			"title": "Test",
 			"version": "1.0.0",
-			"checksum": { "algorithm": "sha256", "value": "abc123" },
+			"integrity": { "algorithm": "sha256", "checksum": "abc123" },
 			"requirements": [{
 				"id": "REQ-001",
 				"descriptions": [{ "label": "default", "data": "Test" }],
@@ -233,7 +268,7 @@ func resultsWith(reqFields string) []byte {
 	base := `{
 		"baselines": [{
 			"name": "CVE-Ecosystem Test Baseline",
-			"checksum": { "algorithm": "sha256", "value": "abc123" },
+			"integrity": { "algorithm": "sha256", "checksum": "abc123" },
 			"requirements": [{
 				"id": "CVE-2024-12345",
 				"descriptions": [{ "label": "default", "data": "Test CVE finding" }],
@@ -511,7 +546,7 @@ func TestCveEcosystem_AffectedPackages(t *testing.T) {
 
 func TestCveEcosystem_OverrideCvss(t *testing.T) {
 	t.Run("accepts Status_Override with attached cvss block", func(t *testing.T) {
-		data := resultsWith(`"overrides": [{
+		data := resultsWith(`"statusOverrides": [{
 			"type": "riskAdjustment",
 			"impact": {"value": 0.5},
 			"reason": "Environmental exposure reduced — internal VPN only.",
@@ -721,7 +756,7 @@ func TestSetSchemaDir(t *testing.T) {
 		validResults := []byte(`{
 			"baselines": [{
 				"name": "Test",
-				"checksum": { "algorithm": "sha256", "value": "abc" },
+				"integrity": { "algorithm": "sha256", "checksum": "abc" },
 				"requirements": [{"id": "SV-1", "impact": 0.5, "tags": {}, "descriptions": [{"label": "default", "data": "Test"}], "results": [{"status": "passed", "codeDesc": "Test", "startTime": "2025-01-01T00:00:00Z"}]}]
 			}],
 			"components": [],
@@ -746,13 +781,13 @@ func TestValidateRequirementChangeEvent(t *testing.T) {
 		"state": "fixed",
 		"changeReasons": ["resultChanged"],
 		"before": { "effectiveStatus": "failed", "effectiveImpact": 0.5 },
-		"after": {
+		"after": [{
 			"id": "RHEL-09-255065",
 			"impact": 0.5,
 			"tags": {},
 			"descriptions": [{ "label": "default", "data": "SSH FIPS ciphers" }],
 			"results": [{ "status": "passed", "codeDesc": "ciphers ok", "startTime": "2026-07-22T14:03:11Z" }]
-		}
+		}]
 	}`)
 
 	t.Run("should validate a well-formed change event", func(t *testing.T) {
@@ -794,7 +829,8 @@ type shippedFormatCase struct {
 }
 
 // formatCaseDocument places the case's value at a real `format`-bearing site in
-// hdf-results: componentId on a component, startTime on a result.
+// hdf-results: componentId on a component, startTime on a result, systemRef at
+// the root (uri-reference) and a repository component's url (uri).
 func formatCaseDocument(t *testing.T, tc shippedFormatCase) []byte {
 	t.Helper()
 	var doc map[string]any
@@ -808,6 +844,12 @@ func formatCaseDocument(t *testing.T, tc shippedFormatCase) []byte {
 		baseline := doc["baselines"].([]any)[0].(map[string]any)
 		req := baseline["requirements"].([]any)[0].(map[string]any)
 		req["results"].([]any)[0].(map[string]any)["startTime"] = tc.Value
+	case "systemRef":
+		doc["systemRef"] = tc.Value
+	case "repositoryUrl":
+		doc["components"] = []any{map[string]any{
+			"type": "repository", "name": "r", "url": tc.Value,
+		}}
 	default:
 		t.Fatalf("unknown field %q", tc.Field)
 	}
@@ -863,4 +905,68 @@ func TestIsUUID_AgreesWithSchemaFormat(t *testing.T) {
 	}
 	require.NotZero(t, checked, "the table must carry componentId cases")
 	assert.False(t, IsUUID(""), "an empty string is not a UUID")
+}
+
+// IsURI and IsURIReference are what a command uses to check a reference before
+// writing it, so each must give the verdict the schema's format gives.
+func TestIsURIAndIsURIReference_AgreeWithSchemaFormat(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "testdata", "shipped-format-cases.json"))
+	require.NoError(t, err, "read the shared format table")
+	var table struct {
+		Cases []shippedFormatCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+
+	checkers := map[string]func(string) bool{"systemRef": IsURIReference, "repositoryUrl": IsURI}
+	checked := map[string]int{}
+	for _, tc := range table.Cases {
+		check, ok := checkers[tc.Field]
+		if !ok {
+			continue
+		}
+		checked[tc.Field]++
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.Valid, check(tc.Value), tc.Why)
+			assert.Equal(t, ValidateResults(formatCaseDocument(t, tc)).Valid, check(tc.Value),
+				"the exported check and the schema validator must agree")
+		})
+	}
+	assert.Equal(t, map[string]int{"systemRef": 33, "repositoryUrl": 9}, checked,
+		"the table must carry the uri-reference and uri cases")
+}
+
+// firstSegmentColonCase is one row of ../testdata/first-segment-colon-cases.json.
+// The TypeScript peer reads the same file, so the two cannot drift on a value no
+// fixture happens to carry.
+type firstSegmentColonCase struct {
+	Name    string `json:"name"`
+	Input   string `json:"input"`
+	Escaped string `json:"escaped"`
+	Why     string `json:"why"`
+}
+
+// EscapeFirstSegmentColon is what a producer calls to make a relative path
+// recordable where the schema declares uri-reference. It lived in three places
+// before — the SARIF exporter in both languages and the CLI's evidence reference
+// encoder — each with its own copy of the rule and its own prose for it.
+func TestEscapeFirstSegmentColon_MatchesTheSharedTable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "testdata", "first-segment-colon-cases.json"))
+	require.NoError(t, err, "read the shared first-segment table")
+	var table struct {
+		Cases []firstSegmentColonCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases)
+
+	for _, tc := range table.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			got := EscapeFirstSegmentColon(tc.Input)
+			assert.Equal(t, tc.Escaped, got, tc.Why)
+			// A row whose escaped form is not a uri-reference is itself wrong. Not
+			// airtight — "a:b" left bare would pass here, as an absolute URI with
+			// scheme "a" — so the equality above is what carries the spec.
+			assert.True(t, IsURIReference(got), "%s: %q is not a uri-reference", tc.Why, got)
+			assert.Equal(t, got, EscapeFirstSegmentColon(got), "must be idempotent")
+		})
+	}
 }

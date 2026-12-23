@@ -9,17 +9,26 @@
  * - Overlay flattening: merge overlay/wrapper baselines so every requirement has results
  */
 
-import { flattenOverlays } from '@mitre/hdf-parsers';
+import {
+  flattenOverlays,
+  legacyDependencyLocation,
+  legacyGitLocation,
+  legacyReference,
+  legacyStatusMessage,
+  legacySupportedPlatform,
+} from '@mitre/hdf-parsers';
+import { InputType } from '@mitre/hdf-schema';
 import type { HDFResults } from '@mitre/hdf-schema';
 import {
   impactToSeverity,
+  UNKNOWN_SEVERITY_IMPACT,
   parseTimestamp,
   formatTimestamp,
   computeEffectiveStatus as canonicalEffectiveStatus,
   governingStatusOverrideIndex,
   canonicalJson,
 } from '@mitre/hdf-utilities';
-import { deriveControlTypeFromTags, parseSeverity, validateInputSize } from '../../../shared/typescript/converterutil.js';
+import { deriveControlTypeFromTags, earliestResultStartTime, ensureDefaultDescription, GO_ZERO_TIME, inSpecEstablishedNothing, markUnratedSeverity, parseSeverity, synthesizedNoResultsResult, synthesizedNotApplicableResult as sharedSynthesizedNotApplicableResult, validateInputSize } from '../../../shared/typescript/converterutil.js';
 
 // ===== V1.0 Type Definitions =====
 
@@ -46,7 +55,10 @@ export interface LegacyControl {
   title?: string;
   desc?: string;
   descriptions?: Array<{label: string; data: string}>;
-  impact: number;
+  // Optional because an absent impact and an explicit 0 are different
+  // claims: 0 is the author declaring the control inapplicable, undefined
+  // is a source that never carried the field. Parity: *float64 in go/types.go.
+  impact?: number;
   refs?: unknown[];
   tags?: Record<string, unknown>;
   code?: string;
@@ -79,6 +91,7 @@ export interface LegacyDependency {
   supermarket?: string;
   compliance?: string;
   status?: string;
+  status_message?: string;
   skip_message?: string;
   [key: string]: unknown;
 }
@@ -210,27 +223,24 @@ export interface V2Requirement {
   [key: string]: unknown;
 }
 
+/** The three fields HDF declares, closed: an undeclared key fails validation. */
 export interface V2Group {
   id: string;
   title?: string;
   requirements: string[]; // Array of requirement IDs
-  [key: string]: unknown;
 }
 
+/** The nine fields HDF declares, closed: an undeclared key fails validation. */
 export interface V2Dependency {
   name?: string;
   url?: string;
   path?: string;
   git?: string;
   branch?: string;
-  tag?: string;
-  commit?: string;
-  version?: string;
   supermarket?: string;
   compliance?: string;
   status?: string;
-  skipMessage?: string;
-  [key: string]: unknown;
+  statusMessage?: string;
 }
 
 export interface V2Baseline {
@@ -266,7 +276,6 @@ export interface V2Baseline {
   parentBaseline?: string;
   status?: string;
   statusMessage?: string;
-  skipMessage?: string;
   [key: string]: unknown;
 }
 
@@ -319,10 +328,10 @@ function normalizeStatus(status: string): string {
 }
 
 /**
- * Compute effectiveStatus from impact and v2 results via the canonical
- * worst-wins ordering in @mitre/hdf-utilities (impact=0 → notApplicable
- * unless the roll-up is error; error > failed > passed > notApplicable >
- * notReviewed).
+ * Compute effectiveStatus from the v2 results via the canonical worst-wins
+ * ordering in @mitre/hdf-utilities (error > failed > passed > notApplicable >
+ * notReviewed). Impact is passed for the shared input shape but no longer
+ * influences the status.
  */
 function computeEffectiveStatus(impact: number, results: V2Result[]): string {
   return canonicalEffectiveStatus({
@@ -333,22 +342,38 @@ function computeEffectiveStatus(impact: number, results: V2Result[]): string {
 
 /**
  * Encodes a control-level execution error the source tool reported but did not
- * record as a result, reusing the earliest recorded result time (matching the
- * Go converter).
+ * record as a result (matching the Go converter).
  */
 function synthesizedErrorResult(results: V2Result[]): V2Result {
-  const times = results
-    .map((r) => r.startTime)
-    .filter((t): t is string => typeof t === 'string' && t !== '' && t !== '0001-01-01T00:00:00Z')
-    .sort();
-  // startTime is schema-required; the Go converter's zero time serializes as
-  // 0001-01-01T00:00:00Z, so mirror that when no result carries a time.
   return {
     status: 'error',
     codeDesc:
       'Synthesized from the source control-level error status: the tool reported an execution error not reflected in any recorded result',
-    startTime: times[0] ?? '0001-01-01T00:00:00Z',
+    startTime: (earliestResultStartTime(results) ?? GO_ZERO_TIME),
   };
+}
+
+/**
+ * Encodes the scope declaration InSpec states as an impact of 0 rather than as a
+ * result (matching the Go converter).
+ */
+function synthesizedNotApplicableResult(results: V2Result[]): V2Result {
+  return sharedSynthesizedNotApplicableResult(results, GO_ZERO_TIME);
+}
+
+/**
+ * Whether the results leave the requirement with no verdict at all — empty, or
+ * only skipped/notReviewed entries.
+ */
+function establishedNothing(results: V2Result[]): boolean {
+  return inSpecEstablishedNothing(results.map((r) => r.status));
+}
+
+// Legacy exec-json permits null for fields the results schema types as
+// non-nullable, so a null source value is absence, not data. Go gets this free
+// from *string + omitempty; TypeScript has to ask.
+function present<T>(value: T | null | undefined): value is T {
+  return value !== undefined && value !== null;
 }
 
 /**
@@ -380,19 +405,19 @@ function convertResult(v1Result: LegacyResult): V2Result {
   // codeDesc and startTime are schema-required; the Go converter always emits
   // them (zero values when absent), so mirror that rather than omitting.
   v2Result.codeDesc = v1Result.code_desc ?? '';
-  if (v1Result.run_time !== undefined) v2Result.runTime = v1Result.run_time;
+  if (present(v1Result.run_time)) v2Result.runTime = v1Result.run_time;
   v2Result.startTime = legacyStartTime(v1Result.start_time);
   // v1 skipped results carry their reason in skip_message; v2 has no dedicated
   // field, so surface it as the result message (without clobbering an explicit
   // message), mirroring the Go converter.
-  if (v1Result.message !== undefined) v2Result.message = v1Result.message;
-  else if (v1Result.skip_message !== undefined) v2Result.message = v1Result.skip_message;
-  if (v1Result.exception !== undefined) v2Result.exception = v1Result.exception;
-  if (v1Result.backtrace !== undefined) v2Result.backtrace = v1Result.backtrace;
-  if (v1Result.resource_class !== undefined) v2Result.resource = v1Result.resource_class;
+  if (present(v1Result.message)) v2Result.message = v1Result.message;
+  else if (present(v1Result.skip_message)) v2Result.message = v1Result.skip_message;
+  if (present(v1Result.exception)) v2Result.exception = v1Result.exception;
+  if (present(v1Result.backtrace)) v2Result.backtrace = v1Result.backtrace;
+  if (present(v1Result.resource_class)) v2Result.resource = v1Result.resource_class;
   // A string resource_id passes through; an out-of-spec object (or any non-string)
   // is normalized to canonical JSON — byte-identical to the Go peer's CanonicalJSON.
-  if (v1Result.resource_id !== undefined && v1Result.resource_id !== null) {
+  if (present(v1Result.resource_id)) {
     v2Result.resourceId =
       typeof v1Result.resource_id === 'string'
         ? v1Result.resource_id
@@ -403,61 +428,13 @@ function convertResult(v1Result: LegacyResult): V2Result {
 }
 
 /**
- * Convert a v1 ref value (a string or an array of objects) to the v2
- * Reference.ref union value. Returns undefined when there is no content (e.g.
- * an empty array), so callers can drop empty references — matching the Go
- * converter's toRef.
- */
-function toRefValue(raw: unknown): string | Record<string, unknown>[] | undefined {
-  if (typeof raw === 'string') return raw === '' ? undefined : raw;
-  if (Array.isArray(raw)) {
-    const maps = raw.filter(
-      (e): e is Record<string, unknown> => !!e && typeof e === 'object' && !Array.isArray(e),
-    );
-    return maps.length === 0 ? undefined : maps;
-  }
-  return undefined;
-}
-
-/**
- * Convert a single v1 refs[] element (a bare string or an object with
- * ref/url/uri) to a v2 Reference object. Returns null when the element carries
- * no usable content. Key order (ref, url, uri) matches the Go Reference struct.
- */
-function convertRef(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw === 'string') {
-    return raw === '' ? null : { ref: raw };
-  }
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const m = raw as Record<string, unknown>;
-    const out: Record<string, unknown> = {};
-    let has = false;
-    const refVal = toRefValue(m.ref);
-    if (refVal !== undefined) {
-      out.ref = refVal;
-      has = true;
-    }
-    if (typeof m.url === 'string' && m.url !== '') {
-      out.url = m.url;
-      has = true;
-    }
-    if (typeof m.uri === 'string' && m.uri !== '') {
-      out.uri = m.uri;
-      has = true;
-    }
-    return has ? out : null;
-  }
-  return null;
-}
-
-/**
  * Map v1 control-level refs to v2 requirement refs, dropping empty/contentless
  * entries. Returns undefined when nothing maps.
  */
 function convertRefs(refs: unknown[]): Record<string, unknown>[] | undefined {
   const out: Record<string, unknown>[] = [];
   for (const raw of refs) {
-    const ref = convertRef(raw);
+    const ref = legacyReference(raw);
     if (ref) out.push(ref);
   }
   return out.length ? out : undefined;
@@ -468,33 +445,49 @@ function convertRefs(refs: unknown[]): Record<string, unknown>[] | undefined {
  * Transforms field names and structure.
  */
 function convertControl(v1Control: LegacyControl): V2Requirement {
+  // An absent impact is unknown severity, not zero severity. Resolve once so
+  // every use below agrees, and keep the source's own undefined-ness for the
+  // score-0 translation, which only an explicit 0 may trigger.
+  const impact = v1Control.impact ?? UNKNOWN_SEVERITY_IMPACT;
+
   const v2Req: V2Requirement = {
     id: v1Control.id,
-    impact: v1Control.impact,
+    impact,
   };
 
   // Copy simple fields. `waiver_data` is intentionally dropped (expressed via
   // amendments/overrides in v2, matching the Go converter); `desc` feeds the
   // synthesized 'default' description below.
-  if (v1Control.title !== undefined) v2Req.title = v1Control.title;
+  if (present(v1Control.title)) v2Req.title = v1Control.title;
   // descriptions is required in v3 with minItems:1 and must contain a 'default',
   // so both null and [] are invalid. Guarantee a 'default', synthesized from the
   // control desc when absent — symmetric with the downgrade's default→desc map.
-  const descriptions = [...(v1Control.descriptions ?? [])];
-  if (!descriptions.some((d) => d.label === 'default')) {
-    descriptions.unshift({label: 'default', data: v1Control.desc ?? ''});
+  v2Req.descriptions = ensureDefaultDescription([...(v1Control.descriptions ?? [])], v1Control.desc ?? '');
+  // tags is schema-required, so an absent source map becomes an empty object
+  // rather than being omitted — omission is as invalid as null.
+  v2Req.tags = v1Control.tags ?? {};
+  // A defaulted impact is unrated unless the source's own tags.severity rated it.
+  // Copied so marking does not write into the caller's control. Parity: go/converter.go.
+  if (v1Control.impact == null) {
+    v2Req.tags = {...v2Req.tags};
+    const severity = v2Req.tags.severity;
+    markUnratedSeverity(v2Req.tags, typeof severity === 'string' ? severity : '');
   }
-  v2Req.descriptions = descriptions;
-  if (v1Control.tags !== undefined) v2Req.tags = v1Control.tags;
-  if (v1Control.code !== undefined) v2Req.code = v1Control.code;
+  if (present(v1Control.code)) v2Req.code = v1Control.code;
   if (Array.isArray(v1Control.refs)) {
     const refs = convertRefs(v1Control.refs);
     if (refs) v2Req.refs = refs;
   }
 
-  // Transform snake_case to camelCase
-  if (v1Control.source_location !== undefined) {
-    v2Req.sourceLocation = v1Control.source_location;
+  // Project rather than copy: HDF's SourceLocation is a closed {ref, line} and
+  // the legacy schema makes both nullable, so a wholesale copy leaked nulls into
+  // fields typed string/number. Mirrors the Go converter's field-by-field build.
+  if (present(v1Control.source_location)) {
+    const src = v1Control.source_location as {ref?: unknown; line?: unknown};
+    const sourceLocation: {ref?: string; line?: number} = {};
+    if (typeof src.ref === 'string') sourceLocation.ref = src.ref;
+    if (typeof src.line === 'number') sourceLocation.line = src.line;
+    v2Req.sourceLocation = sourceLocation;
   }
 
   // The v1 control-level status is never baked through verbatim: the emitted
@@ -518,14 +511,26 @@ function convertControl(v1Control: LegacyControl): V2Requirement {
     v2Req.results = [...(v2Req.results ?? []), synthesizedErrorResult(v2Req.results ?? [])];
   }
 
+  // InSpec says "this control does not apply to the target" by scoring it 0 and
+  // reporting no pass or fail. That is a verdict, not absent data, and the
+  // canonical ladder does not read impact — so the claim only survives if it is
+  // in results[]. Anything the results did establish, an execution error
+  // included, outranks notApplicable in worst-wins and is left alone.
+  if (v1Control.impact === 0 && establishedNothing(v2Req.results ?? [])) {
+    v2Req.results = [
+      ...(v2Req.results ?? []),
+      synthesizedNotApplicableResult(v2Req.results ?? []),
+    ];
+  }
+
   // Always compute effectiveStatus from the emitted results via the canonical
   // ladder (write-path guarantee).
-  v2Req.effectiveStatus = computeEffectiveStatus(v1Control.impact, v2Req.results ?? []);
+  v2Req.effectiveStatus = computeEffectiveStatus(impact, v2Req.results ?? []);
 
   // Populate severity: prefer tags.severity (preserves original STIG severity),
   // fall back to impact-derived. InSpec sets impact=0 for NA controls, losing
   // the original severity — tags.severity preserves it.
-  v2Req.severity = tagSeverityToSeverity(v1Control.tags?.severity) ?? impactToSeverity(v1Control.impact);
+  v2Req.severity = tagSeverityToSeverity(v1Control.tags?.severity) ?? impactToSeverity(impact);
 
   // Derive controlType from v1 tags.nist if present.
   const rawNist = v1Control.tags?.nist;
@@ -559,16 +564,8 @@ function convertGroup(v1Group: LegacyGroup): V2Group {
     requirements: v1Group.controls, // Rename controls to requirements
   };
 
-  if (v1Group.title !== undefined) {
+  if (present(v1Group.title)) {
     v2Group.title = v1Group.title;
-  }
-
-  // Preserve any other fields
-  const knownFields = new Set(['id', 'title', 'controls']);
-  for (const [key, value] of Object.entries(v1Group)) {
-    if (!knownFields.has(key) && !(key in v2Group)) {
-      v2Group[key] = value;
-    }
   }
 
   return v2Group;
@@ -576,39 +573,27 @@ function convertGroup(v1Group: LegacyGroup): V2Group {
 
 /**
  * Convert v1.0 dependency to v2.0 dependency.
- * Transforms snake_case to camelCase for skip_message.
+ *
+ * HDF's Dependency is a closed 1:1 mirror of the nine fields legacy exec-json
+ * declares, but legacy sets additionalProperties: true. So anything outside
+ * those nine is dropped rather than carried: copying it through produced a
+ * document the validator rejects, whatever the key.
  */
 function convertDependency(v1Dep: LegacyDependency): V2Dependency {
   const v2Dep: V2Dependency = {};
 
-  // Copy most fields as-is
-  if (v1Dep.name !== undefined) v2Dep.name = v1Dep.name;
-  if (v1Dep.url !== undefined) v2Dep.url = v1Dep.url;
-  if (v1Dep.path !== undefined) v2Dep.path = v1Dep.path;
-  if (v1Dep.git !== undefined) v2Dep.git = v1Dep.git;
-  if (v1Dep.branch !== undefined) v2Dep.branch = v1Dep.branch;
-  if (v1Dep.tag !== undefined) v2Dep.tag = v1Dep.tag;
-  if (v1Dep.commit !== undefined) v2Dep.commit = v1Dep.commit;
-  if (v1Dep.version !== undefined) v2Dep.version = v1Dep.version;
-  if (v1Dep.supermarket !== undefined) v2Dep.supermarket = v1Dep.supermarket;
-  if (v1Dep.compliance !== undefined) v2Dep.compliance = v1Dep.compliance;
-  if (v1Dep.status !== undefined) v2Dep.status = v1Dep.status;
+  if (present(v1Dep.name)) v2Dep.name = v1Dep.name;
+  if (present(v1Dep.url)) v2Dep.url = legacyDependencyLocation(v1Dep.url);
+  if (present(v1Dep.path)) v2Dep.path = v1Dep.path;
+  if (present(v1Dep.git)) v2Dep.git = legacyGitLocation(v1Dep.git);
+  if (present(v1Dep.branch)) v2Dep.branch = v1Dep.branch;
+  if (present(v1Dep.supermarket)) v2Dep.supermarket = v1Dep.supermarket;
+  if (present(v1Dep.compliance)) v2Dep.compliance = v1Dep.compliance;
+  if (present(v1Dep.status)) v2Dep.status = v1Dep.status;
 
-  // Transform snake_case to camelCase
-  if (v1Dep.skip_message !== undefined) {
-    v2Dep.skipMessage = v1Dep.skip_message;
-  }
-
-  // Preserve any other fields
-  const knownFields = new Set([
-    'name', 'url', 'path', 'git', 'branch', 'tag', 'commit', 'version',
-    'supermarket', 'compliance', 'status', 'skip_message'
-  ]);
-  for (const [key, value] of Object.entries(v1Dep)) {
-    if (!knownFields.has(key) && !(key in v2Dep)) {
-      v2Dep[key] = value;
-    }
-  }
+  // Same one declared slot as at profile level, and the same precedence.
+  const depStatusMessage = legacyStatusMessage(v1Dep.status_message, v1Dep.skip_message);
+  if (depStatusMessage !== undefined) v2Dep.statusMessage = depStatusMessage;
 
   return v2Dep;
 }
@@ -622,19 +607,20 @@ function convertDependency(v1Dep: LegacyDependency): V2Dependency {
 function convertSupports(supports: unknown[]): Record<string, string>[] | undefined {
   const out: Record<string, string>[] = [];
   for (const raw of supports) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const s = raw as Record<string, unknown>;
-    const sp: Record<string, string> = {};
-    if (typeof s.platform === 'string' && s.platform !== '') sp.platform = s.platform;
-    if (typeof s['platform-family'] === 'string' && s['platform-family'] !== '')
-      sp.platformFamily = s['platform-family'] as string;
-    if (typeof s['platform-name'] === 'string' && s['platform-name'] !== '')
-      sp.platformName = s['platform-name'] as string;
-    if (typeof s.release === 'string' && s.release !== '') sp.release = s.release;
-    if (Object.keys(sp).length > 0) out.push(sp);
+    const sp = legacySupportedPlatform(raw);
+    if (sp) out.push(sp);
   }
   return out.length ? out : undefined;
 }
+
+// InSpec declares seven input types; HDF's Input_Type has six, lacking Any. So a
+// type with no counterpart is omitted rather than emitted invalid, and matching
+// is case-insensitive because profiles write these in whatever case they like.
+// Derived from the generated enum; Go hardcodes the same six and a test there
+// pins them. Expectations live in shared/inspec-input-type-cases.json.
+const INPUT_TYPE_BY_LOWERCASE = new Map(
+  Object.values(InputType).map((t) => [t.toLowerCase(), t]),
+);
 
 /**
  * Convert v1.0 attributes to v2.0 Input objects. V1 attributes are
@@ -653,11 +639,18 @@ function convertAttributes(attrs: unknown[]): Record<string, unknown>[] {
     const options = a.options;
     if (options !== null && typeof options === 'object') {
       const o = options as Record<string, unknown>;
-      if ('value' in o) input.value = o.value;
+      // Older InSpec stores the value under `default`; whichever KEY comes first
+      // wins, and a null there is absence — Go's interface{} + omitempty cannot
+      // emit a null, so carrying one here alone would diverge the two languages.
+      const sourced = 'value' in o ? o.value : o.default;
+      if (present(sourced)) input.value = sourced;
       if (typeof o.description === 'string') input.description = o.description;
       if (typeof o.sensitive === 'boolean') input.sensitive = o.sensitive;
       if (typeof o.required === 'boolean') input.required = o.required;
-      if (typeof o.type === 'string') input.type = o.type;
+      if (typeof o.type === 'string') {
+        const mapped = INPUT_TYPE_BY_LOWERCASE.get(o.type.toLowerCase());
+        if (mapped !== undefined) input.type = mapped;
+      }
     }
     inputs.push(input);
   }
@@ -674,13 +667,13 @@ function convertProfile(v1Profile: LegacyProfile): V2Baseline {
   };
 
   // Copy simple fields
-  if (v1Profile.version !== undefined) v2Baseline.version = v1Profile.version;
-  if (v1Profile.title !== undefined) v2Baseline.title = v1Profile.title;
-  if (v1Profile.maintainer !== undefined) v2Baseline.maintainer = v1Profile.maintainer;
-  if (v1Profile.summary !== undefined) v2Baseline.summary = v1Profile.summary;
-  if (v1Profile.license !== undefined) v2Baseline.license = v1Profile.license;
-  if (v1Profile.copyright !== undefined) v2Baseline.copyright = v1Profile.copyright;
-  if (v1Profile.copyright_email !== undefined) v2Baseline.copyrightEmail = v1Profile.copyright_email;
+  if (present(v1Profile.version)) v2Baseline.version = v1Profile.version;
+  if (present(v1Profile.title)) v2Baseline.title = v1Profile.title;
+  if (present(v1Profile.maintainer)) v2Baseline.maintainer = v1Profile.maintainer;
+  if (present(v1Profile.summary)) v2Baseline.summary = v1Profile.summary;
+  if (present(v1Profile.license)) v2Baseline.license = v1Profile.license;
+  if (present(v1Profile.copyright)) v2Baseline.copyright = v1Profile.copyright;
+  if (present(v1Profile.copyright_email)) v2Baseline.copyrightEmail = v1Profile.copyright_email;
   // Omit empty optional arrays so output matches the Go converter (which uses
   // omitempty); only emit when there is data to carry.
   if (v1Profile.supports?.length) {
@@ -688,7 +681,7 @@ function convertProfile(v1Profile: LegacyProfile): V2Baseline {
     if (supports) v2Baseline.supports = supports;
   }
   if (v1Profile.attributes?.length) v2Baseline.inputs = convertAttributes(v1Profile.attributes);
-  if (v1Profile.status !== undefined) v2Baseline.status = v1Profile.status;
+  if (present(v1Profile.status)) v2Baseline.status = v1Profile.status;
 
   // Transform sha256 to integrity object
   if (v1Profile.sha256) {
@@ -699,15 +692,14 @@ function convertProfile(v1Profile: LegacyProfile): V2Baseline {
   }
 
   // Transform snake_case to camelCase
-  if (v1Profile.parent_profile !== undefined) {
+  if (present(v1Profile.parent_profile)) {
     v2Baseline.parentBaseline = v1Profile.parent_profile;
   }
-  if (v1Profile.status_message !== undefined) {
-    v2Baseline.statusMessage = v1Profile.status_message;
-  }
-  if (v1Profile.skip_message !== undefined) {
-    v2Baseline.skipMessage = v1Profile.skip_message;
-  }
+  const baselineStatusMessage = legacyStatusMessage(
+    v1Profile.status_message,
+    v1Profile.skip_message,
+  );
+  if (baselineStatusMessage !== undefined) v2Baseline.statusMessage = baselineStatusMessage;
 
   // Transform groups (controls → requirements). Omit when empty to match the
   // Go converter (omitempty).
@@ -776,13 +768,14 @@ function denormalizeStatus(status: string): string {
 
 /**
  * Effective (post-amendment) status as a legacy status string, computed by the
- * canonical ladder (governing override, error roll-up, impact-0, worst-wins —
- * see status-determination.md).
+ * canonical ladder (governing override, then worst-wins — see
+ * status-determination.md).
  */
 function effectiveOrRollupV1(req: V2Requirement): string {
   return denormalizeStatus(
     canonicalEffectiveStatus({
-      impact: req.impact ?? Number.NaN,
+      // The ladder ignores impact; it is carried only by the shared input shape.
+      impact: req.impact ?? 0,
       resultStatuses: (req.results ?? []).map((r) => r.status),
       overrides: (req.statusOverrides ?? []).map((o) => ({
         status: o.status,
@@ -930,6 +923,9 @@ function convertBaselineToV1Profile(b: V2Baseline): {profile: LegacyProfile; war
   };
   if (b.version !== undefined) p.version = b.version;
   if (b.title !== undefined) p.title = b.title;
+  // Mirrors the upgrade's parent_profile -> parentBaseline mapping; present()
+  // keeps an absent parent absent rather than emitting null.
+  if (present(b.parentBaseline)) p.parent_profile = b.parentBaseline;
   if (b.maintainer !== undefined) p.maintainer = b.maintainer;
   if (b.summary !== undefined) p.summary = b.summary;
   if (b.license !== undefined) p.license = b.license;
@@ -948,8 +944,11 @@ function convertBaselineToV1Profile(b: V2Baseline): {profile: LegacyProfile; war
   return {profile: p, warnings};
 }
 
-/** Project modern statistics down to the v1 shape (duration only), matching Go V1Statistics. */
-function projectV1Statistics(stats: unknown): {duration?: number} {
+// Both shapes also declare a result-count hash (legacy `controls`, HDF
+// `requirements`), which neither language maps today, so duration is all that
+// survives either direction. Projected, not copied: HDF's Statistics is closed.
+/** Carry the duration, the only statistic either direction currently maps. */
+function numericDurationOnly(stats: unknown): {duration?: number} {
   const duration = (stats as {duration?: unknown} | undefined)?.duration;
   return typeof duration === 'number' ? {duration} : {};
 }
@@ -963,12 +962,22 @@ function downgradeV1Version(v2: HDFV2Results): string {
 }
 
 /**
+ * The downgrade's result. Named and exported so a consumer can type the value
+ * without restating the wrapper shape; the warnings name data that had no v2
+ * representation.
+ */
+export interface LegacyDowngradeResult {
+  hdf: LegacyHDFResults;
+  warnings: string[];
+}
+
+/**
  * Convert modern HDF (v2 in this file's legacy naming; v3 in the schema taxonomy)
  * back to the legacy Heimdall shape, flattening amendments. Returns the legacy
  * document and warnings for amendments that could not be represented in v2. This is
  * the TypeScript peer of the Go `downgradeV3ToV2`; keep the two in sync.
  */
-export function downgradeToLegacyHdf(v2Data: HDFV2Results): {hdf: LegacyHDFResults; warnings: string[]} {
+export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResult {
   const warnings: string[] = [];
 
   // name + release are required by the InSpec exec-json schema Heimdall loads, so
@@ -992,8 +1001,8 @@ export function downgradeToLegacyHdf(v2Data: HDFV2Results): {hdf: LegacyHDFResul
     version: downgradeV1Version(v2Data),
     platform,
     profiles,
-    // Mirror the Go V1Statistics: only the duration field survives to v1.
-    statistics: projectV1Statistics(v2Data.statistics),
+    // Mirror the Go LegacyStatistics: only the duration field survives to v1.
+    statistics: numericDurationOnly(v2Data.statistics),
   };
 
   // Carry the full components[] and any provenance (extensions.passthrough)
@@ -1087,7 +1096,7 @@ export function convertLegacyHdf(v1Data: LegacyHDFResults, converterVersion = '1
   validateInputSize(JSON.stringify(v1Data), 'legacyhdf-to-hdf');
   const v2: HDFV2Results = {
     baselines: (v1Data.profiles || []).map(convertProfile),
-    statistics: v1Data.statistics || {},
+    statistics: numericDurationOnly(v1Data.statistics),
   };
 
   // Transform platform to components array. Mirrors the Go converter: emit only
@@ -1160,7 +1169,26 @@ export function convertLegacyHdf(v1Data: LegacyHDFResults, converterVersion = '1
   // Flatten overlays: merge overlay/wrapper baselines so every requirement
   // has results and consumers don't see duplicated controls (741→247 fix).
   const flat = flattenOverlays(v2 as unknown as HDFResults);
-  return flat.results as unknown as HDFV2Results;
+
+  // results is schema-required with minItems:1, so anything the flatten could
+  // not resolve would otherwise leave null or []. This must run AFTER
+  // flattening: the flatten decides which layer's results win by checking which
+  // side is non-empty, so filling beforehand makes every layer look non-empty
+  // and the real results get discarded.
+  // Typed as the legacy shape this function returns, not the v3 schema type the
+  // flatten is cast through: startTime is a string here, so the synthesized
+  // result must carry GO_ZERO_TIME like every sibling. Passing a Date compiles
+  // against the schema type but stringifies with fractional seconds.
+  const flatV2 = flat.results as unknown as HDFV2Results;
+  for (const baseline of flatV2.baselines ?? []) {
+    for (const req of baseline.requirements ?? []) {
+      if ((req.results ?? []).length === 0) {
+        req.results = [synthesizedNoResultsResult(GO_ZERO_TIME, 'the source carried no results for this control, so nothing was established about it')];
+      }
+    }
+  }
+
+  return flatV2;
 }
 
 /**

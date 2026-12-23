@@ -16,13 +16,14 @@ import (
 )
 
 const testResults = `{
+  "timestamp": "2026-06-01T00:00:00Z",
   "baselines": [{
     "name": "test-baseline",
-    "checksum": {"algorithm": "sha256", "value": "abc123"},
+    "integrity": {"algorithm": "sha256", "checksum": "abc123"},
     "depends": [],
     "description": "Test baseline",
     "groups": [],
-    "inspecVersion": "5.0.0",
+    "extensions": {"passthrough": {"inspecVersion": "5.0.0"}},
     "requirements": [{
       "id": "AC-1",
       "impact": 0.5,
@@ -129,6 +130,26 @@ func TestAmendApplyCommand(t *testing.T) {
 		_, _, err := executeCommand("amend", "apply", "--results", resultsPath, "--amendments", "/nonexistent/amendments.json")
 		require.Error(t, err)
 	})
+}
+
+// A riskAdjustment re-rates impact and may not carry a status; the schema
+// enforces it, so verify refuses the combination and accepts the impact-only form.
+func TestAmendVerifyRejectsRiskAdjustmentCarryingStatus(t *testing.T) {
+	write := func(t *testing.T, override string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "amendments.json")
+		doc := `{"name":"risk","overrides":[{"type":"riskAdjustment","requirementId":"V-1",` +
+			`"reason":"not reachable here","appliedBy":{"type":"simple","identifier":"t"},` +
+			`"appliedAt":"2026-01-01T00:00:00Z","expiresAt":"2099-12-31T00:00:00Z",` + override + `}]}`
+		require.NoError(t, os.WriteFile(path, []byte(doc), 0o600))
+		return path
+	}
+
+	_, _, err := executeCommand("amend", "verify", write(t, `"status":"notApplicable","impact":{"value":0.2}`))
+	require.Error(t, err, "a riskAdjustment carrying status must not verify")
+
+	_, _, err = executeCommand("amend", "verify", write(t, `"impact":{"value":0.2}`))
+	require.NoError(t, err, "the impact-only form is the valid one")
 }
 
 func TestAmendListCommand(t *testing.T) {
@@ -696,6 +717,36 @@ func TestAmendVerifyExitStatus(t *testing.T) {
 	})
 }
 
+// farFutureWaiver waives AC-1 of testResults and has not expired.
+const farFutureWaiver = `{
+  "name": "in-force",
+  "overrides": [{
+    "type": "waiver",
+    "requirementId": "AC-1",
+    "status": "passed",
+    "reason": "Risk accepted pending remediation",
+    "appliedBy": {"type": "email", "identifier": "admin@example.com"},
+    "appliedAt": "2020-01-01T00:00:00Z",
+    "expiresAt": "2099-12-31T00:00:00Z"
+  }]
+}`
+
+// resultsWithTimestamp is testResults with its timestamp replaced by stamp, or
+// removed when keep is false.
+func resultsWithTimestamp(t *testing.T, stamp string, keep bool) string {
+	t.Helper()
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(testResults), &doc))
+	if keep {
+		doc["timestamp"] = stamp
+	} else {
+		delete(doc, "timestamp")
+	}
+	out, err := json.Marshal(doc)
+	require.NoError(t, err)
+	return string(out)
+}
+
 func TestAmendApplyRefusesUnverified(t *testing.T) {
 	setup := func(t *testing.T) (string, string) {
 		t.Helper()
@@ -703,6 +754,21 @@ func TestAmendApplyRefusesUnverified(t *testing.T) {
 		resultsPath := filepath.Join(dir, "results.json")
 		require.NoError(t, os.WriteFile(resultsPath, []byte(testResults), 0o600))
 		return dir, resultsPath
+	}
+
+	retime := func(t *testing.T, resultsPath, stamp string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(resultsPath, []byte(resultsWithTimestamp(t, stamp, true)), 0o600))
+	}
+	stripTimestamp := func(t *testing.T, resultsPath string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(resultsPath, []byte(resultsWithTimestamp(t, "", false)), 0o600))
+	}
+	writeFarFutureWaiver := func(t *testing.T, dir string) string {
+		t.Helper()
+		path := filepath.Join(dir, "waiver.json")
+		require.NoError(t, os.WriteFile(path, []byte(farFutureWaiver), 0o600))
+		return path
 	}
 
 	t.Run("expired amendments are refused, not applied", func(t *testing.T) {
@@ -726,6 +792,66 @@ func TestAmendApplyRefusesUnverified(t *testing.T) {
 		err := runAmendApply(nil, resultsPath, path, outPath, false)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expired")
+		assert.NoFileExists(t, outPath, "a refused apply must not write output")
+	})
+
+	// The gate judges expiry at the time of apply, exactly as verify does, so
+	// an old scan cannot readmit a waiver verify calls expired.
+	t.Run("apply refuses what verify refuses, however old the scan", func(t *testing.T) {
+		dir, resultsPath := setup(t)
+		retime(t, resultsPath, "2019-06-01T00:00:00Z")
+		path := filepath.Join(dir, "lapsed.json")
+		require.NoError(t, os.WriteFile(path, []byte(`{
+			"name": "lapsed",
+			"overrides": [{
+				"type": "waiver",
+				"requirementId": "AC-1",
+				"status": "passed",
+				"reason": "Risk accepted pending remediation",
+				"appliedBy": {"type": "email", "identifier": "admin@example.com"},
+				"appliedAt": "2019-01-01T00:00:00Z",
+				"expiresAt": "2020-01-01T00:00:00Z"
+			}]
+		}`), 0o600))
+
+		_, _, verifyErr := executeCommand("amend", "verify", path)
+		require.Error(t, verifyErr, "verify calls the waiver expired")
+
+		outPath := filepath.Join(dir, "out.json")
+		err := runAmendApply(nil, resultsPath, path, outPath, false)
+		require.Error(t, err, "apply must refuse what verify refuses, whatever the scan's own date")
+		assert.Contains(t, err.Error(), "expired")
+		assert.NoFileExists(t, outPath, "a refused apply must not write output")
+	})
+
+	t.Run("an undated results file is judged at the time of apply", func(t *testing.T) {
+		dir, resultsPath := setup(t)
+		stripTimestamp(t, resultsPath)
+		outPath := filepath.Join(dir, "out.json")
+
+		require.NoError(t, runAmendApply(nil, resultsPath, writeFarFutureWaiver(t, dir), outPath, false))
+		raw, readErr := os.ReadFile(outPath)
+		require.NoError(t, readErr)
+		var doc map[string]interface{}
+		require.NoError(t, json.Unmarshal(raw, &doc))
+		assert.NotContains(t, doc, "timestamp", "apply must not invent when the assessment ran")
+		baseline := doc["baselines"].([]interface{})[0].(map[string]interface{})
+		req := baseline["requirements"].([]interface{})[0].(map[string]interface{})
+		assert.Equal(t, "passed", req["effectiveStatus"])
+		assert.Equal(t, "waiver", req["disposition"])
+	})
+
+	// The schema gate refuses this first; the merge's own check guards library callers.
+	t.Run("a results timestamp that is not a date-time is refused by the schema gate", func(t *testing.T) {
+		dir, resultsPath := setup(t)
+		retime(t, resultsPath, "last Tuesday")
+		outPath := filepath.Join(dir, "out.json")
+
+		err := runAmendApply(nil, resultsPath, writeFarFutureWaiver(t, dir), outPath, false)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "results document is not schema-valid HDF")
+		assert.Contains(t, err.Error(), "timestamp: 'last Tuesday' is not valid date-time")
+		assert.NotContains(t, err.Error(), "merge failed", "the gate, not the merge, must refuse it")
 		assert.NoFileExists(t, outPath, "a refused apply must not write output")
 	})
 
@@ -940,7 +1066,7 @@ func TestAmendVerifyIgnoresAmendmentsSideResultsLink(t *testing.T) {
 	// be applied to many results files, so it cannot carry a single results
 	// hash, and nothing ever wrote the field. Verify must not report a verdict
 	// on it either way.
-	t.Run("no results-link verdict is reported, even when the field is present", func(t *testing.T) {
+	t.Run("no results-link verdict is reported for passthrough metadata", func(t *testing.T) {
 		dir := t.TempDir()
 		resultsPath := writeResults(t, dir)
 		sum := sha256.Sum256([]byte(testResults))
@@ -948,7 +1074,7 @@ func TestAmendVerifyIgnoresAmendmentsSideResultsLink(t *testing.T) {
 		amendPath := filepath.Join(dir, "amend.json")
 		doc := fmt.Sprintf(`{
 			"name": "linked",
-			"previousChecksum": {"algorithm": "sha256", "value": %q},
+			"extensions": {"passthrough": {"previousChecksum": {"algorithm": "sha256", "value": %q}}},
 			"overrides": [{
 				"type": "waiver",
 				"requirementId": "AC-1",
@@ -1047,7 +1173,7 @@ func TestAmendUntrustedTextIsSanitized(t *testing.T) {
 
 		stdout, _, err := executeCommand("amend", "verify", path)
 		require.Error(t, err)
-		assert.Contains(t, stdout, "Invalid type", "the schema error must still be reported")
+		assert.Contains(t, stdout, "got number, want string", "the schema error must still be reported")
 		assert.Contains(t, stdout, "RED", "the offending key is still named, just defanged")
 		assert.NotContains(t, stdout, "\x1b")
 	})

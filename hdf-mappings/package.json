@@ -1,6 +1,6 @@
 {
   "name": "@mitre/hdf-mappings",
-  "version": "3.7.2",
+  "version": "3.9.0",
   "description": "CCI/NIST/CIS/CMMC security framework mappings for HDF",
   "publishConfig": {
     "access": "public"
@@ -14,6 +14,7 @@
       "import": "./dist/index.js"
     }
   },
+  "sideEffects": false,
   "files": [
     "dist"
   ],
@@ -22,16 +23,23 @@
     "clean": "rimraf dist",
     "mappings:awsconfig": "node scripts/generate-awsconfig-mappings.mjs",
     "mappings:awsconfig:check": "node scripts/generate-awsconfig-mappings.mjs --check",
+    "mappings:cci": "node scripts/generate-cci-mappings.mjs",
+    "mappings:cci:check": "node scripts/generate-cci-mappings.mjs --check",
+    "mappings:rev4-withdrawn": "node scripts/generate-nist-rev4-withdrawn.mjs",
+    "mappings:rev4-withdrawn:check": "node scripts/generate-nist-rev4-withdrawn.mjs --check",
     "mappings:crosswalk": "node scripts/generate-nist-crosswalk.mjs",
     "mappings:crosswalk:check": "node scripts/generate-nist-crosswalk.mjs --check",
     "mappings:descriptions": "node scripts/generate-nist-descriptions.mjs",
     "mappings:descriptions:check": "node scripts/generate-nist-descriptions.mjs --check",
+    "mappings:hipcheck": "node scripts/generate-hipcheck-mappings.mjs",
+    "mappings:hipcheck:check": "node scripts/generate-hipcheck-mappings.mjs --check",
     "test": "pnpm run test:ts",
     "test:ts": "vitest run",
     "test:go": "cd go && go test ./...",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.test.json",
+    "type-check:tests": "tsc -p tsconfig.test.json"
   },
   "repository": {
     "type": "git",

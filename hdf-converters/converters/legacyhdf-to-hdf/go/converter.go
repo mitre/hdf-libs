@@ -3,7 +3,9 @@ package legacyhdf
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strconv"
+	"strings"
 	"time"
 
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
@@ -12,10 +14,10 @@ import (
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
 
-// computeEffectiveStatus derives effectiveStatus from impact and v2 results,
-// via the canonical worst-wins ordering in hdf-utilities (impact=0 →
-// notApplicable unless the roll-up is error; error > failed > passed >
-// notApplicable > notReviewed).
+// computeEffectiveStatus derives effectiveStatus from the v2 results via the
+// canonical worst-wins ordering in hdf-utilities (error > failed > passed >
+// notApplicable > notReviewed). Impact is passed for the shared input shape but
+// no longer influences the status.
 func computeEffectiveStatus(impact float64, results []hdf.RequirementResult) hdf.ResultStatus {
 	statuses := make([]string, len(results))
 	for i, r := range results {
@@ -38,23 +40,12 @@ func hasErroredResult(results []hdf.RequirementResult) bool {
 }
 
 // synthesizedErrorResult encodes a control-level execution error the source
-// tool reported but did not record as a result, reusing the earliest recorded
-// result time (results carry no time when the source had none).
+// tool reported but did not record as a result.
 func synthesizedErrorResult(results []hdf.RequirementResult) hdf.RequirementResult {
-	var earliest time.Time
-	for i := range results {
-		st := results[i].StartTime
-		if st.IsZero() {
-			continue
-		}
-		if earliest.IsZero() || st.Before(earliest) {
-			earliest = st
-		}
-	}
 	return hdf.RequirementResult{
 		Status:    hdf.Error,
 		CodeDesc:  "Synthesized from the source control-level error status: the tool reported an execution error not reflected in any recorded result",
-		StartTime: earliest,
+		StartTime: shared.EarliestResultTime(results),
 	}
 }
 
@@ -148,69 +139,12 @@ func impactToSeverity(impact float64) hdf.Severity {
 // toRef converts a v1 ref value (a string or an array of objects) to the v2
 // Reference.Ref union. Returns nil when the value carries no content (e.g. an
 // empty array), so callers can drop empty references.
-func toRef(raw interface{}) *hdf.Ref {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Ref{String: &s}
-	case []interface{}:
-		maps := make([]map[string]interface{}, 0, len(v))
-		for _, e := range v {
-			if m, ok := e.(map[string]interface{}); ok {
-				maps = append(maps, m)
-			}
-		}
-		if len(maps) == 0 {
-			return nil
-		}
-		return &hdf.Ref{AnythingMapArray: maps}
-	}
-	return nil
-}
-
-// convertRef converts a single v1 refs[] element to a v2 Reference. v1 elements
-// are either a bare string or an object with ref/url/uri keys. Returns nil when
-// the element carries no usable content.
-func convertRef(raw interface{}) *hdf.Reference {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
-		}
-		s := v
-		return &hdf.Reference{Ref: &hdf.Ref{String: &s}}
-	case map[string]interface{}:
-		ref := &hdf.Reference{}
-		has := false
-		if r := toRef(v["ref"]); r != nil {
-			ref.Ref = r
-			has = true
-		}
-		if u, ok := v["url"].(string); ok && u != "" {
-			ref.URL = &u
-			has = true
-		}
-		if u, ok := v["uri"].(string); ok && u != "" {
-			ref.URI = &u
-			has = true
-		}
-		if !has {
-			return nil
-		}
-		return ref
-	}
-	return nil
-}
-
 // convertRefs maps v1 control-level refs to v2 Requirement refs, dropping
 // empty/contentless entries. Returns nil when nothing maps.
 func convertRefs(refs []interface{}) []hdf.Reference {
 	out := make([]hdf.Reference, 0, len(refs))
 	for _, raw := range refs {
-		if ref := convertRef(raw); ref != nil {
+		if ref := hdfparsers.LegacyReference(raw); ref != nil {
 			out = append(out, *ref)
 		}
 	}
@@ -222,10 +156,30 @@ func convertRefs(refs []interface{}) []hdf.Reference {
 
 // convertControl converts a v1.0 control to v2.0 EvaluatedRequirement.
 func convertControl(v1 LegacyControl) hdf.EvaluatedRequirement {
+	// An absent impact is unknown severity, not zero severity. Resolve it once
+	// here so every use below agrees, and keep the source's own nil-ness for the
+	// score-0 translation, which only an explicit 0 may trigger.
+	impact := hdfutil.UnknownSeverityImpact
+	if v1.Impact != nil {
+		impact = *v1.Impact
+	}
+
 	v2 := hdf.EvaluatedRequirement{
 		ID:     v1.ID,
-		Impact: v1.Impact,
-		Tags:   v1.Tags,
+		Impact: impact,
+		// tags is schema-required, so a nil source map becomes an empty object
+		// rather than reaching output as null.
+		Tags: v1.Tags,
+	}
+	if v2.Tags == nil {
+		v2.Tags = map[string]interface{}{}
+	}
+	// A defaulted impact is unrated unless the source's own tags.severity rated it.
+	// Cloned so marking does not write into the caller's parsed control.
+	if v1.Impact == nil {
+		v2.Tags = maps.Clone(v2.Tags)
+		severity, _ := v2.Tags["severity"].(string)
+		shared.MarkUnratedSeverity(v2.Tags, severity)
 	}
 
 	if v1.Title != nil {
@@ -243,22 +197,15 @@ func convertControl(v1 LegacyControl) hdf.EvaluatedRequirement {
 	// SAF-produced HDF carries no descriptions[] and hit this on every requirement.
 	// Guarantee a 'default', synthesized from the control desc when absent,
 	// symmetric with the downgrade's default→desc mapping.
-	v2.Descriptions = make([]hdf.Description, 0, len(v1.Descriptions)+1)
-	hasDefault := false
+	descriptions := make([]hdf.Description, 0, len(v1.Descriptions))
 	for _, d := range v1.Descriptions {
-		if d.Label == "default" {
-			hasDefault = true
-		}
-		v2.Descriptions = append(v2.Descriptions, hdf.Description{Label: d.Label, Data: d.Data})
+		descriptions = append(descriptions, hdf.Description{Label: d.Label, Data: d.Data})
 	}
-	if !hasDefault {
-		data := ""
-		if v1.Desc != nil {
-			data = *v1.Desc
-		}
-		// Convention: the default description comes first.
-		v2.Descriptions = append([]hdf.Description{{Label: "default", Data: data}}, v2.Descriptions...)
+	desc := ""
+	if v1.Desc != nil {
+		desc = *v1.Desc
 	}
+	v2.Descriptions = shared.EnsureDefaultDescription(descriptions, desc)
 
 	// Convert source location
 	if v1.SourceLocation != nil {
@@ -316,9 +263,18 @@ func convertControl(v1 LegacyControl) hdf.EvaluatedRequirement {
 		v2.Results = append(v2.Results, synthesizedErrorResult(v2.Results))
 	}
 
+	// InSpec says "this control does not apply to the target" by scoring it 0
+	// and reporting no pass or fail. That is a verdict, not absent data, and the
+	// canonical ladder does not read impact — so the claim only survives if it
+	// is in results[]. Anything the results did establish, an execution error
+	// included, outranks notApplicable in worst-wins and is left alone.
+	if v1.Impact != nil && *v1.Impact == 0 && shared.InSpecEstablishedNothing(v2.Results) {
+		v2.Results = append(v2.Results, shared.SynthesizedNotApplicableResult(v2.Results))
+	}
+
 	// Always compute effectiveStatus from the emitted results via the
 	// canonical ladder (write-path guarantee).
-	es := computeEffectiveStatus(v1.Impact, v2.Results)
+	es := computeEffectiveStatus(impact, v2.Results)
 	v2.EffectiveStatus = &es
 
 	// Populate severity: prefer tags.severity (preserves original STIG severity),
@@ -330,7 +286,7 @@ func convertControl(v1 LegacyControl) hdf.EvaluatedRequirement {
 		}
 	}
 	if v2.Severity == nil {
-		sev := impactToSeverity(v1.Impact)
+		sev := impactToSeverity(impact)
 		v2.Severity = &sev
 	}
 
@@ -342,6 +298,20 @@ func convertControl(v1 LegacyControl) hdf.EvaluatedRequirement {
 	// describe block) — the v1 document does not record which.
 
 	return v2
+}
+
+// InSpec declares seven input types; HDF's Input_Type has six, lacking Any. So a
+// type with no counterpart is omitted rather than emitted invalid, and matching
+// is case-insensitive because profiles write these in whatever case they like.
+// The generated types expose no enumerable member list, so this is written out
+// and a test asserts it against shared/inspec-input-type-cases.json.
+var inputTypeByLowercase = map[string]hdf.InputType{
+	"string":  hdf.String,
+	"numeric": hdf.Numeric,
+	"boolean": hdf.Boolean,
+	"array":   hdf.Array,
+	"hash":    hdf.Hash,
+	"regexp":  hdf.Regexp,
 }
 
 // convertAttributes converts v1.0 attributes to v2.0 Input structs.
@@ -359,7 +329,10 @@ func convertAttributes(attrs []map[string]interface{}) []hdf.Input {
 		}
 		options, _ := attr["options"].(map[string]interface{})
 		if options != nil {
+			// Older InSpec stores the value under "default"; "value" wins when both exist.
 			if val, exists := options["value"]; exists {
+				input.Value = val
+			} else if val, exists := options["default"]; exists {
 				input.Value = val
 			}
 			if desc, ok := options["description"].(string); ok {
@@ -372,8 +345,9 @@ func convertAttributes(attrs []map[string]interface{}) []hdf.Input {
 				input.Required = &required
 			}
 			if t, ok := options["type"].(string); ok {
-				inputType := hdf.InputType(t)
-				input.Type = &inputType
+				if mapped, known := inputTypeByLowercase[strings.ToLower(t)]; known {
+					input.Type = &mapped
+				}
 			}
 		}
 		inputs = append(inputs, input)
@@ -393,16 +367,25 @@ func convertGroup(v1 LegacyGroup) hdf.RequirementGroup {
 
 // convertDependency converts a v1.0 dependency to v2.0 Dependency.
 func convertDependency(v1 LegacyDependency) hdf.Dependency {
-	return hdf.Dependency{
+	v2 := hdf.Dependency{
 		Name:        v1.Name,
-		URL:         v1.URL,
 		Path:        v1.Path,
-		Git:         v1.Git,
 		Branch:      v1.Branch,
 		Status:      v1.Status,
 		Supermarket: v1.Supermarket,
 		Compliance:  v1.Compliance,
 	}
+	if v1.URL != nil {
+		v2.URL = hdfutil.Ptr(hdfparsers.LegacyDependencyLocation(*v1.URL))
+	}
+	if v1.Git != nil {
+		v2.Git = hdfutil.Ptr(hdfparsers.LegacyGitLocation(*v1.Git))
+	}
+
+	// Same one declared slot as at profile level, and the same precedence.
+	v2.StatusMessage = hdfparsers.LegacyStatusMessage(v1.StatusMessage, v1.SkipMessage)
+
+	return v2
 }
 
 // convertSupports maps v1 profile `supports` entries (InSpec hyphenated keys)
@@ -411,25 +394,7 @@ func convertDependency(v1 LegacyDependency) hdf.Dependency {
 func convertSupports(supports []map[string]interface{}) []hdf.SupportedPlatform {
 	out := make([]hdf.SupportedPlatform, 0, len(supports))
 	for _, s := range supports {
-		var sp hdf.SupportedPlatform
-		has := false
-		if v, ok := s["platform"].(string); ok && v != "" {
-			sp.Platform = &v
-			has = true
-		}
-		if v, ok := s["platform-family"].(string); ok && v != "" {
-			sp.PlatformFamily = &v
-			has = true
-		}
-		if v, ok := s["platform-name"].(string); ok && v != "" {
-			sp.PlatformName = &v
-			has = true
-		}
-		if v, ok := s["release"].(string); ok && v != "" {
-			sp.Release = &v
-			has = true
-		}
-		if has {
+		if sp, carries := hdfparsers.LegacySupportedPlatform(s); carries {
 			out = append(out, sp)
 		}
 	}
@@ -468,7 +433,8 @@ func convertProfile(v1 LegacyProfile) hdf.EvaluatedBaseline {
 	v2.Copyright = v1.Copyright
 	v2.CopyrightEmail = v1.CopyrightEmail
 	v2.Status = v1.Status
-	v2.StatusMessage = v1.StatusMessage
+
+	v2.StatusMessage = hdfparsers.LegacyStatusMessage(v1.StatusMessage, v1.SkipMessage)
 
 	// Transform sha256 to integrity object
 	if v1.SHA256 != nil {
@@ -682,5 +648,19 @@ func ConvertLegacyHDF(v1 *LegacyHDFResults, converterVersion string) *hdf.HDFRes
 	// Flatten overlays: merge overlay/wrapper baselines so every requirement
 	// has results and consumers don't see duplicated controls (741→247 fix).
 	flat := hdfparsers.FlattenOverlays(*v2)
+
+	// Fills what the flatten could not resolve, since results is schema-required
+	// with minItems:1. Must run after flattening: the flatten picks a layer's
+	// results by which side is non-empty, so filling earlier makes every layer
+	// look non-empty and the real results lose.
+	for bi := range flat.Results.Baselines {
+		reqs := flat.Results.Baselines[bi].Requirements
+		for ri := range reqs {
+			if len(reqs[ri].Results) == 0 {
+				reqs[ri].Results = []hdf.RequirementResult{shared.SynthesizedNoResultsResult(time.Time{}, "the source carried no results for this control, so nothing was established about it")}
+			}
+		}
+	}
+
 	return &flat.Results
 }

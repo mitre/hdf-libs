@@ -1,6 +1,7 @@
 import { defineConfig } from 'tsdown';
 
 export default defineConfig({
+  tsconfig: './tsconfig.lib.json',
   entry: ['src/index.ts'],
   format: 'esm',
   dts: true,
@@ -13,5 +14,5 @@ export default defineConfig({
   // loader reads the tracked schema embed, so node builtins are real runtime
   // imports and must stay external rather than be resolved into the bundle.
   platform: 'neutral',
-  external: [/^node:/],
+  deps: { neverBundle: [/^node:/] },
 });

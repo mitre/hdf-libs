@@ -9,10 +9,13 @@
 package evidenceref
 
 import (
+	"errors"
 	"net/url"
+	"unicode/utf8"
 
 	hdfengine "github.com/mitre/hdf-libs/hdf-engine/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
+	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 )
 
 // Decoded is a reference whose percent-escapes have been resolved exactly once.
@@ -80,8 +83,9 @@ func PathFromRecorded(pkgDir, raw string) (string, error) {
 // off-schema. The inverse of Decode, and the reason a file named "bad%zzname.json" is
 // expressible at all — as "bad%25zzname.json".
 //
-// net/url does this: EscapedPath escapes a path per RFC 3986, leaving the separators
-// alone. A hand-rolled version — splitting on "/" and url.PathEscape-ing each segment —
+// net/url does most of this: EscapedPath escapes a path per RFC 3986, leaving the
+// separators alone; hdf-validators supplies the first-segment colon rule it does not
+// handle. A hand-rolled version — splitting on "/" and url.PathEscape-ing each segment —
 // was the first implementation, and it was both a reinvention and slightly WRONG: it
 // escaped ";" to "%3B", which RFC 3986 admits unescaped in a segment, so it wrote a
 // different reference than a standards-conforming producer would for the same filename.
@@ -89,6 +93,28 @@ func PathFromRecorded(pkgDir, raw string) (string, error) {
 //
 // url.PathEscape alone is the wrong call here — it escapes the separator too, turning
 // "scans/x.json" into "scans%2Fx.json".
-func Encode(path string) string {
-	return (&url.URL{Path: path}).EscapedPath()
+//
+// It refuses what Recordable refuses, so nothing it returns is one Decode rejects.
+func Encode(path string) (string, error) {
+	if err := Recordable(path); err != nil {
+		return "", err
+	}
+	// EscapedPath leaves a first-segment colon alone, which RFC 3986 §4.2 bars, so a
+	// package-root file named for a timestamp or a docker tag needs the shared rule too.
+	return validators.EscapeFirstSegmentColon((&url.URL{Path: path}).EscapedPath()), nil
+}
+
+// ErrNameNotUTF8 is why a path Recordable refuses cannot be recorded.
+var ErrNameNotUTF8 = errors.New("its name is not valid UTF-8, and a recorded reference " +
+	"must decode to UTF-8; rename it to record it")
+
+// Recordable reports whether a path can be recorded as a reference at all. A name that is
+// not valid UTF-8 cannot: it encodes to escapes like "caf%E9.json", which Decode refuses
+// in both languages, so recording it writes a package that fails its own verification.
+// The one check Encode and every discovery path share, so they cannot disagree again.
+func Recordable(path string) error {
+	if !utf8.ValidString(path) {
+		return ErrNameNotUTF8
+	}
+	return nil
 }

@@ -27,9 +27,10 @@ The plumbing in `hash` and `json` has no Go counterpart because Go's standard li
 TypeScript module parses and builds CSV, while the Go one carries only the
 formula-injection policy and leaves writing to `encoding/csv`.
 
-XML shows the pattern most clearly. Go's `xml.go` exports only
-`ContainsXMLEntityDeclarations` and `ExtractXMLRootElement` — an XXE-safety
-policy and a domain helper — and leaves parsing to `encoding/xml`. The
+XML shows the pattern most clearly. Go's `xml.go` exports an XXE-safety policy
+(`InspectXMLPrologue`, `ContainsXMLDoctype` and `ContainsXMLEntityDeclarations`)
+and one domain helper (`ExtractXMLRootElement`), and leaves parsing to
+`encoding/xml`. The
 TypeScript `xml/` module wraps fast-xml-parser and carries the same policy in its
 defaults.
 
@@ -54,7 +55,7 @@ serializer.
 
 **Example:**
 - `isValidJSON('{"foo": "bar"}')` → `true` (hdf-utilities - syntax check)
-- `validateHdfResults({baselines: []})` → validates against HDF schema (hdf-validators)
+- `validateResults({baselines: []})` → validates against HDF schema (hdf-validators)
 
 ## Installation
 
@@ -154,9 +155,7 @@ const xmlOutput = buildXml(data);
 
 // Parse XML with automatic array detection
 const nessusXml = '<Report><ReportHost>...</ReportHost><ReportHost>...</ReportHost></Report>';
-const report = parseXmlWithArrays(nessusXml, {
-  arrayPaths: ['Report.ReportHost'] // Force these to always be arrays
-});
+const report = parseXmlWithArrays(nessusXml, ['ReportHost']); // tag names always parsed as arrays
 
 // Check if string is well-formed XML
 if (isValidXml(userInput)) {
@@ -227,6 +226,27 @@ const safeReq = sanitizeCsvObject(requirement);
 // { id: 'REQ-001', title: 'Title with "quotes"', tags: 'AC-1,' }
 ```
 
+### CVSS Scoring
+
+`computeCvssScore` (Go `ComputeCvssScore`) scores a vector of any CVSS version.
+It reads the version the vector declares and scores it by that version's own
+rules, so the caller never picks an engine: the equations of CVSS 2.0 (FIRST v2
+guide §3.2), 3.0 (specification §8) and 3.1 (specification §7), or the
+MacroVector engine of CVSS 4.0. The result names the version that scored it;
+check it when only some versions apply.
+
+```typescript
+import { computeCvssScore } from '@mitre/hdf-utilities';
+
+computeCvssScore('AV:N/AC:M/Au:N/C:P/I:N/A:N');
+// { version: '2.0', baseScore: 4.3, temporalScore: 4.3 }
+
+computeCvssScore('CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H/E:U/RL:O/RC:C');
+// { version: '3.0', baseScore: 7.5, temporalScore: 6.5 }
+
+computeCvssScore('CVSS:5.0/AV:N'); // throws: CVSS defines no version 5.0
+```
+
 ## API Reference
 
 ### JSON Utilities
@@ -261,29 +281,29 @@ Check if string can be parsed as JSON.
 
 ### Hash Utilities
 
-#### `sha256(data: string): Promise<string>`
+#### `sha256(data: HashInput): Promise<string>`
 
 Generate SHA-256 hash (hex-encoded).
 
 - **Parameters:**
-  - `data` - String to hash
+  - `data` - Text or bytes to hash (`HashInput = string | Uint8Array`; text is hashed as its UTF-8 bytes)
 - **Returns:** Promise resolving to a hex-encoded hash string
 
-#### `sha512(data: string): Promise<string>`
+#### `sha512(data: HashInput): Promise<string>`
 
 Generate SHA-512 hash (hex-encoded).
 
 - **Parameters:**
-  - `data` - String to hash
+  - `data` - Text or bytes to hash, as for `sha256`
 - **Returns:** Promise resolving to a hex-encoded hash string
 
-#### `generateHash(data: string, options?: HashOptions): Promise<string>`
+#### `generateHash(data: HashInput, options?: HashOptions): Promise<string>`
 
 Generate hash with custom algorithm and encoding.
 
 - **Parameters:**
-  - `data` - String to hash
-  - `options.algorithm` - Hash algorithm: `'sha256'` | `'sha512'` (default: `'sha256'`)
+  - `data` - Text or bytes to hash, as for `sha256`
+  - `options.algorithm` - Hash algorithm: `'sha256'` | `'sha384'` | `'sha512'` (default: `'sha256'`)
   - `options.encoding` - Output encoding: `'hex'` | `'base64'` (default: `'hex'`)
 - **Returns:** Promise resolving to the encoded hash string
 
@@ -296,7 +316,7 @@ Generate deterministic hash of JavaScript object.
   - `options` - Same as `generateHash`
 - **Returns:** Promise resolving to the hash of the serialized object
 
-#### `verifyHash(data: string, expectedHash: string, options?: HashOptions): Promise<boolean>`
+#### `verifyHash(data: HashInput, expectedHash: string, options?: HashOptions): Promise<boolean>`
 
 Verify data matches expected hash.
 
@@ -328,15 +348,16 @@ Build XML string from JavaScript object.
 - **Returns:** XML string with header
 - **Throws:** Error if conversion fails
 
-#### `parseXmlWithArrays(xml: string, options: { arrayPaths: string[] }): object`
+#### `parseXmlWithArrays(xml: string, arrayTags: string[], options?: object): Record<string, unknown>`
 
-Parse XML with specified paths forced as arrays.
+Parse XML with the named tags always parsed as arrays.
 
 - **Parameters:**
   - `xml` - XML string to parse
-  - `options.arrayPaths` - Dot-notation paths to treat as arrays (e.g., `'Report.ReportHost'`)
+  - `arrayTags` - Bare tag names to treat as arrays wherever they occur (e.g., `'ReportHost'`, not a path)
+  - `options` - fast-xml-parser parser options, plus `maxSize`, the maximum input length (optional)
 - **Returns:** Parsed object with consistent arrays
-- **Throws:** Error if XML is malformed
+- **Throws:** Error if XML is malformed or longer than `maxSize`
 
 #### `isValidXml(xml: string): boolean`
 
@@ -411,6 +432,64 @@ Apply `sanitizeCsvValue` to each own enumerable value of an object.
 - **Returns:** A flat string map — one level only, every value stringified (an
   array value becomes its comma-joined `String()` form)
 
+### CVSS Scoring
+
+#### `computeCvssScore(vector: string): CvssScore`
+
+Score a CVSS 2.0, 3.0, 3.1 or 4.0 vector by the rules of the version it
+declares. Go: `ComputeCvssScore(vector string) (CvssScore, error)`.
+
+- **Parameters:**
+  - `vector` - The vector string; a CVSS 2.0 vector carries no `CVSS:` prefix
+- **Returns:** `{ version, baseScore, temporalScore }`. `temporalScore` is the
+  Temporal score (2.0, 3.x) or the Threat score (4.0) and equals `baseScore`
+  when the vector carries no such metric. CVSS 3.0 and 3.1 share one Round up,
+  implemented as the 3.1 specification's Appendix A advises, so floating-point
+  error cannot raise a score.
+- **Throws:** Error if CVSS does not define the version, a required metric is
+  missing, a metric value is outside that version's values, or the vector is
+  malformed (a segment that is not `NAME:VALUE`, an empty value, a repeated
+  metric): never a guessed score
+
+#### `cvssSeverityForVersion(version: string, score: number): string`
+
+The severity of a CVSS score on its version's scale. Go: `CvssSeverityForVersion`.
+
+- **Parameters:**
+  - `version` - `"2.0"`, `"3.0"`, `"3.1"` or `"4.0"`
+  - `score` - The score
+- **Returns:** For CVSS 2.0, NVD's v2 ranges: `low` 0.0–3.9, `medium` 4.0–6.9,
+  `high` 7.0–10.0 (2.0 has no `none` or `critical`). For 3.0, 3.1 and 4.0, the
+  specification's scale (`cvssScoreToSeverity`). A negative or non-finite score
+  is `none`.
+
+#### `normalizeCvssMetrics(vector: string): CvssMetrics`
+
+The four exposure metrics of a vector of any CVSS version in one vocabulary, the
+FIRST CVSS 3.x JSON schema names, for comparing findings across versions. Go:
+`NormalizeCvssMetrics`.
+
+- **Parameters:**
+  - `vector` - A CVSS 2.0, 3.0, 3.1 or 4.0 vector
+- **Returns:** `{ version, attackVector, attackComplexity, privilegesRequired,
+  userInteraction, baseScore? }`, each field `"unknown"` when the version has no
+  such metric or the value is absent or invalid; `baseScore` when the vector
+  scores. Never throws.
+
+| Field | Values | Across versions |
+|---|---|---|
+| `attackVector` | `NETWORK`, `ADJACENT_NETWORK`, `LOCAL`, `PHYSICAL` | 4.0 `ADJACENT` is `ADJACENT_NETWORK` (same definition) |
+| `attackComplexity` | `LOW`, `HIGH`; `MEDIUM` from 2.0 only | 2.0's MEDIUM has no 3.x equivalent; 4.0 Attack Requirements is not folded in |
+| `privilegesRequired` | `NONE`, `LOW`, `HIGH` | 2.0 Authentication `N`/`S`/`M` is `NONE`/`LOW`/`LOW`: a library convention, since Authentication counts logins and states no privilege level |
+| `userInteraction` | `NONE`, `REQUIRED` | 4.0 `PASSIVE` and `ACTIVE` are `REQUIRED`; 2.0 has no such metric (`unknown`) |
+
+`parseCvssVector` keeps the exact values when the distinctions above matter.
+
+#### `computeCvss40Score(vector: string): CvssScore`
+
+The CVSS 4.0 MacroVector engine that `computeCvssScore` uses for 4.0 vectors;
+callers should use `computeCvssScore`. Go: `ComputeCvss40Score`.
+
 ## Development
 
 ```bash
@@ -427,7 +506,8 @@ pnpm test:coverage
 pnpm build
 
 # Lint code
-pnpm lint
+pnpm -w lint
+pnpm lint:go
 ```
 
 ## Test Coverage

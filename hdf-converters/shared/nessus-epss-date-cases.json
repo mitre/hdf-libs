@@ -1,0 +1,9 @@
+{
+  "_comment": "An EPSS entry needs a publish date, which Epss requires alongside score and percentile, so a member cannot be dropped on its own. Nessus supplies no publish date of its own; the converters read the host's HOST_START as the nearest honest stand-in. When the scan does not give one, the entry is omitted rather than stamped with the clock, because a date derived from the current time makes the same input convert differently tomorrow. Each case names the raw HOST_START text as a scan would carry it; both suites build their own minimal scan around it.",
+  "cases": [
+    { "name": "a parseable scan start supplies the date", "hostStart": "Mon Jan 29 10:00:00 2024", "expectEntry": true, "expectDate": "2024-01-29" },
+    { "name": "no HOST_START tag at all", "hostStart": null, "expectEntry": false },
+    { "name": "an empty HOST_START", "hostStart": "", "expectEntry": false },
+    { "name": "an unparseable HOST_START", "hostStart": "not a date", "expectEntry": false }
+  ]
+}

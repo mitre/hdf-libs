@@ -1,11 +1,13 @@
 package hdfvalidators
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/xeipuuv/gojsonschema"
 )
 
@@ -19,8 +21,11 @@ import (
 // with validateResults about whether a document is valid HDF, at 48 uuid and 113
 // date-time sites across the schemas.
 //
-// These replacements match ajv-formats, which the TypeScript half uses, so the
-// two agree. Both languages' verdicts are pinned by ../testdata/shipped-format-cases.json.
+// The uuid and date-time replacements match ajv-formats, which the TypeScript half
+// uses. For uri and uri-reference neither library is RFC 3986-exact (gojsonschema
+// takes a space or '|', ajv a '"' or a non-numeric port), so both languages
+// implement the RFC's grammar instead (uri.go). Both languages' verdicts are pinned
+// by ../testdata/shipped-format-cases.json.
 
 var (
 	// Case-insensitive, and the urn:uuid: prefix ajv also accepts. Version and
@@ -42,21 +47,30 @@ var (
 	registerOnce sync.Once
 )
 
-// RegisterRFCFormatCheckers replaces gojsonschema's uuid and date-time checkers
-// with RFC-correct ones. gojsonschema keeps format checkers in a process-global
+// RegisterRFCFormatCheckers replaces gojsonschema's uuid, date-time, uri and
+// uri-reference checkers with RFC-correct ones. gojsonschema keeps format checkers in a process-global
 // registry, so this affects every gojsonschema consumer in the process — which is
 // the intent: the alternative is one library in this repo calling a document valid
 // while another calls it invalid. It is idempotent, and the package registers on
 // init so simply importing hdf-validators is enough.
 func RegisterRFCFormatCheckers() {
 	registerOnce.Do(func() {
-		gojsonschema.FormatCheckers.
-			Add("uuid", rfc4122Checker{}).
-			Add("date-time", rfc3339Checker{})
+		for name, checker := range rfcFormatCheckers {
+			gojsonschema.FormatCheckers.Add(name, checker)
+		}
 	})
 }
 
 func init() { RegisterRFCFormatCheckers() }
+
+// rfcFormatCheckers is every format whose library check this package replaces, so
+// the gojsonschema and santhosh-tekuri paths cannot register different sets.
+var rfcFormatCheckers = map[string]gojsonschema.FormatChecker{
+	"uuid":          rfc4122Checker{},
+	"date-time":     rfc3339Checker{},
+	"uri":           rfc3986URIChecker{},
+	"uri-reference": rfc3986ReferenceChecker{},
+}
 
 type rfc4122Checker struct{}
 
@@ -144,4 +158,21 @@ func validRFC3339Time(s string) bool {
 		utcHour--
 	}
 	return (utcHour == 23 || utcHour == -1) && (utcMinute == 59 || utcMinute == -1)
+}
+
+// RegisterRFCFormats gives a santhosh-tekuri compiler the same format checks
+// RegisterRFCFormatCheckers gives gojsonschema, so every Go validation path in the
+// repo shares one answer.
+func RegisterRFCFormats(compiler *jsonschema.Compiler) {
+	for name, checker := range rfcFormatCheckers {
+		compiler.RegisterFormat(&jsonschema.Format{Name: name, Validate: func(value any) error {
+			if _, ok := value.(string); !ok {
+				return nil
+			}
+			if checker.IsFormat(value) {
+				return nil
+			}
+			return fmt.Errorf("invalid %s", name)
+		}})
+	}
 }

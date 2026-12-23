@@ -446,13 +446,13 @@ describe('twistlock to HDF converter', async () => {
     });
 
     it('cvssSeverityFromScore returns FIRST bands', () => {
-      expect(cvssSeverityFromScore(0)).toBe(CVSSSeverity.None);
-      expect(cvssSeverityFromScore(0.1)).toBe(CVSSSeverity.Low);
-      expect(cvssSeverityFromScore(3.9)).toBe(CVSSSeverity.Low);
-      expect(cvssSeverityFromScore(4.0)).toBe(CVSSSeverity.Medium);
-      expect(cvssSeverityFromScore(7.0)).toBe(CVSSSeverity.High);
-      expect(cvssSeverityFromScore(9.0)).toBe(CVSSSeverity.Critical);
-      expect(cvssSeverityFromScore(10.0)).toBe(CVSSSeverity.Critical);
+      expect(cvssSeverityFromScore(CvssVersion.The31, 0)).toBe(CVSSSeverity.None);
+      expect(cvssSeverityFromScore(CvssVersion.The31, 0.1)).toBe(CVSSSeverity.Low);
+      expect(cvssSeverityFromScore(CvssVersion.The31, 3.9)).toBe(CVSSSeverity.Low);
+      expect(cvssSeverityFromScore(CvssVersion.The31, 4.0)).toBe(CVSSSeverity.Medium);
+      expect(cvssSeverityFromScore(CvssVersion.The31, 7.0)).toBe(CVSSSeverity.High);
+      expect(cvssSeverityFromScore(CvssVersion.The31, 9.0)).toBe(CVSSSeverity.Critical);
+      expect(cvssSeverityFromScore(CvssVersion.The31, 10.0)).toBe(CVSSSeverity.Critical);
     });
 
     it('buildCvss returns undefined for vulns lacking score+vector', () => {
@@ -466,10 +466,11 @@ describe('twistlock to HDF converter', async () => {
       expect(cv?.baseVector).toBeUndefined();
     });
 
-    it('buildCvss omits baseScore when only a vector is present', () => {
+    it('buildCvss scores the vector when only a vector is present', () => {
       const cv = buildCvss({ id: 'CVE-1', cve: 'CVE-1', severity: 'high', description: '', vector: 'AV:N/AC:L/Au:N/C:P/I:P/A:P' });
       expect(cv).toBeDefined();
-      expect(cv?.baseScore).toBeUndefined();
+      // A vector without a score is scored from the vector.
+      expect(cv?.baseScore).toBe(7.5);
       expect(cv?.baseVector).toBe('AV:N/AC:L/Au:N/C:P/I:P/A:P');
     });
 
@@ -506,6 +507,14 @@ describe('twistlock to HDF converter', async () => {
       expect(extractFixedInVersion({ id: 'X', severity: '', description: '', status: 'fixed in 2.15.0, 2.12.2' })).toBe('2.15.0');
       expect(extractFixedInVersion({ id: 'X', severity: '', description: '', status: 'affected' })).toBe('');
       expect(extractFixedInVersion({ id: 'X', severity: '', description: '' })).toBe('');
+    });
+
+    it('extractFixedInVersion scans a long digit run in linear time', () => {
+      expect(extractFixedInVersion({ id: 'X', severity: '', description: '', status: 'fixed in v12.3-r1' })).toBe('12.3-r1');
+      const status = 'fixed in ' + '1'.repeat(50_000);
+      const start = performance.now();
+      expect(extractFixedInVersion({ id: 'X', severity: '', description: '', status })).toBe('');
+      expect(performance.now() - start).toBeLessThan(200);
     });
 
     it('buildAffectedPackage returns undefined when name+version missing', () => {
@@ -723,5 +732,25 @@ describe('twistlock result instance identity', () => {
     // discard four of the five nss packages.
     const names = (group[0]!.affectedPackages ?? []).map((p) => p.name).sort();
     expect(names).toEqual(['nss', 'nss-softokn', 'nss-softokn-freebl', 'nss-sysinit', 'nss-util']);
+  });
+});
+
+// The Go twin reads the same case table (TestRawSourceRecord_SharedCases), so both
+// languages are held to one rendering of each record.
+describe('twistlock-to-hdf rawSourceRecord shared cases (Go parity)', () => {
+  const casesPath = join(__dirname, '..', 'go', 'testdata', 'raw-source-record-cases.json');
+  const { cases } = JSON.parse(readFileSync(casesPath, 'utf-8')) as {
+    cases: Array<{ why: string; input: string; pointer: string; content: string }>;
+  };
+
+  it('has cases', () => {
+    expect(cases.length).toBeGreaterThan(0);
+  });
+
+  it.each(cases)('renders $why the same as the Go twin', async ({ input, pointer, content }) => {
+    const out = JSON.parse(await convertTwistlockToHdf(input)) as HDFResults;
+    const record = out.baselines[0]!.requirements[0]!.results[0]!.rawSourceRecord!;
+    expect(record.pointer).toBe(pointer);
+    expect(record.content).toBe(content);
   });
 });

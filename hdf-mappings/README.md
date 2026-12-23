@@ -50,9 +50,11 @@ import {
 const def = getCCIDescription('CCI-000001');
 // Returns: "The organization develops an access control policy..."
 
-// Get NIST controls for a CCI
+// Get NIST controls for a CCI (module-global revision, or pass one)
 const nistControls = getCCINistMappings('CCI-000001');
-// Returns: ['AC-1 a', 'AC-1.1 (i and ii)', 'AC-1 a 1']
+// Returns: ['AC-1 a 1']
+const atRev4 = getCCINistMappings('CCI-000262', 4);
+// Returns: ['CA-3 (1)'] (at Rev 5, the crosswalk successor: ['SC-7 (25)'])
 
 // Reverse lookup: get CCIs for a NIST control (curated mapping table)
 const ccis = getNistCCIMappings('SI-10');
@@ -95,8 +97,9 @@ const family = getNISTFamily('AC-01');
 Translates control IDs between 800-53 Rev 4 and Rev 5 using NIST's own
 comparison workbooks (the Rev 4→Rev 5 comparison workbook and the Appendix J
 privacy-control comparison, both from the SP 800-53 Rev 5 final publication
-page). Regenerated via `scripts/generate-nist-crosswalk.mjs`; both the Go and
-TS copies are written byte-identically (`--check` gates drift). The full
+page). Regenerated via `scripts/generate-nist-crosswalk.mjs`, which writes the
+one copy both languages read (`--check` reports drift against NIST, and is not
+enforced — see the table below). The full
 revision contract — selection, guarantees, and data-consumer guidance — is
 documented in the site guide
 [NIST 800-53 revision handling](../site/docs/guides/nist-revisions.md).
@@ -139,7 +142,7 @@ NIST-emitting converter honors the requested revision, not just aws-config:
 | awsconfig | 4 + 5 (dual) | native rows per revision + crosswalk backfill (see below) |
 | cwe | 4 + 5 (dual) | control IDs are byte-identical across revisions |
 | nessus | 4 | carries AU-8(1), which translates to SC-45(1) at Rev 5 |
-| cci | 4 | DISA refs incl. Appendix J privacy controls; translated with statement suffixes |
+| cci | 4 + 5 (dual), 3 as a last fallback | DISA's own references per revision; crosswalk backfill only where DISA gives none at the requested revision; an item with only a Rev 3 reference is read through NIST's Rev 4 catalog |
 | nikto, owasp, scoutsuite | 4 | content identical at both revisions today; a test guards that invariant |
 | hipcheck | 5 | SR-family controls have no Rev 4 equivalent and drop at Rev 4 |
 | hadolint | 5 | SR-3 expands and SR-4 drops at Rev 4; callers treat an empty result as unmapped |
@@ -329,8 +332,8 @@ const analyses = getAllHipcheckAnalyses();
 > **Provenance.** Hipcheck publishes no analysis-to-controls crosswalk, so this
 > table is a hand-curated, NIST-RMF-reviewed mapping — each row carries a
 > `Rationale`. It is the single source of truth in
-> `scripts/generate-hipcheck-mappings.mjs`, which writes both the Go and TS
-> copies byte-identically (`--check` gates drift in CI). As with the other
+> `scripts/generate-hipcheck-mappings.mjs`, which writes the one copy both
+> languages read (`--check` gates drift in the hook and in CI). As with the other
 > mappings, these are candidate control associations for triage, not evidence a
 > control is assessed or satisfied.
 
@@ -407,7 +410,7 @@ Each mapping is also available as a Go package:
 
 ```
 hdf-mappings/go/
-  cci/        — CCI↔NIST lookups (GetCCINistMappings, NISTToCCI, CCIToNIST)
+  cci/        — CCI↔NIST lookups (GetCCINistMappings, GetCCINistMappingsForRevision, NISTToCCI, CCIToNIST)
   cwe/        — CWE→NIST lookups (NISTControls)
   owasp/      — OWASP→NIST lookups (NISTControl)
   nessus/     — Nessus plugin→NIST lookups (NISTControls, with family+pluginID)
@@ -416,7 +419,7 @@ hdf-mappings/go/
   hadolint/   — Hadolint rule→NIST lookups (Lookup, LookupForRevision, Exists, AllRuleIDs)
   checkov/    — Checkov check→CCI+NIST lookups (Lookup, LookupForRevision, Exists, AllCheckIDs, GetProvenance)
   scoutsuite/ — ScoutSuite rule→NIST lookups (NISTControls)
-  awsconfig/  — AWS Config→NIST lookups (NISTControls, GetByRuleName, GetByIdentifier)
+  awsconfig/  — AWS Config→NIST lookups (NISTControls, NISTControlsByIdentifier, GetByRuleName, GetByIdentifier)
   nist/       — revision selection (Revision, SetRevision) + Rev 4↔5 crosswalk (Translate, TranslateControls)
 ```
 
@@ -424,13 +427,13 @@ hdf-mappings/go/
 import "github.com/mitre/hdf-libs/hdf-mappings/go/v3/cci"
 
 controls := cci.GetCCINistMappings("CCI-000001")
-// Returns: []string{"AC-1 a", "AC-1.1 (i and ii)", "AC-1 a 1"}
+// Returns: []string{"AC-1 a 1"}
 
 ccis := cci.NISTToCCI([]string{"SA-11", "RA-5"})
 // Returns: []string{"CCI-001643", "CCI-003173"}
 
 nist := cci.CCIToNIST([]string{"CCI-000366", "CCI-000001"})
-// Returns: []string{"AC-1 a", ..., "CM-6 b", ...}
+// Returns: []string{"AC-1 a 1", "CM-6 b"}
 ```
 
 ```go
@@ -443,7 +446,9 @@ controls  = cwe.NISTControls("476")      // numeric form — equivalent
 ```go
 import "github.com/mitre/hdf-libs/hdf-mappings/go/v3/awsconfig"
 
-controls := awsconfig.NISTControls("SECRETSMANAGER_SCHEDULED_ROTATION_SUCCESS_CHECK")
+controls := awsconfig.NISTControlsByIdentifier("SECRETSMANAGER_SCHEDULED_ROTATION_SUCCESS_CHECK")
+controls  = awsconfig.NISTControls("secretsmanager-scheduled-rotation-success-check") // by rule name
+// Both return: []string{"AC-2(1)", "AC-3(15)"}
 mapping  := awsconfig.GetByIdentifier("SECRETSMANAGER_SCHEDULED_ROTATION_SUCCESS_CHECK")
 mapping   = awsconfig.GetByRuleName("secretsmanager-scheduled-rotation-success-check")
 ```
@@ -462,7 +467,7 @@ translated, unmapped := nist.TranslateControls([]string{"AC-1", "IR-10", "SC-19"
 
 | Data | Source |
 |------|--------|
-| CCI list | DISA CCI List |
+| CCI list | DISA CCI List, `U_CCI_List.xml` (see [CCI table provenance](#cci-table-provenance)) |
 | NIST SP 800-53 descriptions | NIST SP 800-53 Rev 5 |
 | OWASP→NIST | heimdall2 mapping tables |
 | CWE→NIST | heimdall2 mapping tables |
@@ -471,7 +476,148 @@ translated, unmapped := nist.TranslateControls([]string{"AC-1", "IR-10", "SC-19"
 | ScoutSuite→NIST | heimdall2 mapping tables |
 | Hadolint→NIST | heimdall2 mapping tables |
 | AWS Config→NIST | AWS Config OBP for NIST 800-53 docs + Security Hub NIST r5 standard + derived (see Coverage tiers) |
+| NIST Rev 4 withdrawn controls | NIST SP 800-53 Rev 4 control catalog, `800-53-rev4-controls.xml` (see [Rev 4 withdrawn controls](#rev-4-withdrawn-controls)) |
 | NIST Rev 4↔5 crosswalk | NIST SP 800-53 Rev 4→Rev 5 comparison workbook + Appendix J comparison (csrc.nist.gov, Rev 5 final) |
+
+### CCI table provenance
+
+`go/datasets/mappings/cci-mappings.json` is generated by
+`scripts/generate-cci-mappings.mjs` from DISA's CCI list:
+
+- Source: https://dl.dod.cyber.mil/wp-content/uploads/stigs/zip/U_CCI_List.zip,
+  retrieved 2026-11-21; zip sha256
+  `077cbb6d2ae5f8fdbaaf416d87a34a8621767cdba490f3283feb0c5c35892700`, member
+  `U_CCI_List.xml` sha256
+  `a9e3850f7f30665170c377839abea2fd94863019e434cb27b3f6b2d5e277f403`.
+- List version and publish date 2025-01-23; 5,137 items (5,046 draft, 91
+  deprecated).
+- Kept: each item's definition and its NIST SP 800-53 Rev 4 and Rev 5
+  references, exactly as DISA publishes them (statement parts included, in
+  document order). An item with neither keeps its Rev 3 references instead.
+  Not kept: 800-53A references.
+- 3,836 items carry a Rev 5 reference and 3,000 a Rev 4 one; 551 carry only a
+  Rev 3 reference; 17 carry no reference and map to no NIST control.
+- A Rev 3-only item is read as a control or enhancement, without its Rev 3
+  statement letter: NIST's Rev 3 and Rev 4 catalogs letter statements
+  differently (of 155 such references compared, the same letter holds the same
+  text in 16 and a different statement or none in 96), and NIST publishes no
+  statement-level correspondence. It is placed at Rev 4 first, from NIST's own
+  Rev 4 catalog (see "Rev 4 withdrawn controls" below), and then translated
+  like any Rev 4 reference. Five items still map to nothing at Rev 5, because
+  NIST names no single successor: CCI-000554 and CCI-000555 (`CP-10 (3)`,
+  withdrawn into tailoring guidance, at Rev 4 as well) and CCI-001302 to
+  CCI-001304 (`SI-7 (4)`, into `SA-12`, which Rev 5 moved to the SR family).
+- Deprecated items are kept like any other, so older benchmarks that cite them
+  still get their references.
+- One reference is rejected as not an 800-53 control identifier and not
+  repaired: CCI-000504's Rev 4 `CP-4 (4)4`. Its Rev 5 `CP-4 (4)` reaches Rev 4
+  through the crosswalk. CCI-000863's Rev 3 `MA-2 (1) (a)(b)(c)(d)(e)` has
+  malformed statement parts; since a Rev 3 reference is read as its control or
+  enhancement only, it is kept as `MA-2 (1)`.
+
+To refresh, download and unzip the list, then run
+`pnpm mappings:cci <path/to/U_CCI_List.xml>` and update this record.
+
+### Rev 4 withdrawn controls
+
+`go/datasets/mappings/nist-rev4-withdrawn.json` is generated by
+`scripts/generate-nist-rev4-withdrawn.mjs` from NIST's SP 800-53 Rev 4 control
+catalog:
+
+- Source:
+  https://csrc.nist.gov/CSRC/media/Projects/risk-management/800-53%20Downloads/800-53r4/800-53-rev4-controls.xml,
+  retrieved 2026-11-23; sha256
+  `a49f9d0b12df1bab7a0ab06c4b34b938905939c9adb9b21d25299cb6fb7eb0b1`.
+- 96 controls and enhancements are listed as withdrawn, each with the controls
+  NIST says it was incorporated into, as Rev 4 identifiers. Two targets are not
+  controls and are left out: `CP-10 (3)` ("Chapter 3") and one of `PL-5`'s
+  ("Appendix J").
+- It is used to place a Rev 3 reference at Rev 4. The Rev 4 to Rev 5 crosswalk
+  is a separate table from NIST's comparison workbooks and is not derived from
+  this one.
+
+To refresh, download the catalog, then run
+`pnpm mappings:rev4-withdrawn <path/to/800-53-rev4-controls.xml>` and update
+this record.
+
+### Where the datasets live
+
+Every dataset this package ships lives exactly once, under `go/datasets/`, in a
+directory that holds data and no logic:
+
+| Path | Holds | Wrong means |
+|------|-------|-------------|
+| `go/datasets/catalogs/` | an authority's own text, transcribed — the NIST control titles and prose | stale against upstream |
+| `go/datasets/mappings/` | correspondences between two identifier spaces — tool checks, CWE, OWASP and CCI to NIST, and the Rev 4↔5 crosswalk | mistaken; each row is an editorial judgement |
+
+Go reads them through one exported `[]byte` var per dataset in `go/datasets`,
+TypeScript imports the same files directly, so within this repository the two
+languages cannot read different bytes and no drift check is needed to keep them
+honest. One var per dataset rather than an `embed.FS`, deliberately: a filename
+typo is a compile error, the bytes are the binary image rather than a heap copy,
+and the linker drops a dataset no reachable code reads — a single FS behind a
+lookup forfeits all three and charges every consumer the whole corpus.
+
+That last property is conditional, and the condition is easy to break: read the
+`[]byte` var *inside* the loader that parses it. Aliasing one at package scope
+(`var mappingsData = datasets.NiktoNIST`) moves the load into package init,
+which is always reachable, so the linker can never drop it — that mistake once
+charged every consumer of this module 529 KB it had no way to use. Two tests
+enforce it: `TestNoPackageScopeAliasOfADataset` reads every sibling package's
+source, and `TestAConsumerLinksOnlyTheDatasetsItCanReach` builds a one-import
+program and inspects which datasets survived into the binary.
+
+It is under `go/` because `go:embed` patterns may not contain `..` and cannot
+reach outside the package directory, so a dataset Go must embed has to sit in a
+Go package. TypeScript has no such restriction; the constrained consumer picks
+the location. `src/data/` keeps only `awsconfig-suppressions.json`, which is
+TypeScript-side configuration with no Go consumer, not a dataset.
+
+One thing deliberately stays out of `go/datasets/`: `go/nist/testdata/` holds shared
+cross-language *test* case tables, which already exist once and which Go excludes
+from embedding by convention.
+
+### Which drift checks are enforced
+
+Every generator supports `--check`, which regenerates in memory and fails if the
+committed table differs. Only one of them is enforced, and in two places — the
+pre-commit hook and CI's TypeScript job. So a pull request cannot merge with a
+drifted table, including one from a fork where the hook never runs, and a
+`--no-verify` commit pushed straight to `main` turns CI red there rather than
+passing unnoticed:
+
+| Script | Reads | Enforced |
+|---|---|---|
+| `mappings:hipcheck:check` | repo files only | **hook + CI** |
+| `mappings:cci:check` | a downloaded `U_CCI_List.xml`, passed as an argument | no |
+| `mappings:rev4-withdrawn:check` | a downloaded `800-53-rev4-controls.xml`, passed as an argument | no |
+| `mappings:awsconfig:check` | `docs.aws.amazon.com` Config OBP page + 84 Security Hub pages, live | no |
+| `mappings:crosswalk:check` | two NIST comparison workbooks, live | no |
+| `mappings:descriptions:check` | `usnistgov/oscal-content@main`, live | no |
+
+CI runs on pull requests and on pushes to `main`, so a branch with no pull
+request open gets no CI run at all and the hook is the only check there. The
+`main` ruleset itself requires no pull request and can be bypassed by an
+organization admin: a direct commit to `main` lands and then fails CI after the
+fact rather than being refused, and an admin can likewise merge a pull request
+over the red check. `.github/workflows/ci.yml` records that branch-protection
+setup, and is the copy to trust if this one falls out of date.
+
+The three networked checks are deliberately excluded, and should stay excluded
+(the gate runs as `lint:mappings-offline`, named so that adding a networked
+check to it is an obvious contradiction). They fetch sources that move without us — an AWS
+docs page at `latest`, a GitHub branch at `main` — so their result depends on
+when they run rather than on what the commit changed, and they would start
+failing the moment AWS or NIST published. Run them by hand when refreshing a
+table, and read a failure as "upstream moved", not "this commit is wrong".
+
+`mappings:cci:check` and `mappings:rev4-withdrawn:check` are excluded for a
+different reason: each reads a downloaded file that is not in the repository.
+
+Cross-language agreement needs no drift check at all now. Every dataset lives
+once, in `go/datasets/`, which Go embeds and TypeScript imports, so the two
+languages cannot read different bytes. See [Where the datasets
+live](#where-the-datasets-live).
 
 ## License
 

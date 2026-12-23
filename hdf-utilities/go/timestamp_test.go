@@ -89,3 +89,114 @@ func TestParseTimestampZeroOnUnparseable(t *testing.T) {
 		}
 	}
 }
+
+// RFC 3339 §5.6 admits a lowercase t and z, and the schema's date-time format
+// accepts them, but encoding/json's time.Time decoder does not — so Go rejected
+// documents hdf validate had just called valid. The case fix is textual on
+// purpose: rewriting the instant here would convert offsets to UTC and truncate
+// sub-millisecond precision in documents that were already canonical.
+func TestNormalizeHDFTimestampsCanonicalizesDesignatorCase(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			"lowercase t and z are uppercased",
+			`{"startTime":"2024-03-01t10:00:00z"}`,
+			`{"startTime":"2024-03-01T10:00:00Z"}`,
+		},
+		{
+			"lowercase z alone is uppercased",
+			`{"startTime":"2024-03-01T10:00:00z"}`,
+			`{"startTime":"2024-03-01T10:00:00Z"}`,
+		},
+		{
+			"lowercase t alone is uppercased",
+			`{"startTime":"2024-03-01t10:00:00Z"}`,
+			`{"startTime":"2024-03-01T10:00:00Z"}`,
+		},
+		{
+			"a numeric offset is preserved, not converted to UTC",
+			`{"startTime":"2024-03-01t10:00:00+05:00"}`,
+			`{"startTime":"2024-03-01T10:00:00+05:00"}`,
+		},
+		{
+			"sub-millisecond precision is preserved",
+			`{"startTime":"2024-03-01t10:00:00.123456789z"}`,
+			`{"startTime":"2024-03-01T10:00:00.123456789Z"}`,
+		},
+		{
+			"an impossible date is left alone, not rolled over",
+			`{"startTime":"2023-02-29t00:00:00z"}`,
+			`{"startTime":"2023-02-29t00:00:00z"}`,
+		},
+		{
+			"a leap day in a leap year is canonicalized",
+			`{"startTime":"2024-02-29t00:00:00z"}`,
+			`{"startTime":"2024-02-29T00:00:00Z"}`,
+		},
+		{
+			"an out-of-range hour is left alone",
+			`{"startTime":"2024-03-01t25:00:00z"}`,
+			`{"startTime":"2024-03-01t25:00:00z"}`,
+		},
+		{
+			"a month of 13 is left alone",
+			`{"startTime":"2024-13-01t00:00:00z"}`,
+			`{"startTime":"2024-13-01t00:00:00z"}`,
+		},
+		{
+			"a day its month does not have is left alone",
+			`{"startTime":"2024-04-31t00:00:00z"}`,
+			`{"startTime":"2024-04-31t00:00:00z"}`,
+		},
+		{
+			"an out-of-range offset hour is left alone",
+			`{"startTime":"2024-03-01t10:00:00+24:00"}`,
+			`{"startTime":"2024-03-01t10:00:00+24:00"}`,
+		},
+		{
+			"a century that is not a leap year has no February 29",
+			`{"startTime":"0100-02-29t00:00:00z"}`,
+			`{"startTime":"0100-02-29t00:00:00z"}`,
+		},
+		{
+			"a colon-less +0000 offset is not an RFC 3339 zone and is left alone",
+			`{"startTime":"2024-03-01t10:00:00+0000"}`,
+			`{"startTime":"2024-03-01t10:00:00+0000"}`,
+		},
+		{
+			"an already canonical value is untouched",
+			`{"startTime":"2024-03-01T10:00:00Z"}`,
+			`{"startTime":"2024-03-01T10:00:00Z"}`,
+		},
+		{
+			"an already canonical offset is untouched",
+			`{"startTime":"2026-02-22T15:57:06-05:00"}`,
+			`{"startTime":"2026-02-22T15:57:06-05:00"}`,
+		},
+		{
+			"a zone-less value is still normalized to UTC",
+			`{"startTime":"2012-12-10T13:47:29"}`,
+			`{"startTime":"2012-12-10T13:47:29Z"}`,
+		},
+		{
+			"prose carrying a date-time is not rewritten",
+			`{"desc":"the scan ran at 2024-03-01t10:00:00z"}`,
+			`{"desc":"the scan ran at 2024-03-01t10:00:00z"}`,
+		},
+		{
+			"a trailing letter means the value is not a date-time",
+			`{"startTime":"2024-03-01T10:00:00zz"}`,
+			`{"startTime":"2024-03-01T10:00:00zz"}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(NormalizeHDFTimestamps([]byte(tc.in))); got != tc.want {
+				t.Errorf("NormalizeHDFTimestamps(%s) = %s, want %s", tc.in, got, tc.want)
+			}
+		})
+	}
+}

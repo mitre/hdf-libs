@@ -22,8 +22,13 @@ var standardSeverityMap = map[string]float64{
 	"information":   0.0,
 }
 
+// UnknownSeverityImpact is the impact for a severity the source did not state:
+// "we do not know", not "no risk". Pair it with the unrated severity marker.
+const UnknownSeverityImpact = 0.5
+
 // SeverityToImpact maps a standard severity string to an HDF impact value.
-// Case-insensitive. Returns defaultVal if severity is not recognized.
+// Case-insensitive. Returns defaultVal (normally UnknownSeverityImpact) if
+// severity is not recognized.
 // Standard mappings: critical=0.9, high=0.7, medium=0.5, low=0.3,
 // info/none/informational/information=0.0.
 //
@@ -92,6 +97,27 @@ func CvssScoreToSeverity(score float64) string {
 		return "high"
 	default:
 		return "critical"
+	}
+}
+
+// CvssSeverityForVersion maps a CVSS score to the severity of the scale its
+// version uses: NVD's CVSS v2 ranges for "2.0" (low 0.0–3.9, medium 4.0–6.9,
+// high 7.0–10.0; 2.0 has no none or critical rating), and the specification's
+// qualitative scale (CvssScoreToSeverity) for 3.0, 3.1 and 4.0. A negative or
+// non-finite score is "none", no rating.
+func CvssSeverityForVersion(version string, score float64) string {
+	if version != "2.0" {
+		return CvssScoreToSeverity(score)
+	}
+	switch {
+	case math.IsNaN(score) || math.IsInf(score, 0) || score < 0:
+		return "none"
+	case score < 4.0:
+		return "low"
+	case score < 7.0:
+		return "medium"
+	default:
+		return "high"
 	}
 }
 

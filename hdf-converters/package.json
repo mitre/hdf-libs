@@ -1,6 +1,6 @@
 {
   "name": "@mitre/hdf-converters",
-  "version": "3.7.2",
+  "version": "3.9.0",
   "description": "Converters for transforming security tool outputs and HDF formats",
   "publishConfig": {
     "access": "public"
@@ -36,11 +36,10 @@
     "test:go": "go test ./...",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:differential": "vitest run converters/**/differential.test.ts",
-    "test:parity": "pnpm test:differential && pnpm test:go && node shared/typescript/compare-all.js",
-    "type-check": "tsc --noEmit",
-    "lint:go": "PATH=\"$PATH:$HOME/go/bin\" golangci-lint run ./...",
-    "lint:go:fix": "PATH=\"$PATH:$HOME/go/bin\" golangci-lint run --fix ./..."
+    "type-check": "tsc -p tsconfig.lib.json --noEmit",
+    "type-check:tests": "tsc -p tsconfig.test.json",
+    "lint:go": "golangci-lint run ./...",
+    "lint:go:fix": "golangci-lint run --fix ./..."
   },
   "repository": {
     "type": "git",
@@ -56,7 +55,8 @@
     "@mitre/hdf-schema": "workspace:^",
     "@mitre/hdf-utilities": "workspace:^",
     "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1"
+    "ajv-formats": "^3.0.1",
+    "jsonc-parser": "3.3.1"
   },
   "devDependencies": {
     "@aws-sdk/client-securityhub": "^3",

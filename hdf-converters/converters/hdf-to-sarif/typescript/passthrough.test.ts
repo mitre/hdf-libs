@@ -97,6 +97,17 @@ describe('hdf-to-sarif carried property bags', () => {
     expect(rule0(log).properties.tags).toEqual(['external/cwe/cwe-79', 'security']);
   });
 
+  // Go TestCarriedBags_TagsSortInByteOrder asserts the same order.
+  it('sorts the tags in Go byte order, not UTF-16 order', () => {
+    const log = carriedDoc({
+      on: 'rule',
+      baseline: 'run-one',
+      ruleId: 'V-1',
+      properties: { tags: ['\u{1F600}', '～x'] },
+    });
+    expect(rule0(log).properties.tags).toEqual(['～x', '\u{1F600}']);
+  });
+
   // An entry addressing an object this exporter does not emit is not re-emitted
   // anywhere, and never lands on the wrong object (ADR-0014 §3.4's rule).
   it('does not re-emit an unmatched address', () => {

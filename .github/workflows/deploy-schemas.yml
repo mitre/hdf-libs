@@ -9,26 +9,31 @@ on:
   # fixing the site outside a release.
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
-# NODE_VERSION tracks the Active LTS — 24 (Krypton) as of 2026-10 — and matches
-# every published package's `engines.node` and the pin in ci.yml, pre-release.yml
-# and release.yml. See ci.yml's note: the policy is Active LTS, not this number.
-env:
-  NODE_VERSION: '24'
-
+# Node.js and pnpm come from mise.toml and mise.lock; see the note in ci.yml:
+# the policy is Active LTS, not a number. The site is a published artifact, so
+# this job installs with no cache restored, like release.yml's publish jobs,
+# instead of through the shared setup action, which restores the mise and pnpm
+# store caches.
 jobs:
   deploy:
     name: Build and deploy schema site
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # Lets the artifact wait below read this run's artifact list; deploy-pages
+      # does not need it, reading artifacts with the Actions runtime token.
+      actions: read
+      # Only this job deploys, so the Pages write and the OIDC token it exchanges
+      # for it stay here rather than being inherited by a job added later.
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -37,16 +42,21 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: $/.github/actions/setup
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          version: 2026.11.5
+          install_args: node pnpm
+          cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Build schemas
         run: cd hdf-schema && pnpm build:schemas
 
       # The site generator reads hdf-openapi's BUILT output and fails loudly if it is
-      # absent: the components document, and problems.json, from which it renders a page
-      # per RFC 9457 problem type. ci.yml's smoke build gets them from the build artifact;
+      # absent: the components document, and problems.json and problem-base.json, from which
+      # it renders a page per RFC 9457 problem type. ci.yml's smoke build gets them from the build artifact;
       # this workflow builds from a clean checkout, so it produces them here.
       - name: Build the OpenAPI components document and the problem-type table
         run: cd hdf-openapi && pnpm run build:components
@@ -56,9 +66,28 @@ jobs:
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/.vitepress/dist
+
+      # deploy-pages reads this run's artifact list once and never retries, and the
+      # list has reported a fresh artifact missing a second after its upload finalized.
+      - name: Wait for the uploaded artifact to be listable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          for _ in $(seq 30); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              --jq '.artifacts[].id' | grep -qx "$ARTIFACT_ID"; then
+              echo "artifact $ARTIFACT_ID is listable"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "artifact $ARTIFACT_ID was not listable within 60s" >&2
+          exit 1
 
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,6 +1,6 @@
 {
   "name": "@mitre/hdf-schema",
-  "version": "3.7.2",
+  "version": "3.9.0",
   "description": "JSON schemas and multi-language type definitions for Heimdall Data Format (HDF)",
   "publishConfig": {
     "access": "public"
@@ -50,6 +50,7 @@
       "import": "./dist/ts/hdf.js"
     }
   },
+  "sideEffects": false,
   "files": [
     "dist",
     "testhdf/index.js",
@@ -69,7 +70,8 @@
     "test:go": "cd testhdf/go && go test ./...",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc -p tsconfig.lib.json --noEmit",
+    "type-check:tests": "tsc -p tsconfig.test.json"
   },
   "repository": {
     "type": "git",

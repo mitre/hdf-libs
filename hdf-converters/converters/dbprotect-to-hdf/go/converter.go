@@ -248,8 +248,8 @@ func hasResultStatus(ds *Dataset) bool {
 // marshalFindingCode renders the finding's parsed row (column→value map) as the
 // indented JSON blob carried in requirement.code — DBProtect ships no literal
 // check source, so the row itself is the richest available representation.
-// HTML escaping is off and encoding/json emits map keys in sorted order, so the
-// bytes match the TypeScript twin's JSON.stringify over the same sorted object.
+// HTML escaping is off and encoding/json emits map keys in byte order; the
+// TypeScript twin builds the same bytes by hand.
 // Encoding a map[string]string cannot fail, so the error is deliberately ignored
 // (no uncoverable defensive branch).
 func marshalFindingCode(f finding) string {

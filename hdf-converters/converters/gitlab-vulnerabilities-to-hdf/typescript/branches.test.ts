@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { convertGitlabVulnerabilitiesToHdf, type Envelope, type Vulnerability } from './converter';
 import { parseJSON } from '@mitre/hdf-utilities';
@@ -106,7 +109,8 @@ describe('gitlab-vulnerabilities-to-hdf absent fields', () => {
       scanner: { name: 'Semgrep' },
       latestDetectedPipeline: { iid: '7', sha: 'abc', ref: 'main', createdAt: 'not-a-time' },
     });
-    expect(req.descriptions).toEqual([{ label: 'default', data: 'T' }, { label: 'fix', data: 'Patch it' }]);
+    expect(req.descriptions).toEqual([{ label: 'default', data: '' }, { label: 'fix', data: 'Patch it' }]);
+    expect(req.descriptions.map((d) => d.data)).not.toContain('T');
     expect(req.refs!.map((r) => r.url)).toEqual([
       'https://gitlab.example.com/g/p/-/security/vulnerabilities/1',
       'https://cwe.mitre.org/data/definitions/79.html',
@@ -118,6 +122,16 @@ describe('gitlab-vulnerabilities-to-hdf absent fields', () => {
     expect(req.tags.cve).toEqual(['CVE-2024-0001']);
     expect(req.tags['gitlab/scanner']).toEqual({ name: 'Semgrep', vendor: '', externalId: '' });
     expect(String(req.results[0]!.startTime)).toBe('2026-09-01T00:00:00Z');
+  });
+
+  it('keeps a present description as the default, unchanged, ahead of the fix', async () => {
+    const req = await convertOne({ description: 'D', solution: 'Patch it' });
+    expect(req.descriptions).toEqual([{ label: 'default', data: 'D' }, { label: 'fix', data: 'Patch it' }]);
+  });
+
+  it('gives a vulnerability with no description an empty default, never the title', async () => {
+    const req = await convertOne({});
+    expect(req.descriptions).toEqual([{ label: 'default', data: '' }]);
   });
 
   it('labels unknown report types verbatim and orders baselines by name', async () => {
@@ -306,4 +320,52 @@ describe('cvss', () => {
     const req = await convertOne({ cvss: [{ vector: 'CVSS:4.0/AV:N', version: 2, baseScore: 1 }] });
     expect(req.cvss![0]!.version).toBe('4.0');
   });
+});
+
+// Shared with go/branches_test.go and the nessus-to-hdf suites: computed scores
+// that land where the 2.0 and 3.x severity scales differ.
+interface ComputedSeverityCase {
+  version: string;
+  vector: string;
+  baseScore: number;
+  computedScore: number;
+  computedSeverity: string;
+  note: string;
+}
+
+const COMPUTED_SEVERITY_CASES = (
+  JSON.parse(
+    readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shared', 'cvss-computed-severity-cases.json'),
+      'utf-8',
+    ),
+  ) as { cases: ComputedSeverityCase[] }
+).cases;
+
+describe('cvss computed severity follows the entry version', () => {
+  it('reads a populated shared table', () => {
+    expect(COMPUTED_SEVERITY_CASES.length).toBeGreaterThan(0);
+  });
+
+  it.each(COMPUTED_SEVERITY_CASES)(
+    'CVSS $version computed $computedScore is $computedSeverity ($note)',
+    async (c) => {
+      const req = await convertOne({
+        identifiers: [{ externalType: 'cve', externalId: 'CVE-2024-99997' }],
+        cvss: [
+          {
+            vendor: 'NVD',
+            vector: c.vector,
+            version: c.version === '2.0' ? 2 : 3.1,
+            baseScore: c.baseScore,
+            overallScore: c.computedScore,
+          },
+        ],
+      });
+      expect(req.cvss).toHaveLength(1);
+      expect(req.cvss![0]!.version).toBe(c.version);
+      expect(req.cvss![0]!.computedScore).toBeCloseTo(c.computedScore, 9);
+      expect(req.cvss![0]!.computedSeverity).toBe(c.computedSeverity);
+    },
+  );
 });

@@ -12,11 +12,11 @@ Run this skill whenever the workspace is moving to a new version. The monorepo u
 - **Minor / major** (`3.2.0 → 3.3.0`, `3.x → 4.0`) — the full skill: schema `$id`s bump, the site archive gains a new version, version-claiming docs and the spec are swept, and (for minors that add fields) schema content is propagated into the spec.
 - **Patch** (`3.2.0 → 3.2.1`) — the schema did not change, so its `$id` URLs **stay** at the old version (publishing an identical bumped schema would be dishonest) and the doc/archive/spec phases (Phases 2–4) **do not apply**. A patch bumps only the workspace `package.json` files + `go.mod` requires and finalizes the CHANGELOG.
 
-**Phase 1 (swarm review), Phase 1.5 (pre-release bead reconciliation), and Phase 9 (release-time GitHub-issue reconciliation) run for *every* release, patch included.** Only the mechanical sweep and content phases are tier-gated.
+**Phase 1 (swarm review), Phase 1.5 (pre-release reconciliation of beads and GitHub issues), and Phase 9 (post-publish backstop and gate-CLI check) run for *every* release, patch included.** Only the mechanical sweep and content phases are tier-gated.
 
-**Bead vs. GitHub-issue closing policy (two different clocks):**
-- **Beads close when their fix is *merged* (delivered), not when the release ships** — reconciled in Phase 1.5 as a pre-release step so the board shows only work that still genuinely needs addressing *before* cutting the release.
-- **GitHub issues close when the release *ships*** — reconciled in Phase 9 after publish, so external watchers see "Resolved in vNEW." This is why we use `Refs #N` (never auto-closing `Closes #N`).
+**Closing policy (one clock): beads and GitHub issues close when the fix reaches `main`.**
+- **Beads close at the commit that delivers them.** Phase 1.5 catches the ones that were left open, so the board shows only work that still genuinely needs addressing *before* cutting the release.
+- **A reporter's GitHub issue closes once its fix lands on `main`.** Every push to `main` publishes a snapshot that consumers install from the `next` dist-tag (and the Go `next` branch), so the reporter can verify the fix without waiting for a tag. Prefer `Closes #N` in the PR description, so the merge closes the issue itself; a closing comment points the reporter at `@mitre/<package>@next`. Until 3.8.0, issues waited for the release tag and Phase 9 bulk-closed them; 3.8.0 was the last such batch.
 
 The current ("from") version is whatever the workspace `package.json` files agree on; mismatch between them means a prior release was incomplete and is itself a finding (treat as a separate cleanup before bumping).
 
@@ -133,13 +133,14 @@ return { confirmed: reviewed.flat().filter(Boolean).filter(f => f.confirmed) }
 
 ### Phase 1.5 — Pre-release bead reconciliation (close delivered beads)
 
-Beads close when their fix is **merged**, not when the release ships — do this as a pre-release step so the board reflects only work that still genuinely needs addressing *before* the release. (GitHub issues are the opposite clock — Phase 9, at publish.)
+Beads close when their fix is **merged**, not when the release ships — do this as a pre-release step so the board reflects only work that still genuinely needs addressing *before* the release. GitHub issues share that clock: an open issue whose fix is on `main` is closed here too (step 5a).
 
 1. `bd dolt pull`.
 2. Build the delivered set: `git log BASE..HEAD` (merged since the last tag) plus any fix commits this release's own prep just produced (Phase 1). Note the `#N` / `hdf-libs-xxxx` refs.
 3. Walk every **open / in_progress** bead and check it against the *actual delivered code on this branch* — not the card's status, and not its title. `in_progress` cards are the highest-suspicion for done-but-not-closed (a fix merged but the card was never moved). Verify the deliverable is really present (grep the code / read the diff) before closing — never close on a title match alone.
 4. Close each genuinely-delivered bead citing the delivering PR/commit: `bd close <id> -r "Delivered by #N (<commit>); shipping in vNEW."`.
 5. Leave genuinely-open work open. **Do not close** a bead just because it is adjacent to a shipped PR — a symptom fix does not close the deeper follow-up card (e.g. a converter bug fix does not close its test-strategy hardening card).
+   5a. **GitHub issues (public):** for each `#N` in the delivered set that is still open, confirm the fix is really on `main`, then present the list with a one-sentence closing comment per issue (what changed, the delivering PR, and that `@mitre/<package>@next` already carries it) and close them on the user's OK. One OK covers the batch; never post as the user without it.
 6. `bd dolt push`.
 
 Then present a one-line-per-card summary of what remains open, grouped by whether it is a **release-blocking bug** vs. **patchable / enhancement / future** — this is the "what's left before we can cut the release" view. Only genuine correctness regressions in *this release's* surface should block; pre-existing narrow bugs and hardening/enhancement cards are candidates for a fast-follow patch series, at the user's call.
@@ -150,8 +151,16 @@ The repo carries several **deliberate-suppression / "don't-bump" mechanisms**, e
 
 1. **`pnpm-workspace.yaml` `overrides`** (forced transitive versions for the security gate). Re-run `pnpm audit --prod --audit-level=moderate` and `pnpm audit --dev --audit-level=high`; for each pinned override confirm it's still the advisory's *current* patched floor (an escalated advisory turns the pin itself into the vulnerable floor). Bump stale pins, verifying the target version actually exists on the registry. Full procedure: `site/docs/contributing/developer-guide.md` → Dependency Audit Overrides.
 2. **`pnpm-workspace.yaml` `auditConfig.ignoreGhsas`** (suppressed advisories). For each GHSA, check whether a patched version now exists; if so, drop the suppression and take the fix instead.
-3. **`.github/dependabot.yml` `ignore` rules** (held bumps). For each rule, check whether its blocking condition still holds (e.g. a `typescript` major hold is gated on typescript-eslint adding support — `typescript-eslint#10940`). Lift the rule once the condition clears so the bump can flow.
-4. **Spot-check code-level suppressions** *(lighter touch — these track the code, so only sweep when the diff touched them)*: `//nolint` (Go) and `/* c8 ignore */` (TS) directives added since `BASE` — confirm each still describes a genuinely-unreachable or justified case, not a masked new gap.
+3. **`pnpm-workspace.yaml` `minimumReleaseAgeExclude`** (per-package opt-outs from the supply-chain cooldown). An entry exempts a bare package name, an `@org/*` pattern, or one exact `pkg@x.y.z`, and is meant to come out once it has served its purpose; several entries say exactly that in their own comments, and nothing outside this phase checks. It cannot be done by eye. For an exact-version entry, read that version's publish date off the registry (`npm view <pkg> time.<version>`) and compare its age against `minimumReleaseAge` (10080 minutes, 7 days): at or past the window it exempts nothing and comes out. A bare name or a glob names no version and so never ages out on its own — date the version the lockfile actually holds, and if that is outside the window the entry is doing nothing today and the question is whether the standing exemption is still wanted at all, which is a judgement rather than a date. Removing one re-applies the cooldown, which can only *shrink* the candidate set — versions younger than the window become ineligible, so a removal can never make pnpm prefer a newer version. The check is therefore that no **locked** version of the affected package is itself younger than the window (one that is would become ineligible), plus `pnpm security`. Do not reach for an install to prove it: the cooldown keys are not recorded in `pnpm-lock.yaml`, so pnpm's up-to-date check short-circuits and `pnpm install`, `--lockfile-only` and `--resolution-only` all report "Already up to date" without resolving anything, whatever the removal did — a newer release of that package published *inside* the window would otherwise move the resolution.
+4. **`.github/renovate.json` held `packageRules`** (held bumps). For each rule with `"enabled": false`, check whether its blocking condition still holds (e.g. a `typescript` major hold is gated on typescript-eslint adding support — `typescript-eslint#10940`). Lift the rule once the condition clears so the bump can flow.
+5. **Spot-check code-level suppressions** *(lighter touch — these track the code, so only sweep when the diff touched them)*: `//nolint` (Go) and `/* c8 ignore */` (TS) directives added since `BASE` — confirm each still describes a genuinely-unreachable or justified case, not a masked new gap.
+6. **HDF thresholds and amendments** (`.github/hdf-thresholds/*.yaml`, `.github/hdf-amendments/*.json`) — the CI gates themselves, reviewed for accuracy against the latest green run of the release branch. Download that run's `hdf-normalized-scans` and `hdf-normalized-tests` artifacts (`gh run download <id> -n <name> -D <dir>`) and check:
+   - **Every amendment still matches a live finding.** `hdf amend apply` in `ci.yml` runs without `--require-match`, so an amendment whose finding has gone (a dependency bump cleared the CVE, the flagged code was rewritten) matches nothing and fails nothing — it stays on as an adjudication of nothing until someone looks. Delete those. For each survivor, re-check the premise in its `reason` (`pnpm why <pkg> -r --prod` for a dev-only claim, the named call sites for a false-positive claim) and that its `type` says what the reason argues.
+   - **Every count budget is still exact.** The skip budgets (`tests-<os>.yaml`, the semgrep `notReviewed` bound) are measured numbers with a run id in the file; re-measure from the artifact, tighten a budget that has slack, and record the new run id. A budget raised to get a red run green is only acceptable after the new skips are explained one by one (see the Windows comment for the form).
+   - **Every rule still means what the README says.** The disposition `not:` list is the set of override types that count as acceptance; check it against the override semantics in the spec, not against the full vocabulary (a type that cannot change status, such as `riskAdjustment`, is not an acceptance).
+   - **Expiry dates.** List them; every `expiresAt` lapsing before the next likely release turns CI red on that date, by design. Do **not** re-date an amendment to dodge that: a lapse is the forced re-review, and the re-review is what re-dates it. Note the cliff for the user instead.
+   - **Reasons are a sentence or two, about why the amendment is appropriate.** "The affected code is reachable only under `vitepress dev`, which is not published" is a complete reason. Where the finding was, which lines matched, what the advisory says: that is the finding, and the scan already records it. The existing paragraphs are not to be rewritten, but new ones are not to copy them.
+   Threshold and amendment edits are CI-gate changes: validate locally first (`hdf validate threshold <docs> -T <file>` over the artifact documents, `hdf amend apply` with the edited file) and land them as their own commits, like the retirements below.
 
 Retirements are their own small commits/PRs (they change behavior — a dropped override or lifted ignore can surface a real advisory or bump), not folded into the version-bump commit. Anything that can't be retired yet: leave it, and note the still-blocking condition so the next release re-checks it.
 
@@ -213,7 +222,7 @@ These edits are uniform across the workspace and safe to script. Use a small Pyt
 
 Use `git status` after the script run to spot-check no `node_modules`, `dist/`, or `.git/` paths got touched.
 
-**Deliberately NOT swept:** `HDF_CLI_VERSION` / `HDF_CLI_SHA256` in `.github/workflows/ci.yml` (the CI scan gate's pinned released CLI). Bumping it to `NEW` here would point CI at a release whose assets don't exist yet — the download 404s and CI breaks on the release PR itself. It lags by design and is bumped post-publish in Phase 9.
+**Deliberately NOT swept:** the CI gates' CLI carries no version to sweep. The `gate-cli` job resolves the newest `snapshots/v*` tag for itself and builds that commit, so a PR cannot change the CLI that judges it and nothing here has to name the commit the release ships. Once the release lands on `main` and the snapshot workflow publishes it, the gates pick it up on the next run with no edit.
 
 ### Phase 2.5 — Site archive: stage the new version's raw schema files *(minor/major only)*
 
@@ -236,6 +245,8 @@ git add 'site/public/schemas/*/v$NEW/'
 # Versions whose archive changed since the last release tag; each one must be this release's.
 git diff --name-only "$(git describe --tags --abbrev=0)"..HEAD -- 'site/public/*/*/v*/index.json'
 ```
+
+It has happened: between 3.7.2 and 3.8.0, two merged PRs ran `pnpm generate` while the `$id` still read v3.7.0 (the 3.7.x patches kept it), so the released v3.7.0 archive picked up a description edit and new examples. Restore any such file to the last stable tag's bytes before the bump commit, `git checkout vOLD -- 'site/public/schemas/*/vOLD_ID/index.json'`, where `vOLD_ID` is the `$id` version the last release carried.
 
 The generator cannot enforce this: it has no way to know which versions are released, and refusing every overwrite blocks iterating on an unreleased one. What it does enforce is that two different contracts cannot share a version — `hdf-openapi/test/baseline/contract.json` records the reference API's digest and fails when it moves under an unchanged `API_VERSION`. Re-recording with `pnpm run contract:update` is correct while that version is unreleased and wrong once it has shipped, which is what this step checks.
 
@@ -303,6 +314,8 @@ pnpm security           # pnpm audit + govulncheck + gosec
 
 If any step fails, fix before proposing the commit. A common failure: forgetting one `go.mod` require line — `go build ./...` per-module will surface it.
 
+Also run `bash scripts/check-go-mod-tidy.sh`, which `pnpm check` does not include but CI's Check Go job does. `go mod tidy` ignores `go.work`, so a module that reaches a sibling only transitively (hdf-generators reached hdf-validators through hdf-fixtures' tests) and carries no `replace` for it resolves that sibling from the module proxy at the bumped version, which does not exist until the tag is pushed. At the old version the proxy answered, so the gap was invisible until the bump; the fix is the missing `replace` plus `go mod tidy` in that module.
+
 ### Phase 7 — Stage and propose the commit
 
 0. **Branch first.** If the current branch is `main`, create `release/vNEW-prep` before staging anything: a release commit on the default branch has had to be moved to a branch after the fact, and the `main` ruleset now requires the gate checks on a pull request anyway.
@@ -313,16 +326,24 @@ If any step fails, fix before proposing the commit. A common failure: forgetting
    - **Subject:** `chore(release): bump workspace from OLD to NEW`
    - **Body:** Two or three sentences. State the unified-lockstep model. Call out anything special (new fields documented in spec, removed enum, behavior change). Do *not* enumerate files — `git diff` shows them.
 5. Wait for explicit user approval before committing. The pre-commit hook will run `pnpm check`; if you ran Phase 6 first, this is a no-op.
-6. **Only the root tag is pushed by hand, and only onto a prepare commit.** The workflow runs on a pushed `vNEW` or `vNEW-rc.N` root tag and creates the per-module tags itself (`hdf-cli/vNEW`, `hdf-converters/vNEW`, etc.) in lockstep on the same commit; never push those by hand. The root tag must sit on the squash commit of that version's prepare PR (Phase 7.5 step 0), checked by subject before tagging — on any other commit the modules publish with requires no tag provides.
-7. **npm dist-tags are workflow-owned — and `@mitre/hdf-converters` must NEVER reach `latest`.** That npm name is shared with heimdall2, whose v2 line owns `latest`; this repo's stables publish it under `next` only (there is no per-major `v3` tag — the Publish step sets exactly `--tag next` for a stable and `--tag rc` for an rc) — all handled by `release.yml` (see the comment block in its Publish step). Never run a manual `pnpm publish`/`npm publish` for hdf-converters and never `npm dist-tag add … latest` on it. The other packages (11 at the time of writing) keep the default `latest` behavior for a stable and get `next` for an rc — do not "harmonize" them onto `next`.
+6. **Only the root tag is pushed by hand, and only onto a prepare commit.** The workflow runs on a pushed `vNEW` or `vNEW-rc.N` root tag and creates the per-module tags itself (`hdf-cli/vNEW`, `hdf-converters/vNEW`, etc.) in lockstep on the same commit; never push those by hand. The root tag must sit on the squash commit of that version's prepare PR (Phase 7.5 step 0), checked by subject before tagging — on any other commit the modules publish with requires no tag provides. Push it only after that commit's `main` CI run has completed green: `release-evidence` takes the evidence package from that run and fails closed while it is still running, and a tag pushed straight after the merge (3.8.0-rc.1) lands in exactly that window. Recovery is `gh run rerun <id> --failed` once CI is green; the tag itself is fine.
+7. **npm dist-tags are workflow-owned.** Formal stable releases publish `@mitre/hdf-converters` under `stable`; its `latest` remains owned by heimdall2's v2 line. Other packages keep `latest` for a stable release. Formal RCs publish under `rc`. `next` belongs to the automatic main-snapshot workflow and must not be moved by a formal release. Never run a manual publish for hdf-converters or move its `latest` to v3. See `site/docs/contributing/main-snapshots.md` for the channel migration and snapshot policy. The formal workflow retains its inline Bash publisher, including dependency order, pnpm packing, provenance and immutable-content retry verification; the preparation, review, signing and approval phases of this skill remain required for formal releases.
 
 ### Phase 7.5 — Prerelease (RC) publish dry-run *(only when the publishing pipeline changed)*
 
 **Gate condition — run this phase ONLY if the publishing pipeline itself changed since the last release.** Check:
 
 ```bash
-git diff --name-only "$BASE..HEAD" -- .github/workflows/release.yml .github/workflows/*publish* .goreleaser.yaml .goreleaser.yml
+git diff --name-only "$BASE..HEAD" -- \
+  .github/workflows/release.yml \
+  hdf-cli/.goreleaser.yml \
+  .github/actions/setup-npm/action.yml \
+  scripts/list-npm-packages.sh \
+  scripts/set-go-module-versions.sh \
+  scripts/check-release-version.sh
 ```
+
+Every path is one `release.yml` runs on a tag: goreleaser runs with `workdir: hdf-cli`, `setup-npm` installs the pinned npm client the publish job runs for `npm version` (pnpm publishes natively), `list-npm-packages.sh` decides which packages publish, and the two scripts gate the tag against the `go.mod` requires and the built CLI version. The pnpm version also matters for OIDC publishing (`release.yml` says so); it comes from root `package.json` `packageManager` through `mise.lock`, so also run the dry-run when that pin moved: `git diff "$BASE..HEAD" -- package.json | grep -c packageManager` non-zero. Two neighbors stay out, because an RC tag would not exercise them: `snapshot.yml` publishes on every push to `main`, so `main` already runs it, and `deploy-schemas.yml` is skipped for `-rc` tags.
 
 Non-empty (or any change to how packages are published — OIDC, dist-tag logic, goreleaser config, SBOM/signing/provenance steps) → run the dry-run. Empty → **skip** to Phase 8; the pipeline is unchanged, so a stable publish carries no new pipeline risk. (This is deliberately conditional: an RC round-trip is cheap insurance against a *broken pipeline*, not something every release needs. When in doubt, run it.)
 
@@ -341,7 +362,11 @@ Non-empty (or any change to how packages are published — OIDC, dist-tag logic,
    # Check the subject before tagging; 3.7.2-rc.1 was tagged on the commit
    # BEFORE its prepare commit and published modules nobody could build:
    git fetch origin && git log -1 --format='%h %s' origin/main   # must read "chore(release): prepare vNEW-rc.1"
-   git tag vNEW-rc.1 origin/main && git push origin vNEW-rc.1
+   # Wait for main's CI on that commit to finish green. release-evidence fetches the
+   # evidence package from that run and fails closed when it is still in progress;
+   # 3.8.0-rc.1 was tagged three minutes after the merge and died there.
+   gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse origin/main)" --json status,conclusion
+   git tag -s vNEW-rc.1 origin/main -m vNEW-rc.1 && git push origin vNEW-rc.1
    ```
 
    Without it the tag publishes Go modules that resolve for nobody: Go reads each module's `go.mod` from the tagged commit and ignores its `replace` directives, so requires naming the stable `vNEW` point at a version no tag provides. `go get` still succeeds and only `go build` fails, which is why rc.1 through rc.4 of 3.6.0 all shipped broken. This mirrors etcd's `release_mod.sh` and opentelemetry-go's `multimod prerelease`; both commit the rewrite before tagging.
@@ -357,7 +382,7 @@ Non-empty (or any change to how packages are published — OIDC, dist-tag logic,
 3. Verify the publish landed correctly — the same checks as Phase 8, but against the RC:
    - all per-module tags appear at `vNEW-rc.1` in lockstep;
    - **npm dist-tags:** `@mitre/hdf-converters` got `rc` and **`latest` is UNTOUCHED** (still the 2.x heimdall2 line) — `npm view @mitre/hdf-converters dist-tags`. An RC that moves `latest` is an incident (restore per Phase 8).
-   - the other 11 packages published under a prerelease tag (`rc`/`next`), **not** `latest`;
+   - the other packages published under `rc`, **not** `latest` or `next`;
    - the supply-chain artifacts are actually attached to the GitHub prerelease: syft SBOM, cosign signature, SLSA build provenance (whichever the pipeline change added);
    - **the Go modules actually build for a consumer** — this is the check that catches a bad prepare-release commit, and the one whose absence let four prereleases ship unbuildable. Do it outside the repo so no `replace` or workspace can mask it:
 
@@ -381,25 +406,26 @@ Once the release PR is merged to `main`, the user runs the release workflow. Con
 - All per-module Git tags appear at the same version
 - Generated `site/` schema reference is at the new version (it's regenerated from the schemas, so it should auto-track) — minor/major only
 - `pkg.go.dev` resolves the new versions for `github.com/mitre/hdf-libs/<module>/v3@vNEW`
-- `npm view @mitre/hdf-converters dist-tags` shows `latest` still on the 2.x line (heimdall2 owns it) and `next` on vNEW (stable) or `rc` on the rc; there is no per-major tag. If `latest` moved to 3.x, treat it as an incident: the user restores it (`npm dist-tag add @mitre/hdf-converters@<newest 2.x> latest`) and we find what published it.
+- `npm view @mitre/hdf-converters dist-tags` shows `latest` still on the 2.x line (heimdall2 owns it) and `stable` on vNEW (stable) or `rc` on the RC; `next` stays on the latest published main snapshot; there is no per-major tag. If `latest` moved to 3.x, treat it as an incident: the user restores it (`npm dist-tag add @mitre/hdf-converters@<newest 2.x> latest`) and we find what published it.
 
 If anything lags, surface it; don't paper over.
 
-### Phase 9 — Reconcile GitHub issues (after the release is published)
+### Phase 9 — Post-publish backstop (after the release is published)
 
-Beads were already closed at merge time (Phase 1.5); this phase is the **public** half — GitHub issues close when the release *ships*, so external watchers see "Resolved in vNEW." After the release workflow publishes `vNEW`:
+Beads and GitHub issues were closed when their fixes reached `main` (Phase 1.5 and the merges before it); nothing bulk-closes here. After the release workflow publishes `vNEW`:
 
-1. Build the delivered set: cross-reference this release's CHANGELOG entry (its `#N` and `hdf-libs-xxxx` references) plus `git log BASE..HEAD` for `Refs #N` / bead IDs.
-2. **GitHub issues (public — do NOT close or comment as the user without explicit OK):** produce the list of issues fixed and now released, with a suggested resolution comment each (e.g. "Resolved in vNEW"). Present it for the user to action, or close only with explicit per-instance approval. We use `Refs #N` (never auto-closing `Closes #N`) precisely so closing happens here, at release time.
+1. Build the delivered set: cross-reference this release's CHANGELOG entry (its `#N` and `hdf-libs-xxxx` references) plus `git log BASE..HEAD` for `Closes #N` / `Refs #N` / bead IDs.
+2. **GitHub issues backstop:** every issue in that set should already be closed. One still open means a fix merged without closing it: confirm the fix is on `main`, then close it with the user's OK, citing the PR and `vNEW`. Never post as the user without that OK.
 3. **Beads backstop:** `bd dolt pull`; catch any straggler bead that was delivered but missed in Phase 1.5 and close it citing `vNEW`; `bd dolt push`. In the normal flow Phase 1.5 already handled these — this is only a safety net.
-4. Surface any mismatch (a bead with no issue, an issue with no shipped fix, a `Refs #N` whose issue is already closed) rather than papering over it.
-5. **Bump the CI scan gate's CLI pin** (couldn't happen in the release commit — the assets only exist now): in `.github/workflows/ci.yml` env, set `HDF_CLI_VERSION` to `NEW` and `HDF_CLI_SHA256` to the `linux_amd64` line of the release's published `checksums.txt` (`gh release download vNEW -p checksums.txt`). Propose it as its own follow-up commit; the next CI run proves the new pin end-to-end (the gate downloads, checksum-verifies, and gates with it). If a parked branch/card was waiting on gate-relevant CLI behavior shipping in this release (check `bd list --label breaking-change`), this bump is what unblocks it.
+4. Surface any mismatch (a bead with no issue, an issue with no shipped fix, a `#N` whose issue was closed before its fix merged) rather than papering over it.
+5. **Confirm the gates' CLI picked up the release**, which needs no commit: `gate-cli` resolves the newest `snapshots/v*` tag itself. After publish, check that the snapshot workflow produced a snapshot whose prepared commit descends from the released commit, and that a later CI run's `Resolve the snapshot to build` step names it. If the publisher did not run, `gate-cli` refuses once `main` runs past the newest snapshot by more than `GATE_CLI_MAX_MAIN_LAG`, so a stalled channel surfaces as a failing gate rather than a stale CLI. If a parked branch or card was waiting on gate-relevant CLI behavior shipping in this release (check `bd list --label breaking-change`), that snapshot publishing is what unblocks it.
 
 ## Quick checklist (paste into the response after Phase 0)
 
 - [ ] Phase 1 swarm review run (incl. docs/README-accuracy dimension); critical/high findings resolved or waived; deferrals filed as beads
 - [ ] Phase 1.5 pre-release bead reconciliation: every delivered open/in_progress bead verified against the code and closed citing its PR; remaining-open cards triaged as blocking-bug vs. patchable
-- [ ] Phase 1.6 suppression review: pnpm overrides re-validated against current advisory floors; `ignoreGhsas` checked for now-available fixes; dependabot `ignore` rules checked against their still-blocking conditions; retirements filed as their own commits
+- [ ] Phase 1.6 suppression review: pnpm overrides re-validated against current advisory floors; `ignoreGhsas` checked for now-available fixes; every `minimumReleaseAgeExclude` entry's version dated against the cooldown window and the aged-out ones dropped; `.github/renovate.json` held `packageRules` checked against their still-blocking conditions; retirements filed as their own commits
+- [ ] Phase 1.6 gate review: every `.github/hdf-amendments/` entry matches a live finding in the latest green run and its reason still holds; every `.github/hdf-thresholds/` budget re-measured and exact; `not:` lists checked against override semantics; upcoming `expiresAt` cliffs reported, not re-dated
 - [ ] *(minor/major)* Phase 1.7 vendored external-schema freshness: `HDF_PROVENANCE_NETWORK=1 go test ./shared/... -run SchemaLoadProvenanceSourcesStillResolve` passes (it re-fetches every recorded source and SHA-256-compares); drift refreshed + revalidated, or confirmed no-op
 - [ ] Every workspace `package.json` at NEW (13 at the time of writing — discover with `grep -l '"version": "OLD"' hdf-*/package.json`, never a fixed list; `hdf-fixtures` was missed by the old count of 10)
 - [ ] `hdf-engine/go/engine.go` `Version()`, `hdf-engine/src/version.ts` `engineVersion`, and the regenerated MCP tool-response golden at NEW — and the regenerated paged-envelope golden, synced into `hdf-openapi/src/`
@@ -416,9 +442,10 @@ Beads were already closed at merge time (Phase 1.5); this phase is the **public*
 - [ ] The new entry opens with a `### Highlights` prose summary: one paragraph per consumer-visible theme, each linked to its detail, behaviour changes named, nothing internal in it — and the user edited the draft before it went in
 - [ ] `pnpm check` (build + lint + test + security) all green
 - [ ] `git status` shows no `go.work.sum`, `node_modules/`, `dist/`, or unrelated files staged
-- [ ] Each root tag (`vNEW-rc.N`, then `vNEW`) was pushed onto its own prepare commit, subject checked first; no per-module tag pushed by hand
+- [ ] Each root tag (`vNEW-rc.N`, then `vNEW`) was pushed onto its own prepare commit, subject checked first and that commit's `main` CI already green; no per-module tag pushed by hand
+- [ ] Each root tag is a signed tag object (`git tag -s`, never `-a` alone or a lightweight tag) made with a key GitHub verifies for a maintainer: the workflow's `verify-tag-signature` job fails the whole release — nothing publishes — when GitHub reports `verification.verified` false (reason `unsigned`, `unknown_key`, `bad_email`, `expired_key`, …) or the ref is not a tag object. On that failure: delete the tag, re-create it signed on the same commit, push it again. Never bypass the job or the ruleset.
 - [ ] *(when cutting any prerelease tag)* Phase 7.5 step 0 prepare-release commit: `scripts/set-go-module-versions.sh vNEW-rc.N` run and committed BEFORE the tag, and a consumer `go build` against the published prerelease passes outside the repo
 - [ ] *(only if `.github/workflows/release.yml` / publishing config changed since BASE)* Phase 7.5 RC dry-run: `vNEW-rc.1` pushed, workflow ran green, dist-tags correct (`rc`; `latest` untouched on 2.x), SBOM/cosign/provenance artifacts present — stable cut only after a clean RC
 - [ ] Phase 8: `@mitre/hdf-converters` dist-tags verified post-publish — `latest` still on 2.x, `next` (or `rc`) at NEW, no per-major tag expected; no manual publishes or dist-tag moves to `latest`
-- [ ] Phase 9: GitHub issue closures prepared for the user (not posted as the user without OK); beads backstop checked for stragglers
-- [ ] Phase 9: CI scan-gate CLI pin bumped post-publish (`HDF_CLI_VERSION`/`HDF_CLI_SHA256` in ci.yml, sha from the release's checksums.txt) as its own commit; parked breaking-change cards waiting on the new CLI unblocked
+- [ ] Phase 1.5 / Phase 9: every GitHub issue the delivered set references is closed, at merge or as a backstop with the user's OK; beads backstop checked for stragglers
+- [ ] Phase 9: the gates' CLI confirmed to have picked up the release — a snapshot published from the released commit, named by a later run's resolve step; parked breaking-change cards waiting on the new CLI unblocked

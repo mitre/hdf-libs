@@ -5,12 +5,15 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
 	fixtures "github.com/mitre/hdf-libs/hdf-fixtures/v3"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -170,7 +173,7 @@ func v1WithResultTimes(version string, startTimes ...string) *LegacyHDFResults {
 		Platform: LegacyPlatform{Name: "test-system"},
 		Profiles: []LegacyProfile{{
 			Name:     "p",
-			Controls: []LegacyControl{{ID: "c-1", Impact: 0.5, Results: results}},
+			Controls: []LegacyControl{{ID: "c-1", Impact: hdfutil.Ptr(0.5), Results: results}},
 		}},
 		Statistics: LegacyStatistics{},
 	}
@@ -216,7 +219,7 @@ func TestConvertV1ToV2_NoTimestampWhenSourceHasNoTimes(t *testing.T) {
 	v1 := &LegacyHDFResults{
 		Version:    "5.22.3",
 		Platform:   LegacyPlatform{Name: "test-system"},
-		Profiles:   []LegacyProfile{{Name: "p", Controls: []LegacyControl{{ID: "c-1", Impact: 0}}}},
+		Profiles:   []LegacyProfile{{Name: "p", Controls: []LegacyControl{{ID: "c-1", Impact: hdfutil.Ptr(0.0)}}}},
 		Statistics: LegacyStatistics{},
 	}
 
@@ -233,8 +236,8 @@ func TestConvertV1ToV2_IgnoresTimelessResults(t *testing.T) {
 		Profiles: []LegacyProfile{{
 			Name: "p",
 			Controls: []LegacyControl{
-				{ID: "c-1", Impact: 0.5, Results: []LegacyResult{{Status: "passed"}}},
-				{ID: "c-2", Impact: 0.5, Results: []LegacyResult{{Status: "passed", StartTime: &timed}}},
+				{ID: "c-1", Impact: hdfutil.Ptr(0.5), Results: []LegacyResult{{Status: "passed"}}},
+				{ID: "c-2", Impact: hdfutil.Ptr(0.5), Results: []LegacyResult{{Status: "passed", StartTime: &timed}}},
 			},
 		}},
 		Statistics: LegacyStatistics{},
@@ -604,8 +607,10 @@ func TestConvertDependency_AllFields(t *testing.T) {
 	assert.Equal(t, url, *v2.URL)
 	require.NotNil(t, v2.Path)
 	assert.Equal(t, path, *v2.Path)
+	// The scp-style remote this fixture carries is not a valid uri-reference, so
+	// it is rewritten to the ssh:// form the schema and both validators accept.
 	require.NotNil(t, v2.Git)
-	assert.Equal(t, git, *v2.Git)
+	assert.Equal(t, "ssh://git@github.com/example/repo.git", *v2.Git)
 	require.NotNil(t, v2.Branch)
 	assert.Equal(t, branch, *v2.Branch)
 	require.NotNil(t, v2.Supermarket)
@@ -659,7 +664,7 @@ func TestConvertProfile_AllOptionalFields(t *testing.T) {
 			{ID: "group-1", Title: &groupTitle, Controls: []string{"ctrl-1"}},
 		},
 		Controls: []LegacyControl{
-			{ID: "ctrl-1", Impact: 0.5},
+			{ID: "ctrl-1", Impact: hdfutil.Ptr(0.5)},
 		},
 		SHA256:        &sha256,
 		Depends:       []LegacyDependency{{Name: &maintainer}},
@@ -770,7 +775,7 @@ func TestConvertV1ToV2_PassthroughNoOverlays(t *testing.T) {
 			Name: "simple-profile",
 			Controls: []LegacyControl{{
 				ID:      "V-1",
-				Impact:  0.5,
+				Impact:  hdfutil.Ptr(0.5),
 				Results: []LegacyResult{{Status: "passed"}},
 			}},
 		}},
@@ -793,8 +798,8 @@ func TestConvertV1ToV2_ImpactZeroNotApplicable(t *testing.T) {
 			Profiles: []LegacyProfile{{
 				Name: "test",
 				Controls: []LegacyControl{
-					{ID: "V-1", Impact: 0, Results: []LegacyResult{{Status: "skipped"}}},
-					{ID: "V-2", Impact: 0.7, Results: []LegacyResult{{Status: "passed"}}},
+					{ID: "V-1", Impact: hdfutil.Ptr(0.0), Results: []LegacyResult{{Status: "skipped"}}},
+					{ID: "V-2", Impact: hdfutil.Ptr(0.7), Results: []LegacyResult{{Status: "passed"}}},
 				},
 			}},
 		}
@@ -807,10 +812,11 @@ func TestConvertV1ToV2_ImpactZeroNotApplicable(t *testing.T) {
 		assert.Equal(t, hdf.Passed, *reqs[1].EffectiveStatus) // derived from results
 	})
 
-	t.Run("control-level status does not bypass the impact-0 rule", func(t *testing.T) {
+	t.Run("a passing result at impact 0 reports passed, not notApplicable", func(t *testing.T) {
 		// Write-path guarantee: the emitted effectiveStatus equals the ladder's
-		// answer — a non-errored impact-0 control is notApplicable regardless
-		// of the v1 control-level claim.
+		// answer. A passing result outranks the synthesized notApplicable in
+		// worst-wins, so the scope translation cannot bury evidence that the
+		// check ran.
 		passed := "passed"
 		v1 := &LegacyHDFResults{
 			Version:  "1.0.0",
@@ -818,13 +824,13 @@ func TestConvertV1ToV2_ImpactZeroNotApplicable(t *testing.T) {
 			Profiles: []LegacyProfile{{
 				Name: "test",
 				Controls: []LegacyControl{
-					{ID: "V-1", Impact: 0, Status: &passed, Results: []LegacyResult{{Status: "passed"}}},
+					{ID: "V-1", Impact: hdfutil.Ptr(0.0), Status: &passed, Results: []LegacyResult{{Status: "passed"}}},
 				},
 			}},
 		}
 		v2 := ConvertLegacyHDF(v1, "1.0.0")
 		require.NotNil(t, v2.Baselines[0].Requirements[0].EffectiveStatus)
-		assert.Equal(t, hdf.NotApplicable, *v2.Baselines[0].Requirements[0].EffectiveStatus)
+		assert.Equal(t, hdf.Passed, *v2.Baselines[0].Requirements[0].EffectiveStatus)
 	})
 
 	t.Run("classifies 27 impact-0 controls as notApplicable in Three_Layer fixture", func(t *testing.T) {
@@ -856,7 +862,7 @@ func TestConvertV1ToV2_AlwaysComputeEffectiveStatus(t *testing.T) {
 			Platform: LegacyPlatform{Name: "test"},
 			Profiles: []LegacyProfile{{
 				Name:     "test",
-				Controls: []LegacyControl{{ID: "V-1", Impact: 0.7, Results: []LegacyResult{{Status: "passed"}}}},
+				Controls: []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(0.7), Results: []LegacyResult{{Status: "passed"}}}},
 			}},
 		}
 		v2 := ConvertLegacyHDF(v1, "1.0.0")
@@ -870,7 +876,7 @@ func TestConvertV1ToV2_AlwaysComputeEffectiveStatus(t *testing.T) {
 			Platform: LegacyPlatform{Name: "test"},
 			Profiles: []LegacyProfile{{
 				Name:     "test",
-				Controls: []LegacyControl{{ID: "V-1", Impact: 0.7, Results: []LegacyResult{{Status: "passed"}, {Status: "failed"}}}},
+				Controls: []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(0.7), Results: []LegacyResult{{Status: "passed"}, {Status: "failed"}}}},
 			}},
 		}
 		v2 := ConvertLegacyHDF(v1, "1.0.0")
@@ -884,7 +890,7 @@ func TestConvertV1ToV2_AlwaysComputeEffectiveStatus(t *testing.T) {
 			Platform: LegacyPlatform{Name: "test"},
 			Profiles: []LegacyProfile{{
 				Name:     "test",
-				Controls: []LegacyControl{{ID: "V-1", Impact: 0.7, Results: []LegacyResult{{Status: "skipped"}, {Status: "passed"}}}},
+				Controls: []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(0.7), Results: []LegacyResult{{Status: "skipped"}, {Status: "passed"}}}},
 			}},
 		}
 		v2 := ConvertLegacyHDF(v1, "1.0.0")
@@ -898,7 +904,7 @@ func TestConvertV1ToV2_AlwaysComputeEffectiveStatus(t *testing.T) {
 			Platform: LegacyPlatform{Name: "test"},
 			Profiles: []LegacyProfile{{
 				Name:     "test",
-				Controls: []LegacyControl{{ID: "V-1", Impact: 0.5, Results: []LegacyResult{{Status: "skipped"}}}},
+				Controls: []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(0.5), Results: []LegacyResult{{Status: "skipped"}}}},
 			}},
 		}
 		v2 := ConvertLegacyHDF(v1, "1.0.0")
@@ -912,7 +918,7 @@ func TestConvertV1ToV2_AlwaysComputeEffectiveStatus(t *testing.T) {
 			Platform: LegacyPlatform{Name: "test"},
 			Profiles: []LegacyProfile{{
 				Name:     "test",
-				Controls: []LegacyControl{{ID: "V-1", Impact: 0.5, Results: []LegacyResult{}}},
+				Controls: []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(0.5), Results: []LegacyResult{}}},
 			}},
 		}
 		v2 := ConvertLegacyHDF(v1, "1.0.0")
@@ -966,7 +972,7 @@ func TestSeverityFromTagsSeverity(t *testing.T) {
 				Name: "test",
 				Controls: []LegacyControl{{
 					ID:      "V-1",
-					Impact:  0,
+					Impact:  hdfutil.Ptr(0.0),
 					Tags:    map[string]interface{}{"severity": "medium", "nist": []string{"AC-1"}},
 					Results: []LegacyResult{{Status: "skipped"}},
 				}},
@@ -988,7 +994,7 @@ func TestSeverityFromTagsSeverity(t *testing.T) {
 				Name: "test",
 				Controls: []LegacyControl{{
 					ID:      "V-1",
-					Impact:  0.7,
+					Impact:  hdfutil.Ptr(0.7),
 					Tags:    map[string]interface{}{"severity": "high"},
 					Results: []LegacyResult{{Status: "passed"}},
 				}},
@@ -1007,7 +1013,7 @@ func TestSeverityFromTagsSeverity(t *testing.T) {
 				Name: "test",
 				Controls: []LegacyControl{{
 					ID:      "V-1",
-					Impact:  0.7,
+					Impact:  hdfutil.Ptr(0.7),
 					Results: []LegacyResult{{Status: "passed"}},
 				}},
 			}},
@@ -1033,7 +1039,7 @@ func TestSeverityFromTagsSeverity(t *testing.T) {
 				Platform: LegacyPlatform{Name: "test"},
 				Profiles: []LegacyProfile{{
 					Name:     "test",
-					Controls: []LegacyControl{{ID: "V-1", Impact: tc.impact, Results: []LegacyResult{}}},
+					Controls: []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(tc.impact), Results: []LegacyResult{}}},
 				}},
 			}
 			v2 := ConvertLegacyHDF(v1, "1.0.0")
@@ -1050,7 +1056,7 @@ func TestSeverityFromTagsSeverity(t *testing.T) {
 				Name: "test",
 				Controls: []LegacyControl{{
 					ID:      "V-1",
-					Impact:  0.7,
+					Impact:  hdfutil.Ptr(0.7),
 					Tags:    map[string]interface{}{"severity": "bogus"},
 					Results: []LegacyResult{{Status: "passed"}},
 				}},
@@ -1135,7 +1141,7 @@ func TestConvertV1ToV2_ControlType(t *testing.T) {
 
 func TestConvertControl_RefsMapped(t *testing.T) {
 	t.Run("string-valued ref maps to Reference.Ref.String", func(t *testing.T) {
-		v1 := LegacyControl{ID: "V-1", Impact: 0.5, Refs: []interface{}{
+		v1 := LegacyControl{ID: "V-1", Impact: hdfutil.Ptr(0.5), Refs: []interface{}{
 			map[string]interface{}{"ref": "DPMS Target Red Hat Enterprise Linux 9"},
 		}}
 		v2 := convertControl(v1)
@@ -1146,7 +1152,7 @@ func TestConvertControl_RefsMapped(t *testing.T) {
 	})
 
 	t.Run("bare string element maps to Reference.Ref.String", func(t *testing.T) {
-		v1 := LegacyControl{ID: "V-1", Impact: 0.5, Refs: []interface{}{"NIST SP 800-53"}}
+		v1 := LegacyControl{ID: "V-1", Impact: hdfutil.Ptr(0.5), Refs: []interface{}{"NIST SP 800-53"}}
 		v2 := convertControl(v1)
 		require.Len(t, v2.Refs, 1)
 		require.NotNil(t, v2.Refs[0].Ref.String)
@@ -1154,7 +1160,7 @@ func TestConvertControl_RefsMapped(t *testing.T) {
 	})
 
 	t.Run("url and uri are preserved", func(t *testing.T) {
-		v1 := LegacyControl{ID: "V-1", Impact: 0.5, Refs: []interface{}{
+		v1 := LegacyControl{ID: "V-1", Impact: hdfutil.Ptr(0.5), Refs: []interface{}{
 			map[string]interface{}{"ref": "doc", "url": "https://example.com", "uri": "urn:x"},
 		}}
 		v2 := convertControl(v1)
@@ -1166,7 +1172,7 @@ func TestConvertControl_RefsMapped(t *testing.T) {
 	})
 
 	t.Run("array-of-objects ref maps to Reference.Ref.AnythingMapArray", func(t *testing.T) {
-		v1 := LegacyControl{ID: "V-1", Impact: 0.5, Refs: []interface{}{
+		v1 := LegacyControl{ID: "V-1", Impact: hdfutil.Ptr(0.5), Refs: []interface{}{
 			map[string]interface{}{"ref": []interface{}{
 				map[string]interface{}{"url": "https://example.com/doc"},
 			}},
@@ -1179,7 +1185,7 @@ func TestConvertControl_RefsMapped(t *testing.T) {
 	})
 
 	t.Run("empty ref array carries no content and is dropped", func(t *testing.T) {
-		v1 := LegacyControl{ID: "V-1", Impact: 0.5, Refs: []interface{}{
+		v1 := LegacyControl{ID: "V-1", Impact: hdfutil.Ptr(0.5), Refs: []interface{}{
 			map[string]interface{}{"ref": []interface{}{}},
 		}}
 		v2 := convertControl(v1)
@@ -1187,7 +1193,7 @@ func TestConvertControl_RefsMapped(t *testing.T) {
 	})
 
 	t.Run("absent refs yield nil", func(t *testing.T) {
-		v2 := convertControl(LegacyControl{ID: "V-1", Impact: 0.5})
+		v2 := convertControl(LegacyControl{ID: "V-1", Impact: hdfutil.Ptr(0.5)})
 		assert.Nil(t, v2.Refs)
 	})
 }
@@ -1349,7 +1355,7 @@ func v1Control(impact float64, status string, resultStatuses ...string) *LegacyH
 	for i, rs := range resultStatuses {
 		results[i] = LegacyResult{Status: rs, StartTime: &st}
 	}
-	ctrl := LegacyControl{ID: "c-1", Impact: impact, Results: results}
+	ctrl := LegacyControl{ID: "c-1", Impact: hdfutil.Ptr(impact), Results: results}
 	if status != "" {
 		ctrl.Status = &status
 	}
@@ -1374,8 +1380,12 @@ func TestConvertV1ToV2_EffectiveStatusMatchesLadder(t *testing.T) {
 			v1Control(0, "not_applicable", "error"), hdf.Error},
 		{"stale optimistic control-level passed over a failed result yields failed",
 			v1Control(0.5, "passed", "failed"), hdf.Failed},
-		{"control-level passed at impact 0 yields notApplicable",
-			v1Control(0, "passed", "passed"), hdf.NotApplicable},
+		// A passing result outranks the synthesized notApplicable in worst-wins,
+		// so the scope translation cannot bury evidence that the check ran. No
+		// InSpec source in hdf-fixtures/inspec/ carries this shape — every
+		// impact-0 control there reports no pass or fail at all.
+		{"control-level passed at impact 0 yields passed, not notApplicable",
+			v1Control(0, "passed", "passed"), hdf.Passed},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1410,6 +1420,82 @@ func TestConvertV1ToV2_SynthesizesErroredResultFromControlStatus(t *testing.T) {
 	assert.Len(t, v2.Baselines[0].Requirements[0].Results, 1)
 }
 
+// InSpec scores a control it considers inapplicable 0 and then reports no pass
+// or fail for it. That is a verdict ("reviewed, not applicable"), not missing
+// data, so this importer — the only ingest point for InSpec exec JSON — states
+// it as an explicit notApplicable result. The canonical ladder no longer reads
+// impact, so the claim has to travel in results[] to survive.
+func TestConvertV1ToV2_TranslatesInSpecImpactZeroToNotApplicableResult(t *testing.T) {
+	t.Run("a skipped impact-0 control gains an explicit notApplicable result", func(t *testing.T) {
+		v2 := ConvertLegacyHDF(v1Control(0, "", "skipped"), "1.0.0")
+		req := v2.Baselines[0].Requirements[0]
+
+		require.Len(t, req.Results, 2, "expected a synthesized notApplicable result appended")
+		synth := req.Results[1]
+		assert.Equal(t, hdf.NotApplicable, synth.Status)
+		assert.NotEmpty(t, synth.CodeDesc)
+		assert.Equal(t, req.Results[0].StartTime, synth.StartTime,
+			"synthesized result reuses the earliest recorded result time")
+
+		require.NotNil(t, req.EffectiveStatus)
+		assert.Equal(t, hdf.NotApplicable, *req.EffectiveStatus,
+			"the roll-up reaches notApplicable through the result, not through the ladder")
+
+		assert.Equal(t, float64(0), req.Impact,
+			"impact is a fact about the source data and is not rewritten")
+	})
+
+	t.Run("an impact-0 control with no results at all gains one", func(t *testing.T) {
+		v2 := ConvertLegacyHDF(v1Control(0, ""), "1.0.0")
+		req := v2.Baselines[0].Requirements[0]
+
+		require.Len(t, req.Results, 1)
+		assert.Equal(t, hdf.NotApplicable, req.Results[0].Status)
+		require.NotNil(t, req.EffectiveStatus)
+		assert.Equal(t, hdf.NotApplicable, *req.EffectiveStatus)
+	})
+
+	t.Run("no translation above impact 0", func(t *testing.T) {
+		v2 := ConvertLegacyHDF(v1Control(0.5, "", "skipped"), "1.0.0")
+		req := v2.Baselines[0].Requirements[0]
+
+		require.Len(t, req.Results, 1, "a scored control that was skipped is genuinely not reviewed")
+		require.NotNil(t, req.EffectiveStatus)
+		assert.Equal(t, hdf.NotReviewed, *req.EffectiveStatus)
+	})
+
+	t.Run("no translation when the results establish something", func(t *testing.T) {
+		// failed, passed and error all outrank notApplicable in worst-wins, so
+		// appending would be inert; not appending keeps results[] honest about
+		// what the tool actually reported.
+		for _, tc := range []struct {
+			result string
+			want   hdf.ResultStatus
+		}{
+			{"failed", hdf.Failed},
+			{"passed", hdf.Passed},
+			{"error", hdf.Error},
+			{"not_applicable", hdf.NotApplicable},
+		} {
+			v2 := ConvertLegacyHDF(v1Control(0, "", tc.result), "1.0.0")
+			req := v2.Baselines[0].Requirements[0]
+			assert.Len(t, req.Results, 1, "result %q: no synthesis expected", tc.result)
+			require.NotNil(t, req.EffectiveStatus)
+			assert.Equal(t, tc.want, *req.EffectiveStatus, "result %q", tc.result)
+		}
+	})
+
+	t.Run("the error synthesis still wins at impact 0", func(t *testing.T) {
+		// A control-level error at impact 0 means the check never ran, so
+		// nothing was established about applicability. The errored result is
+		// synthesized and outranks any scope claim.
+		v2 := ConvertLegacyHDF(v1Control(0, "error", "skipped"), "1.0.0")
+		req := v2.Baselines[0].Requirements[0]
+		require.NotNil(t, req.EffectiveStatus)
+		assert.Equal(t, hdf.Error, *req.EffectiveStatus)
+	})
+}
+
 // TestUpPinSynthesizesDefaultDescription: the v3 results schema
 // requires descriptions (minItems:1, containing a 'default'), so null AND [] are
 // both invalid. A control with no descriptions[] must up-pin to a synthesized
@@ -1426,7 +1512,7 @@ func TestUpPinSynthesizesDefaultDescription(t *testing.T) {
 			Name: "p",
 			Controls: []LegacyControl{{
 				ID:     "C-1",
-				Impact: 0.5,
+				Impact: hdfutil.Ptr(0.5),
 				Desc:   &desc, // desc present, but no descriptions[] (SAF shape)
 				Tags:   map[string]interface{}{},
 				Results: []LegacyResult{{
@@ -1516,4 +1602,588 @@ func TestMixedResourceIDConvertsAllResults(t *testing.T) {
 	require.NotNil(t, objReq.Results[0].ResourceID)
 	assert.Equal(t, canonicalObjectResourceID, *objReq.Results[0].ResourceID,
 		"object resource_id normalized to canonical JSON string")
+}
+
+// --- Source absence must not become a wrong value, nor an invalid document ---
+//
+// These inputs are AUTHORED, not captured: no published InSpec exec JSON omits
+// `impact` or `tags`, so the shapes cannot be sourced. Recorded in
+// fixtures/provenance.txt per the owner's ruling.
+
+// A tagless control must still carry a tags object. tags is in
+// Evaluated_Requirement.required, so both null and an absent key are invalid —
+// the converter used to pass the nil map straight through and emit tags: null,
+// so `hdf convert --from legacyhdf` rejected its own output.
+func TestConvertLegacyHDF_TaglessControlIsSchemaValid(t *testing.T) {
+	doc := []byte(`{"platform":{"name":"centos","release":"7"},"version":"4.16.0","statistics":{},
+"profiles":[{"name":"p","sha256":"abc","controls":[
+  {"id":"V-1","title":"tagless","impact":0.5,
+   "results":[{"status":"passed","code_desc":"c","start_time":"2026-01-02T03:04:05Z"}]}]}]}`)
+
+	v1, err := ParseLegacyHDF(doc)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "1.0.0")
+
+	req := out.Baselines[0].Requirements[0]
+	require.NotNil(t, req.Tags, "tags is schema-required, so it cannot be nil")
+	assert.Empty(t, req.Tags, "an absent source tags map becomes an empty object, not a guess")
+
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"tags":null`, "a nil map must not reach output")
+	v := validators.Validate(raw, validators.TypeResults)
+	assert.Truef(t, v.Valid, "tagless output must validate: %s", v.Error())
+}
+
+// An ABSENT impact is unknown severity, not zero. It resolves to the repo's
+// unknown-severity default and must NOT take the InSpec score-0 translation —
+// the author never declared the control inapplicable, the field simply was not
+// there. Compare TestConvertLegacyHDF_ExplicitImpactZeroStillTranslates.
+func TestConvertLegacyHDF_AbsentImpactIsUnknownNotZero(t *testing.T) {
+	doc := []byte(`{"platform":{"name":"centos","release":"7"},"version":"4.16.0","statistics":{},
+"profiles":[{"name":"p","sha256":"abc","controls":[
+  {"id":"V-1","title":"no impact key","tags":{},
+   "results":[{"status":"skipped","code_desc":"c","skip_message":"s","start_time":"2026-01-02T03:04:05Z"}]}]}]}`)
+
+	v1, err := ParseLegacyHDF(doc)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "1.0.0")
+
+	req := out.Baselines[0].Requirements[0]
+	assert.InDelta(t, 0.5, req.Impact, 0.0001,
+		"an absent impact is unknown severity, which is 0.5, not 0")
+
+	statuses := make([]hdf.ResultStatus, 0, len(req.Results))
+	for _, r := range req.Results {
+		statuses = append(statuses, r.Status)
+	}
+	assert.NotContains(t, statuses, hdf.NotApplicable,
+		"nothing declared this control inapplicable, so no notApplicable is synthesized")
+
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	v := validators.Validate(raw, validators.TypeResults)
+	assert.Truef(t, v.Valid, "absent-impact output must validate: %s", v.Error())
+}
+
+// The counterpart: an EXPLICIT impact of 0 is the profile author's declaration
+// and keeps translating, exactly as before. This is what distinguishes the two
+// cases, and it is why the source field has to be a pointer.
+func TestConvertLegacyHDF_ExplicitImpactZeroStillTranslates(t *testing.T) {
+	doc := []byte(`{"platform":{"name":"centos","release":"7"},"version":"4.16.0","statistics":{},
+"profiles":[{"name":"p","sha256":"abc","controls":[
+  {"id":"V-1","title":"declared inapplicable","impact":0,"tags":{},
+   "results":[{"status":"skipped","code_desc":"c","skip_message":"s","start_time":"2026-01-02T03:04:05Z"}]}]}]}`)
+
+	v1, err := ParseLegacyHDF(doc)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "1.0.0")
+
+	req := out.Baselines[0].Requirements[0]
+	assert.Zero(t, req.Impact, "an explicit 0 is carried as the source wrote it")
+
+	statuses := make([]hdf.ResultStatus, 0, len(req.Results))
+	for _, r := range req.Results {
+		statuses = append(statuses, r.Status)
+	}
+	assert.Contains(t, statuses, hdf.NotApplicable,
+		"the author's score-0 declaration still becomes an explicit notApplicable result")
+}
+
+// The score-0 translation reads the SOURCE pointer, not the resolved impact, so
+// it can never fire for an absent field. Those two formulations happen to agree
+// today only because the unknown default is non-zero — a mutation to
+// `impact == 0` survives the suite for exactly that reason. Pin the invariant
+// the equivalence rests on, so setting the default to 0 fails here loudly
+// instead of silently re-coupling absence to the translation.
+func TestUnknownSeverityImpactIsNotZero(t *testing.T) {
+	assert.NotZero(t, hdfutil.UnknownSeverityImpact,
+		"an unknown severity must not collide with the author's explicit 0, "+
+			"which is what triggers the notApplicable translation")
+}
+
+// A control with no results at all must still produce a valid document.
+// results is schema-required AND carries minItems:1, so neither null nor []
+// is acceptable — the only honest filling is a result saying nothing was
+// established. This was the third required field with the same source-absence
+// defect, after tags and impact.
+func TestConvertLegacyHDF_ResultlessControlIsSchemaValid(t *testing.T) {
+	doc := []byte(`{"platform":{"name":"centos","release":"7"},"version":"4.16.0","statistics":{},
+"profiles":[{"name":"p","sha256":"abc","controls":[
+  {"id":"V-1","title":"no results key","impact":0.5,"tags":{}}]}]}`)
+
+	v1, err := ParseLegacyHDF(doc)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "1.0.0")
+
+	req := out.Baselines[0].Requirements[0]
+	require.Len(t, req.Results, 1, "exactly one synthesized result, since minItems is 1")
+	assert.Equal(t, hdf.NotReviewed, req.Results[0].Status,
+		"nothing was established, which is notReviewed — not a pass and not a scope claim")
+	assert.Contains(t, req.Results[0].CodeDesc, "no results for this control",
+		"must match the TS peer's assertion, so a wording change cannot pass one side only")
+
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"results":null`)
+	v := validators.Validate(raw, validators.TypeResults)
+	assert.Truef(t, v.Valid, "resultless output must validate: %s", v.Error())
+}
+
+// A defaulted impact must carry the shared unrated marker so it cannot pass for a
+// genuine medium; the source's own tags.severity decides whether it was rated.
+// An explicit impact, 0 included, is the author's rating and is never marked.
+func TestConvertLegacyHDF_AbsentImpactMarksUnrated(t *testing.T) {
+	cases := []struct {
+		name    string
+		control string
+		impact  float64
+		unrated bool
+	}{
+		{"absent impact, empty tags", `"tags":{}`, 0.5, true},
+		{"absent impact, no tags key", `"title":"t"`, 0.5, true},
+		{"absent impact, unrated token", `"tags":{"severity":"unknown"}`, 0.5, true},
+		{"absent impact, non-string severity", `"tags":{"severity":3}`, 0.5, true},
+		{"absent impact, rated severity", `"tags":{"severity":"high"}`, 0.5, false},
+		{"explicit 0", `"impact":0,"tags":{}`, 0, false},
+		{"explicit 0.5", `"impact":0.5,"tags":{}`, 0.5, false},
+		{"explicit 0.5, unrated token", `"impact":0.5,"tags":{"severity":"unknown"}`, 0.5, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := []byte(`{"platform":{"name":"centos","release":"7"},"version":"4.16.0",
+"statistics":{},"profiles":[{"name":"p","sha256":"abc","controls":[{"id":"V-1",` + tc.control + `,
+"results":[{"status":"passed","code_desc":"c","start_time":"2026-01-02T03:04:05Z"}]}]}]}`)
+			v1, err := ParseLegacyHDF(doc)
+			require.NoError(t, err)
+			out := ConvertLegacyHDF(v1, "1.0.0")
+
+			req := out.Baselines[0].Requirements[0]
+			assert.InDelta(t, tc.impact, req.Impact, 0.0001)
+			if tc.unrated {
+				assert.Equal(t, "unrated", req.Tags["severity_rating"])
+			} else {
+				assert.NotContains(t, req.Tags, "severity_rating")
+			}
+
+			raw, err := json.Marshal(out)
+			require.NoError(t, err)
+			v := validators.Validate(raw, validators.TypeResults)
+			assert.Truef(t, v.Valid, "output must validate: %s", v.Error())
+		})
+	}
+}
+
+// ── InSpec input types and options.default ────────────────────────────────
+
+// inputTypeCase is one row of the table the TypeScript peer also reads, so the
+// two implementations are asserted against ONE definition rather than two
+// literals that can drift apart. Want is nil when the type has no counterpart
+// in HDF's Input_Type and must therefore be omitted.
+type inputTypeCase struct {
+	Name string  `json:"name"`
+	Type string  `json:"type"`
+	Want *string `json:"want"`
+}
+
+// inputValueCase is the other half of the shared table: how the input value is
+// sourced from options.value / options.default. Present is false when no value
+// key may be emitted at all.
+type inputValueCase struct {
+	Name    string                 `json:"name"`
+	Options map[string]interface{} `json:"options"`
+	Present bool                   `json:"present"`
+	Value   interface{}            `json:"value"`
+}
+
+func loadInputTable(t *testing.T) (types []inputTypeCase, values []inputValueCase) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "shared", "inspec-input-type-cases.json"))
+	require.NoError(t, err)
+
+	var table struct {
+		Cases      []inputTypeCase  `json:"cases"`
+		ValueCases []inputValueCase `json:"valueCases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases, "an empty table would pass vacuously")
+	require.NotEmpty(t, table.ValueCases, "an empty table would pass vacuously")
+	return table.Cases, table.ValueCases
+}
+
+func loadInputTypeCases(t *testing.T) []inputTypeCase {
+	t.Helper()
+	types, _ := loadInputTable(t)
+	return types
+}
+
+// legacyDocWithOptions builds a legacy document whose single attribute carries
+// the given options object, so assertions run through the real conversion path.
+func legacyDocWithOptions(t *testing.T, options map[string]interface{}) *hdf.HDFResults {
+	t.Helper()
+	attr := map[string]interface{}{"name": "max_age", "options": options}
+	doc := map[string]interface{}{
+		"version":    "4.16.0",
+		"platform":   map[string]interface{}{"name": "centos", "release": "7"},
+		"statistics": map[string]interface{}{"duration": 0.1},
+		"profiles": []interface{}{map[string]interface{}{
+			"name": "p", "sha256": "abc", "supports": []interface{}{}, "groups": []interface{}{},
+			"attributes": []interface{}{attr},
+			"controls": []interface{}{map[string]interface{}{
+				"id": "V-1", "title": "t", "impact": 0.5, "tags": map[string]interface{}{},
+				"refs": []interface{}{}, "source_location": map[string]interface{}{"ref": "c.rb", "line": 1},
+				"results": []interface{}{map[string]interface{}{
+					"status": "passed", "code_desc": "c", "start_time": "2026-01-02T03:04:05Z",
+				}},
+			}},
+		}},
+	}
+	raw, err := json.Marshal(doc)
+	require.NoError(t, err)
+	legacy := validators.ValidateLegacyV2(raw)
+	require.Truef(t, legacy.Valid, "the input must be a document the legacy schema accepts: %s", legacy.Error())
+	v1, err := ParseLegacyHDF(raw)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "1.0.0")
+
+	body, err := json.Marshal(out)
+	require.NoError(t, err)
+	v := validators.Validate(body, validators.TypeResults)
+	require.Truef(t, v.Valid, "converted output must validate: %s", v.Error())
+	return out
+}
+
+func firstInput(t *testing.T, out *hdf.HDFResults) hdf.Input {
+	t.Helper()
+	require.Len(t, out.Baselines, 1)
+	require.Len(t, out.Baselines[0].Inputs, 1)
+	return out.Baselines[0].Inputs[0]
+}
+
+func TestConvertAttributes_InputTypeMatchesSharedTable(t *testing.T) {
+	for _, c := range loadInputTypeCases(t) {
+		t.Run(c.Name, func(t *testing.T) {
+			in := firstInput(t, legacyDocWithOptions(t, map[string]interface{}{"type": c.Type, "value": "v"}))
+			if c.Want == nil {
+				assert.Nil(t, in.Type, "type %q has no Input_Type counterpart, so it must be omitted", c.Type)
+				return
+			}
+			require.NotNil(t, in.Type, "type %q should have mapped to %q", c.Type, *c.Want)
+			assert.Equal(t, *c.Want, string(*in.Type))
+		})
+	}
+}
+
+// The value-sourcing rules are implemented twice, so they are asserted against
+// the same shared table the TypeScript suite reads.
+func TestConvertAttributes_ValueSourcingMatchesSharedTable(t *testing.T) {
+	_, cases := loadInputTable(t)
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			options := map[string]interface{}{"type": "String"}
+			for k, v := range c.Options {
+				options[k] = v
+			}
+			in := firstInput(t, legacyDocWithOptions(t, options))
+			if !c.Present {
+				assert.Nil(t, in.Value, "no value key may be emitted")
+				return
+			}
+			assert.Equal(t, c.Value, in.Value)
+		})
+	}
+}
+
+// ── A legacy null is absence, not a value (TypeScript parity) ─────────────
+
+// Go omits these by construction (*string / *float64 + omitempty) and so is the
+// reference the TypeScript converter was corrected against. This pins the
+// behaviour so Go cannot regress into copying a null through.
+func TestConvertLegacyHDF_LegacyNullsAreOmitted(t *testing.T) {
+	doc := []byte(`{"version":"4.16.0","platform":{"name":"centos","release":"7"},
+"statistics":{"duration":null},
+"profiles":[{"name":"p","sha256":"abc","supports":[],"attributes":[],
+  "version":null,"title":null,"maintainer":null,"summary":null,"license":null,
+  "copyright":null,"copyright_email":null,"status":null,"status_message":null,
+  "skip_message":null,"parent_profile":null,"depends":null,
+  "groups":[{"id":"g-1","title":null,"controls":["V-1"]}],
+  "controls":[{"id":"V-1","title":"t","impact":0.5,"tags":{},"refs":[],
+    "source_location":{"ref":"c.rb","line":1},
+    "results":[{"status":"passed","code_desc":"c","start_time":"2026-01-02T03:04:05Z"}]}]}]}`)
+
+	v1, err := ParseLegacyHDF(doc)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "1.0.0")
+
+	b := out.Baselines[0]
+	assert.Nil(t, b.Version)
+	assert.Nil(t, b.Title)
+	assert.Nil(t, b.Maintainer)
+	assert.Nil(t, b.Summary)
+	assert.Nil(t, b.License)
+	assert.Nil(t, b.Copyright)
+	assert.Nil(t, b.CopyrightEmail)
+	assert.Nil(t, b.Status)
+	assert.Nil(t, b.StatusMessage)
+	assert.Nil(t, b.ParentBaseline)
+	require.Len(t, b.Groups, 1)
+	assert.Nil(t, b.Groups[0].Title)
+	require.NotNil(t, out.Statistics)
+	assert.Nil(t, out.Statistics.Duration)
+
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `:null`, "no null may reach a field the results schema types as non-nullable")
+	v := validators.Validate(raw, validators.TypeResults)
+	assert.Truef(t, v.Valid, "all-null legacy input must convert to valid output: %s", v.Error())
+}
+
+// Covers the remaining option branches alongside the skip paths: an attribute
+// with no usable name contributes nothing, and a nil options object yields a
+// bare name.
+func TestConvertAttributes_OptionBranchesAndSkips(t *testing.T) {
+	attrs := []map[string]interface{}{
+		{"name": "", "options": map[string]interface{}{"type": "String"}},
+		{"options": map[string]interface{}{"type": "String"}},
+		{"name": "bare"},
+		{"name": "full", "options": map[string]interface{}{
+			"type": "string", "value": "v",
+			"description": "what it controls", "sensitive": true, "required": true,
+		}},
+		{"name": "wrongly typed options", "options": map[string]interface{}{
+			"description": 1, "sensitive": "yes", "required": "no", "type": 7,
+		}},
+	}
+
+	got := convertAttributes(attrs)
+	require.Len(t, got, 3, "the nameless and name-less attributes are skipped")
+
+	assert.Equal(t, "bare", got[0].Name)
+	assert.Nil(t, got[0].Type)
+	assert.Nil(t, got[0].Value)
+	assert.Nil(t, got[0].Description)
+
+	full := got[1]
+	assert.Equal(t, "full", full.Name)
+	require.NotNil(t, full.Type)
+	assert.Equal(t, "String", string(*full.Type))
+	assert.Equal(t, "v", full.Value)
+	require.NotNil(t, full.Description)
+	assert.Equal(t, "what it controls", *full.Description)
+	require.NotNil(t, full.Sensitive)
+	assert.True(t, *full.Sensitive)
+	require.NotNil(t, full.Required)
+	assert.True(t, *full.Required)
+
+	// A non-string/non-bool option is not coerced; it is left off.
+	mistyped := got[2]
+	assert.Nil(t, mistyped.Description)
+	assert.Nil(t, mistyped.Sensitive)
+	assert.Nil(t, mistyped.Required)
+	assert.Nil(t, mistyped.Type)
+}
+
+// The TypeScript peer derives this surface from the legacy schema; Go gets it
+// free from typed pointers, so this pins that immunity rather than fixing a
+// defect. If someone ever retypes a legacy field as a non-pointer, this fails.
+func TestConvertLegacyHDF_NullsAcrossTheWholeLegacySurface(t *testing.T) {
+	doc := []byte(`{"version":"4.16.0","platform":{"name":"centos","release":"7","target_id":null},
+"statistics":{"duration":null,"controls":null},
+"profiles":[{"name":"p","sha256":"abc","attributes":[],
+  "title":null,"maintainer":null,"copyright":null,"copyright_email":null,
+  "parent_profile":null,"license":null,"summary":null,"description":null,
+  "inspec_version":null,"status":null,"status_message":null,"skip_message":null,"version":null,
+  "supports":[{"platform":null,"platform-family":null,"platform-name":null,"release":null}],
+  "depends":[{"name":null,"url":null,"branch":null,"path":null,"status_message":null,
+              "status":null,"git":null,"supermarket":null,"compliance":null}],
+  "groups":[{"id":"g-1","title":null,"controls":["V-1"]}],
+  "controls":[{"id":"V-1","impact":0.5,"tags":{},"refs":[],
+    "source_location":{"ref":null,"line":null},
+    "title":null,"desc":null,"descriptions":null,"code":null,
+    "waiver_data":null,"attestation_data":null,
+    "results":[{"status":"passed","code_desc":"c","start_time":"2026-01-02T03:04:05Z",
+      "run_time":null,"resource":null,"message":null,"skip_message":null,
+      "exception":null,"resource_id":null,"backtrace":null}]}]}]}`)
+
+	legacy := validators.ValidateLegacyV2(doc)
+	require.Truef(t, legacy.Valid, "the input must be legacy-valid: %s", legacy.Error())
+
+	v1, err := ParseLegacyHDF(doc)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "1.0.0")
+
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `:null`, "no null may reach a non-nullable results field")
+	v := validators.Validate(raw, validators.TypeResults)
+	assert.Truef(t, v.Valid, "an all-null legacy document must convert to valid output: %s", v.Error())
+}
+
+// The generated Go types expose no enumerable Input_Type list, so this map is
+// written out by hand. The shared table carries the enum's membership and the
+// TypeScript peer asserts the generated enum still matches it, so a new member
+// fails there, and updating the table fails here until this map handles it.
+func TestInputTypeMapCoversTheDeclaredEnum(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "shared", "inspec-input-type-cases.json"))
+	require.NoError(t, err)
+	var table struct {
+		HDFInputTypes []string `json:"hdfInputTypes"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.HDFInputTypes, "an empty list would pass vacuously")
+
+	want := make([]string, 0, len(table.HDFInputTypes))
+	for _, member := range table.HDFInputTypes {
+		want = append(want, strings.ToLower(member))
+	}
+	got := make([]string, 0, len(inputTypeByLowercase))
+	for key, mapped := range inputTypeByLowercase {
+		got = append(got, key)
+		assert.Equal(t, strings.ToLower(string(mapped)), key,
+			"the map key must be its value lowercased, or normalization misses a spelling")
+	}
+	sort.Strings(want)
+	sort.Strings(got)
+	assert.Equal(t, want, got, "every declared Input_Type member needs a lowercase lookup entry")
+}
+
+// Twin of the TypeScript 'the legacy profile status explanation folds into one
+// declared slot' block. Legacy carries status_message and skip_message, which
+// overlap, while the closed baseline declares only statusMessage; this read
+// status_message and dropped skip_message outright. The table is shared so the
+// precedence cannot drift between the two languages.
+func TestConvertProfile_StatusExplanationMatchesSharedTable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "shared", "legacy-profile-status-cases.json"))
+	require.NoError(t, err)
+
+	var table struct {
+		Cases []struct {
+			Name    string          `json:"name"`
+			Profile json.RawMessage `json:"profile"`
+			Want    *string         `json:"want"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases, "an empty table would pass vacuously")
+
+	for _, tc := range table.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			// Unmarshalled into the real legacy type, so an explicit null and an
+			// absent key both arrive as a nil pointer, which is what absence is.
+			var v1 LegacyProfile
+			require.NoError(t, json.Unmarshal(tc.Profile, &v1))
+			v1.Name = "p"
+			v1.SHA256 = hdfutil.Ptr("abc")
+			v1.Controls = []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(0.5)}}
+
+			v2 := convertProfile(v1)
+
+			if tc.Want == nil {
+				assert.Nil(t, v2.StatusMessage)
+				return
+			}
+			require.NotNil(t, v2.StatusMessage)
+			assert.Equal(t, *tc.Want, *v2.StatusMessage)
+		})
+	}
+}
+
+// Twin of the TypeScript 'a legacy dependency converts to the declared closed
+// shape' block. HDF's Dependency is a closed 1:1 mirror of the nine fields
+// legacy exec-json declares, while legacy sets additionalProperties: true. This
+// side dropped status_message, which HDF does declare, because the legacy type
+// carried no field for it.
+func TestConvertDependency_MatchesSharedTable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "shared", "legacy-profile-status-cases.json"))
+	require.NoError(t, err)
+
+	var table struct {
+		DependencyCases struct {
+			Cases []struct {
+				Name       string          `json:"name"`
+				Dependency json.RawMessage `json:"dependency"`
+				Want       map[string]any  `json:"want"`
+			} `json:"cases"`
+		} `json:"dependencyCases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.DependencyCases.Cases, "an empty table would pass vacuously")
+
+	for _, tc := range table.DependencyCases.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			var v1 LegacyDependency
+			require.NoError(t, json.Unmarshal(tc.Dependency, &v1))
+
+			got, err := json.Marshal(convertDependency(v1))
+			require.NoError(t, err)
+			want, err := json.Marshal(tc.Want)
+			require.NoError(t, err)
+			assert.JSONEq(t, string(want), string(got))
+		})
+	}
+}
+
+// Twin of the TypeScript 'a legacy dependency location becomes a usable
+// uri-reference' block. HDF declares git and url as uri-reference while legacy
+// declares plain strings and InSpec accepts a local path, so a Windows path is
+// not expressible as-is; the shared table decides what each value becomes so
+// the two languages cannot rewrite it differently.
+func TestConvertDependency_LocationMatchesSharedTable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "shared", "legacy-dependency-location-cases.json"))
+	require.NoError(t, err)
+
+	var table struct {
+		Cases []struct {
+			Name  string `json:"name"`
+			Field string `json:"field"`
+			In    string `json:"in"`
+			Want  string `json:"want"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases, "an empty table would pass vacuously")
+
+	for _, tc := range table.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			v1 := LegacyDependency{Name: hdfutil.Ptr("dep")}
+			switch tc.Field {
+			case "git":
+				v1.Git = hdfutil.Ptr(tc.In)
+			case "url":
+				v1.URL = hdfutil.Ptr(tc.In)
+			default:
+				t.Fatalf("the table names an unsupported field %q", tc.Field)
+			}
+
+			v2 := convertDependency(v1)
+			var got *string
+			if tc.Field == "git" {
+				got = v2.Git
+			} else {
+				got = v2.URL
+			}
+			require.NotNilf(t, got, "%s must be carried", tc.Field)
+			assert.Equal(t, tc.Want, *got)
+
+			// Format assertion is optional in JSON Schema 2020-12 and this side
+			// validates with santhosh-tekuri while TypeScript uses Ajv, so the
+			// normalized value is checked against the real validator here too
+			// rather than assumed to satisfy the same uri-reference.
+			doc := LegacyHDFResults{
+				Version:    "1.0.0",
+				Platform:   LegacyPlatform{Name: "centos", Release: hdfutil.Ptr("7")},
+				Statistics: LegacyStatistics{Duration: hdfutil.Ptr(0.1)},
+				Profiles: []LegacyProfile{{
+					Name:     "p",
+					SHA256:   hdfutil.Ptr("abc"),
+					Depends:  []LegacyDependency{v1},
+					Controls: []LegacyControl{{ID: "V-1", Impact: hdfutil.Ptr(0.5)}},
+				}},
+			}
+			raw, err := json.Marshal(ConvertLegacyHDF(&doc, "1.0.0"))
+			require.NoError(t, err)
+			v := validators.Validate(raw, validators.TypeResults)
+			assert.Truef(t, v.Valid, "normalized %s=%q must validate: %s", tc.Field, tc.Want, v.Error())
+		})
+	}
 }

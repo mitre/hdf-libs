@@ -95,8 +95,9 @@ func DiffHdf(ctx context.Context, oldResults hdf.HDFResults, newResults []hdf.HD
 		return HdfComparison{}, err
 	}
 
-	// Sort by ID
-	sort.Slice(requirementDiffs, func(i, j int) bool {
+	// Sort by ID, STABLY: an id carried by several baselines ties, and the TypeScript peer
+	// sorts stably, so an unstable sort would order the two languages' output differently.
+	sort.SliceStable(requirementDiffs, func(i, j int) bool {
 		return requirementDiffs[i].ID < requirementDiffs[j].ID
 	})
 
@@ -179,7 +180,7 @@ func diffFleet(
 	}
 
 	// Sort by ID, then by sourceIndex
-	sort.Slice(allRequirementDiffs, func(i, j int) bool {
+	sort.SliceStable(allRequirementDiffs, func(i, j int) bool {
 		if allRequirementDiffs[i].ID != allRequirementDiffs[j].ID {
 			return allRequirementDiffs[i].ID < allRequirementDiffs[j].ID
 		}
@@ -222,13 +223,175 @@ func comparePair(
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
+	baselineDiffs := compareBaselineVersions(oldDoc.Baselines, newDoc.Baselines)
+
+	var requirementDiffs []RequirementDiff
+	for _, pairing := range pairBaselinesByName(oldDoc.Baselines, newDoc.Baselines) {
+		matchResult, err := matching.MatchRequirementsWithError(pairing.oldReqs, pairing.newReqs, matchOpts)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		requirementDiffs = append(requirementDiffs,
+			requirementDiffsFor(matchResult, pairing.name, oldTimestamp, newTimestamp, trackedFields)...)
+	}
+
+	return baselineDiffs, requirementDiffs, nil
+}
+
+// baselinePairing holds one baseline's requirements from each side.
+type baselinePairing struct {
+	name    string
+	oldReqs []hdf.EvaluatedRequirement
+	newReqs []hdf.EvaluatedRequirement
+}
+
+// pairBaselinesByName pairs baselines by name, as compareBaselineVersions does, so a
+// requirement is compared with its counterpart in the SAME baseline. Pooling them made an
+// overlay chain look like rival entries sharing an id, and a self-comparison
+// then reported every layer absent AND new.
+//
+// Two baselines sharing a name are gathered as one: the name is the only identity the
+// comparison has, and keying on position would tie pairing to document order, which the
+// schema does not fix.
+func pairBaselinesByName(oldBaselines, newBaselines []hdf.EvaluatedBaseline) []baselinePairing {
+	// Sized on one side: the distinct names are what both sides have in common far
+	// more often than their sum, so the old side's count is the closer estimate.
+	byName := make(map[string]*baselinePairing, len(oldBaselines))
+	order := make([]string, 0, len(oldBaselines))
+	gather := func(baselines []hdf.EvaluatedBaseline, old bool) {
+		for _, baseline := range baselines {
+			pairing, seen := byName[baseline.Name]
+			if !seen {
+				pairing = &baselinePairing{name: baseline.Name}
+				byName[baseline.Name] = pairing
+				order = append(order, baseline.Name)
+			}
+			if old {
+				pairing.oldReqs = append(pairing.oldReqs, baseline.Requirements...)
+				continue
+			}
+			pairing.newReqs = append(pairing.newReqs, baseline.Requirements...)
+		}
+	}
+	gather(oldBaselines, true)
+	gather(newBaselines, false)
+
+	pairings := make([]baselinePairing, 0, len(order))
+	for _, name := range order {
+		pairings = append(pairings, *byName[name])
+	}
+	return pairings
+}
+
+// requirementDiffsFor turns one baseline's match result into requirement diffs, each
+// naming the baseline it was matched in.
+func requirementDiffsFor(
+	matchResult matching.MatchResult,
+	baselineName string,
+	oldTimestamp, newTimestamp string,
+	trackedFields []string,
+) []RequirementDiff {
+	var requirementDiffs []RequirementDiff
+
+	// Matched pairs
+	for _, pair := range matchResult.Matched {
+		id := pair.NewReq.ID
+		if id == "" {
+			id = pair.OldReq.ID
+		}
+
+		oldStatus := ComputeEffectiveStatus(pair.OldReq, oldTimestamp)
+		newStatus := ComputeEffectiveStatus(pair.NewReq, newTimestamp)
+
+		diffState := ClassifyDiffStatus(oldStatus, newStatus)
+		changeReasons := ClassifyChangeReasons(pair.OldReq, pair.NewReq, oldTimestamp, newTimestamp)
+
+		fieldChanges := computeFieldChanges(pair.OldReq, pair.NewReq, trackedFields)
+
+		// Resolve title: prefer newReq title, fall back to oldReq title
+		title := resolveTitle(pair.OldReq.Title, pair.NewReq.Title)
+
+		oldImpact := pair.OldReq.Impact
+		newImpact := pair.NewReq.Impact
+		confidence := roundConfidence(pair.Confidence)
+
+		oldReqCopy := pair.OldReq
+		newReqCopy := pair.NewReq
+
+		requirementDiffs = append(requirementDiffs, RequirementDiff{
+			ID:                 id,
+			Title:              title,
+			Baseline:           baselineName,
+			State:              diffState,
+			OldEffectiveStatus: oldStatus,
+			NewEffectiveStatus: newStatus,
+			ChangeReasons:      changeReasons,
+			OldImpact:          &oldImpact,
+			NewImpact:          &newImpact,
+			FieldChanges:       fieldChanges,
+			Before:             &oldReqCopy,
+			After:              &newReqCopy,
+			MatchStrategy:      pair.Strategy,
+			MatchConfidence:    &confidence,
+		})
+	}
+
+	// Unmatched old requirements (absent)
+	for _, oldReq := range matchResult.UnmatchedOld {
+		oldStatus := ComputeEffectiveStatus(oldReq, oldTimestamp)
+		title := resolveTitle(oldReq.Title, nil)
+		oldImpact := oldReq.Impact
+		oldReqCopy := oldReq
+
+		requirementDiffs = append(requirementDiffs, RequirementDiff{
+			ID:                 oldReq.ID,
+			Title:              title,
+			Baseline:           baselineName,
+			State:              StateAbsent,
+			OldEffectiveStatus: oldStatus,
+			ChangeReasons:      []ChangeReason{},
+			OldImpact:          &oldImpact,
+			FieldChanges:       []FieldChange{},
+			Before:             &oldReqCopy,
+			After:              nil,
+		})
+	}
+
+	// Unmatched new requirements (new)
+	for _, newReq := range matchResult.UnmatchedNew {
+		newStatus := ComputeEffectiveStatus(newReq, newTimestamp)
+		title := resolveTitle(nil, newReq.Title)
+		newImpact := newReq.Impact
+		newReqCopy := newReq
+
+		requirementDiffs = append(requirementDiffs, RequirementDiff{
+			ID:                 newReq.ID,
+			Title:              title,
+			Baseline:           baselineName,
+			State:              StateNew,
+			NewEffectiveStatus: newStatus,
+			ChangeReasons:      []ChangeReason{},
+			NewImpact:          &newImpact,
+			FieldChanges:       []FieldChange{},
+			Before:             nil,
+			After:              &newReqCopy,
+		})
+	}
+
+	return requirementDiffs
+}
+
+func compareBaselineVersions(oldBaselines, newBaselines []hdf.EvaluatedBaseline) []BaselineDiff {
 	// Build baseline maps by name
 	oldBaselineMap := make(map[string]hdf.EvaluatedBaseline)
-	for _, b := range oldDoc.Baselines {
+	for _, b := range oldBaselines {
 		oldBaselineMap[b.Name] = b
 	}
 	newBaselineMap := make(map[string]hdf.EvaluatedBaseline)
-	for _, b := range newDoc.Baselines {
+	for _, b := range newBaselines {
 		newBaselineMap[b.Name] = b
 	}
 
@@ -275,117 +438,7 @@ func comparePair(
 		}
 	}
 
-	// Build requirement ID → baseline name maps for populating RequirementDiff.Baseline
-	oldReqBaselineMap := requirementBaselineMap(oldDoc)
-	newReqBaselineMap := requirementBaselineMap(newDoc)
-
-	var oldReqs []hdf.EvaluatedRequirement
-	for _, baseline := range oldDoc.Baselines {
-		oldReqs = append(oldReqs, baseline.Requirements...)
-	}
-	var newReqs []hdf.EvaluatedRequirement
-	for _, baseline := range newDoc.Baselines {
-		newReqs = append(newReqs, baseline.Requirements...)
-	}
-
-	// Use the matching system to pair requirements
-	matchResult, err := matching.MatchRequirementsWithError(oldReqs, newReqs, matchOpts)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
-	}
-
-	// Build requirement diffs from match results
-	var requirementDiffs []RequirementDiff
-
-	// Matched pairs
-	for _, pair := range matchResult.Matched {
-		id := pair.NewReq.ID
-		if id == "" {
-			id = pair.OldReq.ID
-		}
-
-		oldStatus := ComputeEffectiveStatus(pair.OldReq, oldTimestamp)
-		newStatus := ComputeEffectiveStatus(pair.NewReq, newTimestamp)
-
-		diffState := ClassifyDiffStatus(oldStatus, newStatus)
-		changeReasons := ClassifyChangeReasons(pair.OldReq, pair.NewReq, oldTimestamp, newTimestamp)
-
-		fieldChanges := computeFieldChanges(pair.OldReq, pair.NewReq, trackedFields)
-
-		// Resolve title: prefer newReq title, fall back to oldReq title
-		title := resolveTitle(pair.OldReq.Title, pair.NewReq.Title)
-
-		oldImpact := pair.OldReq.Impact
-		newImpact := pair.NewReq.Impact
-		confidence := roundConfidence(pair.Confidence)
-
-		oldReqCopy := pair.OldReq
-		newReqCopy := pair.NewReq
-
-		requirementDiffs = append(requirementDiffs, RequirementDiff{
-			ID:                 id,
-			Title:              title,
-			Baseline:           resolveBaseline(id, newReqBaselineMap, oldReqBaselineMap),
-			State:              diffState,
-			OldEffectiveStatus: oldStatus,
-			NewEffectiveStatus: newStatus,
-			ChangeReasons:      changeReasons,
-			OldImpact:          &oldImpact,
-			NewImpact:          &newImpact,
-			FieldChanges:       fieldChanges,
-			Before:             &oldReqCopy,
-			After:              &newReqCopy,
-			MatchStrategy:      pair.Strategy,
-			MatchConfidence:    &confidence,
-		})
-	}
-
-	// Unmatched old requirements (absent)
-	for _, oldReq := range matchResult.UnmatchedOld {
-		oldStatus := ComputeEffectiveStatus(oldReq, oldTimestamp)
-		title := resolveTitle(oldReq.Title, nil)
-		oldImpact := oldReq.Impact
-		oldReqCopy := oldReq
-
-		requirementDiffs = append(requirementDiffs, RequirementDiff{
-			ID:                 oldReq.ID,
-			Title:              title,
-			Baseline:           resolveBaseline(oldReq.ID, newReqBaselineMap, oldReqBaselineMap),
-			State:              StateAbsent,
-			OldEffectiveStatus: oldStatus,
-			ChangeReasons:      []ChangeReason{},
-			OldImpact:          &oldImpact,
-			FieldChanges:       []FieldChange{},
-			Before:             &oldReqCopy,
-			After:              nil,
-		})
-	}
-
-	// Unmatched new requirements (new)
-	for _, newReq := range matchResult.UnmatchedNew {
-		newStatus := ComputeEffectiveStatus(newReq, newTimestamp)
-		title := resolveTitle(nil, newReq.Title)
-		newImpact := newReq.Impact
-		newReqCopy := newReq
-
-		requirementDiffs = append(requirementDiffs, RequirementDiff{
-			ID:                 newReq.ID,
-			Title:              title,
-			Baseline:           resolveBaseline(newReq.ID, newReqBaselineMap, oldReqBaselineMap),
-			State:              StateNew,
-			NewEffectiveStatus: newStatus,
-			ChangeReasons:      []ChangeReason{},
-			NewImpact:          &newImpact,
-			FieldChanges:       []FieldChange{},
-			Before:             nil,
-			After:              &newReqCopy,
-		})
-	}
-
-	return baselineDiffs, requirementDiffs, nil
+	return baselineDiffs
 }
 
 // extractDrift returns requirements whose effective status is unchanged but whose
@@ -484,7 +537,7 @@ func isZeroValue(v any) bool {
 	}
 	//nolint:exhaustive // Only nilable kinds need special handling; scalars return false.
 	switch rv.Kind() {
-	case reflect.Ptr, reflect.Interface:
+	case reflect.Pointer, reflect.Interface:
 		return rv.IsNil()
 	case reflect.Map, reflect.Slice:
 		return rv.IsNil()
@@ -563,43 +616,7 @@ func DiffBaselines(oldBaseline, newBaseline hdf.HDFBaseline, opts Options) (HdfC
 
 	// Matched pairs
 	for _, pair := range matchResult.Matched {
-		id := pair.NewReq.ID
-		if id == "" {
-			id = pair.OldReq.ID
-		}
-
-		fieldChanges := computeFieldChanges(pair.OldReq, pair.NewReq, trackedFields)
-
-		// For baseline evolution, state is determined by metadata changes only
-		state := StateUnchanged
-		if len(fieldChanges) > 0 {
-			state = StateUpdated
-		}
-
-		// Determine change reasons
-		changeReasons := classifyBaselineChangeReasons(pair.OldReq, pair.NewReq)
-
-		title := resolveTitle(pair.OldReq.Title, pair.NewReq.Title)
-		oldImpact := pair.OldReq.Impact
-		newImpact := pair.NewReq.Impact
-		confidence := roundConfidence(pair.Confidence)
-
-		oldReqCopy := pair.OldReq
-		newReqCopy := pair.NewReq
-
-		requirementDiffs = append(requirementDiffs, RequirementDiff{
-			ID:              id,
-			Title:           title,
-			State:           state,
-			ChangeReasons:   changeReasons,
-			OldImpact:       &oldImpact,
-			NewImpact:       &newImpact,
-			FieldChanges:    fieldChanges,
-			Before:          &oldReqCopy,
-			After:           &newReqCopy,
-			MatchStrategy:   pair.Strategy,
-			MatchConfidence: &confidence,
-		})
+		requirementDiffs = append(requirementDiffs, matchedBaselineRequirement(pair, trackedFields))
 	}
 
 	// Unmatched old requirements (absent)
@@ -638,8 +655,9 @@ func DiffBaselines(oldBaseline, newBaseline hdf.HDFBaseline, opts Options) (HdfC
 		})
 	}
 
-	// Sort by ID
-	sort.Slice(requirementDiffs, func(i, j int) bool {
+	// Sort by ID, stably for the same reason as the results path: ties must not be ordered
+	// by the sort implementation, because the TypeScript peer's is stable.
+	sort.SliceStable(requirementDiffs, func(i, j int) bool {
 		return requirementDiffs[i].ID < requirementDiffs[j].ID
 	})
 
@@ -699,6 +717,46 @@ func DiffBaselines(oldBaseline, newBaseline hdf.HDFBaseline, opts Options) (HdfC
 	}, nil
 }
 
+func matchedBaselineRequirement(pair matching.MatchPair, trackedFields []string) RequirementDiff {
+	id := pair.NewReq.ID
+	if id == "" {
+		id = pair.OldReq.ID
+	}
+
+	fieldChanges := computeFieldChanges(pair.OldReq, pair.NewReq, trackedFields)
+
+	// For baseline evolution, state is determined by metadata changes only
+	state := StateUnchanged
+	if len(fieldChanges) > 0 {
+		state = StateUpdated
+	}
+
+	// Determine change reasons
+	changeReasons := classifyBaselineChangeReasons(pair.OldReq, pair.NewReq)
+
+	title := resolveTitle(pair.OldReq.Title, pair.NewReq.Title)
+	oldImpact := pair.OldReq.Impact
+	newImpact := pair.NewReq.Impact
+	confidence := roundConfidence(pair.Confidence)
+
+	oldReqCopy := pair.OldReq
+	newReqCopy := pair.NewReq
+
+	return RequirementDiff{
+		ID:              id,
+		Title:           title,
+		State:           state,
+		ChangeReasons:   changeReasons,
+		OldImpact:       &oldImpact,
+		NewImpact:       &newImpact,
+		FieldChanges:    fieldChanges,
+		Before:          &oldReqCopy,
+		After:           &newReqCopy,
+		MatchStrategy:   pair.Strategy,
+		MatchConfidence: &confidence,
+	}
+}
+
 // baselineReqsToEvaluated converts BaselineRequirement slices to EvaluatedRequirement slices
 // for compatibility with the matching system. Baseline requirements are a subset of
 // evaluated requirements — they have metadata but no results.
@@ -751,33 +809,13 @@ func classifyBaselineChangeReasons(oldReq, newReq hdf.EvaluatedRequirement) []Ch
 // in more than one baseline, to avoid implying a single correct baseline.
 const baselineMultiple = "(multiple)"
 
-// requirementBaselineMap returns a map from requirement ID to the name of the
-// baseline that contains it. If the same ID appears in multiple baselines,
-// the value is set to "(multiple)" to avoid implying a single correct baseline.
-func requirementBaselineMap(doc hdf.HDFResults) map[string]string {
-	m := make(map[string]string)
-	for _, baseline := range doc.Baselines {
-		for _, req := range baseline.Requirements {
-			if existing, exists := m[req.ID]; exists {
-				if existing != baseline.Name && existing != baselineMultiple {
-					m[req.ID] = baselineMultiple
-				}
-			} else {
-				m[req.ID] = baseline.Name
-			}
+// recordRequirementBaseline shares the batch/fold baseline ambiguity rule.
+func recordRequirementBaseline(m map[string]string, id, name string) {
+	if existing, exists := m[id]; exists {
+		if existing != name && existing != baselineMultiple {
+			m[id] = baselineMultiple
 		}
+	} else {
+		m[id] = name
 	}
-	return m
-}
-
-// resolveBaseline returns the baseline name for a requirement ID, preferring
-// the new document's mapping (the requirement may have moved between baselines).
-func resolveBaseline(id string, newMap, oldMap map[string]string) string {
-	if name, ok := newMap[id]; ok {
-		return name
-	}
-	if name, ok := oldMap[id]; ok {
-		return name
-	}
-	return ""
 }

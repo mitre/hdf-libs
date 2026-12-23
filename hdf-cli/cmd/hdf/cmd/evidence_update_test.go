@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1305,7 +1306,9 @@ func TestEvidenceUpdate_MatchesAReferenceDifferingOnlyInUnicodeNormalization(t *
 	doc := updatedPackage(t, pkgPath)
 	contents, _ := doc["contents"].([]any)
 	entry, _ := contents[len(contents)-1].(map[string]any)
-	stored := "scans/" + nfd
+	// Spelled as hdf records it: RFC 3986 §2 admits no raw non-ASCII, so the stored
+	// reference is the percent-encoded NFD bytes.
+	stored := "scans/" + (&url.URL{Path: nfd}).EscapedPath()
 	entry["uri"] = stored
 	entry["checksum"] = map[string]any{"algorithm": "sha256", "value": strings.Repeat("0", 64)}
 	patched, err := json.Marshal(doc)
@@ -1319,7 +1322,8 @@ func TestEvidenceUpdate_MatchesAReferenceDifferingOnlyInUnicodeNormalization(t *
 	updated := updatedPackage(t, out)
 	uris := contentURIs(t, updated)
 	assert.Contains(t, uris, stored, "the stored NFD spelling survives")
-	assert.NotContains(t, uris, "scans/"+nfc, "and no second entry is appended for one file")
+	assert.NotContains(t, uris, "scans/"+(&url.URL{Path: nfc}).EscapedPath(),
+		"and no second entry is appended for one file")
 	sum := evidenceDigestSum(src)
 	assert.Equal(t, hex.EncodeToString(sum[:]), checksumOf(t, updated, stored),
 		"and its checksum is refreshed, so the package does not fail its own verify")
@@ -1687,14 +1691,9 @@ func TestEvidenceUpdate_DoesNotCallABlankChecksumStale(t *testing.T) {
 	assert.Contains(t, verifyOut, "skipped")
 }
 
-// The warning must agree with VERIFICATION, which compares the recorded checksum
-// EXACTLY. hdfengine.VerifyChecksums uses actual == recorded against a lowercase hex
-// digest, so an uppercase-but-mathematically-correct value FAILS there — and this report
-// exists to predict that failure. Comparing case-insensitively here made the prediction
-// disagree with the thing it predicts: update went silent while 'info --verify' exited 1.
-//
-// The invariant is that one comparison mirrors the other. That is what this test pins,
-// not a preference about hex casing.
+// The warning must agree with VERIFICATION, which compares digests case-insensitively
+// through hdfengine.ChecksumEqual: an uppercase spelling of the correct digest
+// verifies, so update must not warn about it. Both halves are asserted.
 func TestEvidenceUpdate_AgreesWithVerificationOnCasedHex(t *testing.T) {
 	dir, pkgPath := updatablePackage(t)
 	scan := filepath.Join(dir, "scans", "rhel9.json")
@@ -1722,16 +1721,10 @@ func TestEvidenceUpdate_AgreesWithVerificationOnCasedHex(t *testing.T) {
 	_, stderr, err := executeCommand("evidence", "update", pkgPath, "--results", scan, "-o", out)
 	require.NoError(t, err)
 
-	// Verification is the authority. Whatever it does, the warning must have predicted.
 	_, _, verr := executeCommand("evidence", "info", "--verify", out, "--checksums-only")
-	warned := strings.Contains(stderr, "already names this same file")
-	if verr != nil {
-		assert.True(t, warned,
-			"verification fails on this entry, so update had to say so — it stayed silent, "+
-				"which is the prediction disagreeing with the thing predicted")
-	} else {
-		assert.False(t, warned, "verification passes, so the warning would be a false claim")
-	}
+	require.NoError(t, verr, "an uppercase spelling of the correct digest is not a changed file")
+	assert.NotContains(t, stderr, "already names this same file",
+		"verification passes, so the warning would be a false claim")
 }
 
 // The other half of mirroring verification: the comparison uses the ENTRY'S OWN recorded

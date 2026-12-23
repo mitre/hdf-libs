@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,6 +28,12 @@ func GetConvertersDir() string {
 	return filepath.Join(getSharedDir(), "..", "..", "converters")
 }
 
+// GetSharedDir returns the path to the shared/ directory, which holds the case
+// tables the Go and TypeScript suites both read.
+func GetSharedDir() string {
+	return filepath.Join(getSharedDir(), "..")
+}
+
 // GetBOMFixturesDir returns the path to the shared/bom-fixtures/ directory
 // (real BOM documents consumed by the shared bom parser tests and by hdf-cli
 // system-create tests).
@@ -37,41 +44,6 @@ func GetBOMFixturesDir() string {
 // GetOutputDir returns the path to test output directory.
 func GetOutputDir() string {
 	return filepath.Join(getSharedDir(), "..", "..", "test-output")
-}
-
-// DifferentialTest represents a test case with input and expected output.
-type DifferentialTest struct {
-	Name          string
-	ConverterName string
-	InputFile     string
-	ExpectedFile  string
-}
-
-// GetDifferentialTests loads all test cases for a converter.
-func GetDifferentialTests(t *testing.T, converterName string) []DifferentialTest {
-	convertersDir := GetConvertersDir()
-	inputDir := filepath.Join(convertersDir, converterName, "fixtures", "input")
-	expectedDir := filepath.Join(convertersDir, converterName, "fixtures", "expected")
-
-	entries, err := os.ReadDir(inputDir)
-	require.NoError(t, err, "Failed to read input directory: %s", inputDir)
-
-	var tests []DifferentialTest
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
-			continue
-		}
-
-		tests = append(tests, DifferentialTest{
-			Name:          entry.Name(),
-			ConverterName: converterName,
-			InputFile:     filepath.Join(inputDir, entry.Name()),
-			ExpectedFile:  filepath.Join(expectedDir, entry.Name()),
-		})
-	}
-
-	require.NotEmpty(t, tests, "No test cases found for converter: %s", converterName)
-	return tests
 }
 
 // WriteOutput writes converter output for comparison with TypeScript.
@@ -482,6 +454,17 @@ func RunConverterContractTests(t *testing.T, spec ConverterContractSpec) {
 		require.NoError(t, err, "minimal fixture should convert without error")
 		require.NotNil(t, result, "converter output should not be nil")
 	})
+}
+
+// RefURLs returns the URL of every reference that carries one, in order.
+func RefURLs(refs []hdf.Reference) []string {
+	urls := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if ref.URL != nil {
+			urls = append(urls, *ref.URL)
+		}
+	}
+	return urls
 }
 
 // LoadJSON loads and unmarshals a JSON file.

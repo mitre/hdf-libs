@@ -4,6 +4,41 @@ Patterns and practices for contributing to the HDF libraries.
 
 ---
 
+## Toolchain
+
+The toolchain is pinned with [mise](https://mise.jdx.dev). The root `README.md` lists the same tools under Prerequisites, for someone setting a clone up; this table adds where each one comes from and how its download is verified. `mise.toml` names the versions and `mise.lock` records the exact release and each download's checksum and provenance check, so the pre-commit hook and CI run the same releases on every machine.
+
+| Tool | Pin | How mise installs it |
+| --- | --- | --- |
+| Node.js | `node` in `mise.toml` (the Active LTS line); exact release in `mise.lock` | Official archive; SHA-256 from `SHASUMS256.txt` and the OpenPGP signature on that file |
+| pnpm | `packageManager` in `package.json` | Release binary; SHA-256 and the GitHub attestation from pnpm's release workflow |
+| Go | `go` line in `go.work` | Official archive, checked against the lock's SHA-256 |
+| golangci-lint | `mise.toml` | Official release binary; SHA-256 and the GitHub attestation from golangci-lint's release workflow |
+| gosec | `mise.toml` | Official release binary; SHA-256 and the cosign signature on its checksum file |
+| govulncheck | `mise.toml` | `go install`, verified against the Go checksum database |
+| jactionlint | `mise.toml` | Official release binary; SHA-256 and the GitHub attestation from jactionlint's release workflow |
+| shellcheck | `mise.toml` | Official release binary; SHA-256 as `mise.lock` recorded it (shellcheck publishes no checksums or signatures) |
+| oapi-codegen | `mise.toml` | `go install`, verified against the Go checksum database |
+
+Corepack is not used: mise installs pnpm itself, and Node.js stopped shipping Corepack in version 25. CI's shared setup action, the snapshot workflow and the publish job of `release.yml` install Node.js, and pnpm where a job needs it, through mise-action; the parallel Go jobs (`lint-go-linux`, `lint-go-cross-os`, `check-go-guards`, and `scan-go-vuln`) add Go and its scanners the same way. npm itself stays pinned by the `setup-npm` action (SHA-512 checked), because mise's npm installer does not cover Windows.
+
+Setup, once per clone (mise 2026.10.9 or newer reads Go's version from `go.work`):
+
+```bash
+mise trust     # allow this repository's mise.toml
+mise install   # install the pinned tools, verified against mise.lock
+```
+
+The pre-commit hook runs `mise exec -- pnpm check`, so it uses these versions whether or not mise is activated in your shell. For a single command, prefix it the same way, for example `mise exec -- golangci-lint run` in a module directory.
+
+Workflow lint runs in the hook and CI with the same pinned jactionlint and ShellCheck binaries. A missing tool fails the check; `mise install` installs both.
+
+Why golangci-lint is pinned to a release binary: its formatters are compiled in from the Go that builds it. A golangci-lint built with a newer Go reports formatting that CI's accepts, so a local build from source (`go install`, Homebrew) can fail the hook on code CI passes. golangci-lint's own [install guide](https://golangci-lint.run/docs/welcome/install/local/) recommends the release binary for the same reason.
+
+To move a pin: edit `mise.toml`, the `go` line of `go.work` or `packageManager` in `package.json`, run `mise lock` to refresh `mise.lock` for every platform, and commit both. A new Node.js release on the same line needs no edit: `mise lock --bump node` moves the lock to it. A new golangci-lint or Go release can change gofmt's output; run `golangci-lint fmt` across the modules in the same change.
+
+---
+
 ## Dual Implementation Pattern (TS + Go)
 
 Every HDF library must be implemented in both TypeScript and Go simultaneously.
@@ -103,8 +138,9 @@ or a small local count that parses the raw source generically.
 
 **Emission unit, confirmed per converter.** Each anchor asserts `emitted ==
 count(source emission unit)`, confirmed against a real fixture. Where the
-converter groups, dedups, or filters (one requirement per *distinct* rule, per
-*actionable* VEX status, per the busiest ZAP site, per CSV finding row), the
+converter rolls up or filters (one requirement per *distinct* rule, with one result
+per instance rather than instances dropped as duplicates; per *actionable* VEX
+status; per the busiest ZAP site; per CSV finding row), the
 anchor counts that same distinct/filtered unit — not the raw array length — so it
 matches exactly. If no clean source-derived count matches the golden, do not write
 a meaningless anchor: a passing-but-vacuous anchor is worse than none. Every
@@ -339,7 +375,7 @@ The user-facing table is the "Exit codes" section of `hdf-cli/README.md`; this s
 
 `hdf diff` keeps its own verdict codes because they encode the comparison, not the run. A diff that fails to run (an unreadable input, a bad flag) uses the codes above.
 
-**Basic mode (`--exit-code`)**, GNU diff compatible: `0` identical, `1` differences.
+**Basic mode**, always on and GNU diff compatible: `0` identical, `1` differences. `--exit-code` is accepted and changes nothing, and a failed run is also `1`.
 
 **Detailed mode (`--detailed-exitcode`)**:
 
@@ -355,6 +391,49 @@ The user-facing table is the "Exit codes" section of `hdf-cli/README.md`; this s
 
 Range 10-14 chosen to avoid sysexits.h (64-78), signal range (128+), and InSpec (100-101).
 Full rationale documented in CHANGELOG.md.
+
+---
+
+## Security scanner rule regression tests
+
+CI scans Go with a local copy of Semgrep's `use-of-unsafe-block` audit rule,
+`.github/semgrep/unsafe.yaml`. CI copies it over the fetched rule at the same path,
+so the finding's HDF requirement id and the rest of the pinned ruleset are
+unchanged. It is the only check that audits `unsafe`: gosec's G103 is filtered by
+golangci-lint's `common-false-positives` preset, which both `.golangci.yml` files
+enable.
+
+The local rule reports every `unsafe` operation except three:
+
+- `unsafe.Sizeof(...)`: a compile-time constant; its operand is never evaluated.
+- `uintptr(unsafe.Pointer(x))` written directly as an argument of
+  `purego.SyscallN`. Go keeps `x` alive and unmoved for the call when the
+  conversion is in the argument list ([rule 4 of the `unsafe`
+  docs](https://pkg.go.dev/unsafe#Pointer)); `golang.org/x/sys/unix` passes
+  pointers to libSystem on macOS the same way. Each argument is judged alone:
+  storing the `uintptr` first, passing it to any other function, arithmetic on
+  it, an `unsafe` call inside it, any other `unsafe` use in the call's other
+  arguments, and an `unsafe` conversion of the function address are still
+  reported.
+- `(*windows.SID)(unsafe.Pointer(&ace.SidStart))`: an ACE's SID is variable-length
+  and stored from `SidStart` on ([`ACCESS_ALLOWED_ACE`](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-access_allowed_ace));
+  `golang.org/x/sys/windows` has no accessor for it. The address of any other
+  field, a conversion to any other type, and an `unsafe` call inside the ACE
+  expression are still reported.
+
+Allowing a form in the rule, rather than adding an HDF amendment, keeps every
+other `unsafe` use reported; an amendment would apply to the whole rule and
+expire. The cases live in `.github/semgrep/test/unsafe.go`, annotated for
+[Semgrep's rule test runner](https://semgrep.dev/docs/writing-rules/testing-rules).
+CI runs them before the scan and fails if any case fails. To run them locally,
+install the hash-pinned Semgrep (`.github/requirements/semgrep.txt`) and run from
+the repository root:
+
+```sh
+semgrep --test --metrics off --config .github/semgrep/unsafe.yaml .github/semgrep/test/unsafe.go
+```
+
+Keep every case passing when changing the rule or the pinned Semgrep version.
 
 ---
 
@@ -401,8 +480,8 @@ add a field to a schema, before release confirm it reaches the whole pipeline:
 ### $ref URI Pattern
 
 ```
-https://mitre.github.io/hdf-libs/schemas/primitives/<name>/v3.8.0#/$defs/<Type>
-https://mitre.github.io/hdf-libs/schemas/hdf-<name>/v3.8.0#/$defs/<Type>
+https://mitre.github.io/hdf-libs/schemas/primitives/<name>/v3.9.0#/$defs/<Type>
+https://mitre.github.io/hdf-libs/schemas/hdf-<name>/v3.9.0#/$defs/<Type>
 ```
 
 ---
@@ -426,6 +505,46 @@ https://mitre.github.io/hdf-libs/schemas/hdf-<name>/v3.8.0#/$defs/<Type>
   workspace dependencies (fixes pnpm junction resolution on Windows)
 - Go tests that load fixtures from sibling packages should skip gracefully if
   fixture files are not found
+
+---
+
+## Type-Checking Tests
+
+vitest strips types without checking them, and ESLint lints tests on its untyped
+block, so only tsc catches a type error in a test. Each TypeScript package with
+tests has three configs:
+
+| File | Holds | Used by |
+| --- | --- | --- |
+| `tsconfig.json` | no files; references the two below | editors, which then give each file its own config |
+| `tsconfig.lib.json` | the published sources | `type-check`, tsdown |
+| `tsconfig.test.json` | the sources and tests, extending `tsconfig.lib.json` | `type-check:tests` |
+
+`tsconfig.test.json` differs from the published config in two ways:
+
+- `lib: ["es2024"]`, the value `@tsconfig/node24` uses: tests run only on Node 24,
+  while the published code keeps `ES2020` because it runs in consumers' runtimes,
+  including hdf-engine's browser bundle.
+- `allowJs`: tests that import the repository's `.mjs` scripts get those scripts'
+  types inferred from the scripts themselves, so no declaration can drift.
+
+`pnpm --filter <package> run type-check:tests` checks a package's tests. A package
+whose tests are clean runs it from `type-check` too, so `pnpm check` and CI fail on
+a test type error there. A bare `tsc --noEmit` in a package checks nothing:
+`tsconfig.json` lists no files, so always name the config with `-p`.
+
+`strict` and `noUncheckedIndexedAccess` make an index read or optional field
+possibly `undefined`. Narrow it; do not assert it away:
+
+- `assert.isDefined(x)` or `assert.exists(x)` (`import { assert } from 'vitest'`),
+  which narrow `x` for the lines after them
+- optional chaining inside an expectation, `expect(rows[0]?.id).toBe('a')`, which
+  still fails when the value is missing
+- a fixture typed as the schema type it stands for
+
+Not allowed: the non-null assertion `!`, `as any`, `as unknown as`, a cast to a
+type the value does not have, and `@ts-ignore`, `@ts-expect-error` or
+`@ts-nocheck`.
 
 ---
 
@@ -520,9 +639,30 @@ inventing schema.
 
 ---
 
+## Docs-Site Links and the Base Path
+
+The site is served from `https://mitre.github.io/hdf-libs/`, so `.vitepress/config.mjs` sets `base: '/hdf-libs/'`. VitePress prepends that base to an absolute link written in **markdown**, but it does not touch raw HTML, and a Vue component resolves its own props through `withBase`. The same asset therefore needs a different prefix depending on how it is written, and getting it wrong produces a link that renders fine and 404s in production.
+
+### Rule
+
+- **Markdown link** — omit the base: `[Download JSON](/openapi/hdf-components.oas.json)`. Writing `/hdf-libs/openapi/...` here yields `/hdf-libs/hdf-libs/openapi/...`.
+- **Vue component prop** — omit the base: `<SchemaViewer src="/schemas/hdf-results.schema.json" />`. The component calls `withBase`.
+- **Literal HTML element** — include the base: `<a href="/hdf-libs/openapi/viewer-hdf-components.html">`. Nothing will add it.
+- **A page written into `public/`** — include the base. VitePress copies the file verbatim and never processes it.
+
+Prefer a relative markdown link between docs pages; it sidesteps the question entirely.
+
+### Enforcement
+
+`pnpm run lint:doc-links` builds the site and checks the rendered HTML, where every link already carries its final form — so the rules above are enforced by their outcome rather than by a second reading of the markdown. It covers what the VitePress build does not: the build rejects a dead markdown-to-markdown link, but it checks neither public assets nor raw HTML, and a doubled base is a well-formed link to a file that does not exist. It also checks `#anchor` targets, which VitePress never does, so a renamed heading fails the build instead of rotting. CI runs the same check in the schema-site job, which already has a build.
+
+The checker is [lychee](https://lychee.cli.rs/), pinned in `mise.toml`, with its settings in `lychee.toml`. `scripts/check-doc-links.mjs` stages the build under the configured base before handing it over, because lychee resolves a root-relative link by prefixing `--root-dir` and never strips a prefix. External links are deliberately not checked: doing that without a committed result cache produces failures that have nothing to do with the change under test.
+
+A generator that emits page markdown must keep the two prefixes separate; `site/generate-openapi-docs.mjs` holds them as `MD_ASSETS` and `RAW_HTML_ASSETS`, derived from one `SITE_BASE`, because a single shared constant is what shipped the doubled-base 404.
+
 ## Go Modules: Downgrades Drop Sibling Pins
 
-A `go get` that downgrades a dependency below what a sibling module requires removes that sibling's `require` line, and the next `go mod tidy` adds it back at the zero pseudo-version `v3.0.0-00010101000000-000000000000`, because the `replace` directive resolves the sibling from its local directory. Tidy calls that tidy, every local build passes, and the module is unpublishable: a consumer cannot fetch a version no tag provides. This happens in and out of workspace mode alike; `go mod tidy` ignores `go.work` entirely. After any `go get`, read its `go: removed ...` and `go: downgraded ...` lines and `git diff go.mod` before tidying, and restore a removed sibling pin by hand. CI's `check-go` job runs `pnpm run lint:go-mod-tidy`, which fails if `go mod tidy -diff` would change any module or if any `github.com/mitre/hdf-libs/...` require sits at the zero pseudo-version, naming the module either way; the release workflow's `--check` is the last line, this one is the first. Tidiness also matters because the dependency scanner reads each `go.mod` as text, so a require that lags the resolved graph is what it judges.
+A `go get` that downgrades a dependency below what a sibling module requires removes that sibling's `require` line, and the next `go mod tidy` adds it back at the zero pseudo-version `v3.0.0-00010101000000-000000000000`, because the `replace` directive resolves the sibling from its local directory. Tidy calls that tidy, every local build passes, and the module is unpublishable: a consumer cannot fetch a version no tag provides. This happens in and out of workspace mode alike; `go mod tidy` ignores `go.work` entirely. After any `go get`, read its `go: removed ...` and `go: downgraded ...` lines and `git diff go.mod` before tidying, and restore a removed sibling pin by hand. CI's `check-go-guards` job runs `pnpm run lint:go-mod-tidy`, which fails if `go mod tidy -diff` would change any module or if any `github.com/mitre/hdf-libs/...` require sits at the zero pseudo-version, naming the module either way; the release workflow's `--check` is the last line, this one is the first. Tidiness also matters because the dependency scanner reads each `go.mod` as text, so a require that lags the resolved graph is what it judges.
 
 ## Dependency Audit Overrides
 
@@ -557,7 +697,7 @@ the fix shipped in `1.10.0`, so the target is `^1.10.0`).
 go. A pin nobody can tell is still load-bearing survives every audit by default,
 and the block only grows.
 
-**Re-validate the overrides on each dependabot cycle** (when a batch of dep PRs
+**Re-validate the overrides on each dependency-update cycle** (when a batch of dep PRs
 lands), not reactively when a commit trips over them:
 
 1. `pnpm audit --prod --audit-level=moderate` and `pnpm audit --dev --audit-level=high`.

@@ -1,4 +1,4 @@
-import { computeCvssScore, roundImpact } from '@mitre/hdf-utilities';
+import { computeCvssScore, parseCvssVector, roundImpact, type CvssScore } from '@mitre/hdf-utilities';
 import { limitArrayWithWarning, validateInputSize } from './converterutil.js';
 import {
   parseStixBundle,
@@ -92,11 +92,14 @@ export function enrichStix(resultsInput: string, bundleInput: string, opts?: Enr
   return JSON.stringify(doc, null, 2);
 }
 
+/** The CVSS version the exploitation recompute is defined for; E:H is a 3.1 value. */
+const RECOMPUTE_CVSS_VERSION = '3.1';
+
 /**
  * Author an inline riskAdjustment on each CVE-matched finding that has a 3.1 base
  * vector and whose CVE carries a structural exploitation signal in the bundle.
  * Applies CVSS Exploit Maturity E:H (the 3.1 analog of 4.0 E:A) and recomputes
- * the Threat score. Skips (no fabrication) when a base vector is absent or non-3.1.
+ * the Threat score. Skips (no fabrication) when no cvss entry carries a 3.1 base vector.
  * TypeScript peer of recomputeExploitation in enrich_stix.go.
  */
 function recomputeExploitation(bundle: StixBundle, reqById: Map<string, Doc[]>, opts: EnrichOptions): void {
@@ -105,14 +108,14 @@ function recomputeExploitation(bundle: StixBundle, reqById: Map<string, Doc[]>, 
 
   for (const [cve, src] of exploitedCves(bundle)) {
     for (const req of reqById.get(cve) ?? []) {
-      const entry = findBaseVectorEntry(req, cve);
-      if (!entry) continue; // no base vector → cannot recompute honestly; skip
+      const entry = findBaseVectorEntry(req, cve, RECOMPUTE_CVSS_VERSION);
+      if (!entry) continue; // no 3.1 base vector → cannot recompute honestly; skip
       const baseVector = entry.baseVector as string;
-      let score: { baseScore: number; temporalScore: number };
+      let score: CvssScore;
       try {
         score = computeCvssScore(`${baseVector}/E:H`);
       } catch {
-        continue; // non-3.1 (e.g. 4.0) or unparseable → skip, never fabricate
+        continue; // invalid 3.1 vector → skip, never fabricate
       }
       const ov = buildRiskAdjustment(cve, baseVector, score, src, appliedAt, expiresAt);
       const existing = Array.isArray(req.statusOverrides) ? req.statusOverrides : [];
@@ -129,9 +132,10 @@ function recomputeExploitation(bundle: StixBundle, reqById: Map<string, Doc[]>, 
 function exploitedCves(bundle: StixBundle): Map<string, Doc> {
   const vulnCves = new Map<string, string[]>();
   for (const o of bundle.objects) {
+    // An object without an id cannot be a reference target, so it is not indexed.
     if (o.type === 'vulnerability') {
       const id = stixObjectId(o);
-      vulnCves.set(id, [...(vulnCves.get(id) ?? []), ...stixObjectCVEs(o)]);
+      if (id) vulnCves.set(id, [...(vulnCves.get(id) ?? []), ...stixObjectCVEs(o)]);
     }
   }
   const exploited = new Map<string, Doc>();
@@ -141,32 +145,44 @@ function exploitedCves(bundle: StixBundle): Map<string, Doc> {
     }
   };
   for (const o of bundle.objects) {
-    if (o.type === 'sighting' && typeof o.sighting_of_ref === 'string') {
-      mark(o.sighting_of_ref, o);
-    } else if (
-      o.type === 'relationship' &&
-      (o.relationship_type === 'targets' || o.relationship_type === 'exploits') &&
-      typeof o.target_ref === 'string'
-    ) {
-      mark(o.target_ref, o);
-    } else if ((o.type === 'indicator' || o.type === 'report') && Array.isArray(o.object_refs)) {
-      for (const r of o.object_refs) if (typeof r === 'string') mark(r, o);
-    }
+    for (const ref of stixExploitationReferences(o)) mark(ref, o);
   }
   return exploited;
 }
 
-/** The finding's cvss[] entry carrying a base vector for the CVE (or a version-agnostic entry). */
-function findBaseVectorEntry(req: Doc, cve: string): Doc | undefined {
+const isStixReference = (ref: unknown): ref is string => typeof ref === 'string' && ref !== '';
+
+function stixExploitationReferences(o: Doc): string[] {
+  switch (o.type) {
+    case 'sighting':
+      return isStixReference(o.sighting_of_ref) ? [o.sighting_of_ref] : [];
+    case 'relationship':
+      if (o.relationship_type !== 'targets' && o.relationship_type !== 'exploits') return [];
+      return isStixReference(o.target_ref) ? [o.target_ref] : [];
+    case 'indicator':
+    case 'report':
+      return Array.isArray(o.object_refs) ? o.object_refs.filter(isStixReference) : [];
+    default:
+      return [];
+  }
+}
+
+/**
+ * The finding's first cvss[] entry whose base vector is of the wanted CVSS
+ * version and whose id is the CVE or absent. The version is part of the search
+ * because a finding can carry one entry per version: trivy writes its 2.0 entry
+ * before its 3.x one.
+ */
+function findBaseVectorEntry(req: Doc, cve: string, version: string): Doc | undefined {
   const arr = req.cvss;
   if (!Array.isArray(arr)) return undefined;
   for (const e of arr) {
     const m = e as Doc;
     const bv = m.baseVector;
-    if (typeof bv === 'string' && bv) {
-      const id = m.id;
-      if (id === undefined || id === cve) return m;
-    }
+    if (typeof bv !== 'string' || !bv) continue;
+    if (parseCvssVector(bv).version !== version) continue;
+    const id = m.id;
+    if (id === undefined || id === cve) return m;
   }
   return undefined;
 }
@@ -175,21 +191,20 @@ function findBaseVectorEntry(req: Doc, cve: string): Doc | undefined {
 function buildRiskAdjustment(
   cve: string,
   baseVector: string,
-  score: { baseScore: number; temporalScore: number },
+  score: CvssScore,
   src: Doc,
   appliedAt: Date,
   expiresAt: Date,
 ): Doc {
   return {
     type: 'riskAdjustment',
-    reason: `${cve} actively exploited per STIX threat intelligence (${stixObjectId(src)}); CVSS Threat recomputed with Exploit Maturity E:H.`,
+    reason: `${cve} actively exploited per STIX threat intelligence (${stixSourceLabel(src)}); CVSS Threat recomputed with Exploit Maturity E:H.`,
     impact: { value: roundImpact(score.temporalScore / 10) },
     appliedBy: { type: 'other', identifier: 'hdf-enrich' },
     appliedAt: toRfc3339(appliedAt),
     expiresAt: toRfc3339(expiresAt),
     cvss: {
-      version: '3.1',
-      id: cve,
+      version: score.version,
       baseVector,
       baseScore: score.baseScore,
       threatVector: 'E:H',
@@ -239,6 +254,11 @@ function buildStixRef(obj: StixObject, rel: string): Doc {
 
 /** Human-readable description for an id-less STIX object: its name, else a
  *  type-derived label, else a generic one — so its reference satisfies anyOf. */
+/** Names a STIX object for a reader: its id, or its fallback description. */
+function stixSourceLabel(obj: StixObject): string {
+  return stixObjectId(obj) || stixFallbackDescription(obj);
+}
+
 function stixFallbackDescription(obj: StixObject): string {
   if (typeof obj.name === 'string' && obj.name) return obj.name;
   if (typeof obj.type === 'string' && obj.type) return `STIX ${obj.type} object`;

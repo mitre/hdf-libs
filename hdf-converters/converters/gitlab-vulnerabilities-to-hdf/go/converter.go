@@ -744,7 +744,7 @@ func buildCvss(v *Vulnerability) []hdf.Cvss {
 		if e.OverallScore != nil {
 			score := *e.OverallScore
 			entry.ComputedScore = &score
-			computed := shared.CvssSeverityFromScore(score)
+			computed := shared.CvssSeverityFromScore(entry.Version, score)
 			entry.ComputedSeverity = &computed
 		}
 		out = append(out, entry)
@@ -802,12 +802,10 @@ func cveIdentifier(identifiers []Identifier) string {
 	return ""
 }
 
+// buildDescriptions leaves the default empty when GitLab has no description:
+// the title is already in title, and copying it would claim prose the source lacks.
 func buildDescriptions(v *Vulnerability) []hdf.Description {
-	text := v.Description
-	if text == "" {
-		text = v.Title
-	}
-	descriptions := []hdf.Description{{Label: "default", Data: text}}
+	descriptions := []hdf.Description{{Label: "default", Data: v.Description}}
 	if v.Solution != nil && *v.Solution != "" {
 		descriptions = append(descriptions, hdf.Description{Label: "fix", Data: *v.Solution})
 	}

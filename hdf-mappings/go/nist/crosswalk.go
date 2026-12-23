@@ -1,12 +1,13 @@
 package nist
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
 	"sync"
+
+	"github.com/mitre/hdf-libs/hdf-mappings/go/v3/datasets"
 )
 
 // Relations a Translation can carry. Identity means the control exists at both
@@ -36,9 +37,6 @@ type Translation struct {
 	Detail string
 }
 
-//go:embed nist-revision-crosswalk.json
-var crosswalkData []byte
-
 type crosswalkEdge struct {
 	From     int      `json:"from"`
 	Control  string   `json:"control"`
@@ -46,6 +44,18 @@ type crosswalkEdge struct {
 	Relation string   `json:"relation"`
 	Family   string   `json:"family,omitempty"`
 	Detail   string   `json:"detail"`
+}
+
+// Set by TestCrosswalkParseFailure in a child process to drive the parse-failure
+// path; nil means the embedded dataset. Declared without an initialiser so the
+// linker can still drop the dataset from a consumer that never translates.
+var crosswalkData []byte
+
+func crosswalkBytes() []byte {
+	if crosswalkData != nil {
+		return crosswalkData
+	}
+	return datasets.NISTRevisionCrosswalk
 }
 
 var (
@@ -61,7 +71,7 @@ func loadCrosswalk() {
 			Rosters map[string][]string `json:"rosters"`
 			Edges   []crosswalkEdge     `json:"edges"`
 		}
-		if err := json.Unmarshal(crosswalkData, &file); err != nil {
+		if err := json.Unmarshal(crosswalkBytes(), &file); err != nil {
 			errCrosswalk = fmt.Errorf("parse embedded nist-revision-crosswalk.json: %w", err)
 			return
 		}
@@ -169,8 +179,12 @@ func TranslateControls(controls []string, from, to int) (translated []string, un
 }
 
 // A NIST-shaped base at the start of a longer reference, e.g. "AC-1 a",
-// "AC-1.2 (i)", "SA-12 b 1" — DISA-CCI statement-reference styles.
-var baseControl = regexp.MustCompile(`^([A-Z]{2}-\d+(?:\(\d+\))?)`)
+// "AC-1.2 (i)", "SA-12 b 1", "AU-8 (1) (a)" — DISA-CCI statement-reference
+// styles, which write an enhancement with a space before its parenthesis.
+var baseControl = regexp.MustCompile(`^([A-Z]{2}-\d+)(?:( ?)\((\d+)\))?`)
+
+// spacedEnhancement matches a crosswalk target's enhancement, "SC-45(1)".
+var spacedEnhancement = regexp.MustCompile(`^([A-Z]{2}-\d+)\((\d+)\)`)
 
 // AtRevision translates a control list authored against nativeRev into rev.
 // Identity when the revisions are equal (or either is unsupported). Per token:
@@ -200,23 +214,136 @@ func AtRevision(controls []string, nativeRev, rev int) []string {
 			}
 			continue
 		}
-		if m := baseControl.FindStringSubmatch(c); len(m) > 1 && m[1] != c {
-			switch btr := Translate(m[1], nativeRev, rev); btr.Relation {
-			case RelationIdentity:
-				add(c)
-				continue
-			case RelationUnknown:
-				// fall through to pass-through
-			default:
-				for _, t := range btr.Targets {
-					add(t)
-				}
-				continue
+		if targets, ok := translateBase(c, nativeRev, rev); ok {
+			for _, t := range targets {
+				add(t)
 			}
+			continue
 		}
 		add(c)
 	}
 	return out
+}
+
+// translateBase translates the control a longer reference starts with. A
+// spaced enhancement ("AU-8 (1) (a)") is tried as "AU-8(1)" and, when the
+// crosswalk does not list it, as its base control "AU-8"; redirect targets keep
+// the reference's spacing. ok is false when no candidate is known, so the
+// caller passes the reference through.
+func translateBase(c string, nativeRev, rev int) (targets []string, ok bool) {
+	m := baseControl.FindStringSubmatch(c)
+	if m == nil {
+		return nil, false
+	}
+	spaced := m[2] == " "
+	var candidates []string
+	if m[3] != "" {
+		candidates = append(candidates, m[1]+"("+m[3]+")")
+	}
+	if m[3] == "" || spaced {
+		candidates = append(candidates, m[1])
+	}
+	for _, base := range candidates {
+		if base == c {
+			continue
+		}
+		switch btr := Translate(base, nativeRev, rev); btr.Relation {
+		case RelationIdentity:
+			return []string{c}, true
+		case RelationUnknown:
+			continue
+		default:
+			for _, t := range btr.Targets {
+				if spaced {
+					t = spacedEnhancement.ReplaceAllString(t, "$1 ($2)")
+				}
+				targets = append(targets, t)
+			}
+			return targets, true
+		}
+	}
+	return nil, false
+}
+
+// A Revision 3 reference's control and spaced enhancement, then statement parts.
+var (
+	rev3Control    = regexp.MustCompile(`^([A-Z]{2}-\d+)(?: \((\d+)\))?`)
+	statementParts = regexp.MustCompile(`^(?: (?:[a-z]{1,2}|\d+|\([a-z0-9]+\)))*$`)
+)
+
+// AtRevisionFromRev3 reads Rev 3 references at rev via Rev 4, which re-letters parts.
+func AtRevisionFromRev3(controls []string, rev int) []string {
+	if !supportedRevision(rev) {
+		return []string{}
+	}
+	loadCrosswalk()
+	withdrawn := loadRev4Withdrawn()
+	seen := make(map[string]bool)
+	atRev4 := make([]string, 0, len(controls))
+	for _, c := range controls {
+		for _, placed := range placeRev3AtRev4(c, withdrawn) {
+			if !seen[placed] {
+				seen[placed] = true
+				atRev4 = append(atRev4, placed)
+			}
+		}
+	}
+	return AtRevision(atRev4, 4, rev)
+}
+
+// placeRev3AtRev4 reads withdrawn first: the Rev 4 roster lists some withdrawn ids.
+func placeRev3AtRev4(c string, withdrawn map[string][]string) []string {
+	m := rev3Control.FindStringSubmatch(c)
+	if len(m) == 0 || !statementParts.MatchString(c[len(m[0]):]) {
+		return nil
+	}
+	spaced := func(ids ...string) []string {
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = spacedEnhancement.ReplaceAllString(id, "$1 ($2)")
+		}
+		return out
+	}
+	key := m[1]
+	if m[2] != "" {
+		key = m[1] + "(" + m[2] + ")"
+	}
+	if targets, ok := withdrawn[key]; ok {
+		return spaced(targets...)
+	}
+	if xwRosters[4][key] {
+		return spaced(key)
+	}
+	if key == m[1] {
+		return nil
+	}
+	if targets, ok := withdrawn[m[1]]; ok {
+		return spaced(targets...)
+	}
+	if xwRosters[4][m[1]] {
+		return []string{m[1]}
+	}
+	return nil
+}
+
+var (
+	rev4Withdrawn     map[string][]string
+	rev4WithdrawnOnce sync.Once
+)
+
+// loadRev4Withdrawn parses the embedded table once. A parse failure is a build
+// defect in an embedded asset, handled as the crosswalk's is.
+func loadRev4Withdrawn() map[string][]string {
+	rev4WithdrawnOnce.Do(func() {
+		var doc struct {
+			Withdrawn map[string][]string `json:"withdrawn"`
+		}
+		if err := json.Unmarshal(datasets.NISTRev4Withdrawn, &doc); err != nil {
+			panic(fmt.Errorf("embedded nist-rev4-withdrawn.json: %w", err))
+		}
+		rev4Withdrawn = doc.Withdrawn
+	})
+	return rev4Withdrawn
 }
 
 // RosterSize returns the number of control IDs in the crosswalk's catalog for

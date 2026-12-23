@@ -167,7 +167,7 @@ function seedFromSrc(tag) {
   // primitives from SCHEMAS_DIR/primitives/ and main schemas from
   // SCHEMAS_DIR/, writes to DIST_DIR.
   const bundlerPath = join(REPO_ROOT, 'hdf-schema', 'src', 'bundle-schemas.ts');
-  const result = spawnSync('node', ['--import', 'tsx', bundlerPath], {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', bundlerPath], {
     cwd: join(REPO_ROOT, 'hdf-schema'),
     env: {
       ...process.env,

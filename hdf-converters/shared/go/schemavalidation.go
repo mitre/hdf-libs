@@ -39,11 +39,10 @@ type SchemaValidator struct {
 	modern  *tekuri.Schema       // draft 2019-09 / 2020-12
 }
 
-// gojsonschema's built-in uuid and date-time checkers disagree with the RFCs and
-// with every other validator here; hdf-validators replaces them in gojsonschema's
-// process-global registry. Calling it explicitly means this harness's draft-07
-// path gets the corrected behaviour because it asked for it, not because some
-// other file in the test binary happened to import hdf-validators.
+// gojsonschema's uuid, date-time, uri and uri-reference checkers disagree with the
+// RFCs; hdf-validators replaces them in its process-global registry (the 2020-12 path
+// registers the same checks on its compiler). Calling it here means the draft-07 path
+// is corrected because it asked, not because another file happened to import it.
 func init() { hdfvalidators.RegisterRFCFormatCheckers() }
 
 // NewSchemaValidator compiles a self-contained JSON Schema from a file path.
@@ -90,6 +89,7 @@ func NewSchemaValidatorWithResources(t *testing.T, schemaPath string, companions
 		// The vocabularies both sides implement are pinned by the shared table
 		// in shared/testdata/format-assertion-cases.json.
 		c.AssertFormat()
+		hdfvalidators.RegisterRFCFormats(c)
 		for refURL, path := range companions {
 			cabs, err := filepath.Abs(path)
 			require.NoError(t, err, "resolve companion %s", path)
@@ -106,19 +106,28 @@ func NewSchemaValidatorWithResources(t *testing.T, schemaPath string, companions
 		return &SchemaValidator{modern: schema}
 	}
 
-	// Load from bytes rather than file:// reference loaders: a "file://"+path
-	// reference is not a valid URL on Windows (see fileURL), and companions are
-	// resolved by their registered $ref URLs regardless of source.
-	sl := gojsonschema.NewSchemaLoader()
-	for refURL, path := range companions {
-		craw, err := os.ReadFile(path) //nolint:gosec // test-only, reads a vendored schema fixture
-		require.NoError(t, err, "read companion %s", path)
-		require.NoError(t, sl.AddSchema(refURL, gojsonschema.NewBytesLoader(craw)),
-			"register companion %s", refURL)
-	}
-	schema, err := sl.Compile(gojsonschema.NewBytesLoader(raw))
+	schema, err := CompileDraft07(raw, companions)
 	require.NoError(t, err, "compile schema %s", schemaPath)
 	return &SchemaValidator{draft07: schema}
+}
+
+// CompileDraft07 compiles a draft-07 schema with each companion registered under
+// the reference URL that reaches it, so no reference is fetched. Companions load
+// from bytes rather than through file:// reference loaders: a "file://"+path
+// reference is not a valid URL on Windows (see fileURL), and a companion is
+// resolved by its registered $ref URL regardless of where the bytes came from.
+func CompileDraft07(raw []byte, companions map[string]string) (*gojsonschema.Schema, error) {
+	sl := gojsonschema.NewSchemaLoader()
+	for refURL, path := range companions {
+		craw, err := os.ReadFile(path) //nolint:gosec // reads a vendored schema beside the one under test
+		if err != nil {
+			return nil, fmt.Errorf("read companion %s: %w", path, err)
+		}
+		if err := sl.AddSchema(refURL, gojsonschema.NewBytesLoader(craw)); err != nil {
+			return nil, fmt.Errorf("register companion %s: %w", refURL, err)
+		}
+	}
+	return sl.Compile(gojsonschema.NewBytesLoader(raw))
 }
 
 // fileURL renders an absolute filesystem path as a valid file:// URL for use as

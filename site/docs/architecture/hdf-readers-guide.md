@@ -139,6 +139,8 @@ hdf diff feb-scan.json mar-scan.json --format table
 
 Produces a per-requirement diff table (`ID | Title | Old Status | New Status | State`) followed by a one-line summary of the counts: `Summary: 12 fixed, 3 regressed, 2 new, 0 absent, 498 unchanged, 0 updated (515 total)`. Use `-f markdown` for a markdown-friendly version, `-f json` for machine consumption, or `--stat` for just the counts.
 
+Requirements are matched **within their baseline**, with baselines paired by name. A requirement id names the requirement rather than the individual finding, so the same id legitimately appears in several baselines of one document — an InSpec overlay chain carries one control at every layer — and in several entries of one baseline, when a scanner reports one CVE against several packages. Each of those entries is compared with its own counterpart, so a document compared with an identical copy of itself reports no change, and every diff entry records the baseline it was matched in — `-f json` carries it on each `requirementDiffs` entry and `--group-by baseline` groups on it, though the table's columns do not show it. Entries of one baseline that share an id are paired on their content (`code`, `title`, `affectedPackages`), falling back to document order when that cannot tell them apart; a surplus entry on either side is reported `absent` or `new`. A requirement that moves from one baseline to another is reported `absent` in the one it left and `new` in the one it joined, because each is compared within its own baseline.
+
 ```bash
 hdf diff --detailed-exitcode feb-scan.json mar-scan.json
 # Exit code 12 (mixed fixes and regressions)
@@ -329,7 +331,7 @@ hdf amend apply --results portal-scan.json --amendments portal-waivers.json -o m
 
 The merged results have:
 
-- `SV-257777`'s `effectiveStatus` changed from `failed` to `passed` (waiver applied).
+- Every entry carrying `SV-257777` has its `effectiveStatus` changed from `failed` to `passed` (waiver applied).
 - `statusOverrides[]` populated with the waiver entry.
 - Amendment chain intact: `previousChecksum` links back to the original results.
 
@@ -560,7 +562,9 @@ A converter producing bare results with no labels works fine. A system doc with
 no SBOMs works fine. An evidence package with partial coverage is informational,
 not invalid. The schema never rejects a document for missing enrichment.
 
-**Cardinality is the one non-optional contract.** `requirements`, `results`, and `descriptions` arrays declare `minItems: 1` — clean scans synthesize a `passed` placeholder rather than emitting empty arrays. See `../specification/hdf-specification.md` § "Cardinality invariants" and § "Clean-scan convention" for the rationale, shape, and the `passed` vs. `notApplicable` distinction. This is a deliberate v3 tightening over legacy HDF v2 (InSpec-ExecJSON-shaped), which tolerated empty arrays.
+**Cardinality is the one non-optional contract.** `requirements`, `results`, and `descriptions` arrays declare `minItems: 1`, and `descriptions` additionally requires an entry labeled `default`, so producers synthesize rather than emitting empty arrays: a `passed` placeholder for a clean scan, a `notReviewed` result for a requirement the source carried without one, and a `default` description where the source labeled its prose otherwise. See `../specification/hdf-specification.md` § "Cardinality invariants", § "Clean-scan convention", § "Resultless-requirement convention" and § "Default-description convention" for the rationale, the shapes, and what distinguishes `passed`, `notApplicable` and `notReviewed`. This is a deliberate v3 tightening over legacy HDF v2 (InSpec-ExecJSON-shaped), which tolerated empty arrays.
+
+**Index requirements as id to list, never id to one.** Several entries in one baseline may carry the same id, and a reader that resolves an id to a single arbitrary entry silently drops the others, which on an overlay chain can carry a different status. The specification states why under Conventions, "Requirement identity".
 
 ---
 

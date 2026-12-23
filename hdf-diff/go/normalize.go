@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	hdfparsers "github.com/mitre/hdf-libs/hdf-parsers/go/v3"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
@@ -88,6 +89,57 @@ func convertV1ToV2(raw map[string]any) (hdf.HDFResults, []string, error) {
 	return result, warnings, nil
 }
 
+// optionalString returns a pointer to the key's string value, or nil when the key
+// is absent or not a string, so an absent legacy field stays absent in HDF.
+func optionalString(m map[string]any, key string) *string {
+	if v, ok := m[key].(string); ok {
+		value := v
+		return &value
+	}
+	return nil
+}
+
+// normalizeDepends maps legacy depends[] onto the nine fields HDF's Dependency
+// declares; legacy sets additionalProperties: true, so anything else is dropped
+// rather than carried into a closed object. url and git are rewritten to the
+// uri-reference HDF declares, which path is not, so path is carried verbatim.
+func normalizeDepends(profile map[string]any) []hdf.Dependency {
+	raw, ok := profile["depends"].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]hdf.Dependency, 0, len(raw))
+	for _, entry := range raw {
+		d, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		dep := hdf.Dependency{
+			Name:        optionalString(d, "name"),
+			Path:        optionalString(d, "path"),
+			Branch:      optionalString(d, "branch"),
+			Status:      optionalString(d, "status"),
+			Supermarket: optionalString(d, "supermarket"),
+			Compliance:  optionalString(d, "compliance"),
+		}
+		dep.StatusMessage = hdfparsers.LegacyStatusMessage(
+			optionalString(d, "status_message"),
+			optionalString(d, "skip_message"),
+		)
+		if u := optionalString(d, "url"); u != nil {
+			dep.URL = hdfutil.Ptr(hdfparsers.LegacyDependencyLocation(*u))
+		}
+		if g := optionalString(d, "git"); g != nil {
+			dep.Git = hdfutil.Ptr(hdfparsers.LegacyGitLocation(*g))
+		}
+		out = append(out, dep)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) {
 	baseline := hdf.EvaluatedBaseline{}
 	var warnings []string
@@ -100,6 +152,13 @@ func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) 
 	if version, ok := profile["version"].(string); ok {
 		baseline.Version = &version
 	}
+	if status, ok := profile["status"].(string); ok {
+		baseline.Status = &status
+	}
+	baseline.StatusMessage = hdfparsers.LegacyStatusMessage(
+		optionalString(profile, "status_message"),
+		optionalString(profile, "skip_message"),
+	)
 
 	// sha256 -> integrity
 	if sha, ok := profile["sha256"].(string); ok && sha != "" {
@@ -115,6 +174,8 @@ func normalizeProfile(profile map[string]any) (hdf.EvaluatedBaseline, []string) 
 
 	// Supports
 	baseline.Supports = normalizeSupports(profile)
+
+	baseline.Depends = normalizeDepends(profile)
 
 	// Inputs: legacy "attributes" are unstructured maps that don't conform to
 	// the typed Input schema. Store in extensions.passthrough to preserve the
@@ -154,14 +215,7 @@ func normalizeControl(control map[string]any) hdf.EvaluatedRequirement {
 		req.Title = &title
 	}
 
-	// desc -> descriptions array
-	if desc, ok := control["desc"].(string); ok && desc != "" {
-		req.Descriptions = []hdf.Description{
-			{Label: "default", Data: desc},
-		}
-	} else {
-		req.Descriptions = []hdf.Description{}
-	}
+	req.Descriptions = normalizeDescriptions(control)
 
 	req.Impact = getFloat(control, "impact")
 
@@ -181,8 +235,7 @@ func normalizeControl(control map[string]any) hdf.EvaluatedRequirement {
 	}
 
 	// source_location or sourceLocation
-	sl := normalizeSourceLocation(control)
-	req.SourceLocation = &sl
+	req.SourceLocation = normalizeSourceLocation(control)
 
 	// Results
 	results, _ := control["results"].([]any)
@@ -197,6 +250,41 @@ func normalizeControl(control map[string]any) hdf.EvaluatedRequirement {
 	req.Results = reqResults
 
 	return req
+}
+
+// A default-labelled description is schema-required (minItems 1 plus a contains
+// constraint), and `descriptions` is one of the fields the differ tracks — so
+// dropping the legacy descriptions[] array made check and fix text changes
+// invisible to it, not merely absent from the output.
+func normalizeDescriptions(control map[string]any) []hdf.Description {
+	legacy := []hdf.Description{}
+	hasDefault := false
+	raws, _ := control["descriptions"].([]any)
+	for _, raw := range raws {
+		dMap, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		label, ok := dMap["label"].(string)
+		if !ok || label == "" {
+			continue
+		}
+		if label == "default" {
+			hasDefault = true
+		}
+		data, _ := dMap["data"].(string)
+		legacy = append(legacy, hdf.Description{Label: label, Data: data})
+	}
+
+	// A legacy `default` entry is the source's own prose and wins over `desc`;
+	// overwriting it from `desc` dropped that prose whenever the two differed.
+	// Matches shared.EnsureDefaultDescription, which the converter uses on its
+	// already-typed descriptions.
+	if hasDefault {
+		return legacy
+	}
+	desc, _ := control["desc"].(string)
+	return append([]hdf.Description{{Label: "default", Data: desc}}, legacy...)
 }
 
 func normalizeResult(result map[string]any) hdf.RequirementResult {
@@ -241,26 +329,27 @@ func normalizeResultStatus(status string) string {
 	}
 }
 
-func normalizeSourceLocation(control map[string]any) hdf.SourceLocation {
-	sl := hdf.SourceLocation{}
-
-	// Try snake_case first, then camelCase
+// Nil when the control carries no source location: emitting an empty object
+// where TypeScript omits the key is the same shape divergence as the rest of
+// this file, and the declared SourceLocation is a closed {ref, line}.
+func normalizeSourceLocation(control map[string]any) *hdf.SourceLocation {
 	var loc map[string]any
 	if v, ok := control["source_location"].(map[string]any); ok {
 		loc = v
 	} else if v, ok := control["sourceLocation"].(map[string]any); ok {
 		loc = v
 	}
-
-	if loc != nil {
-		if ref, ok := loc["ref"].(string); ok {
-			sl.Ref = &ref
-		}
-		if line, ok := loc["line"].(float64); ok {
-			sl.Line = &line
-		}
+	if loc == nil {
+		return nil
 	}
 
+	sl := &hdf.SourceLocation{}
+	if ref, ok := loc["ref"].(string); ok {
+		sl.Ref = &ref
+	}
+	if line, ok := loc["line"].(float64); ok {
+		sl.Line = &line
+	}
 	return sl
 }
 
@@ -280,8 +369,20 @@ func normalizeGroups(profile map[string]any) []hdf.RequirementGroup {
 	result := make([]hdf.RequirementGroup, 0, len(groups))
 	for _, g := range groups {
 		if gMap, ok := g.(map[string]any); ok {
+			// A legacy group names its members `controls`; the declared field is
+			// `requirements`. Leaving it unset both lost the membership list and
+			// marshalled as null, which the schema rejects.
+			members := []string{}
+			if controls, ok := gMap["controls"].([]any); ok {
+				for _, c := range controls {
+					if id, ok := c.(string); ok {
+						members = append(members, id)
+					}
+				}
+			}
 			rg := hdf.RequirementGroup{
-				ID: getString(gMap, "id"),
+				ID:           getString(gMap, "id"),
+				Requirements: members,
 			}
 			if title, ok := gMap["title"].(string); ok {
 				rg.Title = &title
@@ -299,14 +400,11 @@ func normalizeSupports(profile map[string]any) []hdf.SupportedPlatform {
 	}
 	result := make([]hdf.SupportedPlatform, 0, len(supports))
 	for _, s := range supports {
-		if sMap, ok := s.(map[string]any); ok {
-			sp := hdf.SupportedPlatform{}
-			if p, ok := sMap["platform"].(string); ok {
-				sp.Platform = &p
-			}
-			if pn, ok := sMap["platformName"].(string); ok {
-				sp.PlatformName = &pn
-			}
+		sMap, ok := s.(map[string]any)
+		if !ok {
+			continue
+		}
+		if sp, carries := hdfparsers.LegacySupportedPlatform(sMap); carries {
 			result = append(result, sp)
 		}
 	}
@@ -334,26 +432,9 @@ func normalizeRefs(control map[string]any) []hdf.Reference {
 	}
 	result := make([]hdf.Reference, 0, len(refs))
 	for _, r := range refs {
-		ref := hdf.Reference{}
-		switch v := r.(type) {
-		case string:
-			// Plain string ref: wrap in Ref.String
-			ref.Ref = &hdf.Ref{String: &v}
-		case map[string]any:
-			// Object ref: extract "ref", "url", "uri" fields
-			if refStr, ok := v["ref"].(string); ok {
-				ref.Ref = &hdf.Ref{String: &refStr}
-			}
-			if urlStr, ok := v["url"].(string); ok {
-				ref.URL = &urlStr
-			}
-			if uriStr, ok := v["uri"].(string); ok {
-				ref.URI = &uriStr
-			}
-		default:
-			// Unknown format: add empty Reference to preserve count
+		if ref := hdfparsers.LegacyReference(r); ref != nil {
+			result = append(result, *ref)
 		}
-		result = append(result, ref)
 	}
 	return result
 }

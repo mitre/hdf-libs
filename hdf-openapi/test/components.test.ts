@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,7 +47,8 @@ describe('the embed is the source of truth', () => {
     );
     const match = /const MAIN_SCHEMAS = \[([^\]]*)\]/.exec(src);
     expect(match, 'could not find MAIN_SCHEMAS in hdf-schema/src/bundle-schemas.ts').toBeTruthy();
-    const fromBundler = [...match![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    const schemaList = match?.[1] ?? '';
+    const fromBundler = [...schemaList.matchAll(/'([^']+)'/g)].map((m) => m[1]);
     expect(fromBundler.sort()).toEqual([...MAIN_SCHEMAS].sort());
   });
 
@@ -111,9 +112,9 @@ describe('roots', () => {
 
 describe('definitions are hoisted and self-contained', () => {
   it('hoists every named definition and adds nothing else', () => {
-    // 118 named definitions across the bundles + 8 roots. Measured against the
+    // 121 named definitions across the bundles + 8 roots. Measured against the
     // tracked embed; a change here is a schema-set change and must be reviewed.
-    expect(Object.keys(schemas)).toHaveLength(118 + 8);
+    expect(Object.keys(schemas)).toHaveLength(121 + 8);
   });
 
   it('emits component keys OpenAPI accepts', () => {
@@ -334,13 +335,15 @@ describe('2020-12 features pass through untouched', () => {
   //
   // dependentRequired is 0 because ADR-0017 re-expressed Integrity's
   // algorithm/checksum pairing as two if/then members of an allOf. Equivalent
-  // constraint, which is why `if` rose by the same change.
+  // constraint, which is why `if` rose by the same change. Ifs 14 to 16 are the
+  // type-conditional override rules: operationalRequirement mirrored onto
+  // Status_Override, and riskAdjustment forbidding status on both override shapes.
   it('matches the tracked keyword baseline', () => {
     expect({
       unevaluatedProperties: countKeyword('unevaluatedProperties'),
       if: countKeyword('if'),
       dependentRequired: countKeyword('dependentRequired'),
-    }).toEqual({ unevaluatedProperties: 77, if: 13, dependentRequired: 0 });
+    }).toEqual({ unevaluatedProperties: 76, if: 16, dependentRequired: 0 });
   });
 
   it('keeps the three Bom boolean-false subschemas', () => {
@@ -419,6 +422,7 @@ describe('structural guards on the bundle shape', () => {
     const defs = doc.$defs as Record<string, JsonSchema>;
     const commonKey = Object.keys(defs).find((k) => k.includes('primitives/common'))!;
     const common = defs[commonKey];
+    assert.isDefined(common, 'the bundle must carry the common primitives');
     (common.$defs as Record<string, JsonSchema>)['https://example.invalid/nested/v1'] = {
       $id: 'https://example.invalid/nested/v1',
     };
