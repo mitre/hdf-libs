@@ -1389,7 +1389,8 @@ func (r *renderer) overrideRows(overrides []hdf.StatusOverride) {
 	if len(overrides) == 0 {
 		return
 	}
-	governing := hdfutil.GoverningStatusOverrideIndex(shared.StatusOverrideInputs(overrides), r.src.ref)
+	inputs := shared.StatusOverrideInputs(overrides)
+	governing := hdfutil.GoverningStatusOverrideIndex(inputs, r.src.ref)
 
 	f := r.openFold("", "", r.detailHeading(), "Overrides", "the overrides", len(overrides))
 	r.openTable(`aria-label="Overrides"`, `<thead><tr><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Reason</th>`+
@@ -1405,7 +1406,9 @@ func (r *renderer) overrideRows(overrides []hdf.StatusOverride) {
 		switch {
 		case i == governing:
 			state = "governing"
-		case !o.ExpiresAt.IsZero() && !o.ExpiresAt.After(r.src.ref):
+		case hdfutil.OverrideRevoked(inputs[i], r.src.ref):
+			state = "revoked"
+		case hdfutil.OverrideExpired(inputs[i], r.src.ref):
 			state = "expired"
 		}
 		impact := ""

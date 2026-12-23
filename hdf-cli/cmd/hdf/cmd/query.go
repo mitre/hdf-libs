@@ -70,10 +70,10 @@ uses OR logic within that filter.
 
 --status reports EFFECTIVE status, so a requirement with a governing waiver is
 already off "failed" before the filter sees it. --disposition names what governs
-it — the most recently applied non-expired override OR POA&M, whichever it is,
+it — the most recently applied override OR POA&M in force, whichever it is,
 where a governing plan reports "poam" — and --poams reports whether a plan is still
-in force; "none-valid" covers no POA&M, an empty list, and only-lapsed ones
-alike, because a plan that has expired is not a plan.
+in force; "none-valid" covers no POA&M, an empty list, and only lapsed or revoked
+ones alike, because a plan that has expired or been ended is not a plan.
 
 Examples:
   hdf query results.json --status failed
@@ -198,7 +198,7 @@ Examples:
 	cmd.Flags().StringArrayVar(&localQueryDisposition, "disposition", nil,
 		"Filter by what governs the requirement — the most recently applied non-expired override or POA&M (repeatable, OR logic): "+FilterHelpVocabulary("disposition"))
 	cmd.Flags().StringVar(&localQueryPoams, "poams", "",
-		"Filter by remediation-plan validity: valid (a POA&M still in force) or none-valid (none, empty, or only lapsed)")
+		"Filter by remediation-plan validity: valid (a POA&M still in force) or none-valid (none, empty, or only lapsed or revoked)")
 	cmd.Flags().StringVar(&localQuerySearch, "search", "", "Search requirement id, title, and description (case-insensitive substring)")
 	cmd.Flags().StringVarP(&localQueryProfile, "baseline", "p", "", "Filter by profile name")
 	cmd.Flags().StringArrayVar(&localQueryPoamType, "poam-type", nil,

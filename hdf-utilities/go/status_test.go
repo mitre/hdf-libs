@@ -468,3 +468,98 @@ func TestOverrideExpired_ZeroReferenceMeansNow(t *testing.T) {
 		t.Fatal("a 2099 deadline must read as in force now")
 	}
 }
+
+func TestOverrideInForce_RevokedAtOrBeforeRefGovernsNothing(t *testing.T) {
+	revokedAt := time.Date(2020, 6, 1, 0, 0, 0, 0, time.UTC)
+	o := StatusOverrideInput{Status: "passed", AppliedAt: longAgo, ExpiresAt: farFuture, RevokedAt: revokedAt}
+	cases := []struct {
+		name string
+		ref  time.Time
+		want bool
+	}{
+		{"after the revocation it governs nothing", time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC), false},
+		{"exactly at the revocation it governs nothing", revokedAt, false},
+		{"before the revocation it still governs", time.Date(2020, 5, 1, 0, 0, 0, 0, time.UTC), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := OverrideInForce(o, tc.ref); got != tc.want {
+				t.Fatalf("OverrideInForce = %v, want %v", got, tc.want)
+			}
+			wantIndex := -1
+			if tc.want {
+				wantIndex = 0
+			}
+			if got := GoverningStatusOverrideIndex([]StatusOverrideInput{o}, tc.ref); got != wantIndex {
+				t.Fatalf("GoverningStatusOverrideIndex = %d, want %d", got, wantIndex)
+			}
+		})
+	}
+}
+
+// A revoked override is history, so a lapsed deadline behind it is not a failure.
+func TestOverrideExpired_RevokedIsNotExpired(t *testing.T) {
+	cases := []struct {
+		name    string
+		revoked time.Time
+		want    bool
+	}{
+		{"revoked before the reference is history, not expired", appliedNew, false},
+		{"revoked exactly at the reference is history", statusRef, false},
+		{"revoked after the reference had already lapsed", farFuture, true},
+		{"never revoked has lapsed", time.Time{}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := StatusOverrideInput{AppliedAt: appliedOld, ExpiresAt: appliedNew, RevokedAt: tc.revoked}
+			if got := OverrideExpired(o, statusRef); got != tc.want {
+				t.Fatalf("OverrideExpired = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOverrideRevoked(t *testing.T) {
+	cases := []struct {
+		name    string
+		revoked time.Time
+		want    bool
+	}{
+		{"never revoked", time.Time{}, false},
+		{"revoked before the reference", appliedNew, true},
+		{"revoked exactly at the reference", statusRef, true},
+		{"revoked after the reference still stood at it", farFuture, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := StatusOverrideInput{AppliedAt: appliedOld, ExpiresAt: farFuture, RevokedAt: tc.revoked}
+			if got := OverrideRevoked(o, statusRef); got != tc.want {
+				t.Fatalf("OverrideRevoked = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOverrideInForce_ZeroReferenceMeansNow(t *testing.T) {
+	if OverrideInForce(StatusOverrideInput{ExpiresAt: farFuture, RevokedAt: longAgo}, time.Time{}) {
+		t.Fatal("an override revoked in 2020 must not be in force now")
+	}
+	if !OverrideInForce(StatusOverrideInput{ExpiresAt: farFuture}, time.Time{}) {
+		t.Fatal("an unrevoked 2099 deadline must be in force now")
+	}
+	if OverrideRevoked(StatusOverrideInput{RevokedAt: farFuture}, time.Time{}) {
+		t.Fatal("a 2099 revocation must not have happened yet")
+	}
+}
+
+// A revoked override is skipped by every per-field selection, so an older one governs.
+func TestGoverningImpactOverrideIndex_SkipsRevoked(t *testing.T) {
+	low, high := 0.1, 0.9
+	overrides := []StatusOverrideInput{
+		{AppliedAt: appliedOld, ExpiresAt: farFuture, Impact: &low},
+		{AppliedAt: appliedNew, ExpiresAt: farFuture, RevokedAt: appliedNew, Impact: &high},
+	}
+	if got := GoverningImpactOverrideIndex(overrides, statusRef); got != 0 {
+		t.Fatalf("GoverningImpactOverrideIndex = %d, want 0", got)
+	}
+}

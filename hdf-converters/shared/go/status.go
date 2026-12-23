@@ -12,7 +12,9 @@ import (
 func StatusOverrideInputs(overrides []hdf.StatusOverride) []hdfutil.StatusOverrideInput {
 	inputs := make([]hdfutil.StatusOverrideInput, len(overrides))
 	for i, o := range overrides {
-		inputs[i] = hdfutil.StatusOverrideInput{AppliedAt: o.AppliedAt, ExpiresAt: o.ExpiresAt}
+		inputs[i] = hdfutil.StatusOverrideInput{
+			AppliedAt: o.AppliedAt, ExpiresAt: o.ExpiresAt, RevokedAt: hdfutil.Deref(o.RevokedAt),
+		}
 		if o.Status != nil {
 			inputs[i].Status = string(*o.Status)
 		}

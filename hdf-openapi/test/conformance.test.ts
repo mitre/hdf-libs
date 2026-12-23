@@ -310,10 +310,10 @@ describe('every definition example validates against its extracted definition', 
     // The exact count, not a floor. A floor of 20 against an actual 42 would let half the
     // definitions lose their examples without the guard noticing — which is precisely the
     // vacuity it exists to prevent. Raise this deliberately when definitions gain examples.
-    // 50 definitions, 146 examples: Reference +5 closed, Modality +2, Dependency +2,
-    // one each for Status_Override, Requirement_Diff, Baseline_Diff_State, Encoding.
+    // 50 definitions, 147 examples: Reference +5 closed, Modality +2, Dependency +2,
+    // Status_Override +2, one each for Requirement_Diff, Baseline_Diff_State, Encoding.
     expect(withExamples.length).toBe(50);
-    expect(withExamples.reduce((total, [, schema]) => total + (schema.examples as unknown[]).length, 0)).toBe(146);
+    expect(withExamples.reduce((total, [, schema]) => total + (schema.examples as unknown[]).length, 0)).toBe(147);
   });
 
   it.each(withExamples.map(([name]) => name))('%s', (name) => {

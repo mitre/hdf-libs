@@ -102,14 +102,7 @@ export function statusOf(req: Obj): Status {
   const overrides = asArr(req.statusOverrides) ?? [];
   const overrideInputs = overrides.flatMap((oRaw): StatusOverrideInput[] => {
     const o = asMap(oRaw);
-    if (!o) return [];
-    return [
-      {
-        status: getStr(o, 'status') || undefined,
-        appliedAt: absentIfGoZeroTime(getStr(o, 'appliedAt') || undefined),
-        expiresAt: absentIfGoZeroTime(getStr(o, 'expiresAt') || undefined),
-      },
-    ];
+    return o ? [overrideInputOf(o)] : [];
   });
 
   // The ladder ignores impact; it is carried only by the shared input shape.
@@ -472,14 +465,24 @@ export function epochMillis(s: string): number | undefined {
 export function governingOverrideIndexOf(overrides: unknown[], now?: string): number {
   const inputs: StatusOverrideInput[] = overrides.map((raw) => {
     const m = asMap(raw);
-    if (!m) return {};
-    return {
-      status: getStr(m, 'status') || undefined,
-      appliedAt: getStr(m, 'appliedAt') || undefined,
-      expiresAt: getStr(m, 'expiresAt') || undefined,
-    };
+    return m ? overrideInputOf(m) : {};
   });
   return governingOverrideIndex(inputs, (i) => asMap(overrides[i]) !== undefined, now);
+}
+
+/**
+ * Maps one raw statusOverride object onto the ladder's neutral shape, carrying the
+ * whole in-force window so no caller judges expiry or revocation alone. Parity:
+ * OverrideInput in go/exportmap.
+ */
+export function overrideInputOf(o: Obj): StatusOverrideInput {
+  const at = (key: string): string | undefined => absentIfGoZeroTime(getStr(o, key) || undefined);
+  return {
+    status: getStr(o, 'status') || undefined,
+    appliedAt: at('appliedAt'),
+    expiresAt: at('expiresAt'),
+    revokedAt: at('revokedAt'),
+  };
 }
 
 /** The override object that governs a requirement, or undefined when none does. */

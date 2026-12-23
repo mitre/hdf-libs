@@ -115,14 +115,7 @@ func effectiveStatusOf(excludeAgent bool) func(hdf.EvaluatedRequirement) string 
 // injected mapping, mirroring shared.RequirementStatusInput that the production
 // MCP tool injects into CountControlsByStatus.
 func statusInput(req hdf.EvaluatedRequirement) hdfutil.EffectiveStatusInput {
-	in := hdfutil.EffectiveStatusInput{Impact: req.Impact}
-	for _, o := range req.StatusOverrides {
-		soi := hdfutil.StatusOverrideInput{AppliedAt: o.AppliedAt, ExpiresAt: o.ExpiresAt}
-		if o.Status != nil {
-			soi.Status = string(*o.Status)
-		}
-		in.Overrides = append(in.Overrides, soi)
-	}
+	in := hdfutil.EffectiveStatusInput{Impact: req.Impact, Overrides: statusOverrideInputs(req.StatusOverrides)}
 	for _, r := range req.Results {
 		in.ResultStatuses = append(in.ResultStatuses, string(r.Status))
 	}
