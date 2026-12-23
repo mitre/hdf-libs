@@ -226,7 +226,7 @@ The first revision. **Rejected in review:** a false positive vanished as if fixe
 
 ## Implementation Plan
 
-- **Part 1 (this card):** this ADR, and the vendored schemas: `hdf-converters/converters/hdf-to-gitlab-sast/schemas/`, `hdf-to-gitlab-dependency-scanning/schemas/` and `hdf-to-gitlab-container-scanning/schemas/`, versions 15.0.7, 15.1.4 and 15.2.5 at tags `v15.0.7` (`12d0c70e`), `v15.1.4` (`2338bb34`) and `v15.2.5` (`94999aa4`), with `provenance.json` and `provenance.txt`.
+- **Part 1 (this card):** this ADR, and the vendored schemas: `hdf-converters/converters/hdf-to-gitlab-sast/schemas/` and `hdf-to-gitlab-dependency-scanning/schemas/`, versions 15.0.7, 15.1.4 and 15.2.5 at tags `v15.0.7` (`12d0c70e`), `v15.1.4` (`2338bb34`) and `v15.2.5` (`94999aa4`), with `provenance.json` and `provenance.txt`. The Container Scanning schemas, `hdf-to-gitlab-container-scanning/schemas/`, land with that exporter.
 - **Part 2:** the shared security-report package and the SAST and Dependency Scanning exporters; the `gitlab-to-hdf` changes in Decision 5 and the `affectedPackages` fill; the premade reports from Decision 10 as fixtures, with their schemas vendored at their declared versions; and the round-trip, schema, golden and parity tests.
 - **Part 2b:** the Container Scanning exporter and the reader's image components (hdf-libs-xp3ah.7).
 - **Part 3:** the Code Quality exporter and its documented-field check.
