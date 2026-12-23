@@ -1,6 +1,5 @@
 {
   "$comment": "Pins the shipped Go and TypeScript HDF validators to one another on JSON Schema `format`. Both read this file and validate the same documents, so the two halves of this repo cannot disagree about whether a document is valid HDF. Each case names the RFC clause that settles it, because a validator disagreeing with its peer is only half the problem — one of them is also wrong.",
-  "$knownDivergence": "uri-reference is deliberately absent. gojsonschema accepts a space, '<', '|', '^' and backtick inside one where ajv rejects them, so the shipped pair still disagrees there. It is left recorded rather than closed because neither library is RFC 3986-exact — ajv accepts a double quote the RFC excludes — so matching either would import its idiosyncrasies rather than make one correct. That behaviour is already pinned for both libraries in hdf-converters/shared/testdata/format-assertion-cases.json, which uses the same two libraries; re-asserting it here would duplicate a pin, not add one.",
   "cases": [
     {
       "name": "uppercase uuid",
@@ -99,6 +98,300 @@
       "value": "urn:uuid:3f2504e0-4f89-11d3-9a0c-0305e82c3301",
       "valid": true,
       "why": "ajv accepts the urn:uuid: form, so the Go peer must too"
+    },
+    {
+      "name": "relative reference to a sibling document",
+      "field": "systemRef",
+      "value": "portal.hdf-system.json",
+      "valid": true,
+      "why": "RFC 3986 §4.2: relative-ref with a path-noscheme"
+    },
+    {
+      "name": "relative reference up a directory",
+      "field": "systemRef",
+      "value": "../systems/portal.hdf-system.json",
+      "valid": true,
+      "why": "RFC 3986 §4.2 and §5.2: dot-segments are ordinary path segments"
+    },
+    {
+      "name": "percent-encoded space",
+      "field": "systemRef",
+      "value": "my%20system.json",
+      "valid": true,
+      "why": "RFC 3986 §2.1: pct-encoded is the correct spelling of a space"
+    },
+    {
+      "name": "absolute https reference",
+      "field": "systemRef",
+      "value": "https://grc.example.gov/systems/42",
+      "valid": true,
+      "why": "RFC 3986 §4.1: a URI is a URI-reference"
+    },
+    {
+      "name": "urn:uuid reference",
+      "field": "systemRef",
+      "value": "urn:uuid:3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "valid": true,
+      "why": "RFC 3986 §3: urn is a scheme with a path-rootless hier-part"
+    },
+    {
+      "name": "empty reference",
+      "field": "systemRef",
+      "value": "",
+      "valid": true,
+      "why": "RFC 3986 §4.2: relative-part may be path-empty, so the empty string is a same-document reference"
+    },
+    {
+      "name": "fragment-only reference",
+      "field": "systemRef",
+      "value": "#requirements",
+      "valid": true,
+      "why": "RFC 3986 §4.4: a same-document reference"
+    },
+    {
+      "name": "query-only reference",
+      "field": "systemRef",
+      "value": "?baseline=rhel9",
+      "valid": true,
+      "why": "RFC 3986 §4.2: relative-part path-empty followed by a query"
+    },
+    {
+      "name": "network-path reference with a port",
+      "field": "systemRef",
+      "value": "//grc.example.gov:8443/systems/42",
+      "valid": true,
+      "why": "RFC 3986 §4.2: '//' authority path-abempty; §3.2.3 port is digits"
+    },
+    {
+      "name": "IPv6 literal host",
+      "field": "systemRef",
+      "value": "https://[2001:db8::1]/systems/42",
+      "valid": true,
+      "why": "RFC 3986 §3.2.2: IP-literal with an IPv6address"
+    },
+    {
+      "name": "IPv4-embedded IPv6 literal",
+      "field": "systemRef",
+      "value": "https://[::ffff:192.0.2.1]/x",
+      "valid": true,
+      "why": "RFC 3986 §3.2.2: ls32 may be an IPv4address"
+    },
+    {
+      "name": "IPvFuture literal",
+      "field": "systemRef",
+      "value": "https://[v7.fe80::a+en1]/x",
+      "valid": true,
+      "why": "RFC 3986 §3.2.2: IPvFuture is 'v' 1*HEXDIG '.' 1*( unreserved / sub-delims / ':' )"
+    },
+    {
+      "name": "IPv4 host",
+      "field": "systemRef",
+      "value": "https://192.0.2.1/x",
+      "valid": true,
+      "why": "RFC 3986 §3.2.2: IPv4address (also a reg-name)"
+    },
+    {
+      "name": "userinfo in the authority",
+      "field": "systemRef",
+      "value": "https://svc@grc.example.gov/x",
+      "valid": true,
+      "why": "RFC 3986 §3.2.1: userinfo '@' host"
+    },
+    {
+      "name": "colon after the first segment",
+      "field": "systemRef",
+      "value": "./cloudwatch_to_s3:latest",
+      "valid": true,
+      "why": "RFC 3986 §4.2: the ':' rule binds only the first segment, which is '.' here"
+    },
+    {
+      "name": "sub-delims and pchar",
+      "field": "systemRef",
+      "value": "./a!$&'()*+,;=:@b.json",
+      "valid": true,
+      "why": "RFC 3986 §3.3: pchar includes every sub-delim, ':' and '@' (after the first segment, which §4.2 keeps free of ':')"
+    },
+    {
+      "name": "space in a relative reference",
+      "field": "systemRef",
+      "value": "my system.json",
+      "valid": false,
+      "why": "RFC 3986 §2: a space is not a URI character; it must be percent-encoded"
+    },
+    {
+      "name": "pipe",
+      "field": "systemRef",
+      "value": "a|b.json",
+      "valid": false,
+      "why": "RFC 3986 §2: '|' is neither reserved nor unreserved"
+    },
+    {
+      "name": "caret",
+      "field": "systemRef",
+      "value": "a^b",
+      "valid": false,
+      "why": "RFC 3986 §2: '^' is neither reserved nor unreserved"
+    },
+    {
+      "name": "backtick",
+      "field": "systemRef",
+      "value": "a`b",
+      "valid": false,
+      "why": "RFC 3986 §2: '`' is neither reserved nor unreserved"
+    },
+    {
+      "name": "double quote",
+      "field": "systemRef",
+      "value": "x\"y",
+      "valid": false,
+      "why": "RFC 3986 §2: '\"' is excluded; ajv-formats accepts it, so the shipped check no longer delegates to ajv-formats"
+    },
+    {
+      "name": "angle brackets",
+      "field": "systemRef",
+      "value": "<portal>",
+      "valid": false,
+      "why": "RFC 3986 §2: '<' and '>' are excluded delimiters"
+    },
+    {
+      "name": "space in a fragment",
+      "field": "systemRef",
+      "value": "#a b",
+      "valid": false,
+      "why": "RFC 3986 §3.5: fragment is pchar, '/' and '?' only"
+    },
+    {
+      "name": "non-ASCII character",
+      "field": "systemRef",
+      "value": "système.json",
+      "valid": false,
+      "why": "RFC 3986 §2: URIs are ASCII; this is an IRI (RFC 3987), which uri-reference does not admit"
+    },
+    {
+      "name": "malformed percent-encoding",
+      "field": "systemRef",
+      "value": "a%zz",
+      "valid": false,
+      "why": "RFC 3986 §2.1: '%' must be followed by two hex digits"
+    },
+    {
+      "name": "Windows path",
+      "field": "systemRef",
+      "value": "C:\\systems\\portal.json",
+      "valid": false,
+      "why": "RFC 3986 §2: '\\' is not a URI character"
+    },
+    {
+      "name": "embedded newline",
+      "field": "systemRef",
+      "value": "a\nb",
+      "valid": false,
+      "why": "RFC 3986 §2: control characters are not URI characters"
+    },
+    {
+      "name": "colon in the first segment of a relative path",
+      "field": "systemRef",
+      "value": "cloudwatch_to_s3:latest",
+      "valid": false,
+      "why": "RFC 3986 §3.1 and §4.2: '_' cannot appear in a scheme, and a relative path's first segment cannot hold ':'"
+    },
+    {
+      "name": "unclosed IPv6 literal",
+      "field": "systemRef",
+      "value": "https://[2001:db8::1/x",
+      "valid": false,
+      "why": "RFC 3986 §3.2.2: an IP-literal is closed by ']'"
+    },
+    {
+      "name": "non-hex IPv6 group",
+      "field": "systemRef",
+      "value": "https://[2001:db8::g1]/x",
+      "valid": false,
+      "why": "RFC 3986 §3.2.2: h16 is 1*4HEXDIG"
+    },
+    {
+      "name": "too many IPv6 groups",
+      "field": "systemRef",
+      "value": "https://[1:2:3:4:5:6:7:8:9]/x",
+      "valid": false,
+      "why": "RFC 3986 §3.2.2: an IPv6address has at most eight h16 groups"
+    },
+    {
+      "name": "space in a host",
+      "field": "systemRef",
+      "value": "https://grc example.gov/x",
+      "valid": false,
+      "why": "RFC 3986 §3.2.2: reg-name excludes a space"
+    },
+    {
+      "name": "non-numeric port",
+      "field": "systemRef",
+      "value": "https://grc.example.gov:https/x",
+      "valid": false,
+      "why": "RFC 3986 §3.2.3: port is *DIGIT"
+    },
+    {
+      "name": "https repository URL",
+      "field": "repositoryUrl",
+      "value": "https://github.com/mitre/hdf-libs",
+      "valid": true,
+      "why": "RFC 3986 §3: scheme ':' '//' authority path-abempty"
+    },
+    {
+      "name": "scheme with plus",
+      "field": "repositoryUrl",
+      "value": "git+ssh://git@github.com/mitre/hdf-libs.git",
+      "valid": true,
+      "why": "RFC 3986 §3.1: a scheme may contain '+', '-' and '.'"
+    },
+    {
+      "name": "urn",
+      "field": "repositoryUrl",
+      "value": "urn:uuid:3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+      "valid": true,
+      "why": "RFC 3986 §3: urn is a scheme with a path-rootless hier-part"
+    },
+    {
+      "name": "URL without a scheme",
+      "field": "repositoryUrl",
+      "value": "github.com/mitre/hdf-libs",
+      "valid": false,
+      "why": "RFC 3986 §3: a URI requires a scheme; this is only a relative reference"
+    },
+    {
+      "name": "empty URL",
+      "field": "repositoryUrl",
+      "value": "",
+      "valid": false,
+      "why": "RFC 3986 §3: a URI requires a scheme"
+    },
+    {
+      "name": "scheme starting with a digit",
+      "field": "repositoryUrl",
+      "value": "1https://github.com/x",
+      "valid": false,
+      "why": "RFC 3986 §3.1: a scheme begins with ALPHA"
+    },
+    {
+      "name": "space in a URL path",
+      "field": "repositoryUrl",
+      "value": "https://github.com/mitre/hdf libs",
+      "valid": false,
+      "why": "RFC 3986 §2: a space is not a URI character"
+    },
+    {
+      "name": "non-ASCII URL",
+      "field": "repositoryUrl",
+      "value": "https://example.com/ünïcödé",
+      "valid": false,
+      "why": "RFC 3986 §2: URIs are ASCII; this is an IRI (RFC 3987)"
+    },
+    {
+      "name": "double quote in a URL",
+      "field": "repositoryUrl",
+      "value": "https://example.com/x\"y",
+      "valid": false,
+      "why": "RFC 3986 §2: '\"' is excluded"
     }
   ]
 }
