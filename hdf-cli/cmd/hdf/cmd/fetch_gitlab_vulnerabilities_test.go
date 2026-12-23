@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mitre/hdf-libs/hdf-diff/go/v3/amend"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -363,4 +364,154 @@ func TestGroupOutputTarget_StaysInsideOutDir(t *testing.T) {
 		_, err := groupOutputTarget(outDir, bad)
 		assert.Error(t, err, "%q must be refused, not written", bad)
 	}
+}
+
+// fetchedTimestamp reads the results timestamp the extraction judged expiry at.
+func fetchedTimestamp(t *testing.T, results []byte) string {
+	t.Helper()
+	var doc struct {
+		Timestamp string `json:"timestamp"`
+	}
+	require.NoError(t, json.Unmarshal(results, &doc))
+	require.NotEmpty(t, doc.Timestamp)
+	return doc.Timestamp
+}
+
+func TestFetchGitlabVulnerabilitiesCmd_ProjectAmendments(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := gvServer(t)
+	defer srv.Close()
+	dir := t.TempDir()
+	resultsPath := filepath.Join(dir, "juice-shop.hdf.json")
+	amendmentsPath := filepath.Join(dir, "juice-shop.amendments.json")
+
+	_, err := runFetchGV(t, "--url", srv.URL, "--project", "security-demo/juice-shop", "-o", resultsPath,
+		"--amendments", amendmentsPath)
+	require.NoError(t, err)
+	results, err := os.ReadFile(resultsPath)
+	require.NoError(t, err)
+	assertHDFOutput(t, results)
+	written, err := os.ReadFile(amendmentsPath)
+	require.NoError(t, err)
+
+	want, err := amend.ExtractOverrides(results, amend.ExtractOptions{})
+	require.NoError(t, err, "the written results carry the overrides the amendments were extracted from")
+	assert.JSONEq(t, string(want.Output), string(written), "the fetcher calls the one shared extraction")
+	assert.Positive(t, want.Extracted)
+
+	pinAmendClock(t, fetchedTimestamp(t, results))
+	stdout, _, err := executeCommand("amend", "verify", amendmentsPath, resultsPath)
+	require.NoError(t, err)
+	assert.Contains(t, stdout, "Chain:            ✓ verified")
+}
+
+func TestFetchGitlabVulnerabilitiesCmd_GroupAmendmentsOnePerProject(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := gvServer(t)
+	defer srv.Close()
+	outDir := filepath.Join(t.TempDir(), "hdf")
+	amendDir := filepath.Join(t.TempDir(), "amendments")
+
+	var err error
+	out := captureStderr(t, func() {
+		_, err = runFetchGV(t, "--url", srv.URL, "--group", "security-demo", "--out-dir", outDir,
+			"--amendments-dir", amendDir)
+	})
+	require.Error(t, err, "two of the four recorded projects cannot be fetched")
+	assert.Contains(t, out, "security-demo/web-goat: ok (no override in force; no amendments document written)")
+
+	entries, readErr := os.ReadDir(amendDir)
+	require.NoError(t, readErr)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	assert.Equal(t, []string{"security-demo__juice-shop.amendments.json"}, names,
+		"web-goat has no triage, so it gets no amendments document")
+
+	results, err := os.ReadFile(filepath.Join(outDir, "security-demo__juice-shop.hdf.json"))
+	require.NoError(t, err)
+	written, err := os.ReadFile(filepath.Join(amendDir, names[0]))
+	require.NoError(t, err)
+	want, err := amend.ExtractOverrides(results, amend.ExtractOptions{})
+	require.NoError(t, err)
+	assert.JSONEq(t, string(want.Output), string(written))
+}
+
+func TestFetchGitlabVulnerabilitiesCmd_ProjectWithNothingToExtractWritesNoAmendments(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := gvServer(t)
+	defer srv.Close()
+	dir := t.TempDir()
+	amendmentsPath := filepath.Join(dir, "web-goat.amendments.json")
+
+	var err error
+	out := captureStderr(t, func() {
+		_, err = runFetchGV(t, "--url", srv.URL, "--project", "security-demo/web-goat",
+			"-o", filepath.Join(dir, "web-goat.hdf.json"), "--amendments", amendmentsPath)
+	})
+	require.NoError(t, err, "a project with no triage is not a failed fetch")
+	assert.Contains(t, out, "security-demo/web-goat: no override in force; no amendments document written")
+	assert.NoFileExists(t, amendmentsPath)
+}
+
+func TestFetchGitlabVulnerabilitiesCmd_AmendmentsFlagValidation(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	base := []string{"--url", "https://gitlab.example.com"}
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"amendments with group", []string{"--group", "g", "--out-dir", "d", "--amendments", "a.json"}, "--amendments applies to --project"},
+		{"amendments-dir with project", []string{"--project", "g/p", "--amendments-dir", "d"}, "--amendments-dir applies to --group"},
+		{"amendments with raw", []string{"--project", "g/p", "--format", "raw", "--amendments", "a.json"}, "needs --format hdf"},
+		{"amendments-dir with raw", []string{"--group", "g", "--out-dir", "d", "--format", "raw", "--amendments-dir", "a"}, "needs --format hdf"},
+		{"amendments with check", []string{"--project", "g/p", "--check", "--amendments", "a.json"}, "--check writes nothing"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := runFetchGV(t, append(base, tc.args...)...)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
+}
+
+func TestWriteFetchedAmendments_RefusesAnOverrideItCannotCarry(t *testing.T) {
+	results := []byte(`{"timestamp": "2026-06-01T00:00:00Z", "baselines": [{"name": "B", "requirements": [{
+		"id": "REQ-1", "impact": 0.5, "tags": {}, "descriptions": [{"label": "default", "data": "d"}],
+		"results": [{"status": "failed", "codeDesc": "c", "startTime": "2026-05-01T00:00:00Z"}],
+		"statusOverrides": [{"type": "attestation", "status": "passed",
+			"appliedBy": {"type": "username", "identifier": "sec-reviewer"},
+			"appliedAt": "2026-05-01T00:00:00Z", "expiresAt": "2099-12-31T00:00:00Z"}]}]}]}`)
+	path := filepath.Join(t.TempDir(), "a.json")
+	err := writeFetchedAmendments(results, path, "g/p")
+	require.ErrorContains(t, err, "failed to extract amendments")
+	assert.NoFileExists(t, path)
+
+	err = writeFetchedAmendments(gvExtractable(t), filepath.Join(t.TempDir(), "missing", "a.json"), "g/p")
+	require.ErrorContains(t, err, "failed to write amendments")
+}
+
+// gvExtractable is the converted juice-shop fixture, which carries in-force overrides.
+func gvExtractable(t *testing.T) []byte {
+	t.Helper()
+	data, err := os.ReadFile(gitlabVulnFixturePath("triaged.hdf.json"))
+	require.NoError(t, err)
+	return data
+}
+
+func TestFetchGitlabVulnerabilitiesCmd_GroupRawStillWritesEnvelopes(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := gvServer(t)
+	defer srv.Close()
+	outDir := filepath.Join(t.TempDir(), "raw")
+
+	var err error
+	_ = captureStderr(t, func() {
+		_, err = runFetchGV(t, "--url", srv.URL, "--group", "security-demo", "--out-dir", outDir, "--format", "raw")
+	})
+	require.Error(t, err, "two of the four recorded projects cannot be fetched")
+	assert.FileExists(t, filepath.Join(outDir, "security-demo__juice-shop.json"))
 }
