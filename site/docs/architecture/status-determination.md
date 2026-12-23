@@ -79,6 +79,15 @@ The full effective-status computation combines the roll-up above with overrides 
 2. roll-up              — else the worst-wins roll-up (empty results → notReviewed)
 ```
 
+#### When an override is in force
+
+"Non-expired" everywhere in this document means **in force**: an override governs at instant `t` only when its `expiresAt` is after `t` **and** it carries no `revokedAt`, or a `revokedAt` after `t`. The two fields record different things and are never merged:
+
+- **`expiresAt` is the override's own review deadline.** Passing it is a failure: the decision has outlived its review and must be renewed. `hdf amend apply` and `hdf amend verify` refuse an expired override, and `hdf amend extract` refuses to extract one.
+- **`revokedAt` records that a later decision ended this one** — a GitLab resolution reverted on re-detection, a dismissal reverted. The override is history, not a failure: it governs nothing from `revokedAt` on, and nothing asks anyone to renew it. A summary that counts lapsed or expiring overrides does not count a revoked one as either.
+
+The rule lives in one place, `OverrideInForce` (`overrideInForce` in TypeScript) in `hdf-utilities`, which every ladder, filter, summary and exporter calls rather than comparing `expiresAt` itself. An importer that learns a decision was superseded keeps `expiresAt` as the deadline and sets `revokedAt` at the superseding transition, never before the override's `appliedAt`.
+
 `error` needs no rung of its own: it already outranks every other status in the worst-wins order, so an errored result reports `error` whatever else the requirement carries. That matches InSpec Enhanced Outcomes and Heimdall inspecjs, which both rank error above the Not Applicable determination.
 
 The stored `effectiveStatus` field is **never an input** to this computation. The only sanctioned channel for a requirement's status to diverge from its results is a governing override; an unprovenanced stored value that contradicts the results — in either direction, optimistic (`passed` over failing results) or pessimistic (`error` over passing results) — is ignored and the ladder's answer wins. Source tools whose control-level verdict carries information the results array does not (for example a crashed tool that recorded only its passing sub-checks) must have that knowledge encoded into `results[]` by their converter — as a synthesized errored result — not smuggled through the stored field.

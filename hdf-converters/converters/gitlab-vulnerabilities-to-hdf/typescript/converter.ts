@@ -30,7 +30,7 @@ import {
   severityToImpact,
 } from '@mitre/hdf-schema';
 import { nistToCci, DEFAULT_STATIC_ANALYSIS_NIST_TAGS } from '@mitre/hdf-mappings';
-import { compareCodePoint, parseJSON, parseTimestamp, computeEffectiveStatus, governingOverrideIndex } from '@mitre/hdf-utilities';
+import { compareCodePoint, parseJSON, parseTimestamp, computeEffectiveStatus, governingOverrideIndex, overrideInForce } from '@mitre/hdf-utilities';
 import {
   buildHdfResults,
   buildNistCciTags,
@@ -820,7 +820,7 @@ function dismissalDecision(reason: string): Decision {
 
 // Replays the full state history: one override per transition into a mapped
 // state, oldest first. A revert (back to DETECTED) creates no override; it
-// closes the previous one by setting its expiry to the revert time. When
+// revokes the previous one at the revert time. When
 // GitLab returned no history for a triaged finding, the governing override is
 // synthesized from the current-state fields.
 function buildStatusOverrides(v: Vulnerability, fetchedAt: Date): StatusOverride[] {
@@ -830,7 +830,8 @@ function buildStatusOverrides(v: Vulnerability, fetchedAt: Date): StatusOverride
   for (const tr of transitions) {
     if (tr.toState === 'DETECTED') {
       const at = firstTime(tr.createdAt);
-      if (overrides.length > 0 && at) overrides[overrides.length - 1]!.expiresAt = at;
+      const last = overrides[overrides.length - 1];
+      if (last && !last.revokedAt && at) revoke(last, at);
       continue;
     }
     const d = decisionFor(tr.toState, tr.dismissalReason, scannerResolved);
@@ -854,15 +855,19 @@ function buildStatusOverrides(v: Vulnerability, fetchedAt: Date): StatusOverride
   return overrides;
 }
 
-/**
- * Brings every expiry back to `at`, never earlier than the override's own
- * appliedAt so the record stays internally consistent.
- */
+/** Revokes at `at` every override not yet revoked; the review deadline never moves. */
 function closeOpenOverrides(overrides: StatusOverride[], at: Date): void {
   for (const o of overrides) {
-    if (o.expiresAt <= at) continue;
-    o.expiresAt = at < o.appliedAt ? o.appliedAt : at;
+    if (!o.revokedAt) revoke(o, at);
   }
+}
+
+/**
+ * Records that a later decision ended `o` at `at`, never earlier than its own
+ * appliedAt so the record stays internally consistent.
+ */
+function revoke(o: StatusOverride, at: Date): void {
+  o.revokedAt = at < o.appliedAt ? o.appliedAt : at;
 }
 
 function currentDecisionProvenance(v: Vulnerability): { at: Date | undefined; by: User | null | undefined } {
@@ -950,11 +955,13 @@ function sortMostRecentFirst(overrides: StatusOverride[]): void {
 }
 
 // effectiveStatus, effectiveImpact and disposition from the shared ladder,
-// judged at the fetch time so the output is deterministic for an envelope.
+// judged at the fetch time so the output is deterministic for an envelope. With
+// no override in force it writes none of them: the results alone decide.
 function applyEffectivePosture(req: EvaluatedRequirement, fetchedAt: Date): void {
   const overrides = req.statusOverrides ?? [];
   const ref = fetchedAt.toISOString();
   const inputs = requirementStatusInput(req).overrides ?? [];
+  if (!inputs.some((o) => overrideInForce(o, ref))) return;
 
   req.effectiveStatus = computeEffectiveStatus(requirementStatusInput(req), ref) as ResultStatus;
 

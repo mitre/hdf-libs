@@ -26,6 +26,7 @@ export function overrideInputs(control: EvaluatedRequirement): StatusOverrideInp
     status: o?.status as string | undefined,
     appliedAt: rfc3339(o?.appliedAt),
     expiresAt: rfc3339(o?.expiresAt),
+    revokedAt: rfc3339(o?.revokedAt),
     // Carried so effective IMPACT resolves from the same overrides; eligibility
     // is per-field, so one override may govern one and not the other.
     impact: o?.impact?.value,

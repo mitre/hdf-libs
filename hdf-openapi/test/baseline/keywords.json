@@ -14,11 +14,11 @@
     "const": 24,
     "contains": 2,
     "contentEncoding": 1,
-    "description": 774,
+    "description": 775,
     "else": 7,
     "enum": 47,
     "examples": 63,
-    "format": 77,
+    "format": 78,
     "if": 16,
     "items": 86,
     "maximum": 18,
@@ -32,7 +32,7 @@
     "required": 130,
     "then": 13,
     "title": 141,
-    "type": 663,
+    "type": 664,
     "unevaluatedProperties": 76
   },
   "lint": {

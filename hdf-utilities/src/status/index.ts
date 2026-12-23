@@ -58,6 +58,8 @@ export interface StatusOverrideInput {
   appliedAt?: string;
   /** RFC3339 timestamp; undefined means the override never expires. */
   expiresAt?: string;
+  /** RFC3339 timestamp a later decision ended the override; undefined means it stands. */
+  revokedAt?: string;
   /**
    * The override's re-scored impact, undefined when the override carries none.
    * Nullable rather than defaulted because 0 is a legitimate re-score meaning
@@ -66,23 +68,48 @@ export interface StatusOverrideInput {
   impact?: number;
 }
 
-function isExpired(override: StatusOverrideInput, ref: Date): boolean {
-  if (!override.expiresAt) return false;
+function atOrBefore(timestamp: string | undefined, ref: Date): boolean {
+  if (!timestamp) return false;
   // parseTimestamp normalizes zone-less values to UTC (a raw `new Date` would
-  // read them as host-local and make expiry host-timezone-dependent).
-  const expires = parseTimestamp(override.expiresAt);
-  return expires !== null && expires <= ref;
+  // read them as host-local and make the judgement host-timezone-dependent).
+  const at = parseTimestamp(timestamp);
+  return at !== null && at <= ref;
+}
+
+function isInForce(override: StatusOverrideInput, ref: Date): boolean {
+  return !atOrBefore(override.expiresAt, ref) && !atOrBefore(override.revokedAt, ref);
 }
 
 /**
- * Reports whether an override or POA&M has lapsed as of the reference instant: a
- * deadline at or before it has passed, and no expiresAt never lapses. The rule
- * {@link governingOverrideIndex} applies, exported for callers that count lapsed
- * amendments. An undefined reference means now. Parity: OverrideExpired in
- * go/status.go.
+ * Reports whether an override governs at the reference instant: its deadline is after
+ * it and it was not revoked at or before it. The rule every governing selection
+ * applies; callers judging one override use it rather than comparing expiresAt
+ * themselves. An undefined reference means now.
+ * Parity: OverrideInForce in go/status.go.
+ */
+export function overrideInForce(override: StatusOverrideInput, referenceTimestamp?: string): boolean {
+  return isInForce(override, refTime(referenceTimestamp));
+}
+
+/**
+ * Reports whether a later decision ended the override at or before the reference
+ * instant. A revoked override is history: it governs nothing and is never expired.
+ * An undefined reference means now. Parity: OverrideRevoked in go/status.go.
+ */
+export function overrideRevoked(override: StatusOverrideInput, referenceTimestamp?: string): boolean {
+  return atOrBefore(override.revokedAt, refTime(referenceTimestamp));
+}
+
+/**
+ * Reports whether an override or POA&M has lapsed as of the reference instant: its own
+ * deadline is at or before it and it was not revoked by then; no expiresAt never
+ * lapses. Lapsing is a failure to renew, which a revoked override cannot commit, so
+ * callers counting lapsed amendments use this. An undefined reference means now.
+ * Parity: OverrideExpired in go/status.go.
  */
 export function overrideExpired(override: StatusOverrideInput, referenceTimestamp?: string): boolean {
-  return isExpired(override, refTime(referenceTimestamp));
+  const ref = refTime(referenceTimestamp);
+  return atOrBefore(override.expiresAt, ref) && !atOrBefore(override.revokedAt, ref);
 }
 
 /**
@@ -100,9 +127,9 @@ export function governingStatusOverride(
 }
 
 /**
- * Returns the index of the most recently applied (by appliedAt) non-expired
- * override among those for which `eligible` returns true, or -1 when none
- * qualifies. Generalizes governing-override selection to per-field
+ * Returns the index of the most recently applied (by appliedAt) override in
+ * force ({@link overrideInForce}) among those for which `eligible` returns
+ * true, or -1 when none qualifies. Generalizes governing-override selection to per-field
  * eligibility: the schema defines effectiveStatus, effectiveImpact, and
  * disposition each as "the most recent non-expired override" carrying the
  * relevant field, so callers pass the field-presence check as the predicate.
@@ -116,7 +143,7 @@ export function governingOverrideIndex(
   let governing = -1;
   for (let i = 0; i < overrides.length; i++) {
     const override = overrides[i];
-    if (!override || !eligible(i) || isExpired(override, ref)) continue;
+    if (!override || !eligible(i) || !isInForce(override, ref)) continue;
     if (governing === -1 || appliedTime(override) > appliedTime(overrides[governing]!)) {
       governing = i;
     }

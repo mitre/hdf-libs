@@ -1,5 +1,5 @@
 {
-  "$comment": "One requirement per amendment shape the disposition and poams filters must tell apart, plus the expected match set for each filter. hdf-engine/go/filter_test.go and test/query.test.ts read THIS file and run THESE cases, so the two Filter implementations are held to one cross-language contract rather than two hand-kept copies. 'now' is the injected reference clock: expiry is a property of the fixture, never of the day the suite runs, so no date here needs maintaining. dispositionValues pins the closed override-type vocabulary both languages validate against, so the two lists cannot drift from each other or from the schema enum. POAM-MIDWINDOW is what makes the injected clock load-bearing: its deadline sits after 'now' and before any real wall clock, so it counts as valid only while the injection is honoured. That is not a near-term date the clock will pass \u2014 both ends are fixed, so the relationship holds forever. Reusing this fixture through the real CLI answers --poams valid with ONE match, not two: production injects no clock, so POAM-MIDWINDOW reads as lapsed there. That is correct in both places, and worth knowing before diffing CLI output against these expectations. WAIVED-THEN-ADJUSTED is not a contrived shape: 'hdf enrich --recompute-cvss' authors a riskAdjustment carrying impact.value and no status, and APPENDS it to whatever overrides a requirement already has (shared/go/enrich_stix.go buildRiskAdjustment), so any already-waived finding that is later enriched acquires exactly this. It is what proves disposition and effective status may name different overrides: its disposition is the newer riskAdjustment while its effective status still comes from the older waiver. poamType: disposition collapses every governing plan to the flat 'poam' because the field is typed Override_Type, whose members do not include a plan's own kind. poamType recovers it as a SEPARATE predicate rather than a dotted or colon-joined value inside disposition \u2014 a label is a key=value pair and a plan's type is a typed enum, so borrowing the label separator would signal the wrong shape, and mixing two separators in one policy file invites typos that are hard to diagnose. It reads the GOVERNING plan only: a requirement that CARRIES a remediation but is governed by a newer mitigation matches mitigation and not remediation, which is what stops a lapsed plan answering for a live one.",
+  "$comment": "One requirement per amendment shape the disposition and poams filters must tell apart, plus the expected match set for each filter. hdf-engine/go/filter_test.go and test/query.test.ts read THIS file and run THESE cases, so the two Filter implementations are held to one cross-language contract rather than two hand-kept copies. 'now' is the injected reference clock: expiry is a property of the fixture, never of the day the suite runs, so no date here needs maintaining. dispositionValues pins the closed override-type vocabulary both languages validate against, so the two lists cannot drift from each other or from the schema enum. POAM-MIDWINDOW is what makes the injected clock load-bearing: its deadline sits after 'now' and before any real wall clock, so it counts as valid only while the injection is honoured. That is not a near-term date the clock will pass \u2014 both ends are fixed, so the relationship holds forever. Reusing this fixture through the real CLI answers --poams valid with ONE match, not two: production injects no clock, so POAM-MIDWINDOW reads as lapsed there. That is correct in both places, and worth knowing before diffing CLI output against these expectations. WAIVED-THEN-ADJUSTED is not a contrived shape: 'hdf enrich --recompute-cvss' authors a riskAdjustment carrying impact.value and no status, and APPENDS it to whatever overrides a requirement already has (shared/go/enrich_stix.go buildRiskAdjustment), so any already-waived finding that is later enriched acquires exactly this. It is what proves disposition and effective status may name different overrides: its disposition is the newer riskAdjustment while its effective status still comes from the older waiver. poamType: disposition collapses every governing plan to the flat 'poam' because the field is typed Override_Type, whose members do not include a plan's own kind. poamType recovers it as a SEPARATE predicate rather than a dotted or colon-joined value inside disposition \u2014 a label is a key=value pair and a plan's type is a typed enum, so borrowing the label separator would signal the wrong shape, and mixing two separators in one policy file invites typos that are hard to diagnose. It reads the GOVERNING plan only: a requirement that CARRIES a remediation but is governed by a newer mitigation matches mitigation and not remediation, which is what stops a lapsed plan answering for a live one. POAM-OVERRIDE-REVOKED carries a plan a later decision ended (revokedAt) while its deadline is still open: it is history, so it governs nothing and is no valid plan, exactly as a lapsed one is not.",
   "now": "2026-01-01T00:00:00Z",
   "fixture": {
     "baselines": [
@@ -676,6 +676,39 @@
                 "expiresAt": "2024-06-30T00:00:00Z"
               }
             ]
+          },
+          {
+            "id": "POAM-OVERRIDE-REVOKED",
+            "title": "Failing, its plan filed as an override and then ended by a later decision",
+            "impact": 0.7,
+            "descriptions": [
+              {
+                "label": "default",
+                "data": "test"
+              }
+            ],
+            "results": [
+              {
+                "status": "failed",
+                "codeDesc": "check",
+                "startTime": "2024-01-01T00:00:00Z"
+              }
+            ],
+            "tags": {},
+            "statusOverrides": [
+              {
+                "type": "poam",
+                "status": "failed",
+                "reason": "remediation planned",
+                "appliedBy": {
+                  "type": "simple",
+                  "identifier": "test"
+                },
+                "appliedAt": "2025-01-01T00:00:00Z",
+                "expiresAt": "2099-12-31T00:00:00Z",
+                "revokedAt": "2025-06-01T00:00:00Z"
+              }
+            ]
           }
         ],
         "supports": [],
@@ -783,7 +816,8 @@
         "ADJUSTED-DOWN",
         "ADJUSTMENT-LAPSED",
         "WAIVED-THEN-ADJUSTED",
-        "POAM-OVERRIDE-LAPSED"
+        "POAM-OVERRIDE-LAPSED",
+        "POAM-OVERRIDE-REVOKED"
       ]
     },
     {
@@ -809,7 +843,8 @@
         "POAM-EMPTY",
         "ADJUSTED-DOWN",
         "ADJUSTMENT-LAPSED",
-        "POAM-OVERRIDE-LAPSED"
+        "POAM-OVERRIDE-LAPSED",
+        "POAM-OVERRIDE-REVOKED"
       ]
     },
     {
@@ -1002,7 +1037,8 @@
         "WAIVER-LAPSED",
         "WAIVER-NEWER-THAN-POAM",
         "POAM-OVERRIDE-LIVE",
-        "POAM-OVERRIDE-LAPSED"
+        "POAM-OVERRIDE-LAPSED",
+        "POAM-OVERRIDE-REVOKED"
       ]
     },
     {

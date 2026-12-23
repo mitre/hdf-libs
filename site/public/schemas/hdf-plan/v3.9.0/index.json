@@ -1899,6 +1899,11 @@
               "format": "date-time",
               "description": "Timestamp when this override expires and must be reviewed/renewed. REQUIRED - no permanent overrides allowed. ISO 8601 format."
             },
+            "revokedAt": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Timestamp when a later decision ended this override, such as a source tool reverting a resolution when the finding is detected again. From this instant the override governs nothing and is kept as history; it is not expired, so it needs no renewal, and expiresAt stays the review deadline it was given. Never before appliedAt. Absent while the override stands. ISO 8601 format."
+            },
             "signature": {
               "$ref": "https://mitre.github.io/hdf-libs/schemas/primitives/common/v3.9.0#/$defs/Signature",
               "description": "Optional digital signature for enhanced trust and non-repudiation. Supports hardware security tokens (PKCS#11/PKCS#12), Yubikeys, GPG keys, passkeys, and other signing methods."
@@ -1924,7 +1929,7 @@
               "description": "Structured controlled-vocabulary classification for why this override applies. Complements (does not replace) the free-text 'reason' field. Most useful on falsePositive and attestation overrides where the structured category enables filtering and lossless round-trip with VEX / OSCAL / FedRAMP DR. See the Justification primitive for the precedent vocabulary and rationale."
             }
           },
-          "$comment": "Example 3: Inline riskAdjustment carrying the STIX source that motivated it via externalReferences (the enrichment envelope, with the raw sighting embedded losslessly in document). This is the shape the enrich pass writes onto Evaluated_Requirement.overrides[] for the E:A recompute. Example 7: operationalRequirement as it sits on the requirement after apply: no status, no impact; the finding stays failed and disposition reports operationalRequirement.",
+          "$comment": "Examples, in order: 1) a waiver marking a control not applicable to containerized environments; 2) an impact-only riskAdjustment for a CVE in a dead code path; 3) an inline riskAdjustment carrying the STIX source that motivated it via externalReferences (the enrichment envelope, with the raw sighting embedded losslessly in document), the shape the enrich pass writes for the E:A recompute; 4) a compliance-scan falsePositive set to passed; 5) a CVE-scan falsePositive set to notApplicable; 6) an attestation backed by screenshot evidence; 7) an operationalRequirement as it sits on the requirement after apply: no status, no impact, the finding stays failed and disposition reports operationalRequirement; 8) a GitLab resolution that GitLab reverted when the finding was detected again: revokedAt records the revert, so the attestation governs nothing from then on while expiresAt keeps its one-year review deadline.",
           "examples": [
             {
               "type": "waiver",
@@ -2034,6 +2039,24 @@
               },
               "appliedAt": "2026-01-20T10:00:00Z",
               "expiresAt": "2099-12-31T00:00:00Z"
+            },
+            {
+              "type": "attestation",
+              "status": "passed",
+              "reason": "Resolved in GitLab",
+              "appliedBy": {
+                "type": "username",
+                "identifier": "appsec-reviewer"
+              },
+              "appliedAt": "2026-09-20T19:27:19Z",
+              "expiresAt": "2027-09-20T19:27:19Z",
+              "revokedAt": "2026-09-21T02:04:51Z",
+              "externalReferences": [
+                {
+                  "sourceName": "GitLab Vulnerability Report",
+                  "href": "https://gitlab.com/example-group/example-project/-/security/vulnerabilities/101"
+                }
+              ]
             }
           ],
           "description": "An intentional change to a requirement's compliance status and/or impact score, as it sits on the requirement once applied. The same type-conditional rule as Standalone_Override: when type is 'operationalRequirement', neither status nor impact may be set, because the override records an accepted deviation without adjudicating the finding; it still governs disposition, and effectiveStatus stays what the results decided. When type is 'riskAdjustment', status may not be set: it re-rates the risk through impact and never changes pass/fail. For every other type, at least one of status or impact must be set. All overrides must have an expiration date to enforce periodic review.",

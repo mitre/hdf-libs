@@ -5,7 +5,7 @@
  * and is pinned by the shared goldens.
  */
 
-import { canonicalJson, compareCodePoint, computeEffectiveStatus, formatTimestamp, governingStatusOverrideIndex, parseTimestamp, worstStatus, type StatusOverrideInput, isGoZeroTime } from '@mitre/hdf-utilities';
+import { canonicalJson, compareCodePoint, computeEffectiveStatus, formatTimestamp, governingStatusOverrideIndex, overrideExpired, overrideRevoked, parseTimestamp, worstStatus, type StatusOverrideInput, isGoZeroTime } from '@mitre/hdf-utilities';
 import {
   addCounts,
   calculateCompliance,
@@ -276,6 +276,7 @@ function overrideInputs(overrides: Json[]): StatusOverrideInput[] {
     status: text(o.status) === '' ? undefined : text(o.status),
     appliedAt: formatTime(o.appliedAt) || undefined,
     expiresAt: formatTime(o.expiresAt) || undefined,
+    revokedAt: formatTime(o.revokedAt) || undefined,
   }));
 }
 
@@ -1127,7 +1128,8 @@ class Renderer {
 
   private overrideRows(overrides: Json[]): void {
     if (overrides.length === 0) return;
-    const governing = governingStatusOverrideIndex(overrideInputs(overrides), this.src.ref.stamp);
+    const inputs = overrideInputs(overrides);
+    const governing = governingStatusOverrideIndex(inputs, this.src.ref.stamp);
 
     const f = this.openFold('', '', this.detailHeading, 'Overrides', 'the overrides', overrides.length);
     this.line('<div class="table-wrap">');
@@ -1140,11 +1142,12 @@ class Renderer {
     this.line('<tbody>');
     overrides.forEach((o, i) => {
       const status = text(o.status) === '' ? '' : statusBadge(text(o.status));
-      const expires = toDate(o.expiresAt);
       let state = '';
       if (i === governing) {
         state = 'governing';
-      } else if (expires && expires <= this.src.ref.date) {
+      } else if (overrideRevoked(inputs[i]!, this.src.ref.stamp)) {
+        state = 'revoked';
+      } else if (overrideExpired(inputs[i]!, this.src.ref.stamp)) {
         state = 'expired';
       }
       const impact = o.impact == null ? '' : numeric(obj(o.impact).value).toFixed(2);

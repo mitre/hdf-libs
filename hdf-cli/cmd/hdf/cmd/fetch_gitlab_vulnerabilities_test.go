@@ -494,6 +494,19 @@ func TestWriteFetchedAmendments_RefusesAnOverrideItCannotCarry(t *testing.T) {
 	require.ErrorContains(t, err, "failed to write amendments")
 }
 
+// Fetch extracts through the same rule: an override lapsed unrevoked fails the
+// project's amendments, through the error path an unwritable document takes.
+func TestWriteFetchedAmendments_RefusesAnExpiredOverride(t *testing.T) {
+	results, err := os.ReadFile(triagedWithLapsedDeadlines(t))
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "a.json")
+	err = writeFetchedAmendments(results, path, "g/p")
+	require.ErrorContains(t, err, "failed to extract amendments")
+	assert.Contains(t, err.Error(), `requirement "10ec526c-423f-5718-ad4a-4f59e8de00bf"`)
+	assert.Contains(t, err.Error(), "(riskAdjustment) expired at 2026-01-01T00:00:00Z")
+	assert.NoFileExists(t, path)
+}
+
 // gvExtractable is the converted juice-shop fixture, which carries in-force overrides.
 func gvExtractable(t *testing.T) []byte {
 	t.Helper()

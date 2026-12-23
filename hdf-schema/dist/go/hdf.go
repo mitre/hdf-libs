@@ -1010,6 +1010,12 @@ type StatusOverride struct {
 	PreviousChecksum                                                                            *Checksum           `json:"previousChecksum,omitempty"`
 	// Explanation for why this override was applied.
 	Reason                                                                                      string              `json:"reason"`
+	// Timestamp when a later decision ended this override, such as a source tool reverting a
+	// resolution when the finding is detected again. From this instant the override governs
+	// nothing and is kept as history; it is not expired, so it needs no renewal, and expiresAt
+	// stays the review deadline it was given. Never before appliedAt. Absent while the override
+	// stands. ISO 8601 format.
+	RevokedAt                                                                                   *time.Time          `json:"revokedAt,omitempty"`
 	// Optional digital signature for enhanced trust and non-repudiation. Supports hardware
 	// security tokens (PKCS#11/PKCS#12), Yubikeys, GPG keys, passkeys, and other signing
 	// methods.

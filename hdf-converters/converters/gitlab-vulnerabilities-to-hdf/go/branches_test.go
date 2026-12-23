@@ -319,15 +319,32 @@ func TestCvssSeverity_MapsTheEnumAndRejectsTheRest(t *testing.T) {
 	assert.Nil(t, cvssSeverity("SEVERE"))
 }
 
-func TestCloseOpenOverrides_NeverExpiresBeforeItWasApplied(t *testing.T) {
+func TestCloseOpenOverrides_NeverRevokesBeforeItWasApplied(t *testing.T) {
 	applied := hdfutil.ParseTimestamp("2026-05-01T00:00:00Z")
+	earlier := hdfutil.ParseTimestamp("2026-05-02T00:00:00Z")
+	deadline := applied.AddDate(1, 0, 0)
 	overrides := []hdf.StatusOverride{
-		{AppliedAt: applied, ExpiresAt: applied.AddDate(1, 0, 0)},
-		{AppliedAt: applied, ExpiresAt: applied},
+		{AppliedAt: applied, ExpiresAt: deadline},
+		{AppliedAt: applied, ExpiresAt: deadline, RevokedAt: &earlier},
 	}
 	closeOpenOverrides(overrides, hdfutil.ParseTimestamp("2026-01-01T00:00:00Z"))
-	assert.Equal(t, applied, overrides[0].ExpiresAt, "a close before the decision clamps to the decision")
-	assert.Equal(t, applied, overrides[1].ExpiresAt, "an already-closed override is left alone")
+	require.NotNil(t, overrides[0].RevokedAt)
+	assert.Equal(t, applied, *overrides[0].RevokedAt, "a close before the decision clamps to the decision")
+	assert.Equal(t, earlier, *overrides[1].RevokedAt, "an already-revoked override is left alone")
+	for _, o := range overrides {
+		assert.Equal(t, deadline, o.ExpiresAt, "closing never moves the review deadline")
+	}
+}
+
+// A close after an override's own deadline still revokes it: the current state
+// superseded it, so it is history rather than a lapse to renew.
+func TestCloseOpenOverrides_RevokesAnOverridePastItsDeadline(t *testing.T) {
+	applied := hdfutil.ParseTimestamp("2024-05-01T00:00:00Z")
+	at := hdfutil.ParseTimestamp("2026-01-01T00:00:00Z")
+	overrides := []hdf.StatusOverride{{AppliedAt: applied, ExpiresAt: applied.AddDate(1, 0, 0)}}
+	closeOpenOverrides(overrides, at)
+	require.NotNil(t, overrides[0].RevokedAt)
+	assert.Equal(t, at, *overrides[0].RevokedAt)
 }
 
 func f64(v float64) *float64 { return &v }
