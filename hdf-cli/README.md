@@ -546,7 +546,7 @@ FLAGS
                               GitLab shows it on the vulnerability page
       --project-root string   With --to gitlab-sast, the checkout an absolute path or file URI is written relative
                               to, since GitLab links only repository paths; one outside it is written without its
-                              leading / and named in a warning (default: $CI_PROJECT_DIR when set)
+                              leading / or drive and named in a warning (default: $CI_PROJECT_DIR when set)
       --trust-report-overrides
                               With --from gitlab, keep the overrides a report carries in details["hdf"], which are
                               otherwise dropped because anyone can edit a report

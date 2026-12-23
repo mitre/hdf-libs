@@ -47,6 +47,10 @@ const dependencyFilesVersion = "15.0.7"
 const (
 	SkipNoFile   = "no file"
 	SkipNotAFile = "a location that is not a file"
+	// SkipOutsideRepo is a relative path whose ".." segments climb above it.
+	SkipOutsideRepo = "a path outside the repository"
+	// SkipNoID is a requirement with an empty id, which gives no identifier.
+	SkipNoID = "no requirement id"
 	// SkipNotGitLabOrigin is a Dependency Scanning finding with no GitLab record
 	// to name its manifest (ADR-0027 §2).
 	SkipNotGitLabOrigin = "no GitLab Dependency Scanning record"
@@ -260,6 +264,9 @@ func consideration(req map[string]interface{}) (cleared string, considered bool)
 
 // clearedReason names an omitted override type in the skipped-findings warning.
 func clearedReason(overrideType string) string {
+	if overrideType == "" {
+		return "an override in force"
+	}
 	article := "a"
 	if strings.ContainsRune("aeiou", rune(overrideType[0])) {
 		article = "an"
@@ -297,6 +304,12 @@ func findings(req map[string]interface{}, baseline string, kind Kind, vectors []
 		return nil, map[string]int{SkipNotGitLabOrigin: 1}, 0
 	}
 	places, skipped, rerooted := sastPlaces(req, refsAreFiles, root)
+	if exportmap.GetStr(req, "id") == "" {
+		if len(places) > 0 {
+			skipped[SkipNoID] += len(places)
+		}
+		return nil, skipped, 0
+	}
 	var out []interface{}
 	for _, loc := range places {
 		out = append(out, vulnerability(req, idName(baseline, req, loc, nil), sastLocation(loc), nil, vectors))
@@ -354,7 +367,8 @@ var rxDrivePath = regexp.MustCompile(`^/[A-Za-z]:(/|$)`)
 
 // repoFile is ref as GitLab can link it: a path from the repository root, with
 // moved set when an absolute path outside root was written as repo-relative.
-// A ref that names no file gives the skip reason instead.
+// A ref that names no file gives the skip reason instead. The rule never asks
+// the host OS how to read a path, so every OS and both languages agree.
 func repoFile(ref string, refsAreFiles bool, root string) (file string, moved bool, reason string) {
 	switch {
 	case ref == "":
@@ -367,37 +381,102 @@ func repoFile(ref string, refsAreFiles bool, root string) (file string, moved bo
 			return "", false, SkipNotAFile
 		}
 		if rxDrivePath.MatchString(path) {
-			return path[1:], false, ""
+			path = path[1:]
 		}
 		ref = path
 	case rxURIScheme.MatchString(ref):
 		return "", false, SkipNotAFile
 	}
-	if !strings.HasPrefix(ref, "/") {
-		return ref, false, ""
+	p, ok := parsePath(ref)
+	switch {
+	case !ok:
+		return "", false, SkipNotAFile
+	case p.escapes:
+		return "", false, SkipOutsideRepo
+	case len(p.segments) == 0:
+		return "", false, SkipNotAFile
+	case !p.absolute:
+		return strings.Join(p.segments, "/"), false, ""
 	}
-	if rel, moved, ok := underRoot(ref, root); ok {
-		return rel, moved, ""
+	base, ok := parsePath(root)
+	if !ok || !base.absolute || base.drive != p.drive || !hasPrefix(p.segments, base.segments, p.drive != "") {
+		return strings.Join(p.segments, "/"), true, ""
 	}
-	return "", false, SkipNotAFile
+	if len(p.segments) == len(base.segments) {
+		return "", false, SkipNotAFile
+	}
+	return strings.Join(p.segments[len(base.segments):], "/"), false, ""
 }
 
-// underRoot is an absolute path made relative to root, or, outside it or with no
-// root, without its leading "/" and moved. A root of "/" holds every absolute
-// path; a path of slashes only is no file.
-func underRoot(path, root string) (rel string, moved, ok bool) {
-	rel = strings.TrimLeft(path, "/")
-	if rel == "" {
-		return "", false, false
+// hasPrefix reports whether path starts with root's segments, ignoring ASCII
+// case on a Windows drive as NTFS does. Only ASCII folds, so Go and JavaScript,
+// whose Unicode case folding differs, agree.
+func hasPrefix(path, root []string, windows bool) bool {
+	if len(path) < len(root) {
+		return false
 	}
-	base := strings.TrimRight(root, "/")
-	if root != "" && base == "" {
-		return rel, false, true
+	for i, segment := range root {
+		if segment != path[i] && (!windows || asciiLower(segment) != asciiLower(path[i])) {
+			return false
+		}
 	}
-	if base != "" && strings.HasPrefix(path, base+"/") && len(path) > len(base)+1 {
-		return path[len(base)+1:], false, true
+	return true
+}
+
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}, s)
+}
+
+// parsedPath is a ref read as a path: its drive letter (upper case, Windows
+// only), whether it is absolute, its segments with dot segments resolved
+// (RFC 3986 §5.2.4), and whether ".." climbed above a relative path's start.
+type parsedPath struct {
+	drive    string
+	absolute bool
+	segments []string
+	escapes  bool
+}
+
+// parsePath reads ref as a POSIX or Windows path, a backslash being a
+// separator. A UNC path and a drive-relative one (C:src) are not read.
+func parsePath(ref string) (parsedPath, bool) {
+	if strings.HasPrefix(ref, `\\`) {
+		return parsedPath{}, false
 	}
-	return rel, true, true
+	s := strings.ReplaceAll(ref, `\`, "/")
+	var p parsedPath
+	switch {
+	case len(s) >= 2 && s[1] == ':' && isASCIILetter(s[0]):
+		if len(s) == 2 || s[2] != '/' {
+			return parsedPath{}, false
+		}
+		p.drive, p.absolute, s = strings.ToUpper(s[:1]), true, s[3:]
+	case strings.HasPrefix(s, "/"):
+		p.absolute = true
+	}
+	for _, segment := range strings.Split(s, "/") {
+		switch segment {
+		case "", ".":
+		case "..":
+			if len(p.segments) > 0 {
+				p.segments = p.segments[:len(p.segments)-1]
+			} else if !p.absolute {
+				p.escapes = true
+			}
+		default:
+			p.segments = append(p.segments, segment)
+		}
+	}
+	return p, true
+}
+
+func isASCIILetter(c byte) bool {
+	return ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z')
 }
 
 // fileURIPath is the decoded path of a file URI after its scheme, when its
@@ -494,6 +573,9 @@ func idName(baseline string, req map[string]interface{}, loc location, p *pkg) s
 	parts := []string{baseline, exportmap.GetStr(req, "id"), loc.file, ""}
 	if loc.start > 0 {
 		parts[3] = strconv.FormatInt(int64(loc.start), 10)
+	}
+	if loc.end > 0 {
+		parts = append(parts, strconv.FormatInt(int64(loc.end), 10))
 	}
 	if p != nil {
 		parts = append(parts, p.name, p.version)
