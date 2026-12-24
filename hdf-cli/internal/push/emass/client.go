@@ -2,9 +2,11 @@ package emass
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 
 	emassapi "github.com/mitre/emass_client/src/go_client/v3"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
+	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 // The variables this target reads, matching emasser's own names so one eMASS
@@ -22,6 +25,12 @@ const (
 	EnvBaseURL = "EMASSER_HOST_URL"
 	EnvAPIKey  = "EMASSER_API_KEY" //nolint:gosec // the name of a variable, not a key
 	EnvUserUID = "EMASSER_USER_UID"
+	// The client certificate, its key, and a CA bundle to verify the instance
+	// with, all PEM. Each is optional here; a real instance refuses a call that
+	// presents no certificate.
+	EnvCertPath = "EMASSER_CERT_FILE_PATH"
+	EnvKeyPath  = "EMASSER_KEY_FILE_PATH"
+	EnvCAPath   = "EMASSER_CA_FILE_PATH"
 )
 
 // ConfigSpec declares what eMASS needs from the environment. The API key is a
@@ -31,7 +40,7 @@ func ConfigSpec() push.ConfigSpec {
 	return push.ConfigSpec{
 		BaseURLVar: EnvBaseURL,
 		SecretVars: []string{EnvAPIKey},
-		PlainVars:  []string{EnvUserUID},
+		PlainVars:  []string{EnvUserUID, EnvCAPath, EnvCertPath, EnvKeyPath},
 	}
 }
 
@@ -59,22 +68,90 @@ func NewClient(lookup func(string) (string, bool)) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	transport, err := newTransport(cfg)
+	if err != nil {
+		return nil, err
+	}
 
 	generated := emassapi.NewConfiguration()
 	generated.Servers = emassapi.ServerConfigurations{{URL: cfg.BaseURL()}}
 	// The client's own configuration supplies an http.Client whose CheckRedirect
 	// refuses a redirect to another host, so the credentials cannot be carried
-	// there. Replacing it to set the timeout would drop that guard.
+	// there. Replacing it would drop that guard, so only its fields are set.
 	if generated.HTTPClient == nil {
-		generated.HTTPClient = &http.Client{}
+		generated.HTTPClient = &http.Client{CheckRedirect: emassapi.RefuseCrossHostRedirect}
 	}
 	generated.HTTPClient.Timeout = requestTimeout
+	generated.HTTPClient.Transport = transport
 
 	return &Client{
 		api:     emassapi.NewAPIClient(generated),
 		apiKey:  cfg.Secret(EnvAPIKey),
 		userUID: cfg.Plain(EnvUserUID),
 	}, nil
+}
+
+// newTransport copies the default transport and installs the TLS settings the
+// environment names on it. Only TLS changes: the redirect guard and the timeout
+// live on the client around it.
+func newTransport(cfg push.Config) (*http.Transport, error) {
+	tlsConfig, err := tlsFromEnvironment(cfg)
+	if err != nil {
+		return nil, err
+	}
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, errors.New("http.DefaultTransport has been replaced, so the TLS settings cannot be installed on a copy of it")
+	}
+	transport := base.Clone()
+	transport.TLSClientConfig = tlsConfig
+	return transport, nil
+}
+
+// tlsFromEnvironment builds the TLS configuration, and when it cannot, names the
+// variable to fix rather than the field it was copied into.
+func tlsFromEnvironment(cfg push.Config) (*tls.Config, error) {
+	caPath, certPath, keyPath := cfg.Plain(EnvCAPath), cfg.Plain(EnvCertPath), cfg.Plain(EnvKeyPath)
+	switch {
+	case certPath != "" && keyPath == "":
+		return nil, fmt.Errorf("%s is set but %s is not: a client certificate cannot be presented without its key", EnvCertPath, EnvKeyPath)
+	case keyPath != "" && certPath == "":
+		return nil, fmt.Errorf("%s is set but %s is not: a key cannot be presented without its client certificate", EnvKeyPath, EnvCertPath)
+	}
+	// Loaded alone first, so a fault in the CA is never blamed on the pair.
+	if caPath != "" {
+		if _, err := httpguard.NewTLSConfig(httpguard.TLSOptions{CACertPath: caPath}); err != nil {
+			return nil, fmt.Errorf("%s cannot be used: %w", EnvCAPath, err)
+		}
+	}
+	tlsConfig, err := httpguard.NewTLSConfig(httpguard.TLSOptions{
+		CACertPath:     caPath,
+		ClientCertPath: certPath,
+		ClientKeyPath:  keyPath,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot be used: %w", pairVariable(err, certPath, keyPath), err)
+	}
+	return tlsConfig, nil
+}
+
+// pairVariable names the half of the pair a load failed on. A file that could
+// not be opened, or a key that is encrypted, belongs to one variable; a pair that
+// does not match, or a key that cannot be parsed, belongs to both.
+func pairVariable(err error, certPath, keyPath string) string {
+	if errors.Is(err, httpguard.ErrEncryptedKey) {
+		return EnvKeyPath
+	}
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		switch pathErr.Path {
+		case certPath:
+			return EnvCertPath
+		case keyPath:
+			return EnvKeyPath
+		}
+	}
+	return EnvCertPath + " and " + EnvKeyPath
 }
 
 // read carries the API key, which every endpoint requires.

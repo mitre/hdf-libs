@@ -2,19 +2,22 @@
 // in either direction: TLS configuration including mutual TLS, URL validation,
 // and bounded response reading.
 //
-// Its only importers today are the inbound fetchers under
-// hdf-converters/fetchers/<tool>/go/; it lives here rather than under fetchers/
-// so an outbound caller can use the same guards without reaching into them.
+// It lives here rather than under fetchers/ so the inbound fetchers and the
+// outbound push transports share one set of guards.
 package httpguard
 
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -22,6 +25,11 @@ const (
 	schemeHTTP  = "http"
 	schemeHTTPS = "https"
 )
+
+// ErrEncryptedKey reports a passphrase-protected client key, which
+// tls.LoadX509KeyPair cannot load. It is a sentinel so a caller can tell it from
+// a missing or mismatched key without reading the message.
+var ErrEncryptedKey = errors.New("client key is encrypted")
 
 // TLSOptions configures TLS behavior for API clients in either direction,
 // inbound fetchers and outbound pushers alike.
@@ -46,7 +54,7 @@ type TLSOptions struct {
 // NewHTTPClient creates an *http.Client configured with TLS settings from opts.
 // If opts is zero-valued, a plain client with reasonable timeouts is returned.
 func NewHTTPClient(opts TLSOptions) (*http.Client, error) {
-	tlsConfig, err := buildTLSConfig(opts)
+	tlsConfig, err := NewTLSConfig(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -63,8 +71,10 @@ func NewHTTPClient(opts TLSOptions) (*http.Client, error) {
 	}, nil
 }
 
-// buildTLSConfig constructs a *tls.Config from TLSOptions.
-func buildTLSConfig(opts TLSOptions) (*tls.Config, error) {
+// NewTLSConfig builds the *tls.Config NewHTTPClient installs, for a caller that
+// must keep an http.Client it did not build, such as one carrying a redirect
+// policy that a replacement would drop.
+func NewTLSConfig(opts TLSOptions) (*tls.Config, error) {
 	tlsConfig := &tls.Config{
 		MinVersion: tls.VersionTLS12,
 	}
@@ -112,10 +122,34 @@ func loadClientCertificate(opts TLSOptions) (*tls.Certificate, error) {
 
 	cert, err := tls.LoadX509KeyPair(opts.ClientCertPath, opts.ClientKeyPath)
 	if err != nil {
+		if keyIsEncrypted(opts.ClientKeyPath) {
+			return nil, fmt.Errorf("%w: %q cannot be loaded, so decrypt it first, "+
+				"for example with openssl pkey -in <key> -out <decrypted-key>", ErrEncryptedKey, opts.ClientKeyPath)
+		}
 		return nil, fmt.Errorf("failed to load client certificate %q and key %q: %w",
 			opts.ClientCertPath, opts.ClientKeyPath, err)
 	}
 	return &cert, nil
+}
+
+// keyIsEncrypted reports whether the PEM file at path holds a passphrase-protected
+// key, in the PKCS#8 form or the legacy one marked by a Proc-Type header. It runs
+// only after a load has failed, to say why in terms an operator can act on.
+func keyIsEncrypted(path string) bool {
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return false
+	}
+	for {
+		block, rest := pem.Decode(data)
+		if block == nil {
+			return false
+		}
+		if block.Type == "ENCRYPTED PRIVATE KEY" || strings.Contains(block.Headers["Proc-Type"], "ENCRYPTED") {
+			return true
+		}
+		data = rest
+	}
 }
 
 // loadCACertPool reads a PEM-encoded CA bundle and returns a cert pool
