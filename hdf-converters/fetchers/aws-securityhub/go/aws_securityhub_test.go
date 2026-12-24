@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 const converterVersion = "0.1.0"
@@ -411,7 +411,7 @@ func TestNewAWSSecurityHubFetcher_WithTLSAndProfile(t *testing.T) {
 	_, err := NewAWSSecurityHubFetcher(ctx, AWSSecurityHubParams{
 		Region:  "us-east-1",
 		Profile: "test-profile",
-		TLS:     shared.TLSOptions{Insecure: true},
+		TLS:     httpguard.TLSOptions{Insecure: true},
 	})
 	// Profile may not exist locally — that's fine. The error must NOT
 	// be about region or TLS validation.

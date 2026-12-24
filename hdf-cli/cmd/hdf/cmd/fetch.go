@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	fetchershared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 // Valid values for the --format flag on fetch subcommands.
@@ -27,7 +27,7 @@ func validateFetchFormat(format string) error {
 
 // fetchTLSOptions reads TLS flags from the command's persistent flags and
 // returns a TLSOptions. Falls back to HDF_CA_CERT and HDF_INSECURE env vars.
-func fetchTLSOptions(cmd *cobra.Command) fetchershared.TLSOptions {
+func fetchTLSOptions(cmd *cobra.Command) httpguard.TLSOptions {
 	caCert, _ := cmd.Flags().GetString("ca-cert")
 	insecure, _ := cmd.Flags().GetBool("insecure")
 
@@ -39,7 +39,7 @@ func fetchTLSOptions(cmd *cobra.Command) fetchershared.TLSOptions {
 		insecure = true
 	}
 
-	return fetchershared.TLSOptions{
+	return httpguard.TLSOptions{
 		CACertPath: caCert,
 		Insecure:   insecure,
 	}
