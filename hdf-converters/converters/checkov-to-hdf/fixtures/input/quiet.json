@@ -1,0 +1,455 @@
+{
+    "check_type": "terraform",
+    "results": {
+        "failed_checks": [
+            {
+                "check_id": "CKV_AWS_394",
+                "bc_check_id": null,
+                "check_name": "Ensure aws_availability_zones data source pins zone identity so its result set does not silently expand when AWS adds an Availability Zone",
+                "check_result": {
+                    "result": "FAILED",
+                    "evaluated_keys": []
+                },
+                "code_block": [
+                    [
+                        5,
+                        "data \"aws_availability_zones\" \"available\" {\n"
+                    ],
+                    [
+                        6,
+                        "  # Exclude local zones\n"
+                    ],
+                    [
+                        7,
+                        "  filter {\n"
+                    ],
+                    [
+                        8,
+                        "    name   = \"opt-in-status\"\n"
+                    ],
+                    [
+                        9,
+                        "    values = [\"opt-in-not-required\"]\n"
+                    ],
+                    [
+                        10,
+                        "  }\n"
+                    ],
+                    [
+                        11,
+                        "}\n"
+                    ]
+                ],
+                "file_path": "/main.tf",
+                "file_abs_path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                "repo_file_path": "/main.tf",
+                "file_line_range": [
+                    5,
+                    11
+                ],
+                "resource": "aws_availability_zones.available",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.data.aws.AWSAvailabilityZonesUnfiltered",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": {},
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": null,
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf"
+            },
+            {
+                "check_id": "CKV_TF_1",
+                "bc_check_id": "BC_CROSS_1",
+                "check_name": "Ensure Terraform module sources use a commit hash",
+                "check_result": {
+                    "result": "FAILED",
+                    "evaluated_keys": []
+                },
+                "code_block": [
+                    [
+                        31,
+                        "module \"vpc\" {\n"
+                    ],
+                    [
+                        32,
+                        "  source  = \"terraform-aws-modules/vpc/aws\"\n"
+                    ],
+                    [
+                        33,
+                        "  version = \"~> 6.0\"\n"
+                    ],
+                    [
+                        34,
+                        "\n"
+                    ],
+                    [
+                        35,
+                        "  name = local.name\n"
+                    ],
+                    [
+                        36,
+                        "  cidr = local.vpc_cidr\n"
+                    ],
+                    [
+                        37,
+                        "\n"
+                    ],
+                    [
+                        38,
+                        "  azs             = local.azs\n"
+                    ],
+                    [
+                        39,
+                        "  private_subnets = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 4, k)]\n"
+                    ],
+                    [
+                        40,
+                        "  public_subnets  = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 8, k + 48)]\n"
+                    ],
+                    [
+                        41,
+                        "  intra_subnets   = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 8, k + 52)]\n"
+                    ],
+                    [
+                        42,
+                        "\n"
+                    ],
+                    [
+                        43,
+                        "  enable_nat_gateway = true\n"
+                    ],
+                    [
+                        44,
+                        "  single_nat_gateway = true\n"
+                    ],
+                    [
+                        45,
+                        "\n"
+                    ],
+                    [
+                        46,
+                        "  public_subnet_tags = {\n"
+                    ],
+                    [
+                        47,
+                        "    \"kubernetes.io/role/elb\" = 1\n"
+                    ],
+                    [
+                        48,
+                        "  }\n"
+                    ],
+                    [
+                        49,
+                        "\n"
+                    ],
+                    [
+                        50,
+                        "  private_subnet_tags = {\n"
+                    ],
+                    [
+                        51,
+                        "    \"kubernetes.io/role/internal-elb\" = 1\n"
+                    ],
+                    [
+                        52,
+                        "  }\n"
+                    ],
+                    [
+                        53,
+                        "\n"
+                    ],
+                    [
+                        54,
+                        "  tags = local.tags\n"
+                    ],
+                    [
+                        55,
+                        "}\n"
+                    ]
+                ],
+                "file_path": "/main.tf",
+                "file_abs_path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                "repo_file_path": "/main.tf",
+                "file_line_range": [
+                    31,
+                    55
+                ],
+                "resource": "vpc",
+                "evaluations": null,
+                "check_class": "checkov.terraform.checks.module.generic.RevisionHash",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": null,
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": "https://docs.prismacloud.io/en/enterprise-edition/policy-reference/supply-chain-policies/terraform-policies/ensure-terraform-module-sources-use-git-url-with-commit-hash-revision",
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                "breadcrumbs": {
+                    "name": [
+                        {
+                            "type": "locals",
+                            "name": "name",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "cidr": [
+                        {
+                            "type": "locals",
+                            "name": "vpc_cidr",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "intra_subnets": [
+                        {
+                            "type": "locals",
+                            "name": "azs",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "private_subnets": [
+                        {
+                            "type": "locals",
+                            "name": "azs",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "public_subnets": [
+                        {
+                            "type": "locals",
+                            "name": "azs",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "azs": [
+                        {
+                            "type": "locals",
+                            "name": "azs",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                            "module_connection": false
+                        }
+                    ],
+                    "tags": [
+                        {
+                            "type": "locals",
+                            "name": "tags",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/main.tf",
+                            "module_connection": false
+                        }
+                    ]
+                }
+            },
+            {
+                "check_id": "CKV2_AWS_5",
+                "bc_check_id": "BC_AWS_NETWORKING_51",
+                "check_name": "Ensure that Security Groups are attached to another resource",
+                "check_result": {
+                    "result": "FAILED",
+                    "entity": {
+                        "aws_security_group": {
+                            "this": {
+                                "__end_line__": 813,
+                                "__start_line__": 794,
+                                "count": [
+                                    "local.create_security_group ? 1 : 0"
+                                ],
+                                "description": [
+                                    "var.security_group_description"
+                                ],
+                                "lifecycle": [
+                                    {
+                                        "create_before_destroy": [
+                                            true
+                                        ]
+                                    }
+                                ],
+                                "name": [
+                                    "var.security_group_use_name_prefix ? None : local.security_group_name"
+                                ],
+                                "name_prefix": [
+                                    "${var.security_group_use_name_prefix ? \"${local.security_group_name}-\" : None}"
+                                ],
+                                "region": [
+                                    "var.region"
+                                ],
+                                "tags": [
+                                    "${merge(var.tags,{'Name': '${local.security_group_name}'},var.security_group_tags)}"
+                                ],
+                                "vpc_id": [
+                                    "data.aws_subnet.this[0].vpc_id"
+                                ],
+                                "__address__": "module.eks_al2023.module.eks_managed_node_group.aws_security_group.this"
+                            }
+                        }
+                    },
+                    "evaluated_keys": [
+                        "resource_type",
+                        "networking"
+                    ]
+                },
+                "code_block": [
+                    [
+                        794,
+                        "resource \"aws_security_group\" \"this\" {\n"
+                    ],
+                    [
+                        795,
+                        "  count = local.create_security_group ? 1 : 0\n"
+                    ],
+                    [
+                        796,
+                        "\n"
+                    ],
+                    [
+                        797,
+                        "  region = var.region\n"
+                    ],
+                    [
+                        798,
+                        "\n"
+                    ],
+                    [
+                        799,
+                        "  name        = var.security_group_use_name_prefix ? null : local.security_group_name\n"
+                    ],
+                    [
+                        800,
+                        "  name_prefix = var.security_group_use_name_prefix ? \"${local.security_group_name}-\" : null\n"
+                    ],
+                    [
+                        801,
+                        "  description = var.security_group_description\n"
+                    ],
+                    [
+                        802,
+                        "  vpc_id      = data.aws_subnet.this[0].vpc_id\n"
+                    ],
+                    [
+                        803,
+                        "\n"
+                    ],
+                    [
+                        804,
+                        "  tags = merge(\n"
+                    ],
+                    [
+                        805,
+                        "    var.tags,\n"
+                    ],
+                    [
+                        806,
+                        "    { \"Name\" = local.security_group_name },\n"
+                    ],
+                    [
+                        807,
+                        "    var.security_group_tags\n"
+                    ],
+                    [
+                        808,
+                        "  )\n"
+                    ],
+                    [
+                        809,
+                        "\n"
+                    ],
+                    [
+                        810,
+                        "  lifecycle {\n"
+                    ],
+                    [
+                        811,
+                        "    create_before_destroy = true\n"
+                    ],
+                    [
+                        812,
+                        "  }\n"
+                    ],
+                    [
+                        813,
+                        "}\n"
+                    ]
+                ],
+                "file_path": "/.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/25c846a384bc66d16cc801d2f851431deb38de5d/modules/eks-managed-node-group/main.tf",
+                "file_abs_path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/25c846a384bc66d16cc801d2f851431deb38de5d/modules/eks-managed-node-group/main.tf",
+                "repo_file_path": "/.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/25c846a384bc66d16cc801d2f851431deb38de5d/modules/eks-managed-node-group/main.tf",
+                "file_line_range": [
+                    794,
+                    813
+                ],
+                "resource": "module.eks_al2023.module.eks_managed_node_group.aws_security_group.this",
+                "evaluations": null,
+                "check_class": "checkov.common.graph.checks_infra.base_check",
+                "fixed_definition": null,
+                "entity_tags": null,
+                "caller_file_path": null,
+                "caller_file_line_range": null,
+                "resource_address": null,
+                "severity": null,
+                "bc_category": null,
+                "benchmarks": null,
+                "description": null,
+                "short_description": null,
+                "vulnerability_details": null,
+                "connected_node": null,
+                "guideline": "https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-that-security-groups-are-attached-to-ec2-instances-or-elastic-network-interfaces-enis",
+                "details": [],
+                "check_len": null,
+                "definition_context_file_path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/25c846a384bc66d16cc801d2f851431deb38de5d/modules/eks-managed-node-group/main.tf",
+                "breadcrumbs": {
+                    "source_module_": [
+                        {
+                            "type": "module",
+                            "name": "eks_al2023",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/eks-al2023.tf",
+                            "idx": 1937,
+                            "source_module_object": null
+                        },
+                        {
+                            "type": "module",
+                            "name": "eks_managed_node_group",
+                            "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/25c846a384bc66d16cc801d2f851431deb38de5d/node_groups.tf",
+                            "idx": 1008,
+                            "source_module_object": {
+                                "path": "/REDACTED/terraform-aws-eks/examples/eks-managed-node-group/eks-al2023.tf",
+                                "name": "eks_al2023",
+                                "foreach_idx": null,
+                                "nested_tf_module": null
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "summary": {
+        "passed": 538,
+        "failed": 19,
+        "skipped": 0,
+        "parsing_errors": 0,
+        "resource_count": 199,
+        "checkov_version": "3.4.15"
+    }
+}

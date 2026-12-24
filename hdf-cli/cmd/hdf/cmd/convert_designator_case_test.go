@@ -99,10 +99,29 @@ func TestConvertCommand_LowercaseDesignatorsToCSV(t *testing.T) {
 
 func TestConvertCommand_LowercaseDesignatorsToOscalSAR(t *testing.T) {
 	upper, lower := designatorCaseVariants(t)
-	// Byte comparison is not available here: the exporter mints a fresh UUID per
-	// run. The instants are what this card is about, so compare those.
-	assert.Equal(t,
-		dateTimes(t, convertToFile(t, upper, "oscal-sar", "json")),
-		dateTimes(t, convertToFile(t, lower, "oscal-sar", "json")),
+	// Not a byte comparison: the exporter mints a UUID and stamps its own run time,
+	// which can differ by a second between runs. Compare the input's instants only.
+	fromInput := inputInstants(t)
+	got := fromInput(convertToFile(t, upper, "oscal-sar", "json"))
+	require.NotEmpty(t, got, "the SAR carries none of the input's instants, so this test would prove nothing")
+	assert.Equal(t, got, fromInput(convertToFile(t, lower, "oscal-sar", "json")),
 		"oscal-sar must emit the same instants for either designator case")
+}
+
+// inputInstants keeps, from an output's date-times, those the shared fixture carries.
+func inputInstants(t *testing.T) func([]byte) []string {
+	t.Helper()
+	in := map[string]bool{}
+	for _, v := range dateTimes(t, fixtures.Results.Minimal) {
+		in[v] = true
+	}
+	return func(out []byte) []string {
+		var kept []string
+		for _, v := range dateTimes(t, out) {
+			if in[v] {
+				kept = append(kept, v)
+			}
+		}
+		return kept
+	}
 }
