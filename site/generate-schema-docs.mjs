@@ -9,9 +9,12 @@
 // - v<X.Y.Z>/schemas/index.md — overview for each historical version
 // - v<X.Y.Z>/schemas/<name>.md — historical per-schema pages
 // - public/schemas/ — current-version raw .schema.json (top-level)
-// - public/schemas/<name>/<version>/index.json — written for the current
-//   version. Historical entries are seeded by site/seed-archive.mjs and
-//   are NOT touched here (existing files preserved).
+// - public/schemas/<name>/<version>/index.json — the per-version archive.
+//   An entry whose version CHANGELOG.md records as released is never
+//   rewritten; a difference from the current bundle is reported instead.
+//   An unreleased version's entry tracks the bundle, so schema work in
+//   flight reaches the site. Entries for releases before this file existed
+//   are seeded by site/seed-archive.mjs.
 // - .vitepress/versions.json — manifest listing versions found, with the
 //   current version marked. Consumed by config.mjs to build the nav
 //   dropdown and per-version sidebars.
@@ -29,6 +32,8 @@ const OUTPUT_DIR = path.resolve(__dirname, 'schemas');
 const PUBLIC_DIR = path.resolve(__dirname, 'public/schemas');
 const VITEPRESS_DIR = path.resolve(__dirname, '.vitepress');
 const SITE_DIR = __dirname;
+const CHANGELOG = path.resolve(__dirname, '../CHANGELOG.md');
+const RELEASED = releasedVersions();
 
 // Document type display names and descriptions
 const SCHEMA_META = {
@@ -89,14 +94,10 @@ for (const name of MAIN_SCHEMAS) {
   // /schemas/<name>.schema.json URL pattern.
   fs.copyFileSync(filePath, path.join(PUBLIC_DIR, file));
 
-  // Per-version archive write for the current version. (Historical
-  // versions are written by site/seed-archive.mjs; we don't touch them.)
   // Trailing newline matches the seed-archive.mjs write pattern so the
   // archive byte-format is consistent regardless of which writer produced it.
-  const archiveDir = path.join(PUBLIC_DIR, name, version);
-  fs.mkdirSync(archiveDir, { recursive: true });
   const archiveJson = raw.endsWith('\n') ? raw : raw + '\n';
-  fs.writeFileSync(path.join(archiveDir, 'index.json'), archiveJson);
+  writeArchiveEntry(path.join(PUBLIC_DIR, name, version, 'index.json'), archiveJson, version);
 
   currentSchemas.push({ name, schema, version });
 }
@@ -406,6 +407,41 @@ function renderSchemaPage(schema, name, urlPrefix) {
 
 function mdHeading(s) {
   return s.replace(/\\/g, '\\\\').replace(/_/g, '\\_');
+}
+
+/**
+ * The versions CHANGELOG.md records as released, as `vX.Y.Z`. Null when it cannot be
+ * read: with the signal gone, every existing entry is treated as published rather
+ * than none, because overwriting a released one is the unrecoverable direction.
+ */
+function releasedVersions() {
+  try {
+    const headings = fs.readFileSync(CHANGELOG, 'utf-8').matchAll(/^## \[v?(\d+\.\d+\.\d+)\]/gm);
+    return new Set(Array.from(headings, (m) => `v${m[1]}`));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write one archive entry, unless its version is released: consumers resolve the
+ * schema's own $id against those bytes, which are the published contract. A released
+ * entry differing from the current bundle is reported and left alone — the release
+ * decides which bytes are right, not this run.
+ */
+function writeArchiveEntry(archivePath, archiveJson, version) {
+  if ((RELEASED === null || RELEASED.has(version)) && fs.existsSync(archivePath)) {
+    if (fs.readFileSync(archivePath, 'utf-8') !== archiveJson) {
+      const rel = path.relative(SITE_DIR, archivePath);
+      console.warn(
+        `Warning: ${rel} is the published ${version} archive and differs from the `
+          + 'current bundled schema; left as released. Reconcile it in the release.',
+      );
+    }
+    return;
+  }
+  fs.mkdirSync(path.dirname(archivePath), { recursive: true });
+  fs.writeFileSync(archivePath, archiveJson);
 }
 
 function idVersion(schemaId) {
