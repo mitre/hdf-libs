@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Contributors' Windows home directories are redacted from the gosec-to-HDF fixtures and every copy of them.** `real.json` carried a user folder and an organization OneDrive folder, `ethereum.json` a user folder; only those path segments changed, and the goldens, both languages' path assertions and hdf-engine's copy of the gosec golden moved with them. The redaction and the sha256 of each unredacted upstream file are recorded in the fixtures' provenance.
+
 ### Changed
 
 - **Go toolchain floor raised to 1.27.5.** The `go` directive in `go.work`, every module's `go.mod` and the generated `hdf-schema/dist/go` module moved from 1.27.4 to 1.27.5, and `mise.lock` installs that release on every platform it covers, to pick up the standard-library fixes for four advisories govulncheck reports as reachable from `hdf-cli`: GO-2026-7052 (CPU in `httputil.ReverseProxy` forwarding many trailers), GO-2026-7051 (CPU in IDNA processing in `net/http`), GO-2026-7049 (an HTTPS-proxied HTTP/2 connection pooled under the target authority) and GO-2026-7038 (memory held by unused JSON decode errors in `encoding/json`). `hdf-cli` is the module the pre-commit gate scans, so they failed that gate and CI on any change. Go consumers need 1.27.5 or newer.
