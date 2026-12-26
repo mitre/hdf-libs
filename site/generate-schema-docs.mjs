@@ -432,7 +432,9 @@ function releasedVersions() {
 function writeArchiveEntry(archivePath, archiveJson, version) {
   if ((RELEASED === null || RELEASED.has(version)) && fs.existsSync(archivePath)) {
     if (fs.readFileSync(archivePath, 'utf-8') !== archiveJson) {
-      const rel = path.relative(SITE_DIR, archivePath);
+      // Posix separators: this names a published archive consumers resolve as a
+      // URL path, and a Windows-separated form would not be the same identifier.
+      const rel = path.relative(SITE_DIR, archivePath).split(path.sep).join('/');
       console.warn(
         `Warning: ${rel} is the published ${version} archive and differs from the `
           + 'current bundled schema; left as released. Reconcile it in the release.',
