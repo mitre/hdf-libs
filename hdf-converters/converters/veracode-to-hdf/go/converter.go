@@ -752,7 +752,7 @@ func buildCVERequirement(vuln Vulnerability, components []Component, firstBuildD
 		VerificationMethod: hdfutil.Ptr(hdf.VerificationMethodEnumAutomated),
 	}
 
-	if cvss := buildVeracodeCvss(vuln, components); len(cvss) > 0 {
+	if cvss := buildVeracodeCvss(vuln); len(cvss) > 0 {
 		req.Cvss = cvss
 	}
 
@@ -777,31 +777,24 @@ func buildCVERequirement(vuln Vulnerability, components []Component, firstBuildD
 	return req
 }
 
-// buildVeracodeCvss assembles the structured CVSS entry for an SCA CVE. Veracode
-// reports a bare numeric base score (no vector, no version), so the version
-// defaults to 3.1 via the shared helper. When the vulnerability itself carries
-// no cvss_score, the first affected component's max_cvss_score is used as a
-// fallback. A missing or non-numeric score yields no entry.
-func buildVeracodeCvss(vuln Vulnerability, components []Component) []hdf.Cvss {
-	scoreStr := vuln.CVSSScore
-	if scoreStr == "" {
-		for _, comp := range components {
-			if comp.MaxCVSSScore != "" {
-				scoreStr = comp.MaxCVSSScore
-				break
-			}
-		}
-	}
-	if scoreStr == "" {
+// buildVeracodeCvss assembles the structured CVSS entry for an SCA vulnerability,
+// sourced to the cve_id the score belongs to (a CVE, or a SourceClear SID).
+// Veracode reports a bare numeric base score (no vector, no version), so the
+// version defaults to 3.1 via the shared helper. A missing or non-numeric score
+// yields no entry: the component's max_cvss_score is the highest across all of its
+// vulnerabilities, so it describes a different one.
+func buildVeracodeCvss(vuln Vulnerability) []hdf.Cvss {
+	if vuln.CVSSScore == "" {
 		return nil
 	}
-	score, err := strconv.ParseFloat(scoreStr, 64)
+	score, err := strconv.ParseFloat(vuln.CVSSScore, 64)
 	if err != nil {
 		return nil
 	}
 	return []hdf.Cvss{shared.BuildCvss(shared.CvssInput{
 		Version:   shared.CvssVersionFromString(""),
 		BaseScore: &score,
+		Source:    vuln.CVEID,
 	})}
 }
 

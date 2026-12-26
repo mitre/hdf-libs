@@ -644,6 +644,8 @@ func TestConvertVeracodeToHDF_CVSS(t *testing.T) {
 	require.NotNil(t, medium.Cvss[0].BaseSeverity)
 	assert.Equal(t, hdf.CVSSSeverityMedium, *medium.Cvss[0].BaseSeverity)
 	assert.Nil(t, medium.Cvss[0].BaseVector, "Veracode SCA carries no vector")
+	require.NotNil(t, medium.Cvss[0].Source)
+	assert.Equal(t, "CVE-2012-5783", *medium.Cvss[0].Source)
 
 	high := byID("CVE-2021-42550")
 	require.NotNil(t, high)
@@ -652,6 +654,16 @@ func TestConvertVeracodeToHDF_CVSS(t *testing.T) {
 	assert.InDelta(t, 8.5, *high.Cvss[0].BaseScore, 0.0001)
 	require.NotNil(t, high.Cvss[0].BaseSeverity)
 	assert.Equal(t, hdf.CVSSSeverityHigh, *high.Cvss[0].BaseSeverity)
+	require.NotNil(t, high.Cvss[0].Source)
+	assert.Equal(t, "CVE-2021-42550", *high.Cvss[0].Source)
+
+	// cve_id is not always a CVE — Veracode also reports SourceClear SIDs there,
+	// and the source names whichever identifier the score belongs to.
+	srcclr := byID("SRCCLR-SID-2367")
+	require.NotNil(t, srcclr)
+	require.Len(t, srcclr.Cvss, 1)
+	require.NotNil(t, srcclr.Cvss[0].Source)
+	assert.Equal(t, "SRCCLR-SID-2367", *srcclr.Cvss[0].Source)
 }
 
 // The interim tags.cve migration does not apply to Veracode: the CVE is already
@@ -706,35 +718,57 @@ func TestConvertVeracodeToHDF_CweFirstClass(t *testing.T) {
 	assert.Nil(t, noCwe.Cwe, "CVE with empty cwe_id should leave cwe[] unset")
 }
 
-// buildVeracodeCvss branch coverage: score present, component fallback, both
-// absent, and non-numeric — including the field-absent (no entry) paths.
+// buildVeracodeCvss branch coverage: score present (sourced to the identifier it
+// belongs to), absent, and non-numeric — including the no-entry paths.
 func TestBuildVeracodeCvss(t *testing.T) {
 	t.Run("vulnerability score present", func(t *testing.T) {
-		cvss := buildVeracodeCvss(Vulnerability{CVSSScore: "7.5"}, nil)
+		cvss := buildVeracodeCvss(Vulnerability{CVEID: "CVE-9999-0004", CVSSScore: "7.5"})
 		require.Len(t, cvss, 1)
 		require.NotNil(t, cvss[0].BaseScore)
 		assert.InDelta(t, 7.5, *cvss[0].BaseScore, 0.0001)
 		assert.Equal(t, hdf.The31, cvss[0].Version)
+		require.NotNil(t, cvss[0].Source)
+		assert.Equal(t, "CVE-9999-0004", *cvss[0].Source)
 	})
 
-	t.Run("falls back to component max_cvss_score", func(t *testing.T) {
-		cvss := buildVeracodeCvss(
-			Vulnerability{CVSSScore: ""},
-			[]Component{{MaxCVSSScore: ""}, {MaxCVSSScore: "6.4"}},
-		)
-		require.Len(t, cvss, 1)
-		require.NotNil(t, cvss[0].BaseScore)
-		assert.InDelta(t, 6.4, *cvss[0].BaseScore, 0.0001)
-	})
-
-	t.Run("no score anywhere yields no entry", func(t *testing.T) {
-		assert.Nil(t, buildVeracodeCvss(Vulnerability{CVSSScore: ""}, []Component{{MaxCVSSScore: ""}}))
-		assert.Nil(t, buildVeracodeCvss(Vulnerability{CVSSScore: ""}, nil))
+	t.Run("no score yields no entry", func(t *testing.T) {
+		assert.Nil(t, buildVeracodeCvss(Vulnerability{CVEID: "CVE-9999-0005"}))
 	})
 
 	t.Run("non-numeric score yields no entry", func(t *testing.T) {
-		assert.Nil(t, buildVeracodeCvss(Vulnerability{CVSSScore: "not-a-number"}, nil))
+		assert.Nil(t, buildVeracodeCvss(Vulnerability{CVSSScore: "not-a-number"}))
 	})
+}
+
+// A component's max_cvss_score is the highest across every vulnerability affecting
+// that component, so it describes some other CVE and must never stand in for a
+// vulnerability that reports no score of its own.
+func TestConvertVeracodeToHDF_IgnoresComponentMaxScore(t *testing.T) {
+	input := []byte(`<?xml version="1.0" encoding="ISO-8859-1"?>
+<detailedreport xmlns="https://www.veracode.com/schema/reports/export/1.0" app_name="Fallback" first_build_submitted_date="2021-12-29 22:16:36 UTC">
+  <software_composition_analysis>
+    <vulnerable_components>
+      <component component_id="c1" file_name="lib.jar" vulnerabilities="1" max_cvss_score="6.4" version="1.0" library="lib" library_id="maven:lib:1.0:" vendor="lib">
+        <vulnerabilities>
+          <vulnerability cve_id="CVE-9999-0001" cvss_score="" severity="3" cwe_id="" first_found_date="2021-12-29 22:18:20 UTC" cve_summary="fallback" severity_desc="Medium"/>
+        </vulnerabilities>
+      </component>
+    </vulnerable_components>
+  </software_composition_analysis>
+</detailedreport>`)
+	result, err := ConvertVeracodeToHDF(input, testConverterVersion)
+	require.NoError(t, err)
+	require.NotEmpty(t, result.Baselines)
+
+	var req *hdf.EvaluatedRequirement
+	for i := range result.Baselines[0].Requirements {
+		if result.Baselines[0].Requirements[i].ID == "CVE-9999-0001" {
+			req = &result.Baselines[0].Requirements[i]
+			break
+		}
+	}
+	require.NotNil(t, req)
+	assert.Empty(t, req.Cvss, "the component's score belongs to a different vulnerability")
 }
 
 // A static CWE requirement carries its flaws' remediation_status as a
