@@ -450,7 +450,7 @@ func (c *Client) AddTestResults(ctx context.Context, systemID string, results []
 	// TestResultsPost carries neither control nor assessment procedure, so an
 	// outcome can only be matched to its object by position.
 	outcomes := make([]ObjectOutcome, 0, len(out.Data))
-	for i := range out.Data {
+	for i := range min(len(out.Data), len(results)) {
 		d := &out.Data[i]
 		outcomes = append(outcomes, ObjectOutcome{
 			Key: TestResultKey(results[i].Control, results[i].AssessmentProcedure),
