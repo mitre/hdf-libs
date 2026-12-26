@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 const (
@@ -54,11 +54,11 @@ type SplunkFetcher struct {
 
 // NewSplunkFetcher creates a fetcher after validating the server URL and parameters.
 // The token is read from the SPLUNK_TOKEN environment variable at Fetch time.
-func NewSplunkFetcher(params SplunkParams, tlsOpts shared.TLSOptions) (*SplunkFetcher, error) {
+func NewSplunkFetcher(params SplunkParams, tlsOpts httpguard.TLSOptions) (*SplunkFetcher, error) {
 	if err := validateSplunkParams(params); err != nil {
 		return nil, err
 	}
-	client, err := shared.NewHTTPClient(tlsOpts)
+	client, err := httpguard.NewHTTPClient(tlsOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure TLS: %w", err)
 	}
@@ -118,7 +118,7 @@ func validateSplunkIdentifier(name, value string) error {
 
 // buildSplunkAPIURL validates the base URL and constructs a safe API endpoint URL.
 func buildSplunkAPIURL(rawURL, path string) (*url.URL, error) {
-	return shared.ValidateAndBuildAPIURL(rawURL, path, "splunk")
+	return httpguard.ValidateAndBuildAPIURL(rawURL, path, "splunk")
 }
 
 // splunkSearchResponse represents the JSON response from a Splunk search job creation.
@@ -209,7 +209,7 @@ func (f *SplunkFetcher) createSearchJob(ctx context.Context, token string) (stri
 		return "", fmt.Errorf("splunk API returned HTTP %d", resp.StatusCode)
 	}
 
-	body, err := shared.ReadLimitedBody(resp.Body, splunkMaxResponseSize)
+	body, err := httpguard.ReadLimitedBody(resp.Body, splunkMaxResponseSize)
 	if err != nil {
 		return "", fmt.Errorf("reading search response body: %w", err)
 	}
@@ -267,7 +267,7 @@ func (f *SplunkFetcher) fetchResults(ctx context.Context, token, sid string) ([]
 		return nil, fmt.Errorf("splunk results API returned HTTP %d", resp.StatusCode)
 	}
 
-	body, err := shared.ReadLimitedBody(resp.Body, splunkMaxResponseSize)
+	body, err := httpguard.ReadLimitedBody(resp.Body, splunkMaxResponseSize)
 	if err != nil {
 		return nil, fmt.Errorf("reading results response body: %w", err)
 	}
