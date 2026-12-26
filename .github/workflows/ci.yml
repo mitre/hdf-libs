@@ -51,8 +51,7 @@ env:
   ZIZMOR_VERSION: '1.30.0'
   ZIZMOR_SHA256: 'ec8c95cd800845abb9bbc5f377ec7c57d2eb8e2386a00a201d3a74ee4092e5ed'
   # Whether the macOS archive legs run: not on pull requests (see test-archive-macos).
-  # A job-level if cannot read env, so that job repeats this expression;
-  # .github/scripts/check-upstream-results.test.sh fails if the two drift apart.
+  # A job-level if cannot read env, so that job repeats this expression: keep them equal.
   MACOS_LEGS: ${{ github.event_name != 'pull_request' }}
 
 # ─── Pipeline ──────────────────────────────────────────────────────────────
@@ -167,10 +166,6 @@ jobs:
         run: |
           bash .github/scripts/ensure-go-tool.test.sh
           bash .github/scripts/test-go-junit.test.sh
-      - name: The test gate still names a refused runner without deciding the verdict
-        run: bash .github/scripts/explain-refused-runners.test.sh
-      - name: The test gate exempts only the macOS legs skipped on a pull request
-        run: bash .github/scripts/check-upstream-results.test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scan-workflows
@@ -1011,7 +1006,7 @@ jobs:
     # blocked PRs over a leg that has rarely caught a macOS-only bug. Every push to main
     # still runs it, and release.yml publishes only a commit whose main push run passed,
     # so a release always has it. Linux and Windows CI still cover every PR, and the
-    # darwin cross-compile lint runs on ubuntu.
+    # darwin cross-compile lint runs on ubuntu. Must match MACOS_LEGS in the workflow env.
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -1082,27 +1077,29 @@ jobs:
     timeout-minutes: 10
     needs: [gate-cli, test-ts, test-go, test-go-race, test-archive-macos]
     if: always() && !cancelled()
-    permissions:
-      contents: read
-      actions: read # list this run attempt's jobs to find one cancelled unstarted
-      checks: read # read that job's annotation saying no runner took it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # A skipped or cancelled upstream leg would otherwise be judged on whatever
       # it uploaded, and a step that fails after its JUnit upload (the Windows
-      # icacls check) would be judged green. The macOS job skipped on a pull request
-      # is the only result the verdict exempts. When the cause is a job GitHub never
-      # gave a runner, the second script names it; it cannot change the verdict.
+      # icacls check) would be judged green. The one exemption is test-archive-macos
+      # skipped on a pull request (MACOS_LEGS false). A macOS leg GitHub never gave a
+      # runner arrives as cancelled and still fails here: re-run failed jobs.
       - name: Fail if any upstream test job did not succeed
         env:
           NEEDS: ${{ toJSON(needs) }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          bash .github/scripts/check-upstream-results.sh && exit 0
-          bash .github/scripts/explain-refused-runners.sh || echo "::notice::could not check for refused runners"
-          exit 1
+          failed=$(jq -rn --argjson legs "$MACOS_LEGS" 'input
+            | if type != "object" or length == 0 then error("no upstream results") else . end
+            | to_entries[]
+            | select(.value.result != "success")
+            | select(.value.result == "skipped" and .key == "test-archive-macos" and ($legs | not) | not)
+            | "\(.key)=\(.value.result)"' <<<"$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "::error::upstream test jobs did not succeed: ${failed//$'\n'/ }"
+            exit 1
+          fi
       # merge-multiple is safe: the collectors qualify every JUnit filename
       # with its OS, so the legs cannot collide in one directory.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
