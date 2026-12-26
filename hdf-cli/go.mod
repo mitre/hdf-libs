@@ -9,6 +9,7 @@ require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
+	github.com/mitre/emass_client/src/go_client/v3 v3.22.1
 	github.com/mitre/hdf-libs/hdf-converters/v3 v3.9.0
 	github.com/mitre/hdf-libs/hdf-diff/go/v3 v3.9.0
 	github.com/mitre/hdf-libs/hdf-engine/go/v3 v3.9.0

@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 // ---- helpers ----
@@ -110,7 +110,7 @@ func TestNewGitLabFetcher_URLValidation(t *testing.T) { //nolint:dupl // URL val
 	}
 	for _, u := range valid {
 		t.Run("valid/"+u, func(t *testing.T) {
-			_, err := NewGitLabFetcher(GitLabParams{URL: u, ProjectID: "proj", JobName: "job"}, shared.TLSOptions{})
+			_, err := NewGitLabFetcher(GitLabParams{URL: u, ProjectID: "proj", JobName: "job"}, httpguard.TLSOptions{})
 			assert.NoError(t, err, "URL %q should be valid", u)
 		})
 	}
@@ -124,7 +124,7 @@ func TestNewGitLabFetcher_URLValidation(t *testing.T) { //nolint:dupl // URL val
 	}
 	for _, u := range invalid {
 		t.Run("invalid/"+u, func(t *testing.T) {
-			_, err := NewGitLabFetcher(GitLabParams{URL: u, ProjectID: "proj", JobName: "job"}, shared.TLSOptions{})
+			_, err := NewGitLabFetcher(GitLabParams{URL: u, ProjectID: "proj", JobName: "job"}, httpguard.TLSOptions{})
 			require.Error(t, err)
 		})
 	}
@@ -154,7 +154,7 @@ func TestGitLabFetcher_BaseURLReducedToSchemeAndHost(t *testing.T) {
 	assert.Equal(t, "job=j", gotQuery, "only the fetcher's own query survives; the crafted x=1 and fragment do not")
 	assert.Empty(t, gotAuth, "userinfo on the base URL must not become basic auth")
 
-	_, err = NewGitLabFetcher(GitLabParams{URL: "ftp://gitlab.example.com", ProjectID: "p", JobName: "j"}, shared.TLSOptions{})
+	_, err = NewGitLabFetcher(GitLabParams{URL: "ftp://gitlab.example.com", ProjectID: "p", JobName: "j"}, httpguard.TLSOptions{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `invalid GitLab URL scheme "ftp"`, "the shared guard's wording")
 }
@@ -556,7 +556,7 @@ func TestNewGitLabFetcher_DoesNotFollowRedirects(t *testing.T) {
 	defer named.Close()
 	t.Setenv("GITLAB_TOKEN", "secret-token")
 
-	f, err := NewGitLabFetcher(GitLabParams{URL: named.URL, ProjectID: "1", Ref: "main", JobName: "scan", ArtifactPath: "a.json"}, shared.TLSOptions{})
+	f, err := NewGitLabFetcher(GitLabParams{URL: named.URL, ProjectID: "1", Ref: "main", JobName: "scan", ArtifactPath: "a.json"}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	_, err = f.Fetch(context.Background())
 	require.Error(t, err, "a redirect must fail the fetch rather than be followed")
