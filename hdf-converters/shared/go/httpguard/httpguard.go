@@ -1,9 +1,11 @@
-// Package shared provides cross-tool HTTP/TLS utilities for Go fetchers.
+// Package httpguard provides the guarded HTTP primitives shared by API clients
+// in either direction: TLS configuration including mutual TLS, URL validation,
+// and bounded response reading.
 //
-// Each tool fetcher (splunk, awsconfig, gitlab, sonarqube, etc.) lives in its
-// own package under hdf-converters/fetchers/<tool>/go/ and depends on this
-// package for TLS configuration, URL validation, and bounded response reading.
-package shared
+// Its only importers today are the inbound fetchers under
+// hdf-converters/fetchers/<tool>/go/; it lives here rather than under fetchers/
+// so an outbound caller can use the same guards without reaching into them.
+package httpguard
 
 import (
 	"crypto/tls"
@@ -21,7 +23,8 @@ const (
 	schemeHTTPS = "https"
 )
 
-// TLSOptions configures TLS behavior for all API-based fetchers.
+// TLSOptions configures TLS behavior for API clients in either direction,
+// inbound fetchers and outbound pushers alike.
 // Zero value means standard TLS with system CA pool.
 type TLSOptions struct {
 	// CACertPath is the path to a PEM-encoded CA certificate bundle.
@@ -31,6 +34,13 @@ type TLSOptions struct {
 	// Insecure disables TLS certificate verification entirely.
 	// This is intended for development/testing only and prints a warning to stderr.
 	Insecure bool
+
+	// ClientCertPath and ClientKeyPath are paths to a PEM-encoded client
+	// certificate and its private key, presented for mutual TLS. Both must be
+	// set together. Required by APIs that authenticate the client by
+	// certificate rather than by a bearer credential alone.
+	ClientCertPath string
+	ClientKeyPath  string
 }
 
 // NewHTTPClient creates an *http.Client configured with TLS settings from opts.
@@ -59,6 +69,17 @@ func buildTLSConfig(opts TLSOptions) (*tls.Config, error) {
 		MinVersion: tls.VersionTLS12,
 	}
 
+	// Loaded before the Insecure short-circuit: a half-configured pair is a
+	// configuration error either way, and failing here beats failing at the
+	// first request.
+	clientCert, err := loadClientCertificate(opts)
+	if err != nil {
+		return nil, err
+	}
+	if clientCert != nil {
+		tlsConfig.Certificates = []tls.Certificate{*clientCert}
+	}
+
 	if opts.Insecure {
 		tlsConfig.InsecureSkipVerify = true //#nosec G402 -- user explicitly requested --insecure
 		fmt.Fprintln(os.Stderr, "WARNING: TLS certificate verification is disabled. This is insecure.")
@@ -74,6 +95,27 @@ func buildTLSConfig(opts TLSOptions) (*tls.Config, error) {
 	}
 
 	return tlsConfig, nil
+}
+
+// loadClientCertificate loads the client certificate and key when both are set,
+// returning nil when neither is. Setting only one is rejected by name, because
+// the likely cause is a half-filled configuration rather than a deliberate choice.
+func loadClientCertificate(opts TLSOptions) (*tls.Certificate, error) {
+	switch {
+	case opts.ClientCertPath == "" && opts.ClientKeyPath == "":
+		return nil, nil
+	case opts.ClientKeyPath == "":
+		return nil, fmt.Errorf("ClientCertPath is set but ClientKeyPath is empty: both are required for mutual TLS")
+	case opts.ClientCertPath == "":
+		return nil, fmt.Errorf("ClientKeyPath is set but ClientCertPath is empty: both are required for mutual TLS")
+	}
+
+	cert, err := tls.LoadX509KeyPair(opts.ClientCertPath, opts.ClientKeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load client certificate %q and key %q: %w",
+			opts.ClientCertPath, opts.ClientKeyPath, err)
+	}
+	return &cert, nil
 }
 
 // loadCACertPool reads a PEM-encoded CA bundle and returns a cert pool

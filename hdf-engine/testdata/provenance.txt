@@ -1,0 +1,45 @@
+hdf-engine testdata — provenance
+
+This record is PARTIAL. It covers `merge-gosec.json` only, because that file
+carries a redaction and a redaction has to be recorded. The other files in this
+directory are not described here and should not be read as vouched for by it;
+`saf-thresholds/` carries its own record.
+
+## `merge-gosec.json`
+
+A committed copy of this repository's own converter output: the gosec-to-HDF
+golden `hdf-converters/converters/gosec-to-hdf/fixtures/expected/real.json.hdf.json`,
+taken at an earlier regeneration. It still differs from that golden in
+`startTime` and `timestamp` — the two fields the snapshot harness masks — so it
+is a time-stale copy, not a live mirror. Consumers: `hdf-engine/go/merge_test.go`
+and `hdf-engine/test/merge.test.ts`.
+
+The gosec input behind it, heimdall2's `Grype_gosec_results.json`, was captured
+on a contributor's Windows machine and carried that contributor's home directory
+in every `Issues[].file` value, so the path reached this copy through the
+converter. See `hdf-converters/converters/gosec-to-hdf/fixtures/provenance.txt`
+for the upstream source and its sha256 as retrieved.
+
+### Redaction (2026-12-22)
+
+Applied identically to the converter fixtures, in the same change: only the
+identity-bearing path segments were replaced, each by the literal `REDACTED`.
+Segment count, separators, the rest of every path, line endings and all other
+whitespace are unchanged.
+
+- Fields `baselines[].requirements[].results[].codeDesc` (7 values) and
+  `baselines[].requirements[].sourceLocation.ref` (3 values). Before:
+    `C:\Users\<user>\OneDrive - <org>\Documents\Code\grype-0.34.4\…`
+  After:
+    `C:\Users\REDACTED\REDACTED\Documents\Code\grype-0.34.4\…`
+  Two segments redacted: the user's home folder and the OneDrive organization
+  folder. `Documents\Code\…` onward is unchanged.
+
+- Field `baselines[].resultsChecksum.value` was updated from
+  63e23977b9476f110e04a64aae7943d4193c8b83109ac316d9f9e158b648e1a1 to
+  e085bfdb0e4e5018b1c3763c89824c0f4a8ef0c7b6fdb4aeae5796010f825b10, the sha256
+  of the redacted input, so the document stays a coherent conversion of the
+  input that now exists. No test asserts this value.
+
+Nothing else changed: undoing the two substitutions above reproduces the
+previous file byte-for-byte.
