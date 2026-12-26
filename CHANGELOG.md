@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **`veracode-to-hdf`: a vulnerability with no `cvss_score` no longer inherits the affected component's `max_cvss_score`.** That number is the highest score across all of the component's vulnerabilities, so the requirement was given a score belonging to a different CVE. Such a vulnerability now gets no `cvss` entry at all — the schema's `anyOf` rejects an entry carrying only a version, so omission is the only valid answer — and every entry that is emitted carries `source` naming the identifier its score belongs to. Go and TypeScript.
 - **Contributors' Windows home directories are redacted from the gosec-to-HDF fixtures and every copy of them.** `real.json` carried a user folder and an organization OneDrive folder, `ethereum.json` a user folder; only those path segments changed, and the goldens, both languages' path assertions and hdf-engine's copy of the gosec golden moved with them. The redaction and the sha256 of each unredacted upstream file are recorded in the fixtures' provenance.
 
 ### Changed
