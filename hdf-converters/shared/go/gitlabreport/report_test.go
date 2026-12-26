@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -264,9 +266,10 @@ func TestSAST_LocationsThatAreNotFilesAreSkipped(t *testing.T) {
 	)
 	v := vulns(t, export(t, SAST, doc, Options{}))
 	require.Len(t, v, 2)
-	assert.Equal(t, map[string]any{"file": `C:\src\app.cs`, "start_line": float64(3)}, v[0]["location"], "a drive letter is a path, not a scheme")
+	assert.Equal(t, map[string]any{"file": "src/app.cs", "start_line": float64(3)}, v[0]["location"], "a drive letter is a path, not a scheme")
 	assert.Equal(t, "PLAIN", v[1]["name"])
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with a location that is not a file\n", logged.String())
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 3 failed finding(s) not written: 3 with a location that is not a file\n"+
+		"WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given\n", logged.String())
 }
 
 func TestSAST_ScoutSuiteConfigurationPathsAreNotFiles(t *testing.T) {
@@ -546,6 +549,49 @@ func TestOrigin_RestoresTheGitLabVulnerabilityAndScan(t *testing.T) {
 	assert.Equal(t, "dependency_scanning", restored["type"])
 	assert.Equal(t, scan["scanner"], restored["scanner"])
 	assert.Equal(t, "2020-01-02T03:04:05", restored["start_time"])
+}
+
+func TestOrigin_RestoresCVSSVectorsWithTheirVendor(t *testing.T) {
+	v31 := "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+	v40 := "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+	origin := `{
+  "id": "8bcd5e3c-6f6e-4a39-a1ea-1b0a2c4f0002",
+  "identifiers": [{"type": "cve", "name": "CVE-2023-41419", "value": "CVE-2023-41419"}],
+  "location": {"file": "requirements.txt", "dependency": {"package": {"name": "gevent"}, "version": "1.2.2"}},
+  "cvss_vectors": [{"vendor": "GitHub", "vector": "` + v40 + `"}, {"vendor": "NVD", "vector": "` + v31 + `"}]
+}`
+	hdfCvss := func(r *hdf.EvaluatedRequirement) {
+		r.Cvss = []hdf.Cvss{{Version: "4.0", BaseVector: &v40}, {Version: "3.1", BaseVector: &v31}}
+	}
+	doc := fromGitLab(DependencyScanning, failed("R", record(origin), hdfCvss))
+
+	for _, version := range []string{"15.0.7", "15.1.4"} {
+		old := vulns(t, export(t, DependencyScanning, doc, Options{Version: version}))
+		assert.Equal(t, []any{map[string]any{"vendor": "NVD", "vector": v31}}, old[0]["cvss_vectors"], "%s has no CVSS 4.0 form", version)
+	}
+	latest := vulns(t, export(t, DependencyScanning, doc, Options{Version: "15.2.5"}))
+	assert.Equal(t, []any{
+		map[string]any{"vendor": "GitHub", "vector": v40},
+		map[string]any{"vendor": "NVD", "vector": v31},
+	}, latest[0]["cvss_vectors"], "the origin's vectors, vendors and order")
+}
+
+func TestOrigin_RestoresAtMostTenCVSSVectors(t *testing.T) {
+	entries := make([]string, 12)
+	for i := range entries {
+		entries[i] = `{"vendor":"NVD","vector":"AV:N/AC:L/Au:N/C:P/I:P/A:P"}`
+	}
+	origin := `{"id":"abc","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},"cvss_vectors":[` + strings.Join(entries, ",") + `]}`
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(origin))), Options{}))
+	assert.Len(t, v[0]["cvss_vectors"], 10)
+}
+
+func TestOrigin_WithoutCVSSVectorsFallsBackToTheRequirementsCVSS(t *testing.T) {
+	v31 := "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+	origin := `{"id":"abc","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}`
+	hdfCvss := func(r *hdf.EvaluatedRequirement) { r.Cvss = []hdf.Cvss{{Version: "3.1", BaseVector: &v31}} }
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(origin), hdfCvss)), Options{}))
+	assert.Equal(t, []any{map[string]any{"vendor": "unknown", "vector": v31}}, v[0]["cvss_vectors"])
 }
 
 func TestOrigin_DependencyScanningRecordNotUsableIsSkipped(t *testing.T) {
@@ -1143,28 +1189,57 @@ func TestFlags_FalsePositiveAddsToTheRecordsFlags(t *testing.T) {
 
 func fileOf(v map[string]any) any { return v["location"].(map[string]any)["file"] }
 
-// ADR-0027 Decision 2: a ref becomes the repository path GitLab links.
-func TestSAST_RefsBecomeRepositoryPaths(t *testing.T) {
+type repoPathCase struct {
+	Name   string `json:"name"`
+	Ref    string `json:"ref"`
+	Root   string `json:"root"`
+	File   string `json:"file"`
+	Moved  bool   `json:"moved"`
+	Reason string `json:"reason"`
+}
+
+func repoPathCases(t *testing.T) []repoPathCase {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "gitlab-repo-path-cases.json"))
+	require.NoError(t, err)
+	var table struct {
+		Cases []repoPathCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases)
+	return table.Cases
+}
+
+// ADR-0027 Decision 2: each ref in the shared table becomes the repository path
+// GitLab links, or is skipped for the reason the table gives.
+func TestSAST_RepoPathCases(t *testing.T) {
+	schema := mustSchema(t, SAST, DefaultVersion)
+	for _, c := range repoPathCases(t) {
+		t.Run(c.Name, func(t *testing.T) {
+			built, err := Build(marshal(t, testhdf.Results(failed("R", at(c.Ref, 1)))), SAST, testConverter, "", Options{ProjectRoot: c.Root}, schema)
+			require.NoError(t, err)
+			list := built.Document["vulnerabilities"].([]interface{})
+			if c.Reason != "" {
+				assert.Empty(t, list)
+				assert.Equal(t, map[string]int{c.Reason: 1}, built.Skipped)
+				return
+			}
+			require.Len(t, list, 1)
+			assert.Equal(t, c.File, list[0].(map[string]interface{})["location"].(map[string]interface{})["file"])
+			assert.Empty(t, built.Skipped)
+			assert.Equal(t, map[bool]int{true: 1, false: 0}[c.Moved], built.Rerooted)
+		})
+	}
+}
+
+func TestSAST_RerootWarningNamesTheRoot(t *testing.T) {
 	logged := captureLog(t)
 	doc := testhdf.Results(
-		failed("URI", at("file:///builds/group/project/src/app.js", 2)),
-		failed("UPPER", at("FILE:///builds/group/project/up.js", 2)),
-		failed("ENCODED", at("file://localhost/builds/group/project/src/my%20app.js", 3)),
-		failed("ABS", at("/builds/group/project/lib/db.py", 4)),
-		failed("CHECKOV", at("/main.tf", 5)),
-		failed("SIBLING", at("/builds/group/project2/x.go", 6)),
-		failed("RELATIVE", at("src/plain.py", 7)),
-		failed("WINURI", at("file:///C:/src/app.cs", 8)),
+		failed("IN", at("/builds/group/project/lib/db.py", 4)),
+		failed("OUT", at("/opt/x.go", 6)),
+		failed("WIN", at(`D:\src\App.cs`, 7)),
 	)
-	v := vulns(t, export(t, SAST, doc, Options{ProjectRoot: "/builds/group/project/"}))
-	files := map[string]any{}
-	for _, x := range v {
-		files[x["name"].(string)] = fileOf(x)
-	}
-	assert.Equal(t, map[string]any{
-		"URI": "src/app.js", "UPPER": "up.js", "ENCODED": "src/my app.js", "ABS": "lib/db.py",
-		"CHECKOV": "main.tf", "SIBLING": "builds/group/project2/x.go", "RELATIVE": "src/plain.py", "WINURI": "C:/src/app.cs",
-	}, files)
+	_ = export(t, SAST, doc, Options{ProjectRoot: "/builds/group/project/"})
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 finding(s) not under the project root /builds/group/project, written as repo-relative\n", logged.String())
 }
 
@@ -1173,24 +1248,6 @@ func TestSAST_NoProjectRootWritesAbsolutePathsRepoRelative(t *testing.T) {
 	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", at("file:///home/runner/work/x/src/app.js", 1))), Options{}))
 	assert.Equal(t, "home/runner/work/x/src/app.js", fileOf(v[0]))
 	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 finding(s) not under the project root, written as repo-relative: no project root was given\n", logged.String())
-}
-
-// A file URI that names no local file, or does not decode, is not a file.
-func TestSAST_FileURIsThatAreNotLocalFilesAreSkipped(t *testing.T) {
-	logged := captureLog(t)
-	doc := testhdf.Results(
-		failed("HOST", at("file://server/share/app.js", 1)),
-		failed("LONGS", at("file://localhoſt/src/app.js", 1)),
-		failed("BADESCAPE", at("file:///src/a%zz.js", 1)),
-		failed("BADUTF8", at("file:///src/%ff.js", 1)),
-		failed("EMPTY", at("file:", 1)),
-		failed("RELURI", at("file:src/a.js", 1)),
-	)
-	built, err := Build(marshal(t, doc), SAST, testConverter, "", Options{}, mustSchema(t, SAST, DefaultVersion))
-	require.NoError(t, err)
-	assert.Equal(t, []interface{}{}, built.Document["vulnerabilities"])
-	_ = export(t, SAST, doc, Options{})
-	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 6 failed finding(s) not written: 6 with a location that is not a file\n", logged.String())
 }
 
 // Veracode joins paths with newlines (veracode-to-hdf's golden carries this ref).
@@ -1218,10 +1275,37 @@ func TestOverrides_StillFailingIsWrittenAtTheEffectiveImpact(t *testing.T) {
 	assert.NotContains(t, v[0], "flags")
 }
 
-// A project root of "/" holds every absolute path, so none is rerooted or warned.
-func TestSAST_ProjectRootSlashHoldsEveryAbsolutePath(t *testing.T) {
+// Two ranges starting on one line are two findings, so they need two ids.
+func TestSAST_EndLineIsPartOfTheID(t *testing.T) {
+	two := failed("R", func(r *hdf.EvaluatedRequirement) {
+		r.Results = []hdf.RequirementResult{
+			{Status: hdf.Failed, CodeDesc: "a", StartTime: testhdf.DefaultStartTime},
+			{Status: hdf.Failed, CodeDesc: "b", StartTime: testhdf.DefaultStartTime},
+		}
+		r.Tags["sarif-results"] = []any{
+			map[string]any{"location": map[string]any{"ref": "src/a.go", "region": map[string]any{"startLine": 10, "endLine": 10}}},
+			map[string]any{"location": map[string]any{"ref": "src/a.go", "region": map[string]any{"startLine": 10, "endLine": 14}}},
+		}
+	})
+	v := vulns(t, export(t, SAST, testhdf.Results(two), Options{}))
+	require.Len(t, v, 2)
+	assert.NotEqual(t, v[0]["id"], v[1]["id"])
+	one := testhdf.Results(failed("R", at("src/a.go", 10)))
+	oldFormula := idPrefix + strings.Join([]string{one.Baselines[0].Name, "R", "src/a.go", "10"}, "\x00")
+	assert.Equal(t, nameBasedUUID(oldFormula), vulns(t, export(t, SAST, one, Options{}))[0]["id"], "a location with no end line keeps the id it had")
+}
+
+// HDF admits an empty requirement id; its findings are skipped, not the report.
+func TestSAST_EmptyRequirementIDIsSkippedAndCounted(t *testing.T) {
 	logged := captureLog(t)
-	v := vulns(t, export(t, SAST, testhdf.Results(failed("R", at("/main.tf", 5))), Options{ProjectRoot: "/"}))
-	assert.Equal(t, "main.tf", fileOf(v[0]))
-	assert.Empty(t, logged.String())
+	v := vulns(t, export(t, SAST, testhdf.Results(failed("", at("src/a.go", 1)), failed("KEEP", at("src/b.go", 2))), Options{}))
+	require.Len(t, v, 1)
+	assert.Equal(t, "src/b.go", fileOf(v[0]))
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 1 failed finding(s) not written: 1 with no requirement id\n", logged.String())
+}
+
+func TestClearedReason_EmptyTypeIsNamedAsAnOverride(t *testing.T) {
+	assert.Equal(t, "an override in force", clearedReason(""))
+	assert.Equal(t, "an attestation in force", clearedReason("attestation"))
+	assert.Equal(t, "a waiver in force", clearedReason("waiver"))
 }

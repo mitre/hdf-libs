@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	converter "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-vulnerabilities-to-hdf/go"
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 // handlerFor builds a GraphQL replay handler from a map of operation name to
@@ -55,7 +55,7 @@ func newTestFetcher(t *testing.T, url string, mutate func(*GitLabVulnerabilities
 	if mutate != nil {
 		mutate(&p)
 	}
-	f, err := NewGitLabVulnerabilitiesFetcher(p, shared.TLSOptions{})
+	f, err := NewGitLabVulnerabilitiesFetcher(p, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	return f
 }
@@ -364,7 +364,7 @@ func TestFetch_MissingToken_IsClearAndNeverLeaksAValue(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "")
 	t.Setenv("GLAB_TOKEN", "")
 	t.Setenv("GLAB_CONFIG_DIR", t.TempDir())
-	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Project: "security-demo/web-goat"}, shared.TLSOptions{})
+	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Project: "security-demo/web-goat"}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 
 	_, err = f.Fetch(context.Background())
@@ -391,7 +391,7 @@ func TestNewFetcher_Validation(t *testing.T) {
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := NewGitLabVulnerabilitiesFetcher(p, shared.TLSOptions{})
+			_, err := NewGitLabVulnerabilitiesFetcher(p, httpguard.TLSOptions{})
 			assert.Error(t, err)
 			_, err = NewGitLabVulnerabilitiesFetcherWithClient(p, http.DefaultClient)
 			assert.Error(t, err)
@@ -471,7 +471,7 @@ func TestFetchGroup_OneResultPerProjectWithPerProjectErrors(t *testing.T) {
 	srv := httptest.NewServer(handlerFor(t, responses))
 	defer srv.Close()
 	t.Setenv("GITLAB_TOKEN", testToken)
-	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "security-demo", PageSize: 50, Clock: fixedClock}, shared.TLSOptions{})
+	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "security-demo", PageSize: 50, Clock: fixedClock}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 
 	results, err := f.FetchGroup(context.Background())
@@ -501,7 +501,7 @@ func TestFetchGroup_ExcludeSubgroupsAndUnknownGroup(t *testing.T) {
 	srv := httptest.NewServer(handlerFor(t, responses))
 	defer srv.Close()
 	t.Setenv("GITLAB_TOKEN", testToken)
-	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "security-demo", ExcludeSubgroups: true, Clock: fixedClock}, shared.TLSOptions{})
+	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "security-demo", ExcludeSubgroups: true, Clock: fixedClock}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	_, err = f.FetchGroup(context.Background())
 	require.NoError(t, err)
@@ -511,7 +511,7 @@ func TestFetchGroup_ExcludeSubgroupsAndUnknownGroup(t *testing.T) {
 		"GroupProjects": func(map[string]any) []byte { return []byte(`{"data":{"group":null}}`) },
 	}))
 	defer missing.Close()
-	f, err = NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: missing.URL, Group: "nope"}, shared.TLSOptions{})
+	f, err = NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: missing.URL, Group: "nope"}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	_, err = f.FetchGroup(context.Background())
 	assert.ErrorContains(t, err, `group "nope" not found`)
@@ -522,7 +522,7 @@ func TestFetchGroup_ExcludeSubgroupsAndUnknownGroup(t *testing.T) {
 		},
 	}))
 	defer archivedOnly.Close()
-	f, err = NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: archivedOnly.URL, Group: "g"}, shared.TLSOptions{})
+	f, err = NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: archivedOnly.URL, Group: "g"}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	_, err = f.FetchGroup(context.Background())
 	assert.ErrorContains(t, err, "no non-archived projects")
@@ -544,14 +544,14 @@ func TestFetchGroup_ProjectListPagination(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("GITLAB_TOKEN", testToken)
-	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "g", Clock: fixedClock}, shared.TLSOptions{})
+	f, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "g", Clock: fixedClock}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	results, err := f.FetchGroup(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 2, calls)
 	assert.Equal(t, []string{"g/a", "g/b"}, []string{results[0].FullPath, results[1].FullPath})
 
-	capped, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "g", MaxPages: 1}, shared.TLSOptions{})
+	capped, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: srv.URL, Group: "g", MaxPages: 1}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	_, err = capped.FetchGroup(context.Background())
 	assert.ErrorContains(t, err, "maximum page limit (1) while listing projects")
@@ -608,7 +608,7 @@ func TestVerify_NeverIngestedProjectAndLicense(t *testing.T) {
 func newGroupFetcher(t *testing.T, url string) *GitLabVulnerabilitiesFetcher {
 	t.Helper()
 	t.Setenv("GITLAB_TOKEN", testToken)
-	g, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: url, Group: "security-demo"}, shared.TLSOptions{})
+	g, err := NewGitLabVulnerabilitiesFetcher(GitLabVulnerabilitiesParams{URL: url, Group: "security-demo"}, httpguard.TLSOptions{})
 	require.NoError(t, err)
 	return g
 }

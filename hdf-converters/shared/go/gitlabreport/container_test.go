@@ -111,6 +111,19 @@ func TestContainer_MissingOrAmbiguousImageSkippedAndCounted(t *testing.T) {
 	}
 }
 
+// A requirement with an empty id gives no identifier, so each of its packages is
+// skipped and counted, as SAST's places are, and the rest of the report is written.
+func TestContainer_EmptyRequirementIDIsSkippedAndCounted(t *testing.T) {
+	doc := withImages(testhdf.Results(
+		failed("", withPackages(pkgOf("glibc", "2.24"), pkgOf("perl", "5.24"))),
+		failed("KEEP", withPackages(pkgOf("zlib", "1.2"))),
+	), containerImage("img", "debian", "9"))
+	found, skipped := buildContainer(t, doc)
+	require.Len(t, found, 1)
+	assert.Equal(t, "zlib", locationOf(found[0])["dependency"].(map[string]any)["package"].(map[string]any)["name"])
+	assert.Equal(t, map[string]int{SkipNoID: 2}, skipped)
+}
+
 // A package with no version, or none at all, is skipped and counted: never a
 // placeholder version.
 func TestContainer_PackageWithNoVersionOrNoPackageSkipped(t *testing.T) {

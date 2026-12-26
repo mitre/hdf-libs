@@ -99,10 +99,10 @@ describe('rollUpRequirements: shared Go/TypeScript case table', () => {
 
 // ---------------------------------------------------------------------------
 // The ADR §6 table itself. The Record type documents the intent, but it is NOT
-// a gate: hdf-converters/tsconfig.json excludes **/*.test.ts, so `tsc --noEmit`
-// never reads this file. The load-bearing coverage guard is the reflection test
-// in shared/go/rollup_test.go; the assertion below only pins this map to the
-// shared JSON, so a new schema field fails in Go first.
+// a gate: hdf-converters/tsconfig.json lists no files, so a bare `tsc --noEmit`
+// compiles an empty program and never reads this file. The load-bearing guard
+// is the reflection test in shared/go/rollup_test.go; the assertion below only
+// pins this map to the shared JSON, so a new schema field fails in Go first.
 // ---------------------------------------------------------------------------
 
 type RuleName = 'mergeKey' | 'concat' | 'union' | 'tagsPerKey' | 'worstWins' | 'firstWins' | 'derived';

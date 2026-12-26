@@ -5,6 +5,7 @@ import { baseline, doc, req, results } from '@mitre/hdf-schema/testhdf';
 import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import {
   SKIP_AMBIGUOUS_IMAGE,
+  SKIP_NO_ID,
   SKIP_NO_IMAGE,
   SKIP_NO_OPERATING_SYSTEM,
   SKIP_NO_PACKAGE,
@@ -91,6 +92,15 @@ describe('Container Scanning', () => {
     expect(found[0]?.id).toBe('dc567594-41d9-81cd-bedf-96f02a39bf56');
     const other = await build(withImages(results(failed('R', packages(pkg('glibc', '2.24')))), image('img2', 'debian', '9')));
     expect(other.found[0]?.id).not.toBe(found[0]?.id);
+  });
+
+  // Mirrors Go's TestContainer_EmptyRequirementIDIsSkippedAndCounted.
+  it('skips and counts the packages of a requirement with an empty id, and writes the rest', async () => {
+    const document = results(failed('', packages(pkg('glibc', '2.24'), pkg('perl', '5.24'))), failed('KEEP', packages(pkg('zlib', '1.2'))));
+    const { found, skipped } = await build(withImages(document, image('img', 'debian', '9')));
+    expect(found).toHaveLength(1);
+    expect((dependencyOf(found[0]).package as Obj).name).toBe('zlib');
+    expect(skipped).toEqual({ [SKIP_NO_ID]: 2 });
   });
 
   it('takes, of several images, the one whose baselineRefs names the baseline', async () => {

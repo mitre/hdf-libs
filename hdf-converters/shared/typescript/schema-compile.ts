@@ -6,6 +6,7 @@
 import Ajv, { type ValidateFunction } from 'ajv';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { isUri, isUriReference } from '@mitre/hdf-validators';
 
 /**
  * Formats the vendored schemas assert that ajv-formats does not implement. ajv
@@ -41,13 +42,17 @@ export function compileSchema(schema: { $schema?: string }, companions: Record<s
   // ajv-formats follows the RFC 3339 note allowing a space where the T belongs;
   // HDF's canonical timestamp does not, and the Go peer rejects it. Requiring
   // the separator keeps the two validators on one answer — the vocabularies they
-  // share, and the two places they still differ, are pinned by
+  // share, and the place they still differ, are pinned by
   // ../testdata/format-assertion-cases.json.
   const registered = ajv.formats['date-time'] as { validate: (v: string) => boolean };
   ajv.addFormat('date-time', {
     type: 'string',
     validate: (v: string) => /^\d{4}-\d{2}-\d{2}[Tt]/.test(v) && registered.validate(v),
   });
+  // ajv-formats is not RFC 3986-exact (it takes a '"' and a non-numeric port), so
+  // uri and uri-reference use the shipped validator's grammar, as the Go harness does.
+  ajv.addFormat('uri', { type: 'string', validate: isUri });
+  ajv.addFormat('uri-reference', { type: 'string', validate: isUriReference });
   for (const [url, companion] of Object.entries(companions)) {
     // A companion may predate the main schema's dialect (CSAF $refs the
     // FIRST.org CVSS schemas, two of which are draft-04): the registration URL

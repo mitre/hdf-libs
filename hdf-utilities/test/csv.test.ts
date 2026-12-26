@@ -130,9 +130,10 @@ John,30,true`;
 
       const result = parseCsv(csv, { dynamicTyping: true });
 
-      expect(result[0]).toEqual({ name: 'John', age: 30, active: true });
-      expect(typeof result[0].age).toBe('number');
-      expect(typeof result[0].active).toBe('boolean');
+      const row = result[0];
+      expect(row).toEqual({ name: 'John', age: 30, active: true });
+      expect(typeof row?.age).toBe('number');
+      expect(typeof row?.active).toBe('boolean');
     });
 
     it('should throw error for malformed CSV', () => {
@@ -444,9 +445,10 @@ break","Has newline"`;
       const result = parseCsv(csv);
 
       expect(result).toHaveLength(2);
-      expect(result[0].title).toBe('Test with "quotes"');
-      expect(result[0].description).toBe('Contains, commas and "quotes"');
-      expect(result[1].title).toBe('Line\nbreak');
+      const [first, second] = result;
+      expect(first?.title).toBe('Test with "quotes"');
+      expect(first?.description).toBe('Contains, commas and "quotes"');
+      expect(second?.title).toBe('Line\nbreak');
     });
 
     it('should round-trip data correctly', () => {

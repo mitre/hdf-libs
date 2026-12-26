@@ -516,9 +516,11 @@ describe('the verdict logic, pinned without a Go toolchain', () => {
         ['bad', failingGen('cannot unmarshal bool into field Schema.properties')],
       ]) as Record<string, { consumes: boolean; error?: string }>;
       expect(support.good).toEqual({ consumes: true });
-      expect(support.bad.consumes).toBe(false);
+      const bad = support.bad;
+      expect(bad, 'the failing generator must be reported').toBeDefined();
+      expect(bad?.consumes).toBe(false);
       // The refusal's cause must be recorded, and recorded through the redaction.
-      expect(support.bad.error).toContain('cannot unmarshal bool');
+      expect(bad?.error).toContain('cannot unmarshal bool');
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }

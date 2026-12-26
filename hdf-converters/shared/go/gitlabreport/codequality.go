@@ -1,8 +1,6 @@
 package gitlabreport
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"math"
 	"slices"
@@ -10,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/exportmap"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
 
 // SkipNoLine is why a Code Quality finding with a file but no line is skipped:
@@ -79,14 +78,16 @@ func BuildCodeQuality(input []byte, converterName string, opts Options) (CodeQua
 func (r *CodeQualityReport) add(f consideredRequirement, level string, counts issueCounts, paths pathRule) {
 	id := exportmap.GetStr(f.req, "id")
 	for _, p := range pathPlaces(places(f.req)) {
-		file, moved, reason := repoFile(p.file, paths.refsAreFiles, paths.root)
-		path := repoPath(file)
+		path, moved, reason := repoFile(p.file, paths.refsAreFiles, paths.root)
 		switch {
 		case reason != "":
 			r.Skipped[reason]++
 			continue
 		case !isLine(p.start):
 			r.Skipped[SkipNoLine]++
+			continue
+		case id == "":
+			r.Skipped[SkipNoID]++
 			continue
 		}
 		description := p.message
@@ -148,15 +149,6 @@ func pathPlaces(in []place) []place {
 	return out
 }
 
-// repoPath drops the leading "./" GitLab's field table forbids and keeps every
-// other path as carried, by the owner's choice.
-func repoPath(file string) string {
-	for strings.HasPrefix(file, "./") {
-		file = file[2:]
-	}
-	return file
-}
-
 // maxLine is 2^53-1, the largest whole number Go and JavaScript both hold exactly.
 const maxLine = 1<<53 - 1
 
@@ -166,8 +158,7 @@ func isLine(v float64) bool {
 }
 
 func codeQualityFingerprint(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
-	return hex.EncodeToString(sum[:])
+	return hdfutil.SHA256Hex([]byte(strings.Join(parts, "\x00")))
 }
 
 // CheckCodeQuality asserts GitLab's documented Code Quality field table, which

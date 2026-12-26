@@ -32,6 +32,24 @@ suite uploads it as a pipeline's `dependency_scanning` report artifact
 produced it is not recorded upstream. The real anchor for the
 reader → hdf-to-gitlab-dependency-scanning → reader round trip (ADR-0027 §10).
 
+### `gitlab-dependency-scanning-sbom.json`
+Real output of GitLab's own Dependency Scanning, trimmed. GitLab.com (GitLab
+19.8.0-pre EE, Ultimate) ran `Jobs/Dependency-Scanning.v2.gitlab-ci.yml` on
+2026-12-24 over `app/requirements.txt` of GitLab's public test project
+`gitlab-org/security-products/tests/python-pip-flask` at commit
+`0151243bb707321f021111e1225f2c167ece7489`, and wrote
+`gl-dependency-scanning-report.json`; retrieved from the job's artifacts the
+same day, sha256
+`6647714d263a4b5b7c4b270245d0e200ebd15d51b1cd8b7f5873d6650a230b46`, 103
+vulnerabilities. Trimmed 2026-12-26 to 9, keeping the first vulnerability in
+document order of each distinct (CVSS vector forms, vendors, CVE identifier
+present) combination, including the one vulnerability that carries no
+`cvss_vectors`. Whole vulnerabilities dropped, cut from the original text, so
+every kept byte is as GitLab wrote it; no string edited. The report carries no
+contributor path, hostname, namespace or token, so nothing was redacted. The
+anchor for `cvss_vectors` → `cvss[]` and for the CVSS round trip through
+hdf-to-gitlab-dependency-scanning.
+
 ### `gitlab-qa-sast.json`
 Byte-identical to gitlab-org/gitlab
 `qa/qa/ee/fixtures/secure_premade_reports/gl-sast-report.json` at commit
@@ -70,6 +88,7 @@ A version below is what the fixture *says about itself*; where a format carries 
 
 - `empty.json` — GitLab security report; `scan.scanner`: Semgrep 1.34.0 (report schema version 15.1.0).
 - `gitlab-qa-container-scanning.json` — GitLab security report; `scan.scanner`: Trivy 0.32.1, `scan.analyzer`: GitLab Container Scanning 5.2.5 (report schema version 15.0.0; read 2026-12-19).
+- `gitlab-dependency-scanning-sbom.json` (2026-12-26) — GitLab security report; `scan.scanner`: id `gitlab-sbom-vulnerability-scanner`, name GitLab SBoM Vulnerability Scanner, version 19.8.0; `scan.analyzer`: id `dependency-scanning`, version 2.5.48 (report schema version 15.2.4).
 - `gitlab-qa-dependency-scanning.json` — GitLab security report; `scan.scanner`: gemnasium 3.10.7 (report schema version 15.0.0).
 - `gitlab-qa-sast.json` — GitLab security report; `scan.scanner`: Brakeman 5.2.2 (report schema version 15.1.4).
 - `minimal-dast.json` — GitLab security report; `scan.scanner`: ZAProxy 2.14.0 (report schema version 15.1.0).
@@ -94,3 +113,10 @@ The Container Scanning QA input (2026-12-19) declares container_scanning
 15.0.0. `container_scanning-report-format-15.0.0.json` is vendored here
 (`v15.0.0`, commit `097525a2a5d4e29a379139981f69cff857c0e4aa`) and recorded in
 `provenance.json`. It validates (gojsonschema, 2026-12-19), unmodified.
+
+`gitlab-dependency-scanning-sbom.json` (2026-12-26) declares dependency_scanning
+15.2.4. `dependency_scanning-report-format-15.2.4.json` is vendored here
+(`v15.2.4`) and recorded in `provenance.json`: the exporters vendor 15.2.5,
+which differs from 15.2.4 in `code_flows` (`maxItems` 10 → 30), so it is not
+the schema the report declares. The input validates (gojsonschema,
+2026-12-26), unmodified.

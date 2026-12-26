@@ -234,6 +234,9 @@ func convertBaselineToV2Profile(b hdf.EvaluatedBaseline) (legacyhdf.LegacyProfil
 		Name:    b.Name,
 		Version: b.Version,
 		Title:   b.Title,
+		// Mirrors the upgrade's ParentProfile -> ParentBaseline mapping; both are
+		// *string with omitempty, so an absent parent stays absent.
+		ParentProfile: b.ParentBaseline,
 	}
 
 	// InSpec-required fields the modern baseline has no equivalent for: supports and

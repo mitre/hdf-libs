@@ -259,6 +259,31 @@ export function encodeBase64Utf8(text: string): string {
   return btoa(binary);
 }
 
+/** A JSON string whose entire value is an RFC 3339 date-time, in either case. */
+// Field ranges are in the pattern, so only the day-of-month rule needs a check.
+const RFC3339_DATETIME_IN_JSON = /"\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])[Tt](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)?"/g;
+
+// Date rolls an impossible day over rather than refusing it, so read the
+// components back. setUTCFullYear, not the constructor, which reads a
+// two-digit year as 19xx and would apply the wrong leap-year rule.
+function dayExists(match: string): boolean {
+  const year = Number(match.slice(1, 5));
+  const month = Number(match.slice(6, 8));
+  const day = Number(match.slice(9, 11));
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+}
+
+// Uppercases the t and z designators RFC 3339 permits in lowercase, which Go's
+// typed decode rejects. Mirrors canonicalizeDesignatorCase in
+// hdf-utilities/go/timestamp.go, which carries the rationale.
+function canonicalizeDesignatorCase(json: string): string {
+  return json.replace(RFC3339_DATETIME_IN_JSON, (match) =>
+    dayExists(match) ? match.replace(/t/g, 'T').replace(/z/g, 'Z') : match,
+  );
+}
+
 /** A JSON string whose entire value is an ISO-8601 date-time with no zone designator. */
 const BARE_ISO_IN_JSON = /"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)"/g;
 
@@ -277,7 +302,7 @@ const BARE_ISO_IN_JSON = /"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)"/g;
  * Mirrored by NormalizeHDFTimestamps in hdf-utilities/go/timestamp.go.
  */
 export function normalizeHdfTimestamps(json: string): string {
-  return json.replace(BARE_ISO_IN_JSON, (match, raw: string) => {
+  return canonicalizeDesignatorCase(json).replace(BARE_ISO_IN_JSON, (match, raw: string) => {
     const parsed = parseTimestamp(raw);
     if (!parsed) return match;
     return `"${trimUtcFraction(parsed.toISOString())}"`;

@@ -42,6 +42,10 @@ const DEPENDENCY_FILES_VERSION = '15.0.7';
 /** Reasons a failed requirement produced no finding (ADR-0027 §2). */
 export const SKIP_NO_FILE = 'no file';
 export const SKIP_NOT_A_FILE = 'a location that is not a file';
+/** A relative path whose ".." segments climb above it. */
+export const SKIP_OUTSIDE_REPO = 'a path outside the repository';
+/** A requirement with an empty id, which gives no identifier. */
+export const SKIP_NO_ID = 'no requirement id';
 /** A Dependency Scanning finding with no GitLab record to name its manifest. */
 export const SKIP_NOT_GITLAB_ORIGIN = 'no GitLab Dependency Scanning record';
 /** Container Scanning: no image, operating system or package; never a placeholder. */
@@ -232,6 +236,7 @@ function consideration(req: Obj): { cleared: string } | undefined {
 
 /** Names an omitted override type in the skipped-findings warning. */
 function clearedReason(overrideType: string): string {
+  if (overrideType === '') return 'an override in force';
   return `${'aeiou'.includes(overrideType.charAt(0)) ? 'an' : 'a'} ${overrideType} in force`;
 }
 
@@ -314,8 +319,13 @@ async function findings(req: Obj, baseline: string, t: Target): Promise<{ found:
   const origin = t.ownRecords ? originVulnerability(req, t.kind) : undefined;
   if (origin) return { found: [await fromOrigin(req, origin, t.vectors)], skips: {}, moved: 0 };
   if (t.kind === 'dependency_scanning') return { found: [], skips: { [SKIP_NOT_GITLAB_ORIGIN]: 1 }, moved: 0 };
-  if (t.kind === CONTAINER_SCANNING) return { ...(await containerFindings(req, baseline, t)), moved: 0 };
+  if (t.kind === CONTAINER_SCANNING) {
+    const { found, skips } = await containerFindings(req, baseline, t);
+    if (getStr(req, 'id') === '') return { found: [], skips: skipNoId(skips, found.length), moved: 0 };
+    return { found, skips, moved: 0 };
+  }
   const { places, skips, rerooted } = sastPlaces(req, t.refsAreFiles, t.root);
+  if (getStr(req, 'id') === '') return { found: [], skips: skipNoId(skips, places.length), moved: 0 };
   const found = await Promise.all(places.map((loc) => vulnerability(req, idName(baseline, req, loc, ''), sastLocation(loc), undefined, t.vectors)));
   return { found, skips, moved: rerooted };
 }
@@ -343,6 +353,12 @@ function imageFor(images: Obj[], baseline: string): Image | { reason: string } {
   if (name === '') return { reason: SKIP_NO_IMAGE };
   if (osName === '' || osVersion === '') return { reason: SKIP_NO_OPERATING_SYSTEM };
   return { name, os: `${osName}:${osVersion}` };
+}
+
+/** Counts the n findings of a requirement with no id, which gives none. Mirrors Go. */
+function skipNoId(skips: Record<string, number>, n: number): Record<string, number> {
+  if (n > 0) skips[SKIP_NO_ID] = (skips[SKIP_NO_ID] ?? 0) + n;
+  return skips;
 }
 
 /** One finding per package GitLab can name, on the baseline's image. Mirrors Go. */
@@ -415,25 +431,65 @@ function repoFile(ref: string, refsAreFiles: boolean, root: string): { file: str
   if (FILE_SCHEME.test(ref)) {
     const decoded = fileUriPath(ref.slice(5));
     if (decoded === undefined) return { reason: SKIP_NOT_A_FILE };
-    if (DRIVE_PATH.test(decoded)) return { file: decoded.slice(1), moved: false };
-    path = decoded;
+    path = DRIVE_PATH.test(decoded) ? decoded.slice(1) : decoded;
   } else if (URI_SCHEME.test(ref)) {
     return { reason: SKIP_NOT_A_FILE };
   }
-  if (!path.startsWith('/')) return { file: path, moved: false };
-  return underRoot(path, root) ?? { reason: SKIP_NOT_A_FILE };
+  const p = parsePath(path);
+  if (p === undefined) return { reason: SKIP_NOT_A_FILE };
+  if (p.escapes) return { reason: SKIP_OUTSIDE_REPO };
+  if (p.segments.length === 0) return { reason: SKIP_NOT_A_FILE };
+  if (!p.absolute) return { file: p.segments.join('/'), moved: false };
+  const base = parsePath(root);
+  if (base === undefined || !base.absolute || base.drive !== p.drive || !hasPrefix(p.segments, base.segments, p.drive !== '')) {
+    return { file: p.segments.join('/'), moved: true };
+  }
+  if (p.segments.length === base.segments.length) return { reason: SKIP_NOT_A_FILE };
+  return { file: p.segments.slice(base.segments.length).join('/'), moved: false };
 }
 
-/** An absolute path made relative to root, or repo-relative and moved. Mirrors Go. */
-function underRoot(path: string, root: string): { file: string; moved: boolean } | undefined {
-  const rel = path.replace(/^\/+/, '');
-  if (rel === '') return undefined;
-  const base = trimTrailingSlashes(root);
-  if (root !== '' && base === '') return { file: rel, moved: false };
-  if (base !== '' && path.startsWith(`${base}/`) && path.length > base.length + 1) {
-    return { file: path.slice(base.length + 1), moved: false };
+/** Whether path starts with root's segments, ASCII case aside on a drive. Mirrors Go. */
+function hasPrefix(path: string[], root: string[], windows: boolean): boolean {
+  if (path.length < root.length) return false;
+  return root.every((segment, i) => segment === path[i] || (windows && asciiLower(segment) === asciiLower(path[i]!)));
+}
+
+/** Only ASCII folds, so Go and JavaScript, whose Unicode case folding differs, agree. */
+function asciiLower(s: string): string {
+  return s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+}
+
+/** A ref read as a path, dot segments resolved (RFC 3986 §5.2.4). Mirrors Go. */
+interface ParsedPath {
+  drive: string;
+  absolute: boolean;
+  segments: string[];
+  escapes: boolean;
+}
+
+/** ref as a POSIX or Windows path; undefined for UNC and C:src. Mirrors Go. */
+function parsePath(ref: string): ParsedPath | undefined {
+  if (ref.startsWith('\\\\')) return undefined;
+  let s = ref.replace(/\\/g, '/');
+  const p: ParsedPath = { drive: '', absolute: false, segments: [], escapes: false };
+  if (/^[A-Za-z]:/.test(s)) {
+    if (s.length === 2 || s[2] !== '/') return undefined;
+    p.drive = s[0]!.toUpperCase();
+    p.absolute = true;
+    s = s.slice(3);
+  } else if (s.startsWith('/')) {
+    p.absolute = true;
   }
-  return { file: rel, moved: true };
+  for (const segment of s.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      if (p.segments.length > 0) p.segments.pop();
+      else if (!p.absolute) p.escapes = true;
+      continue;
+    }
+    p.segments.push(segment);
+  }
+  return p;
 }
 
 /** A file URI's decoded path after its scheme, for an empty or localhost authority. */
@@ -566,6 +622,7 @@ const MAX_SOLUTION = 7000;
 /** ADR-0027 §4's id key; image is empty outside Container Scanning. */
 function idName(baseline: string, req: Obj, loc: Location, image: string, p?: Pkg): string {
   const parts = [baseline, getStr(req, 'id'), loc.file, loc.start > 0 ? String(Math.trunc(loc.start)) : ''];
+  if (loc.end > 0) parts.push(String(Math.trunc(loc.end)));
   if (image !== '') parts.push(image);
   if (p) parts.push(p.name, p.version);
   return ID_PREFIX + parts.join('\u0000');
@@ -637,12 +694,31 @@ function cvssEntries(req: Obj): Obj[] {
 const MAX_CVSS = 10;
 
 function cvssVectors(req: Obj, forms: VectorPattern[]): Obj[] {
+  return admitted(cvssEntries(req).map((c) => ({ vendor: 'unknown', vector: getStr(c, 'baseVector') })), forms);
+}
+
+interface VendorVector {
+  vendor: string;
+  vector: string;
+}
+
+/** A GitLab-origin record's own cvss_vectors, vendor kept; undefined if it has none. */
+function originVectors(origin: Obj): VendorVector[] | undefined {
+  const list = asArr(origin.cvss_vectors);
+  if (!list || list.length === 0) return undefined;
+  return list.map((raw) => {
+    const entry = asMap(raw) ?? {};
+    return { vendor: getStr(entry, 'vendor') || 'unknown', vector: getStr(entry, 'vector') };
+  });
+}
+
+/** The pairs whose vector a form of the target version admits, at most MAX_CVSS. */
+function admitted(pairs: VendorVector[], forms: VectorPattern[]): Obj[] {
   const out: Obj[] = [];
-  for (const c of cvssEntries(req)) {
-    const vector = getStr(c, 'baseVector');
+  for (const { vendor, vector } of pairs) {
     const n = Array.from(vector).length;
     if (forms.some((f) => n >= f.min && n <= f.max && f.re.test(vector)) && out.length < MAX_CVSS) {
-      out.push({ vendor: 'unknown', vector });
+      out.push({ vendor, vector });
     }
   }
   return out;
@@ -657,6 +733,12 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
   if (carried) vuln.links = carried;
   const flags = asArr(origin.flags);
   if (flags) vuln.flags = flags;
+  const pairs = originVectors(origin);
+  if (pairs) {
+    delete vuln.cvss_vectors;
+    const found = admitted(pairs, vectors);
+    if (found.length > 0) vuln.cvss_vectors = found;
+  }
   return vuln;
 }
 
@@ -986,8 +1068,12 @@ function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<s
         skipped[SKIP_NO_LINE] = (skipped[SKIP_NO_LINE] ?? 0) + 1;
         continue;
       }
-      const path = repoPath(r.file);
-      out.push({ baseline: f.baseline, id: getStr(f.req, 'id'), path, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved, cleared: f.cleared });
+      const id = getStr(f.req, 'id');
+      if (id === '') {
+        skipped[SKIP_NO_ID] = (skipped[SKIP_NO_ID] ?? 0) + 1;
+        continue;
+      }
+      out.push({ baseline: f.baseline, id, path: r.file, place: { ...p, file: ref }, description: p.message || title(f.req), level, moved: r.moved, cleared: f.cleared });
     }
   }
   return out;
@@ -996,13 +1082,6 @@ function candidatesOf(f: ConsideredRequirement, level: string, skipped: Record<s
 // A whole number from 1 to 2^53-1, read alike in both languages. Mirrors Go's isLine.
 function isLine(v: number): boolean {
   return Number.isSafeInteger(v) && v >= 1;
-}
-
-// Drops the leading "./" GitLab's table forbids; any other path is kept as carried.
-function repoPath(file: string): string {
-  let out = file;
-  while (out.startsWith('./')) out = out.slice(2);
-  return out;
 }
 
 /** Asserts GitLab's documented Code Quality table. Mirrors Go's CheckCodeQuality. */
