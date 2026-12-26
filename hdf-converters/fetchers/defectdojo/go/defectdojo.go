@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"time"
 
-	shared "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/shared/go"
+	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
 const (
@@ -59,11 +59,11 @@ type DefectDojoFetcher struct {
 
 // NewDefectDojoFetcher creates a fetcher after validating the server URL. The
 // token is resolved at Fetch time from the environment, never handled here.
-func NewDefectDojoFetcher(params DefectDojoParams, tlsOpts shared.TLSOptions) (*DefectDojoFetcher, error) {
+func NewDefectDojoFetcher(params DefectDojoParams, tlsOpts httpguard.TLSOptions) (*DefectDojoFetcher, error) {
 	if err := validateDefectDojoURL(params.URL); err != nil {
 		return nil, err
 	}
-	client, err := shared.NewHTTPClient(tlsOpts)
+	client, err := httpguard.NewHTTPClient(tlsOpts)
 	if err != nil {
 		return nil, fmt.Errorf("defectdojo: failed to configure TLS: %w", err)
 	}
@@ -84,7 +84,7 @@ func validateDefectDojoURL(rawURL string) error {
 	if rawURL == "" {
 		return fmt.Errorf("defectdojo: URL is required")
 	}
-	if _, err := shared.ValidateAndBuildAPIURL(rawURL, "/", "DefectDojo"); err != nil {
+	if _, err := httpguard.ValidateAndBuildAPIURL(rawURL, "/", "DefectDojo"); err != nil {
 		return fmt.Errorf("defectdojo: %w", err)
 	}
 	return nil
@@ -133,7 +133,7 @@ type findingsPage struct {
 // firstURL builds the initial findings request URL with filters and
 // related_fields expansion.
 func (f *DefectDojoFetcher) firstURL() (string, error) {
-	apiURL, err := shared.ValidateAndBuildAPIURL(f.params.URL, "/api/v2/findings/", "DefectDojo")
+	apiURL, err := httpguard.ValidateAndBuildAPIURL(f.params.URL, "/api/v2/findings/", "DefectDojo")
 	if err != nil {
 		return "", fmt.Errorf("defectdojo: %w", err)
 	}
@@ -233,7 +233,7 @@ func (f *DefectDojoFetcher) fetchPage(ctx context.Context, token, pageURL string
 		return nil, fmt.Errorf("defectdojo: unexpected status %d", resp.StatusCode)
 	}
 
-	body, err := shared.ReadLimitedBody(resp.Body, f.maxResponseSize())
+	body, err := httpguard.ReadLimitedBody(resp.Body, f.maxResponseSize())
 	if err != nil {
 		return nil, fmt.Errorf("defectdojo: %w", err)
 	}
@@ -256,7 +256,7 @@ func (f *DefectDojoFetcher) Verify(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	apiURL, err := shared.ValidateAndBuildAPIURL(f.params.URL, "/api/v2/user_profile/", "DefectDojo")
+	apiURL, err := httpguard.ValidateAndBuildAPIURL(f.params.URL, "/api/v2/user_profile/", "DefectDojo")
 	if err != nil {
 		return fmt.Errorf("defectdojo: %w", err)
 	}
