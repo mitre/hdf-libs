@@ -163,6 +163,8 @@ jobs:
         run: |
           bash .github/scripts/ensure-go-tool.test.sh
           bash .github/scripts/test-go-junit.test.sh
+      - name: The test gate still names a refused runner without deciding the verdict
+        run: bash .github/scripts/explain-refused-runners.test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scan-workflows
@@ -1058,26 +1060,35 @@ jobs:
   # The test jobs stay the failure authority — a red test fails its own job
   # with the stack trace inline — so this gate exists for the uniform evidence
   # record and for the policy an exit code cannot express: the skip budget in
-  # .github/hdf-thresholds/tests-<os>.yaml. Runs `if: always()` because the failing
-  # run is exactly the one whose HDF evidence matters, and fails closed if any
-  # leg produced nothing.
+  # .github/hdf-thresholds/tests-<os>.yaml. Runs even when an upstream job failed,
+  # because the failing run is exactly the one whose HDF evidence matters, but not
+  # once the run itself is cancelled (usually by a newer push): its legs were
+  # stopped, not judged. Fails closed if any leg produced nothing.
   gate-hdf-tests:
     name: Gate test results on HDF thresholds
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [gate-cli, test-ts, test-go, test-go-race, test-archive-macos]
-    if: always()
+    if: always() && !cancelled()
+    permissions:
+      contents: read
+      actions: read # list this run attempt's jobs to find one cancelled unstarted
+      checks: read # read that job's annotation saying no runner took it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # A skipped or cancelled upstream leg would otherwise be judged on whatever
       # it uploaded, and a step that fails after its JUnit upload (the Windows
-      # icacls check) would be judged green.
+      # icacls check) would be judged green. When the cause is a job GitHub never
+      # gave a runner, the script names it; it cannot change the verdict.
       - name: Fail if any upstream test job did not succeed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "::error::an upstream test job failed, was cancelled or was skipped"
+          bash .github/scripts/explain-refused-runners.sh || echo "::notice::could not check for refused runners"
           exit 1
       # merge-multiple is safe: the collectors qualify every JUnit filename
       # with its OS, so the legs cannot collide in one directory.
