@@ -268,7 +268,7 @@ describe('gosec to HDF converter', async () => {
       const hdf = JSON.parse(await convertGosecToHdf(loadFixture('ethereum.json'))) as HDFResults;
       const g304 = hdf.baselines[0]!.requirements.find(r => r.id === 'G304');
       expect(g304?.sourceLocation?.ref).toBe(
-        'C:\\Users\\chu\\Downloads\\go-ethereum-master\\core\\state\\pruner\\bloom.go',
+        'C:\\Users\\REDACTED\\Downloads\\go-ethereum-master\\core\\state\\pruner\\bloom.go',
       );
       expect(g304?.sourceLocation?.line).toBe(86);
     });

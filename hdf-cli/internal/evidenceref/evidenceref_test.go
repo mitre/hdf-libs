@@ -4,6 +4,8 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+
+	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 )
 
 // The contract this package exists to hold, tested directly rather than only through the
@@ -111,6 +113,10 @@ func TestEncode_MatchesTheStandardSpelling(t *testing.T) {
 		{"at@sign.json", "at@sign.json"},
 		{"eq=sign.json", "eq=sign.json"},
 		{"caf\u00e9/r.json", "caf%C3%A9/r.json"},
+		// Only the FIRST segment's colon escapes: a later segment admits it bare.
+		{"cloudwatch_to_s3:latest.log", "cloudwatch_to_s3%3Alatest.log"},
+		{"scans/cloudwatch_to_s3:latest.log", "scans/cloudwatch_to_s3:latest.log"},
+		{"./rel:ative.log", "./rel:ative.log"},
 	} {
 		if got, err := Encode(tc.name); err != nil || got != tc.want {
 			t.Errorf("Encode(%q) = %q, want %q", tc.name, got, tc.want)
@@ -151,6 +157,35 @@ func TestRecordable_AdmitsOnlyWhatDecodeAccepts(t *testing.T) {
 		decoded, err := Decode(encoded)
 		if err != nil || string(decoded) != name {
 			t.Errorf("Encode(%q) = %q, which Decode gives back as %q, %v", name, encoded, decoded, err)
+		}
+	}
+}
+
+// Everything Encode returns must satisfy the uri-reference format, because that is what
+// the schema declares contents[].uri to be and every write is gated on it. Asserted as a
+// property against the validator rather than as a spelling: a correct percent-encoder is
+// not enough on its own, since RFC 3986 §4.2 also forbids a colon in a relative
+// reference's FIRST segment, and net/url leaves that colon alone.
+func TestEncode_SatisfiesTheURIReferenceFormat(t *testing.T) {
+	for _, name := range []string{
+		"scans/q4.json", "my scans/q4.json", "100%done.json", "semi;colon.json",
+		// A colon in the first segment, which is what a timestamped log or a
+		// docker-tag-named artifact is called at the package root.
+		"2024-01-01T12:00:00.log",
+		"cloudwatch_to_s3:latest.log",
+		// Deeper segments admit a colon, so those must NOT be escaped.
+		"scans/cloudwatch_to_s3:latest.log",
+	} {
+		encoded, err := Encode(name)
+		if err != nil {
+			t.Fatalf("Encode(%q): %v", name, err)
+		}
+		if !validators.IsURIReference(encoded) {
+			t.Errorf("Encode(%q) = %q, which the uri-reference format rejects", name, encoded)
+		}
+		decoded, err := Decode(encoded)
+		if err != nil || string(decoded) != name {
+			t.Errorf("round trip of %q gave %q (err %v) via %q", name, decoded, err, encoded)
 		}
 	}
 }

@@ -3,7 +3,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import Ajv from 'ajv';
 import { describe, it, expect } from 'vitest';
-import { inspec } from '@mitre/hdf-fixtures';
+import { inspec, results } from '@mitre/hdf-fixtures';
 import { expectValidResults } from '../../../test/helpers/expectValidHdf.js';
 import { validateLegacyV2 } from '@mitre/hdf-validators';
 import { InputType } from '@mitre/hdf-schema';
@@ -1772,6 +1772,52 @@ describe('downgradeToLegacyHdf downgrade (Go parity)', () => {
     const {hdf} = downgradeToLegacyHdf(v2);
     // The fingerprint survives inspec(v1)→modern(v2/integrity)→legacy(v1/sha256).
     expect(hdf.profiles[0]!.sha256).toBe('570c6a9e8a19093085ead8b98d88ba9dc');
+  });
+
+  // Asserted v3->v2 only, NOT as a v2->v3->v2 round trip: overlay flattening merges
+  // a legacy parent/child chain into one baseline with no parentBaseline at all, so
+  // a round trip has no parent left to carry. Measured on the real three-layer
+  // fixture -- 3 profiles upgrade to 1 baseline. The parent matters for v3
+  // documents that carry it, which is what Heimdall's inspecjs reads.
+  it('maps parentBaseline to parent_profile on downgrade', () => {
+    const v2 = {
+      baselines: [
+        {name: 'wrapper', requirements: []},
+        {name: 'child', parentBaseline: 'wrapper', requirements: []},
+      ],
+      statistics: {},
+    } as unknown as HDFV2Results;
+    const {hdf} = downgradeToLegacyHdf(v2);
+    expect(hdf.profiles[1]!.parent_profile).toBe('wrapper');
+  });
+
+  it('carries every parentBaseline from the real multilayered fixture', () => {
+    const v2 = JSON.parse(results.inspecMultilayered.read()) as HDFV2Results;
+    const {hdf} = downgradeToLegacyHdf(v2);
+    // The fixture's own parents, in order; the first baseline has none.
+    expect(hdf.profiles.map((p) => p.parent_profile)).toEqual([
+      undefined,
+      'metawrapper',
+      'wrapper',
+      'wrapper',
+      'metawrapper',
+    ]);
+  });
+
+  it('omits parent_profile entirely when the baseline declares no parent', () => {
+    const v2 = {
+      baselines: [
+        {name: 'no-parent', requirements: []},
+        {name: 'null-parent', parentBaseline: null, requirements: []},
+      ],
+      statistics: {},
+    } as unknown as HDFV2Results;
+    const {hdf} = downgradeToLegacyHdf(v2);
+    // Absent and explicitly-empty are different claims in the legacy schema, so a
+    // missing parent leaves the key off rather than emitting null or ''.
+    for (const profile of hdf.profiles) {
+      expect(profile).not.toHaveProperty('parent_profile');
+    }
   });
 
   it('does not name an expired override in the waiver_data breadcrumb', () => {
