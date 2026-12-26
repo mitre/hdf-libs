@@ -50,6 +50,10 @@ env:
   SEMGREP_RULES_SHA: '40b8c63f75dc7c22c8a77482d73bfb864b146f7e'
   ZIZMOR_VERSION: '1.30.0'
   ZIZMOR_SHA256: 'ec8c95cd800845abb9bbc5f377ec7c57d2eb8e2386a00a201d3a74ee4092e5ed'
+  # Whether the macOS archive legs run: not on pull requests (see test-archive-macos).
+  # A job-level if cannot read env, so that job repeats this expression;
+  # .github/scripts/check-upstream-results.test.sh fails if the two drift apart.
+  MACOS_LEGS: ${{ github.event_name != 'pull_request' }}
 
 # ─── Pipeline ──────────────────────────────────────────────────────────────
 #
@@ -165,6 +169,8 @@ jobs:
           bash .github/scripts/test-go-junit.test.sh
       - name: The test gate still names a refused runner without deciding the verdict
         run: bash .github/scripts/explain-refused-runners.test.sh
+      - name: The test gate exempts only the macOS legs skipped on a pull request
+        run: bash .github/scripts/check-upstream-results.test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scan-workflows
@@ -1001,6 +1007,12 @@ jobs:
   # with the workflow. JUnit feeds the test gate like every other test leg.
   test-archive-macos:
     name: Test archive access (${{ matrix.os }})
+    # Not on pull requests: hosted macOS runners are often refused for capacity, which
+    # blocked PRs over a leg that has rarely caught a macOS-only bug. Every push to main
+    # still runs it, and release.yml publishes only a commit whose main push run passed,
+    # so a release always has it. Linux and Windows CI still cover every PR, and the
+    # darwin cross-compile lint runs on ubuntu.
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -1080,14 +1092,15 @@ jobs:
           persist-credentials: false
       # A skipped or cancelled upstream leg would otherwise be judged on whatever
       # it uploaded, and a step that fails after its JUnit upload (the Windows
-      # icacls check) would be judged green. When the cause is a job GitHub never
-      # gave a runner, the script names it; it cannot change the verdict.
+      # icacls check) would be judged green. The macOS job skipped on a pull request
+      # is the only result the verdict exempts. When the cause is a job GitHub never
+      # gave a runner, the second script names it; it cannot change the verdict.
       - name: Fail if any upstream test job did not succeed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         env:
+          NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::error::an upstream test job failed, was cancelled or was skipped"
+          bash .github/scripts/check-upstream-results.sh && exit 0
           bash .github/scripts/explain-refused-runners.sh || echo "::notice::could not check for refused runners"
           exit 1
       # merge-multiple is safe: the collectors qualify every JUnit filename
@@ -1119,10 +1132,12 @@ jobs:
                 || { echo "::error::$lang on $os produced nothing"; exit 1; }
             done
           done
-          for os in macos-15 macos-15-intel; do
-            compgen -G "test-artifacts-dl/go-*-$os.xml" >/dev/null \
-              || { echo "::error::go on $os produced nothing"; exit 1; }
-          done
+          if [ "$MACOS_LEGS" = true ]; then
+            for os in macos-15 macos-15-intel; do
+              compgen -G "test-artifacts-dl/go-*-$os.xml" >/dev/null \
+                || { echo "::error::go on $os produced nothing"; exit 1; }
+            done
+          fi
       - name: Normalize test results to HDF
         run: hdf convert --from junit test-artifacts-dl/*.xml -o hdf-tests/
       # Failures mirror the test jobs; the skip budget is what this decides,
@@ -1130,8 +1145,10 @@ jobs:
       - name: Apply the test policy
         run: |
           shopt -s failglob
-          for os in ubuntu windows macos; do
-            hdf validate threshold hdf-tests/*-$os-*.hdf.json \
+          oses=(ubuntu windows)
+          if [ "$MACOS_LEGS" = true ]; then oses+=(macos); fi
+          for os in "${oses[@]}"; do
+            hdf validate threshold hdf-tests/*-"$os"-*.hdf.json \
               -T .github/hdf-thresholds/tests.yaml -T ".github/hdf-thresholds/tests-$os.yaml"
           done
       - name: Upload normalized HDF (tests)
@@ -1272,8 +1289,10 @@ jobs:
             check_nonempty_glob test-results-ts-windows-latest/ts-*-windows-latest.xml || { echo "::error::missing or empty expected test reports: ts windows-latest"; exit 1; }
             check_nonempty_glob test-results-go-ubuntu-latest/go-*-ubuntu-latest.xml || { echo "::error::missing or empty expected test reports: go ubuntu-latest"; exit 1; }
             check_nonempty_glob test-results-go-windows-latest/go-*-windows-latest.xml || { echo "::error::missing or empty expected test reports: go windows-latest"; exit 1; }
-            check_nonempty_glob test-results-go-macos-15/go-*-macos-15.xml || { echo "::error::missing or empty expected test reports: go macos-15"; exit 1; }
-            check_nonempty_glob test-results-go-macos-15-intel/go-*-macos-15-intel.xml || { echo "::error::missing or empty expected test reports: go macos-15-intel"; exit 1; }
+            if [ "$MACOS_LEGS" = true ]; then
+              check_nonempty_glob test-results-go-macos-15/go-*-macos-15.xml || { echo "::error::missing or empty expected test reports: go macos-15"; exit 1; }
+              check_nonempty_glob test-results-go-macos-15-intel/go-*-macos-15-intel.xml || { echo "::error::missing or empty expected test reports: go macos-15-intel"; exit 1; }
+            fi
           fi
           hdf validate evidence-package.json
           hdf evidence info evidence-package.json --verify --require-checksums --require-reachable
