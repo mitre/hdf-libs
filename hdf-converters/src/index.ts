@@ -4,10 +4,12 @@
  * Converters for security tool outputs and HDF format versions
  */
 
-// Legacy HDF (InSpec exec-json) upgrade converter
+// Legacy HDF (InSpec exec-json) converters, both directions
 export {
   convertLegacyHdf,
+  downgradeToLegacyHdf,
   isLegacyHdf,
+  type LegacyDowngradeResult,
   type LegacyHDFResults,
   type HDFV2Results,
 } from '../converters/legacyhdf-to-hdf/typescript/index.js';
@@ -182,6 +184,11 @@ export { convertHdfToOscalPoam } from '../converters/hdf-to-oscal-poam/typescrip
 // HDF to SARIF converter
 export { convertHdfToSarif } from '../converters/hdf-to-sarif/typescript/index.js';
 
+// HDF to GitLab SAST and Dependency Scanning report converters
+export { convertHdfToGitLabSast } from '../converters/hdf-to-gitlab-sast/typescript/index.js';
+export { convertHdfToGitLabDependencyScanning } from '../converters/hdf-to-gitlab-dependency-scanning/typescript/index.js';
+export { convertHdfToGitLabCodeQuality } from '../converters/hdf-to-gitlab-codequality/typescript/index.js';
+
 // Ion Channel to HDF converter
 export { convertIonchannelToHdf } from '../converters/ionchannel-to-hdf/typescript/index.js';
 
@@ -207,6 +214,9 @@ export { convertHdfToOpenVex } from '../converters/hdf-to-openvex/typescript/ind
 export { convertHdfToCyclonedxVex } from '../converters/hdf-to-cyclonedx-vex/typescript/index.js';
 
 // OSCAL to HDF converters
+// Auto-detecting dispatcher over the per-document-type OSCAL converters below;
+// the TypeScript peer of Go's ConvertOSCALToHDF.
+export { convertOscalToHdf } from '../converters/oscal-to-hdf/typescript/index.js';
 export { convertOscalCatalogToHdf } from '../converters/oscal-to-hdf/typescript/index.js';
 export { convertOscalProfileToHdf } from '../converters/oscal-to-hdf/typescript/index.js';
 export { convertOscalComponentToHdf } from '../converters/oscal-to-hdf/typescript/index.js';

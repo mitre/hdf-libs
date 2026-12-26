@@ -16,10 +16,9 @@ Build a fetcher when the source is a live API rather than a static export file (
 ## Where fetchers live
 
 ```
+hdf-converters/shared/go/httpguard/  # TLSOptions, NewHTTPClient, ValidateAndBuildAPIURL, ReadLimitedBody
+                                     # direction-neutral, so an outbound caller can reuse it
 hdf-converters/fetchers/
-├── shared/
-│   ├── go/          # TLSOptions, NewHTTPClient, ValidateAndBuildAPIURL, ReadLimitedBody
-│   └── typescript/  # (populated as TS fetchers land)
 ├── <tool>/          # kebab-case, matches the converter name
 │   ├── go/          # Go implementation — TWO constructors (below)
 │   └── typescript/  # TS implementation — auth-agnostic (below)
@@ -47,17 +46,17 @@ Write the plan: converter it feeds, auth/credential source, endpoints + paginati
 
 ## Go convention — two constructors
 
-Every Go fetcher exposes exactly two constructors. This is the security boundary: the library either configures transport from a `TLSOptions` struct (never touching raw credentials) or accepts a fully-configured client from the caller.
+Every Go fetcher exposes exactly two constructors. This is the security boundary: the library either configures transport from an `httpguard.TLSOptions` struct (never touching raw credentials) or accepts a fully-configured client from the caller.
 
 ```go
 // 1. Default-discovery — what hdf-cli uses. Builds an http.Client with
 //    system-CA defaults from TLSOptions. The token is resolved at Fetch time
 //    from env vars / CLI config, never handled in this constructor.
-func NewFooFetcher(params FooParams, tlsOpts shared.TLSOptions) (*FooFetcher, error) {
+func NewFooFetcher(params FooParams, tlsOpts httpguard.TLSOptions) (*FooFetcher, error) {
     if err := validateFooURL(params.URL); err != nil { // validate BEFORE building anything
         return nil, err
     }
-    client, err := shared.NewHTTPClient(tlsOpts)
+    client, err := httpguard.NewHTTPClient(tlsOpts)
     if err != nil { return nil, fmt.Errorf("failed to configure TLS: %w", err) }
     return &FooFetcher{client: client, params: params}, nil
 }
@@ -76,8 +75,8 @@ Required in every Go fetcher (see `gitlab/go/gitlab.go` for the reference):
 - A `FooParams` struct with documented fields; `MaxResponseSize int64` (0 = default, -1 = unlimited).
 - A default timeout constant applied when the caller sets no deadline (e.g. `5 * time.Minute`).
 - A default max-response-size constant (e.g. `10 * 1024 * 1024`).
-- URL validation up front — reject empty and non-`http(s)` schemes. Use `shared.ValidateAndBuildAPIURL(rawURL, path, toolName)` when building request URLs (it is the SSRF guard).
-- `shared.ReadLimitedBody(resp.Body, max)` for every response read — never `io.ReadAll` an untrusted body.
+- URL validation up front — reject empty and non-`http(s)` schemes. Use `httpguard.ValidateAndBuildAPIURL(rawURL, path, toolName)` when building request URLs (it is the SSRF guard).
+- `httpguard.ReadLimitedBody(resp.Body, max)` for every response read — never `io.ReadAll` an untrusted body.
 - `Fetch(ctx context.Context) ([]byte, error)` returns the bytes the converter consumes. Check `ctx.Err()` at the top of every pagination iteration.
 
 ## TypeScript convention — auth-agnostic

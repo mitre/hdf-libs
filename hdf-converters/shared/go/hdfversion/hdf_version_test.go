@@ -718,3 +718,34 @@ func TestDowngradeV3ToV2_RolledUpRequirementKeepsOnlyTheFirstRecord(t *testing.T
 	require.True(t, ok)
 	assert.Len(t, v2results, 3, "the findings themselves are not collapsed")
 }
+
+// TestDowngradeV3ToV2_MapsParentBaseline asserts the v3->v2 direction only. A
+// v2->v3->v2 round trip cannot carry the parent of a well-formed document: overlay
+// flattening merges the chain into one baseline with no parentBaseline, so the
+// upgrade destroys it. The parent matters for v3 documents that carry one, which
+// is what Heimdall's inspecjs reads to build its profile hierarchy.
+func TestDowngradeV3ToV2_MapsParentBaseline(t *testing.T) {
+	modern := []byte(`{
+		"baselines": [
+			{"name": "wrapper", "requirements": []},
+			{"name": "child", "parentBaseline": "wrapper", "requirements": []}
+		],
+		"statistics": {}
+	}`)
+
+	legacyOutput, _, err := TransformHDF(modern, ModernVersion, LegacyVersion)
+	require.NoError(t, err)
+
+	var legacy struct {
+		Profiles []map[string]any `json:"profiles"`
+	}
+	require.NoError(t, json.Unmarshal(legacyOutput, &legacy))
+	require.Len(t, legacy.Profiles, 2)
+
+	assert.Equal(t, "wrapper", legacy.Profiles[1]["parent_profile"],
+		"the child profile must carry its parent through the downgrade")
+	// Absent and explicitly-empty are different claims in the legacy schema, so a
+	// baseline with no parent leaves the key off rather than emitting null or "".
+	assert.NotContains(t, legacy.Profiles[0], "parent_profile",
+		"a baseline with no parentBaseline must not emit the key at all")
+}

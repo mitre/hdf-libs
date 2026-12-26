@@ -414,3 +414,10 @@ func TestSourceNameFor(t *testing.T) {
 	assert.Equal(t, "nessus", SourceNameFor(ConverterFingerprint{ID: "nessus-to-hdf"}))
 	assert.Equal(t, "xccdf", SourceNameFor(ConverterFingerprint{ID: "xccdf-results-to-hdf", Source: "xccdf"}))
 }
+
+func TestHDFResultsInput(t *testing.T) {
+	assert.InDelta(t, 0.5, HDFResultsInput(map[string]any{"baselines": []any{}}), 1e-9)
+	assert.Zero(t, HDFResultsInput(map[string]any{"baselines": "x"}))
+	assert.Zero(t, HDFResultsInput(map[string]any{}))
+	assert.Zero(t, HDFResultsInput([]any{}))
+}

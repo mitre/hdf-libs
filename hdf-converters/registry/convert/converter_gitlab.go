@@ -8,14 +8,16 @@ import (
 	gitlab "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-to-hdf/go"
 )
 
-type gitlabConverter struct{}
+type gitlabConverter struct {
+	opts gitlab.Options
+}
 
 func (c *gitlabConverter) Name() string {
 	return "GitLab Security Report to HDF"
 }
 
 func (c *gitlabConverter) Convert(input []byte) ([]byte, error) {
-	result, err := gitlab.ConvertGitlabToHDF(input, version)
+	result, err := gitlab.ConvertGitlabToHDFWithOptions(input, version, c.opts)
 	if err != nil {
 		return nil, fmt.Errorf("gitlab conversion failed: %w", err)
 	}
@@ -27,6 +29,9 @@ func (c *gitlabConverter) Convert(input []byte) ([]byte, error) {
 
 	return output, nil
 }
+
+// SetTrustReportOverrides implements TrustReportOverridesSetter.
+func (c *gitlabConverter) SetTrustReportOverrides(on bool) { c.opts.TrustReportOverrides = on }
 
 // ExpectedRequirementCount implements RequirementCountExpecter with the
 // converter's own input-to-requirement relation.
