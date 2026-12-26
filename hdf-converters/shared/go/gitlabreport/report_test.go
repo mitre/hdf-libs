@@ -547,6 +547,49 @@ func TestOrigin_RestoresTheGitLabVulnerabilityAndScan(t *testing.T) {
 	assert.Equal(t, "2020-01-02T03:04:05", restored["start_time"])
 }
 
+func TestOrigin_RestoresCVSSVectorsWithTheirVendor(t *testing.T) {
+	v31 := "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+	v40 := "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+	origin := `{
+  "id": "8bcd5e3c-6f6e-4a39-a1ea-1b0a2c4f0002",
+  "identifiers": [{"type": "cve", "name": "CVE-2023-41419", "value": "CVE-2023-41419"}],
+  "location": {"file": "requirements.txt", "dependency": {"package": {"name": "gevent"}, "version": "1.2.2"}},
+  "cvss_vectors": [{"vendor": "GitHub", "vector": "` + v40 + `"}, {"vendor": "NVD", "vector": "` + v31 + `"}]
+}`
+	hdfCvss := func(r *hdf.EvaluatedRequirement) {
+		r.Cvss = []hdf.Cvss{{Version: "4.0", BaseVector: &v40}, {Version: "3.1", BaseVector: &v31}}
+	}
+	doc := fromGitLab(DependencyScanning, failed("R", record(origin), hdfCvss))
+
+	for _, version := range []string{"15.0.7", "15.1.4"} {
+		old := vulns(t, export(t, DependencyScanning, doc, Options{Version: version}))
+		assert.Equal(t, []any{map[string]any{"vendor": "NVD", "vector": v31}}, old[0]["cvss_vectors"], "%s has no CVSS 4.0 form", version)
+	}
+	latest := vulns(t, export(t, DependencyScanning, doc, Options{Version: "15.2.5"}))
+	assert.Equal(t, []any{
+		map[string]any{"vendor": "GitHub", "vector": v40},
+		map[string]any{"vendor": "NVD", "vector": v31},
+	}, latest[0]["cvss_vectors"], "the origin's vectors, vendors and order")
+}
+
+func TestOrigin_RestoresAtMostTenCVSSVectors(t *testing.T) {
+	entries := make([]string, 12)
+	for i := range entries {
+		entries[i] = `{"vendor":"NVD","vector":"AV:N/AC:L/Au:N/C:P/I:P/A:P"}`
+	}
+	origin := `{"id":"abc","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"},"cvss_vectors":[` + strings.Join(entries, ",") + `]}`
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(origin))), Options{}))
+	assert.Len(t, v[0]["cvss_vectors"], 10)
+}
+
+func TestOrigin_WithoutCVSSVectorsFallsBackToTheRequirementsCVSS(t *testing.T) {
+	v31 := "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+	origin := `{"id":"abc","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}`
+	hdfCvss := func(r *hdf.EvaluatedRequirement) { r.Cvss = []hdf.Cvss{{Version: "3.1", BaseVector: &v31}} }
+	v := vulns(t, export(t, SAST, fromGitLab(SAST, failed("R", record(origin), hdfCvss)), Options{}))
+	assert.Equal(t, []any{map[string]any{"vendor": "unknown", "vector": v31}}, v[0]["cvss_vectors"])
+}
+
 func TestOrigin_DependencyScanningRecordNotUsableIsSkipped(t *testing.T) {
 	cases := map[string]string{
 		"not JSON":          "describe file('x') do end",

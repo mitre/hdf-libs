@@ -504,9 +504,15 @@ type location struct {
 	start, end float64
 }
 
-// locations are where the requirement failed: each failed result's own carried
-// location, or the requirement's sourceLocation, without repeats.
-func locations(req map[string]interface{}) []location {
+// place is one failed result's location and message.
+type place struct {
+	location
+	message string
+}
+
+// places are where the requirement failed, without repeats: each failed result's
+// own carried location and message, or the requirement's sourceLocation.
+func places(req map[string]interface{}) []place {
 	results, _ := exportmap.AsSlice(req["results"])
 	var ordinals []int
 	for i, raw := range results {
@@ -514,14 +520,29 @@ func locations(req map[string]interface{}) []location {
 			ordinals = append(ordinals, i)
 		}
 	}
-	var out []location
+	var out []place
 	for _, ordinal := range ordinals {
 		source, region := exportmap.ResultLocation(req, ordinal)
-		loc := location{file: exportmap.GetStr(source, "ref")}
-		loc.start, _ = region["startLine"].(float64)
-		loc.end, _ = region["endLine"].(float64)
-		if !slices.Contains(out, loc) {
-			out = append(out, loc)
+		p := place{location: location{file: exportmap.GetStr(source, "ref")}}
+		p.start, _ = region["startLine"].(float64)
+		p.end, _ = region["endLine"].(float64)
+		if ordinal >= 0 {
+			result, _ := exportmap.AsMap(results[ordinal])
+			p.message = exportmap.GetStr(result, "message")
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// locations are the requirement's places without their messages, without repeats.
+func locations(req map[string]interface{}) []location {
+	var out []location
+	for _, p := range places(req) {
+		if !slices.Contains(out, p.location) {
+			out = append(out, p.location)
 		}
 	}
 	return out
@@ -848,15 +869,43 @@ func cvssEntries(req map[string]interface{}) []map[string]interface{} {
 const maxCVSS = 10
 
 func cvssVectors(req map[string]interface{}, forms []vectorPattern) []interface{} {
-	var out []interface{}
+	var pairs []vendorVector
 	for _, c := range cvssEntries(req) {
-		vector := exportmap.GetStr(c, "baseVector")
-		admitted := slices.ContainsFunc(forms, func(f vectorPattern) bool {
-			n := utf8.RuneCountInString(vector)
-			return n >= f.min && n <= f.max && f.re.MatchString(vector)
+		pairs = append(pairs, vendorVector{unknown, exportmap.GetStr(c, "baseVector")})
+	}
+	return admitted(pairs, forms)
+}
+
+// originVectors are a GitLab-origin record's own cvss_vectors, vendor kept.
+func originVectors(origin map[string]interface{}) ([]vendorVector, bool) {
+	list, ok := exportmap.AsSlice(origin["cvss_vectors"])
+	if !ok || len(list) == 0 {
+		return nil, false
+	}
+	var pairs []vendorVector
+	for _, raw := range list {
+		entry, _ := exportmap.AsMap(raw)
+		vendor := exportmap.GetStr(entry, "vendor")
+		if vendor == "" {
+			vendor = unknown
+		}
+		pairs = append(pairs, vendorVector{vendor, exportmap.GetStr(entry, "vector")})
+	}
+	return pairs, true
+}
+
+type vendorVector struct{ vendor, vector string }
+
+// admitted are the pairs the target version admits, at most maxCVSS.
+func admitted(pairs []vendorVector, forms []vectorPattern) []interface{} {
+	var out []interface{}
+	for _, p := range pairs {
+		ok := slices.ContainsFunc(forms, func(f vectorPattern) bool {
+			n := utf8.RuneCountInString(p.vector)
+			return n >= f.min && n <= f.max && f.re.MatchString(p.vector)
 		})
-		if admitted && len(out) < maxCVSS {
-			out = append(out, map[string]interface{}{"vendor": unknown, "vector": vector})
+		if ok && len(out) < maxCVSS {
+			out = append(out, map[string]interface{}{"vendor": p.vendor, "vector": p.vector})
 		}
 	}
 	return out
@@ -873,6 +922,12 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 	}
 	if carried, ok := exportmap.AsSlice(origin["flags"]); ok {
 		vuln["flags"] = carried
+	}
+	if pairs, ok := originVectors(origin); ok {
+		delete(vuln, "cvss_vectors")
+		if found := admitted(pairs, vectors); len(found) > 0 {
+			vuln["cvss_vectors"] = found
+		}
 	}
 	return vuln
 }
