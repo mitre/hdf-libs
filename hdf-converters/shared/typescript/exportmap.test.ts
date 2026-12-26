@@ -4,8 +4,12 @@ import { fileURLToPath } from 'url';
 
 import { describe, it, expect } from 'vitest';
 import {
+  REGION_TAG,
   asMap,
   asArr,
+  carriedResultLocation,
+  impactOverrideInForce,
+  resultLocation,
   addBaselineMetadata,
   buildHDFBlock,
   buildHDFBlockFromStatus,
@@ -471,4 +475,68 @@ describe('buildHDFBlock — deprecated three-argument form', () => {
 it('sorts numeric-looking member names by code point, matching Go map encoding', () => {
   const value = JSON.parse('{"2":"two","10":"ten","nested":{"3":true,"20":null}}');
   expect(stringifyLine(canonicalize(value))).toBe('{"10":"ten","2":"two","nested":{"20":null,"3":true}}');
+});
+
+// Mirrors TestResultLocation_* in go/exportmap/location_test.go.
+describe('resultLocation', () => {
+  it('prefers the location carried for that result', () => {
+    const req = {
+      sourceLocation: { ref: 'first.go', line: 1 },
+      tags: {
+        [REGION_TAG]: { endLine: 9, sourceLanguage: 'go' },
+        'sarif-results': [
+          { location: { ref: 'first.go', region: { startLine: 1 } } },
+          { location: { ref: 'second.go', region: { startLine: 7, endLine: 8, snippet: { text: 'x := 1' } } } },
+        ],
+      },
+    };
+    const { source, region } = resultLocation(req, 1);
+    expect(getStr(source, 'ref')).toBe('second.go');
+    expect(region).toEqual({ startLine: 7, endLine: 8, sourceLanguage: 'go', snippet: { text: 'x := 1' } });
+  });
+
+  it('falls back to sourceLocation and the region tag, dropping positions that are not whole', () => {
+    const req = {
+      sourceLocation: { ref: 'app.py', line: 12 },
+      tags: { [REGION_TAG]: { endLine: 14, startColumn: 2.5, endColumn: -1, snippet: { text: 'eval(x)' } } },
+    };
+    const { source, region } = resultLocation(req, 3);
+    expect(getStr(source, 'ref')).toBe('app.py');
+    expect(region).toEqual({ startLine: 12, endLine: 14, snippet: { text: 'eval(x)' } });
+  });
+
+  it('finds nothing when nothing was carried', () => {
+    const { source, region } = resultLocation({ tags: { 'sarif-results': 'not a list' } }, 0);
+    expect(source).toBeUndefined();
+    expect(region).toEqual({});
+    expect(carriedResultLocation({}, 0)).toBeUndefined();
+    expect(carriedResultLocation({ tags: { 'sarif-results': ['x'] } }, 0)).toBeUndefined();
+    expect(carriedResultLocation({ tags: { 'sarif-results': [{}] } }, 0)).toBeUndefined();
+    expect(carriedResultLocation({ tags: { 'sarif-results': [] } }, -1)).toBeUndefined();
+  });
+});
+
+// Mirrors TestImpactOverrideInForce in go/exportmap/location_test.go.
+describe('impactOverrideInForce', () => {
+  const override = (appliedAt: string, expiresAt: string, impact?: unknown) => ({
+    type: 'riskAdjustment',
+    appliedAt,
+    expiresAt,
+    ...(impact === undefined ? {} : { impact: { value: impact } }),
+  });
+  it('is the governing re-score, ignoring newer overrides that carry none', () => {
+    const req = {
+      statusOverrides: [
+        override('2020-01-01T00:00:00Z', '2099-12-31T00:00:00Z', 0.2),
+        override('2021-01-01T00:00:00Z', '2099-12-31T00:00:00Z'),
+        'not an override',
+        { appliedAt: '2022-01-01T00:00:00Z', expiresAt: '2099-12-31T00:00:00Z', impact: 0.9 },
+      ],
+    };
+    expect(impactOverrideInForce(req)).toBeCloseTo(0.2, 9);
+  });
+  it('is undefined when the re-score lapsed or there is none', () => {
+    expect(impactOverrideInForce({ statusOverrides: [override('2019-01-01T00:00:00Z', '2020-01-01T00:00:00Z', 0.9)] })).toBeUndefined();
+    expect(impactOverrideInForce({})).toBeUndefined();
+  });
 });

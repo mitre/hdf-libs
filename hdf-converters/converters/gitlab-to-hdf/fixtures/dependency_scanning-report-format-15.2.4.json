@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/master/dist/container-scanning-report-format.json",
-  "title": "Report format for GitLab Container Scanning",
-  "description": "This schema provides the the report format for Container Scanning (https://docs.gitlab.com/ee/user/application_security/container_scanning).",
+  "$id": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/master/dist/dependency-scanning-report-format.json",
+  "title": "Report format for GitLab Dependency Scanning",
+  "description": "This schema provides the the report format for Dependency Scanning analyzers (https://docs.gitlab.com/ee/user/application_security/dependency_scanning).",
   "definitions": {
     "detail_type": {
       "oneOf": [
@@ -294,11 +294,29 @@
           "minLength": 1
         },
         "line_start": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 1
         },
         "line_end": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 1
+        },
+        "column_start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column_end": {
+          "type": "integer",
+          "minimum": 1
         }
+      },
+      "dependencies": {
+        "column_end": [
+          "column_start"
+        ],
+        "column_start": [
+          "column_end"
+        ]
       }
     },
     "module_location": {
@@ -452,7 +470,7 @@
     }
   },
   "self": {
-    "version": "15.1.4"
+    "version": "15.2.4"
   },
   "type": "object",
   "required": [
@@ -706,9 +724,24 @@
           "type": "string",
           "description": "Type of the scan.",
           "enum": [
-            "container_scanning",
-            "container_scanning_for_registry"
+            "dependency_scanning"
           ]
+        },
+        "partial_scan": {
+          "type": "object",
+          "description": "Indicates the mode of a partial scan.",
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "differential"
+              ],
+              "description": "The mode of the partial scan"
+            }
+          }
         },
         "primary_identifiers": {
           "type": "array",
@@ -740,6 +773,41 @@
                 "type": "string",
                 "description": "Value of the identifier, for matching purpose.",
                 "minLength": 1
+              }
+            }
+          }
+        },
+        "observability": {
+          "type": "object",
+          "description": "Internal GitLab use only. Observability data such as metrics collected by the analyzers.",
+          "properties": {
+            "events": {
+              "type": "array",
+              "description": "Internal GitLab use only. Array of events containing metrics logged via the GitLab internal event tracking system. Recommend working with the analytics instrumentation team to define events.",
+              "items": {
+                "type": "object",
+                "description": "Internal GitLab use only. An event with zero or more values. Additional properties can be used to collect various metrics associated with event. Recommend working with the analytics instrumentation team to define events.",
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "description": "Name of the event. Events must be defined and added to the security reports observability events allow list."
+                  },
+                  "property": {
+                    "type": "string",
+                    "description": "Data related to given event. Column in the data warehouse, fast to filter on in queries."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Data related to given event. Column in the data warehouse, fast to filter on in queries."
+                  },
+                  "value": {
+                    "type": "number",
+                    "description": "Data related to given event. Column in the data warehouse, fast to filter on in queries."
+                  }
+                }
               }
             }
           }
@@ -884,6 +952,26 @@
                     "vendor",
                     "vector"
                   ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "vendor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "default": "unknown"
+                    },
+                    "vector": {
+                      "type": "string",
+                      "minLength": 32,
+                      "maxLength": 256,
+                      "pattern": "^CVSS:4[.]0/AV:[NALP]/AC:[LH]/AT:[NP]/PR:[NLH]/UI:[NPA]/VC:[HLN]/VI:[HLN]/VA:[HLN]/SC:[HLN]/SI:[HLN]/SA:[HLN](/E:[XAPU])?(/CR:[XHML])?(/IR:[XHML])?(/AR:[XHML])?(/MAV:[XNALP])?(/MAC:[XLH])?(/MAT:[XNP])?(/MPR:[XNLH])?(/MUI:[XNPA])?(/MVC:[XNLH])?(/MVI:[XNLH])?(/MVA:[XNLH])?(/MSC:[XNLH])?(/MSI:[XNLHS])?(/MSA:[XNLHS])?(/S:[XNP])?(/AU:[XNY])?(/R:[XAUI])?(/V:[XDC])?(/RE:[XLMH])?(/U:(X|Clear|Green|Amber|Red))?$"
+                    }
+                  },
+                  "required": [
+                    "vendor",
+                    "vector"
+                  ]
                 }
               ]
             }
@@ -1019,11 +1107,46 @@
             "type": "object",
             "description": "Identifies the vulnerability's location.",
             "required": [
-              "dependency",
-              "operating_system",
-              "image"
+              "file",
+              "dependency"
             ],
             "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Path to the manifest or lock file where the dependency is declared (such as yarn.lock)."
+              },
+              "files": {
+                "type": "array",
+                "description": "Array of files where the dependency is declared.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "type"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path to the file."
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "requirements",
+                        "lockfile",
+                        "graphfile"
+                      ],
+                      "description": "Type of the file."
+                    },
+                    "in_repository": {
+                      "type": "boolean",
+                      "description": "Indicates whether the file is in the repository."
+                    }
+                  }
+                }
+              },
               "dependency": {
                 "type": "object",
                 "description": "Describes the dependency of a project where the vulnerability is located.",
@@ -1054,21 +1177,6 @@
                     "description": "Tells whether this is a direct, top-level dependency of the scanned project."
                   }
                 }
-              },
-              "operating_system": {
-                "type": "string",
-                "minLength": 1,
-                "description": "The operating system that contains the vulnerable package."
-              },
-              "image": {
-                "type": "string",
-                "minLength": 1,
-                "description": "The analyzed Docker image."
-              },
-              "default_branch_image": {
-                "type": "string",
-                "maxLength": 255,
-                "description": "The name of the image on the default branch."
               }
             }
           }

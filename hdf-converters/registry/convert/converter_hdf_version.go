@@ -100,8 +100,12 @@ func (c *hdfVersionConverter) SupportedVersions() []string {
 	return []string{hdfversion.ModernVersion, hdfversion.LegacyVersion}
 }
 
-// SetOutputVersion sets the target HDF version for the transform.
+// SetOutputVersion sets the target HDF version for the transform; empty means
+// the latest.
 func (c *hdfVersionConverter) SetOutputVersion(v string) {
+	if v == "" {
+		v = hdfversion.ModernVersion
+	}
 	c.toVersion = v
 }
 

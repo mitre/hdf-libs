@@ -10,12 +10,18 @@
             },
             {
               "data": "Encode all user input before including it in HTML responses.",
-              "label": "check"
+              "label": "fix"
             }
           ],
           "results": [
             {
               "codeDesc": "URL: https://app.example.com/search | Method: GET | Param: q",
+              "rawSourceRecord": {
+                "content": "{\n  \"description\": \"The application reflects user input in the response without proper encoding, enabling reflected XSS attacks.\",\n  \"id\": \"d4e5f6a7-b8c9-0123-4567-890abcdef012\",\n  \"identifiers\": [\n    {\n      \"name\": \"CWE-79\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/79.html\",\n      \"value\": \"79\"\n    }\n  ],\n  \"links\": [],\n  \"location\": {\n    \"hostname\": \"https://app.example.com\",\n    \"method\": \"GET\",\n    \"param\": \"q\",\n    \"path\": \"/search\"\n  },\n  \"name\": \"Cross-Site Scripting (Reflected)\",\n  \"severity\": \"High\",\n  \"solution\": \"Encode all user input before including it in HTML responses.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/0"
+              },
               "startTime": "2024-02-20T14:00:00Z",
               "status": "failed"
             }
@@ -33,7 +39,6 @@
               "SI-10"
             ]
           },
-          "code": "{\n  \"id\": \"d4e5f6a7-b8c9-0123-4567-890abcdef012\",\n  \"name\": \"Cross-Site Scripting (Reflected)\",\n  \"description\": \"The application reflects user input in the response without proper encoding, enabling reflected XSS attacks.\",\n  \"severity\": \"High\",\n  \"solution\": \"Encode all user input before including it in HTML responses.\",\n  \"identifiers\": [\n    {\n      \"type\": \"cwe\",\n      \"name\": \"CWE-79\",\n      \"value\": \"79\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/79.html\"\n    }\n  ],\n  \"location\": {\n    \"hostname\": \"https://app.example.com\",\n    \"method\": \"GET\",\n    \"param\": \"q\",\n    \"path\": \"/search\"\n  },\n  \"links\": []\n}",
           "controlType": "technical",
           "refs": [
             {
@@ -59,6 +64,41 @@
       "type": "application"
     }
   ],
+  "extensions": {
+    "passthrough": {
+      "gitlab": {
+        "scan": {
+          "analyzer": {
+            "id": "dast",
+            "name": "DAST",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "3.0.0"
+          },
+          "end_time": "2024-02-20T14:15:00",
+          "scanned_resources": [
+            {
+              "method": "GET",
+              "type": "url",
+              "url": "https://app.example.com/search"
+            }
+          ],
+          "scanner": {
+            "id": "zaproxy",
+            "name": "ZAProxy",
+            "vendor": {
+              "name": "OWASP"
+            },
+            "version": "2.14.0"
+          },
+          "start_time": "2024-02-20T14:00:00",
+          "status": "success",
+          "type": "dast"
+        }
+      }
+    }
+  },
   "generator": {
     "name": "gitlab-to-hdf",
     "version": "1.0.0"

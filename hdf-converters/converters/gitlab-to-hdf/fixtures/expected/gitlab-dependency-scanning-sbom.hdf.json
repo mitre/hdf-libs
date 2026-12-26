@@ -1,0 +1,1087 @@
+{
+  "baselines": [
+    {
+      "requirements": [
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "werkzeug",
+              "version": "0.14.1"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 9.8,
+              "baseSeverity": "critical",
+              "baseVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "source": "CVE-2022-29361",
+              "version": "3.1"
+            },
+            {
+              "baseScore": 7.5,
+              "baseSeverity": "high",
+              "baseVector": "AV:N/AC:L/Au:N/C:P/I:P/A:P",
+              "source": "CVE-2022-29361",
+              "version": "2.0"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "Improper parsing of HTTP requests in Pallets Werkzeug v2.1.0 and below allows attackers to perform HTTP Request Smuggling using a crafted HTTP request with multiple requests included inside the body. NOTE: the vendor's position is that this behavior can only occur in unsupported configurations involving development mode and an HTTP server from outside the Werkzeug project",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 2.1.1 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: werkzeug@0.14.1",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H\",\n      \"vendor\": \"NVD\"\n    },\n    {\n      \"vector\": \"AV:N/AC:L/Au:N/C:P/I:P/A:P\",\n      \"vendor\": \"NVD\"\n    }\n  ],\n  \"description\": \"Improper parsing of HTTP requests in Pallets Werkzeug v2.1.0 and below allows attackers to perform HTTP Request Smuggling using a crafted HTTP request with multiple requests included inside the body. NOTE: the vendor's position is that this behavior can only occur in unsupported configurations involving development mode and an HTTP server from outside the Werkzeug project\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"werkzeug:0.14.1\"\n    }\n  },\n  \"id\": \"84fd1b82c10e95135a2454687de5fa6b9f81683a0829b22ef792ca6f053f6b17\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-d72b4607-cb61-46f7-ad54-acc5d687808f\",\n      \"type\": \"gemnasium\",\n      \"value\": \"d72b4607-cb61-46f7-ad54-acc5d687808f\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-444\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/444.html\",\n      \"value\": \"444\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"CVE-2022-29361\",\n      \"type\": \"cve\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2022-29361\",\n      \"value\": \"CVE-2022-29361\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/pallets/werkzeug/commit/9a3a981d70d2e9ec3344b5192f86fcaf3210cd85\"\n    },\n    {\n      \"url\": \"https://github.com/pallets/werkzeug/issues/2420\"\n    },\n    {\n      \"url\": \"https://nvd.nist.gov/vuln/detail/CVE-2022-29361\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"werkzeug\"\n      },\n      \"version\": \"0.14.1\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling')\",\n  \"severity\": \"Critical\",\n  \"solution\": \"Upgrade to version 2.1.1 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/0"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "84fd1b82c10e95135a2454687de5fa6b9f81683a0829b22ef792ca6f053f6b17",
+          "impact": 0.9,
+          "tags": {
+            "cci": [
+              "CCI-001310"
+            ],
+            "cve": [
+              "CVE-2022-29361"
+            ],
+            "cwe": [
+              "1035",
+              "444",
+              "937"
+            ],
+            "gemnasium": [
+              "d72b4607-cb61-46f7-ad54-acc5d687808f"
+            ],
+            "nist": [
+              "SI-10"
+            ]
+          },
+          "controlType": "technical",
+          "refs": [
+            {
+              "url": "https://github.com/pallets/werkzeug/commit/9a3a981d70d2e9ec3344b5192f86fcaf3210cd85"
+            },
+            {
+              "url": "https://github.com/pallets/werkzeug/issues/2420"
+            },
+            {
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-29361"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/444.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2022-29361"
+            }
+          ],
+          "title": "Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling')",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "sqlalchemy",
+              "version": "1.1.11"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 9.3,
+              "baseSeverity": "critical",
+              "baseVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+              "source": "CVE-2019-7164",
+              "version": "4.0"
+            },
+            {
+              "baseScore": 9.8,
+              "baseSeverity": "critical",
+              "baseVector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "source": "CVE-2019-7164",
+              "version": "3.0"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "SQLAlchemy before 1.3.0b3 allows SQL Injection via the order_by parameter. The fix (commit 30307c4) was applied only to the main branch and was never backported to the 1.2.x release line; all 1.2.x versions remain vulnerable.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 1.3.0-b.3 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: sqlalchemy@1.1.11",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N\",\n      \"vendor\": \"NVD\"\n    },\n    {\n      \"vector\": \"CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H\",\n      \"vendor\": \"NVD\"\n    }\n  ],\n  \"description\": \"SQLAlchemy before 1.3.0b3 allows SQL Injection via the order_by parameter. The fix (commit 30307c4) was applied only to the main branch and was never backported to the 1.2.x release line; all 1.2.x versions remain vulnerable.\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"sqlalchemy:1.1.11\"\n    }\n  },\n  \"id\": \"1963eb64c4366dafcd490a3d79fa32dc84994491b1849af1346962797e11a1d4\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-0de37752-a5ef-4310-bddc-516aa95e4dc6\",\n      \"type\": \"gemnasium\",\n      \"value\": \"0de37752-a5ef-4310-bddc-516aa95e4dc6\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-89\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/89.html\",\n      \"value\": \"89\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"CVE-2019-7164\",\n      \"type\": \"cve\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-7164\",\n      \"value\": \"CVE-2019-7164\"\n    },\n    {\n      \"name\": \"GHSA-887w-45rq-vxgf\",\n      \"type\": \"ghsa\",\n      \"url\": \"https://github.com/advisories/GHSA-887w-45rq-vxgf\",\n      \"value\": \"GHSA-887w-45rq-vxgf\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://access.redhat.com/errata/RHSA-2019:0981\"\n    },\n    {\n      \"url\": \"https://access.redhat.com/errata/RHSA-2019:0984\"\n    },\n    {\n      \"url\": \"https://github.com/advisories/GHSA-887w-45rq-vxgf\"\n    },\n    {\n      \"url\": \"https://github.com/pypa/advisory-database/tree/main/vulns/sqlalchemy/PYSEC-2019-123.yaml\"\n    },\n    {\n      \"url\": \"https://github.com/sqlalchemy/sqlalchemy/commit/30307c4616ad67c01ddae2e1e8e34fabf6028414\"\n    },\n    {\n      \"url\": \"https://github.com/sqlalchemy/sqlalchemy/issues/4481\"\n    },\n    {\n      \"url\": \"https://lists.debian.org/debian-lts-announce/2019/03/msg00020.html\"\n    },\n    {\n      \"url\": \"https://lists.debian.org/debian-lts-announce/2021/11/msg00005.html\"\n    },\n    {\n      \"url\": \"https://nvd.nist.gov/vuln/detail/CVE-2019-7164\"\n    },\n    {\n      \"url\": \"https://www.oracle.com/security-alerts/cpujan2021.html\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"sqlalchemy\"\n      },\n      \"version\": \"1.1.11\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"SQLAlchemy vulnerable to SQL Injection via order_by parameter\",\n  \"severity\": \"Critical\",\n  \"solution\": \"Upgrade to version 1.3.0-b.3 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/1"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "1963eb64c4366dafcd490a3d79fa32dc84994491b1849af1346962797e11a1d4",
+          "impact": 0.9,
+          "tags": {
+            "cci": [
+              "CCI-001310"
+            ],
+            "cve": [
+              "CVE-2019-7164"
+            ],
+            "cwe": [
+              "1035",
+              "89",
+              "937"
+            ],
+            "gemnasium": [
+              "0de37752-a5ef-4310-bddc-516aa95e4dc6"
+            ],
+            "ghsa": [
+              "GHSA-887w-45rq-vxgf"
+            ],
+            "nist": [
+              "SI-10"
+            ]
+          },
+          "controlType": "technical",
+          "refs": [
+            {
+              "url": "https://access.redhat.com/errata/RHSA-2019:0981"
+            },
+            {
+              "url": "https://access.redhat.com/errata/RHSA-2019:0984"
+            },
+            {
+              "url": "https://github.com/advisories/GHSA-887w-45rq-vxgf"
+            },
+            {
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/sqlalchemy/PYSEC-2019-123.yaml"
+            },
+            {
+              "url": "https://github.com/sqlalchemy/sqlalchemy/commit/30307c4616ad67c01ddae2e1e8e34fabf6028414"
+            },
+            {
+              "url": "https://github.com/sqlalchemy/sqlalchemy/issues/4481"
+            },
+            {
+              "url": "https://lists.debian.org/debian-lts-announce/2019/03/msg00020.html"
+            },
+            {
+              "url": "https://lists.debian.org/debian-lts-announce/2021/11/msg00005.html"
+            },
+            {
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-7164"
+            },
+            {
+              "url": "https://www.oracle.com/security-alerts/cpujan2021.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/89.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-7164"
+            }
+          ],
+          "title": "SQLAlchemy vulnerable to SQL Injection via order_by parameter",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "gevent",
+              "version": "1.2.2"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 9.8,
+              "baseSeverity": "critical",
+              "baseVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "source": "CVE-2023-41419",
+              "version": "3.1"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "An issue in Gevent before version 23.9.0 allows a remote attacker to escalate privileges via a crafted script to the WSGIServer component.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 23.9.0 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: gevent@1.2.2",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H\",\n      \"vendor\": \"NVD\"\n    }\n  ],\n  \"description\": \"An issue in Gevent before version 23.9.0 allows a remote attacker to escalate privileges via a crafted script to the WSGIServer component.\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"gevent:1.2.2\"\n    }\n  },\n  \"id\": \"f88a84ef67b038be65733698408a831a9dd1ce7b7cf36667b798c7d9709735d5\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-56603ed5-8baa-447c-9723-5ffc873d2b1b\",\n      \"type\": \"gemnasium\",\n      \"value\": \"56603ed5-8baa-447c-9723-5ffc873d2b1b\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"CVE-2023-41419\",\n      \"type\": \"cve\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-41419\",\n      \"value\": \"CVE-2023-41419\"\n    },\n    {\n      \"name\": \"GHSA-x7m3-jprg-wc5g\",\n      \"type\": \"ghsa\",\n      \"url\": \"https://github.com/advisories/GHSA-x7m3-jprg-wc5g\",\n      \"value\": \"GHSA-x7m3-jprg-wc5g\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/advisories/GHSA-x7m3-jprg-wc5g\"\n    },\n    {\n      \"url\": \"https://github.com/gevent/gevent\"\n    },\n    {\n      \"url\": \"https://github.com/gevent/gevent/commit/2f53c851eaf926767fbac62385615efd4886221c\"\n    },\n    {\n      \"url\": \"https://github.com/gevent/gevent/issues/1989\"\n    },\n    {\n      \"url\": \"https://github.com/pypa/advisory-database/tree/main/vulns/gevent/PYSEC-2023-177.yaml\"\n    },\n    {\n      \"url\": \"https://lists.debian.org/debian-lts-announce/2025/11/msg00020.html\"\n    },\n    {\n      \"url\": \"https://nvd.nist.gov/vuln/detail/CVE-2023-41419\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"gevent\"\n      },\n      \"version\": \"1.2.2\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"Gevent allows remote attacker to escalate privileges\",\n  \"severity\": \"Critical\",\n  \"solution\": \"Upgrade to version 23.9.0 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/2"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "f88a84ef67b038be65733698408a831a9dd1ce7b7cf36667b798c7d9709735d5",
+          "impact": 0.9,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2023-41419"
+            ],
+            "cwe": [
+              "1035",
+              "937"
+            ],
+            "gemnasium": [
+              "56603ed5-8baa-447c-9723-5ffc873d2b1b"
+            ],
+            "ghsa": [
+              "GHSA-x7m3-jprg-wc5g"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://github.com/advisories/GHSA-x7m3-jprg-wc5g"
+            },
+            {
+              "url": "https://github.com/gevent/gevent"
+            },
+            {
+              "url": "https://github.com/gevent/gevent/commit/2f53c851eaf926767fbac62385615efd4886221c"
+            },
+            {
+              "url": "https://github.com/gevent/gevent/issues/1989"
+            },
+            {
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/gevent/PYSEC-2023-177.yaml"
+            },
+            {
+              "url": "https://lists.debian.org/debian-lts-announce/2025/11/msg00020.html"
+            },
+            {
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-41419"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-41419"
+            }
+          ],
+          "title": "Gevent allows remote attacker to escalate privileges",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "urllib3",
+              "version": "1.21.1"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 9.8,
+              "baseSeverity": "critical",
+              "baseVector": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "source": "CVE-2018-20060",
+              "version": "3.0"
+            },
+            {
+              "baseScore": 5,
+              "baseSeverity": "medium",
+              "baseVector": "AV:N/AC:L/Au:N/C:P/I:N/A:N",
+              "source": "CVE-2018-20060",
+              "version": "2.0"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "urllib3 before version 1.23 does not remove the Authorization HTTP header when following a cross-origin redirect (i.e., a redirect that differs in host, port, or scheme). This can allow for credentials in the Authorization header to be exposed to unintended hosts or transmitted in cleartext.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 1.23 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: urllib3@1.21.1",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H\",\n      \"vendor\": \"NVD\"\n    },\n    {\n      \"vector\": \"AV:N/AC:L/Au:N/C:P/I:N/A:N\",\n      \"vendor\": \"NVD\"\n    }\n  ],\n  \"description\": \"urllib3 before version 1.23 does not remove the Authorization HTTP header when following a cross-origin redirect (i.e., a redirect that differs in host, port, or scheme). This can allow for credentials in the Authorization header to be exposed to unintended hosts or transmitted in cleartext.\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"urllib3:1.21.1\"\n    }\n  },\n  \"id\": \"11a0adef15245309f1688e637171c67b79f09780a199498e46406135cb310128\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-af82cc04-6c51-4b45-aaeb-4a04b7d7b574\",\n      \"type\": \"gemnasium\",\n      \"value\": \"af82cc04-6c51-4b45-aaeb-4a04b7d7b574\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-200\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/200.html\",\n      \"value\": \"200\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"CVE-2018-20060\",\n      \"type\": \"cve\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2018-20060\",\n      \"value\": \"CVE-2018-20060\"\n    },\n    {\n      \"name\": \"GHSA-www2-v7xj-xrc6\",\n      \"type\": \"ghsa\",\n      \"url\": \"https://github.com/advisories/GHSA-www2-v7xj-xrc6\",\n      \"value\": \"GHSA-www2-v7xj-xrc6\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://access.redhat.com/errata/RHSA-2019:2272\"\n    },\n    {\n      \"url\": \"https://bugzilla.redhat.com/show_bug.cgi?id=1649153\"\n    },\n    {\n      \"url\": \"https://github.com/advisories/GHSA-www2-v7xj-xrc6\"\n    },\n    {\n      \"url\": \"https://github.com/pypa/advisory-database/tree/main/vulns/urllib3/PYSEC-2018-32.yaml\"\n    },\n    {\n      \"url\": \"https://github.com/urllib3/urllib3\"\n    },\n    {\n      \"url\": \"https://github.com/urllib3/urllib3/blob/master/CHANGES.rst\"\n    },\n    {\n      \"url\": \"https://github.com/urllib3/urllib3/commit/560bd227b90f74417ffaedebf5f8d05a8ee4f532\"\n    },\n    {\n      \"url\": \"https://github.com/urllib3/urllib3/issues/1316\"\n    },\n    {\n      \"url\": \"https://github.com/urllib3/urllib3/pull/1346\"\n    },\n    {\n      \"url\": \"https://lists.debian.org/debian-lts-announce/2021/06/msg00015.html\"\n    },\n    {\n      \"url\": \"https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/5SJERZEJDSUYQP7BNBXMBHRHGY26HRZD\"\n    },\n    {\n      \"url\": \"https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/BXLAXHM3Z6DUCXZ7ZXZ2EAYJXWDCZFCT\"\n    },\n    {\n      \"url\": \"https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/XWP36YW3KSVLXDBY3QJKDYEPCIMN3VQZ\"\n    },\n    {\n      \"url\": \"https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/5SJERZEJDSUYQP7BNBXMBHRHGY26HRZD\"\n    },\n    {\n      \"url\": \"https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/BXLAXHM3Z6DUCXZ7ZXZ2EAYJXWDCZFCT\"\n    },\n    {\n      \"url\": \"https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/XWP36YW3KSVLXDBY3QJKDYEPCIMN3VQZ\"\n    },\n    {\n      \"url\": \"https://nvd.nist.gov/vuln/detail/CVE-2018-20060\"\n    },\n    {\n      \"url\": \"https://security.netapp.com/advisory/ntap-20241227-0010\"\n    },\n    {\n      \"url\": \"https://usn.ubuntu.com/3990-1\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"urllib3\"\n      },\n      \"version\": \"1.21.1\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"Exposure of Sensitive Information to an Unauthorized Actor in urllib3\",\n  \"severity\": \"Critical\",\n  \"solution\": \"Upgrade to version 1.23 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/3"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "11a0adef15245309f1688e637171c67b79f09780a199498e46406135cb310128",
+          "impact": 0.9,
+          "tags": {
+            "cci": [
+              "CCI-002418"
+            ],
+            "cve": [
+              "CVE-2018-20060"
+            ],
+            "cwe": [
+              "1035",
+              "200",
+              "937"
+            ],
+            "gemnasium": [
+              "af82cc04-6c51-4b45-aaeb-4a04b7d7b574"
+            ],
+            "ghsa": [
+              "GHSA-www2-v7xj-xrc6"
+            ],
+            "nist": [
+              "SC-8"
+            ]
+          },
+          "controlType": "technical",
+          "refs": [
+            {
+              "url": "https://access.redhat.com/errata/RHSA-2019:2272"
+            },
+            {
+              "url": "https://bugzilla.redhat.com/show_bug.cgi?id=1649153"
+            },
+            {
+              "url": "https://github.com/advisories/GHSA-www2-v7xj-xrc6"
+            },
+            {
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/urllib3/PYSEC-2018-32.yaml"
+            },
+            {
+              "url": "https://github.com/urllib3/urllib3"
+            },
+            {
+              "url": "https://github.com/urllib3/urllib3/blob/master/CHANGES.rst"
+            },
+            {
+              "url": "https://github.com/urllib3/urllib3/commit/560bd227b90f74417ffaedebf5f8d05a8ee4f532"
+            },
+            {
+              "url": "https://github.com/urllib3/urllib3/issues/1316"
+            },
+            {
+              "url": "https://github.com/urllib3/urllib3/pull/1346"
+            },
+            {
+              "url": "https://lists.debian.org/debian-lts-announce/2021/06/msg00015.html"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/5SJERZEJDSUYQP7BNBXMBHRHGY26HRZD"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/BXLAXHM3Z6DUCXZ7ZXZ2EAYJXWDCZFCT"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce%40lists.fedoraproject.org/message/XWP36YW3KSVLXDBY3QJKDYEPCIMN3VQZ"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/5SJERZEJDSUYQP7BNBXMBHRHGY26HRZD"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/BXLAXHM3Z6DUCXZ7ZXZ2EAYJXWDCZFCT"
+            },
+            {
+              "url": "https://lists.fedoraproject.org/archives/list/package-announce@lists.fedoraproject.org/message/XWP36YW3KSVLXDBY3QJKDYEPCIMN3VQZ"
+            },
+            {
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2018-20060"
+            },
+            {
+              "url": "https://security.netapp.com/advisory/ntap-20241227-0010"
+            },
+            {
+              "url": "https://usn.ubuntu.com/3990-1"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/200.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2018-20060"
+            }
+          ],
+          "title": "Exposure of Sensitive Information to an Unauthorized Actor in urllib3",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "tornado",
+              "version": "4.5.1"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 9,
+              "baseSeverity": "critical",
+              "baseVector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:H/VA:N/SC:L/SI:H/SA:N",
+              "source": "CVE-2023-54397",
+              "version": "4.0"
+            },
+            {
+              "baseScore": 7.5,
+              "baseSeverity": "high",
+              "baseVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:L/I:H/A:N",
+              "source": "CVE-2023-54397",
+              "version": "3.1"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "Tornado before 6.3.3 contains an HTTP request smuggling vulnerability due to improper parsing of Content-Length headers accepting non-standard characters. Attackers can send crafted HTTP requests with these characters to bypass proxy validation and smuggle requests when deployed behind certain proxies.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 6.3.3 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: tornado@4.5.1",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:H/VA:N/SC:L/SI:H/SA:N\",\n      \"vendor\": \"NVD\"\n    },\n    {\n      \"vector\": \"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:L/I:H/A:N\",\n      \"vendor\": \"NVD\"\n    }\n  ],\n  \"description\": \"Tornado before 6.3.3 contains an HTTP request smuggling vulnerability due to improper parsing of Content-Length headers accepting non-standard characters. Attackers can send crafted HTTP requests with these characters to bypass proxy validation and smuggle requests when deployed behind certain proxies.\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"tornado:4.5.1\"\n    }\n  },\n  \"id\": \"d2f8635112741eca01454a19494e57bf93695ede8d26c444151ee6ec67cb6e8f\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-7017e5bc-892e-5d3e-87d6-dfaa7d6010bb\",\n      \"type\": \"gemnasium\",\n      \"value\": \"7017e5bc-892e-5d3e-87d6-dfaa7d6010bb\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-444\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/444.html\",\n      \"value\": \"444\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"CVE-2023-54397\",\n      \"type\": \"cve\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-54397\",\n      \"value\": \"CVE-2023-54397\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/security/advisories/GHSA-qppv-j76h-2rpx\"\n    },\n    {\n      \"url\": \"https://nvd.nist.gov/vuln/detail/CVE-2023-54397\"\n    },\n    {\n      \"url\": \"https://www.vulncheck.com/advisories/tornado-before-6.3.3-http-request-smuggling-via-content-length\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"tornado\"\n      },\n      \"version\": \"4.5.1\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling')\",\n  \"severity\": \"Critical\",\n  \"solution\": \"Upgrade to version 6.3.3 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/4"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "d2f8635112741eca01454a19494e57bf93695ede8d26c444151ee6ec67cb6e8f",
+          "impact": 0.9,
+          "tags": {
+            "cci": [
+              "CCI-001310"
+            ],
+            "cve": [
+              "CVE-2023-54397"
+            ],
+            "cwe": [
+              "1035",
+              "444",
+              "937"
+            ],
+            "gemnasium": [
+              "7017e5bc-892e-5d3e-87d6-dfaa7d6010bb"
+            ],
+            "nist": [
+              "SI-10"
+            ]
+          },
+          "controlType": "technical",
+          "refs": [
+            {
+              "url": "https://github.com/tornadoweb/tornado/security/advisories/GHSA-qppv-j76h-2rpx"
+            },
+            {
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-54397"
+            },
+            {
+              "url": "https://www.vulncheck.com/advisories/tornado-before-6.3.3-http-request-smuggling-via-content-length"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/444.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-54397"
+            }
+          ],
+          "title": "Inconsistent Interpretation of HTTP Requests ('HTTP Request/Response Smuggling')",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "pyjwt",
+              "version": "1.5.2"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 7.4,
+              "baseSeverity": "high",
+              "baseVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
+              "version": "3.1"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "`HMACAlgorithm.from_jwk` accepts a symmetric (`kty=oct`) JWK whose `k` value is\nthe empty string and returns a zero-length key without raising. When a token is\nthen verified with that key object (a `PyJWK`, or a `PyJWK` resolved by\n`PyJWKSet` / `PyJWKClient`), the HMAC verifier computes\n`HMAC(key=b\"\", signing_input)` and accepts any token an attacker forged with the\nsame empty key. The attacker needs no secret knowledge: they reproduce the digest\nlocally with an empty key and set the token's `kid` to the empty-`k` JWK.\n\nThe empty-key rejection that `HMACAlgorithm.prepare_key` performs for\nstring/bytes secrets (added in 2.13.0) was never propagated to the sibling\n`from_jwk` code path, so the JWK/JWKS verification route stays exploitable. Under\ndefault decode options this path only emits an `InsecureKeyLengthWarning`, not an\nerror, so verification still succeeds. This is the same \"empty/nil HMAC key is\naccepted by verify\" defect the JWT ecosystem is currently closing library-side:\nfast-jwt CVE-2026-44351 (CVSS 9.1) and ruby-jwt CVE-2026-45363 both added a\nlibrary-side reject-empty-HMAC-key precondition.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 2.14.0 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: pyjwt@1.5.2",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N\",\n      \"vendor\": \"GitHub\"\n    }\n  ],\n  \"description\": \"`HMACAlgorithm.from_jwk` accepts a symmetric (`kty=oct`) JWK whose `k` value is\\nthe empty string and returns a zero-length key without raising. When a token is\\nthen verified with that key object (a `PyJWK`, or a `PyJWK` resolved by\\n`PyJWKSet` / `PyJWKClient`), the HMAC verifier computes\\n`HMAC(key=b\\\"\\\", signing_input)` and accepts any token an attacker forged with the\\nsame empty key. The attacker needs no secret knowledge: they reproduce the digest\\nlocally with an empty key and set the token's `kid` to the empty-`k` JWK.\\n\\nThe empty-key rejection that `HMACAlgorithm.prepare_key` performs for\\nstring/bytes secrets (added in 2.13.0) was never propagated to the sibling\\n`from_jwk` code path, so the JWK/JWKS verification route stays exploitable. Under\\ndefault decode options this path only emits an `InsecureKeyLengthWarning`, not an\\nerror, so verification still succeeds. This is the same \\\"empty/nil HMAC key is\\naccepted by verify\\\" defect the JWT ecosystem is currently closing library-side:\\nfast-jwt CVE-2026-44351 (CVSS 9.1) and ruby-jwt CVE-2026-45363 both added a\\nlibrary-side reject-empty-HMAC-key precondition.\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"pyjwt:1.5.2\"\n    }\n  },\n  \"id\": \"9ce6372d863959c412b17acc65d39d63b2b375c27f4e40b39a3dcf5f58747b13\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-8c40be6f-12a6-5011-979d-cdea5773fa09\",\n      \"type\": \"gemnasium\",\n      \"value\": \"8c40be6f-12a6-5011-979d-cdea5773fa09\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-347\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/347.html\",\n      \"value\": \"347\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"GHSA-pxh4-856f-4h89\",\n      \"type\": \"ghsa\",\n      \"url\": \"https://github.com/advisories/GHSA-pxh4-856f-4h89\",\n      \"value\": \"GHSA-pxh4-856f-4h89\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/advisories/GHSA-pxh4-856f-4h89\"\n    },\n    {\n      \"url\": \"https://github.com/jpadilla/pyjwt/commit/af8181ca0bec5e6b372fbba9afbe23702b787ceb\"\n    },\n    {\n      \"url\": \"https://github.com/jpadilla/pyjwt/releases/tag/2.14.0\"\n    },\n    {\n      \"url\": \"https://github.com/jpadilla/pyjwt/security/advisories/GHSA-pxh4-856f-4h89\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"pyjwt\"\n      },\n      \"version\": \"1.5.2\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"PyJWT: HS256/384/512 verify accepts empty HMAC key via oct JWK (PyJWK/PyJWKClient) enabling token forgery\",\n  \"severity\": \"High\",\n  \"solution\": \"Upgrade to version 2.14.0 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/5"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "9ce6372d863959c412b17acc65d39d63b2b375c27f4e40b39a3dcf5f58747b13",
+          "impact": 0.7,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cwe": [
+              "1035",
+              "347",
+              "937"
+            ],
+            "gemnasium": [
+              "8c40be6f-12a6-5011-979d-cdea5773fa09"
+            ],
+            "ghsa": [
+              "GHSA-pxh4-856f-4h89"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://github.com/advisories/GHSA-pxh4-856f-4h89"
+            },
+            {
+              "url": "https://github.com/jpadilla/pyjwt/commit/af8181ca0bec5e6b372fbba9afbe23702b787ceb"
+            },
+            {
+              "url": "https://github.com/jpadilla/pyjwt/releases/tag/2.14.0"
+            },
+            {
+              "url": "https://github.com/jpadilla/pyjwt/security/advisories/GHSA-pxh4-856f-4h89"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/347.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            }
+          ],
+          "title": "PyJWT: HS256/384/512 verify accepts empty HMAC key via oct JWK (PyJWK/PyJWKClient) enabling token forgery",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "tornado",
+              "version": "4.5.1"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 8.2,
+              "baseSeverity": "high",
+              "baseVector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+              "version": "4.0"
+            },
+            {
+              "baseScore": 5.9,
+              "baseSeverity": "medium",
+              "baseVector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+              "version": "3.1"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "StaticFileHandler allows an unauthenticated attacker to read arbitrary files from the server's filesystem by requesting a path that resolves to a symbolic link placed inside the static root directory. Any application that serves user-uploadable content, or whose static directory is populated by a build/deploy pipeline that creates symlinks (e.g. npm link, webpack, Docker volume mounts, CDN sync tools), is affected. An attacker who can trigger the creation of a symlink pointing outside the static root—or exploit one that already exists—can retrieve sensitive files such as /etc/passwd, private keys, configuration files, or application secrets.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 6.5.9 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: tornado@4.5.1",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N\",\n      \"vendor\": \"GitHub\"\n    },\n    {\n      \"vector\": \"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N\",\n      \"vendor\": \"GitHub\"\n    }\n  ],\n  \"description\": \"StaticFileHandler allows an unauthenticated attacker to read arbitrary files from the server's filesystem by requesting a path that resolves to a symbolic link placed inside the static root directory. Any application that serves user-uploadable content, or whose static directory is populated by a build/deploy pipeline that creates symlinks (e.g. npm link, webpack, Docker volume mounts, CDN sync tools), is affected. An attacker who can trigger the creation of a symlink pointing outside the static root—or exploit one that already exists—can retrieve sensitive files such as /etc/passwd, private keys, configuration files, or application secrets.\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"tornado:4.5.1\"\n    }\n  },\n  \"id\": \"56ae5b76c5485aed15fa992feba0cec504c42e343a91bdb79ae521e5c27ff7cf\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-ee22b84a-e1f3-4d56-8647-42582b49aad9\",\n      \"type\": \"gemnasium\",\n      \"value\": \"ee22b84a-e1f3-4d56-8647-42582b49aad9\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-59\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/59.html\",\n      \"value\": \"59\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"GHSA-c2m8-h5v5-343r\",\n      \"type\": \"ghsa\",\n      \"url\": \"https://github.com/advisories/GHSA-c2m8-h5v5-343r\",\n      \"value\": \"GHSA-c2m8-h5v5-343r\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/advisories/GHSA-c2m8-h5v5-343r\"\n    },\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/commit/437ab5f76565403b3403438d2e555d11f8128d32\"\n    },\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/commit/f9f50b8bab265a2abf9f2415a3d2da6264a5450b\"\n    },\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/pull/3719\"\n    },\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/releases/tag/v6.5.9\"\n    },\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/security/advisories/GHSA-c2m8-h5v5-343r\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"tornado\"\n      },\n      \"version\": \"4.5.1\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"Tornado: StaticFileHandler follows symlinks outside static root (path traversal)\",\n  \"severity\": \"High\",\n  \"solution\": \"Upgrade to version 6.5.9 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/6"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "56ae5b76c5485aed15fa992feba0cec504c42e343a91bdb79ae521e5c27ff7cf",
+          "impact": 0.7,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cwe": [
+              "1035",
+              "59",
+              "937"
+            ],
+            "gemnasium": [
+              "ee22b84a-e1f3-4d56-8647-42582b49aad9"
+            ],
+            "ghsa": [
+              "GHSA-c2m8-h5v5-343r"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://github.com/advisories/GHSA-c2m8-h5v5-343r"
+            },
+            {
+              "url": "https://github.com/tornadoweb/tornado/commit/437ab5f76565403b3403438d2e555d11f8128d32"
+            },
+            {
+              "url": "https://github.com/tornadoweb/tornado/commit/f9f50b8bab265a2abf9f2415a3d2da6264a5450b"
+            },
+            {
+              "url": "https://github.com/tornadoweb/tornado/pull/3719"
+            },
+            {
+              "url": "https://github.com/tornadoweb/tornado/releases/tag/v6.5.9"
+            },
+            {
+              "url": "https://github.com/tornadoweb/tornado/security/advisories/GHSA-c2m8-h5v5-343r"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/59.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            }
+          ],
+          "title": "Tornado: StaticFileHandler follows symlinks outside static root (path traversal)",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "lxml",
+              "version": "4.2.1"
+            }
+          ],
+          "cvss": [
+            {
+              "baseScore": 5.3,
+              "baseSeverity": "medium",
+              "baseVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+              "source": "CVE-2018-19787",
+              "version": "4.0"
+            },
+            {
+              "baseScore": 6.1,
+              "baseSeverity": "medium",
+              "baseVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+              "source": "CVE-2018-19787",
+              "version": "3.1"
+            },
+            {
+              "baseScore": 4.3,
+              "baseSeverity": "medium",
+              "baseVector": "AV:N/AC:M/Au:N/C:N/I:P/A:N",
+              "source": "CVE-2018-19787",
+              "version": "2.0"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "An issue was discovered in lxml before 4.2.5. lxml/html/clean.py in the lxml.html.clean module does not remove javascript: URLs that use escaping, allowing a remote attacker to conduct XSS attacks, as demonstrated by \"j a v a s c r i p t:\" in Internet Explorer. This is a similar issue to CVE-2014-3146.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 4.2.5 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: lxml@4.2.1",
+              "rawSourceRecord": {
+                "content": "{\n  \"cvss_vectors\": [\n    {\n      \"vector\": \"CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N\",\n      \"vendor\": \"NVD\"\n    },\n    {\n      \"vector\": \"CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N\",\n      \"vendor\": \"NVD\"\n    },\n    {\n      \"vector\": \"AV:N/AC:M/Au:N/C:N/I:P/A:N\",\n      \"vendor\": \"NVD\"\n    }\n  ],\n  \"description\": \"An issue was discovered in lxml before 4.2.5. lxml/html/clean.py in the lxml.html.clean module does not remove javascript: URLs that use escaping, allowing a remote attacker to conduct XSS attacks, as demonstrated by \\\"j a v a s c r i p t:\\\" in Internet Explorer. This is a similar issue to CVE-2014-3146.\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"lxml:4.2.1\"\n    }\n  },\n  \"id\": \"4938036b883f75581e53f6ebae8e358a6315b7cd1104224169d00bdae4fdd141\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-1c4b9a9b-28de-4ead-a753-da09dd4a06c0\",\n      \"type\": \"gemnasium\",\n      \"value\": \"1c4b9a9b-28de-4ead-a753-da09dd4a06c0\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-79\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/79.html\",\n      \"value\": \"79\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"CVE-2018-19787\",\n      \"type\": \"cve\",\n      \"url\": \"https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2018-19787\",\n      \"value\": \"CVE-2018-19787\"\n    },\n    {\n      \"name\": \"GHSA-xp26-p53h-6h2p\",\n      \"type\": \"ghsa\",\n      \"url\": \"https://github.com/advisories/GHSA-xp26-p53h-6h2p\",\n      \"value\": \"GHSA-xp26-p53h-6h2p\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/advisories/GHSA-xp26-p53h-6h2p\"\n    },\n    {\n      \"url\": \"https://github.com/lxml/lxml\"\n    },\n    {\n      \"url\": \"https://github.com/lxml/lxml/commit/6be1d081b49c97cfd7b3fbd934a193b668629109\"\n    },\n    {\n      \"url\": \"https://github.com/pypa/advisory-database/tree/main/vulns/lxml/PYSEC-2018-12.yaml\"\n    },\n    {\n      \"url\": \"https://lists.debian.org/debian-lts-announce/2018/12/msg00001.html\"\n    },\n    {\n      \"url\": \"https://lists.debian.org/debian-lts-announce/2020/11/msg00044.html\"\n    },\n    {\n      \"url\": \"https://nvd.nist.gov/vuln/detail/CVE-2018-19787\"\n    },\n    {\n      \"url\": \"https://usn.ubuntu.com/3841-1\"\n    },\n    {\n      \"url\": \"https://usn.ubuntu.com/3841-2\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"lxml\"\n      },\n      \"version\": \"4.2.1\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"Improper Neutralization of Input During Web Page Generation in LXML\",\n  \"severity\": \"Medium\",\n  \"solution\": \"Upgrade to version 4.2.5 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/7"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "4938036b883f75581e53f6ebae8e358a6315b7cd1104224169d00bdae4fdd141",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001310"
+            ],
+            "cve": [
+              "CVE-2018-19787"
+            ],
+            "cwe": [
+              "1035",
+              "79",
+              "937"
+            ],
+            "gemnasium": [
+              "1c4b9a9b-28de-4ead-a753-da09dd4a06c0"
+            ],
+            "ghsa": [
+              "GHSA-xp26-p53h-6h2p"
+            ],
+            "nist": [
+              "SI-10"
+            ]
+          },
+          "controlType": "technical",
+          "refs": [
+            {
+              "url": "https://github.com/advisories/GHSA-xp26-p53h-6h2p"
+            },
+            {
+              "url": "https://github.com/lxml/lxml"
+            },
+            {
+              "url": "https://github.com/lxml/lxml/commit/6be1d081b49c97cfd7b3fbd934a193b668629109"
+            },
+            {
+              "url": "https://github.com/pypa/advisory-database/tree/main/vulns/lxml/PYSEC-2018-12.yaml"
+            },
+            {
+              "url": "https://lists.debian.org/debian-lts-announce/2018/12/msg00001.html"
+            },
+            {
+              "url": "https://lists.debian.org/debian-lts-announce/2020/11/msg00044.html"
+            },
+            {
+              "url": "https://nvd.nist.gov/vuln/detail/CVE-2018-19787"
+            },
+            {
+              "url": "https://usn.ubuntu.com/3841-1"
+            },
+            {
+              "url": "https://usn.ubuntu.com/3841-2"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/79.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            },
+            {
+              "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2018-19787"
+            }
+          ],
+          "title": "Improper Neutralization of Input During Web Page Generation in LXML",
+          "verificationMethod": "automated"
+        },
+        {
+          "affectedPackages": [
+            {
+              "ecosystem": "pypi",
+              "name": "tornado",
+              "version": "4.5.1"
+            }
+          ],
+          "descriptions": [
+            {
+              "data": "## Summary\nTornado interprets `-`, `+`, and `_` in chunk length and `Content-Length` values, which are not allowed by the HTTP RFCs. This can result in request smuggling when Tornado is deployed behind certain proxies that interpret those non-standard characters differently. This is known to apply to older versions of haproxy, although the current release is not affected.\n\n## Details\nTornado uses the `int` constructor to parse the values of `Content-Length` headers and chunk lengths in the following locations:\n### `tornado/http1connection.py:445`\n```python3\n      self._expected_content_remaining = int(headers[\"Content-Length\"])\n```\n### `tornado/http1connection.py:621`\n```python3\n        content_length = int(headers[\"Content-Length\"]) # type: Optional[int]\n```\n### `tornado/http1connection.py:671`\n```python3\n      chunk_len = int(chunk_len_str.strip(), 16)\n```\nBecause `int(\"0_0\") == int(\"+0\") == int(\"-0\") == int(\"0\")`, using the `int` constructor to parse and validate strings that should contain only ASCII digits is not a good strategy. \n\n",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade to version 6.3.3 or above.",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "File: app/requirements.txt | Package: tornado@4.5.1",
+              "rawSourceRecord": {
+                "content": "{\n  \"description\": \"## Summary\\nTornado interprets `-`, `+`, and `_` in chunk length and `Content-Length` values, which are not allowed by the HTTP RFCs. This can result in request smuggling when Tornado is deployed behind certain proxies that interpret those non-standard characters differently. This is known to apply to older versions of haproxy, although the current release is not affected.\\n\\n## Details\\nTornado uses the `int` constructor to parse the values of `Content-Length` headers and chunk lengths in the following locations:\\n### `tornado/http1connection.py:445`\\n```python3\\n      self._expected_content_remaining = int(headers[\\\"Content-Length\\\"])\\n```\\n### `tornado/http1connection.py:621`\\n```python3\\n        content_length = int(headers[\\\"Content-Length\\\"]) # type: Optional[int]\\n```\\n### `tornado/http1connection.py:671`\\n```python3\\n      chunk_len = int(chunk_len_str.strip(), 16)\\n```\\nBecause `int(\\\"0_0\\\") == int(\\\"+0\\\") == int(\\\"-0\\\") == int(\\\"0\\\")`, using the `int` constructor to parse and validate strings that should contain only ASCII digits is not a good strategy. \\n\\n\",\n  \"details\": {\n    \"vulnerable_package\": {\n      \"name\": \"Vulnerable Package\",\n      \"type\": \"text\",\n      \"value\": \"tornado:4.5.1\"\n    }\n  },\n  \"id\": \"cc972862fea23c2c7936628d933f5c6d87b4dd4260f26f0269180af644d5b9e8\",\n  \"identifiers\": [\n    {\n      \"name\": \"Gemnasium-ed3b5889-bdb6-4b6f-a26e-bc3785269ce9\",\n      \"type\": \"gemnasium\",\n      \"value\": \"ed3b5889-bdb6-4b6f-a26e-bc3785269ce9\"\n    },\n    {\n      \"name\": \"CWE-1035\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/1035.html\",\n      \"value\": \"1035\"\n    },\n    {\n      \"name\": \"CWE-937\",\n      \"type\": \"cwe\",\n      \"url\": \"https://cwe.mitre.org/data/definitions/937.html\",\n      \"value\": \"937\"\n    },\n    {\n      \"name\": \"GHSA-qppv-j76h-2rpx\",\n      \"type\": \"ghsa\",\n      \"url\": \"https://github.com/advisories/GHSA-qppv-j76h-2rpx\",\n      \"value\": \"GHSA-qppv-j76h-2rpx\"\n    },\n    {\n      \"name\": \"GMS-2023-1908\",\n      \"type\": \"gms\",\n      \"url\": \"https://gitlab.com/gitlab-org/security-products/gemnasium-db/-/blob/master/pypi/tornado/GMS-2023-1908.yml\",\n      \"value\": \"GMS-2023-1908\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://github.com/advisories/GHSA-qppv-j76h-2rpx\"\n    },\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/commit/b7a5dd29bb02950303ae96055082c12a1ea0a4fe\"\n    },\n    {\n      \"url\": \"https://github.com/tornadoweb/tornado/security/advisories/GHSA-qppv-j76h-2rpx\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"tornado\"\n      },\n      \"version\": \"4.5.1\"\n    },\n    \"file\": \"app/requirements.txt\",\n    \"files\": [\n      {\n        \"in_repository\": true,\n        \"path\": \"app/requirements.txt\",\n        \"type\": \"requirements\"\n      }\n    ]\n  },\n  \"name\": \"Tornado vulnerable to HTTP request smuggling via improper parsing of `Content-Length` fields and chunk lengths\",\n  \"severity\": \"Unknown\",\n  \"solution\": \"Upgrade to version 6.3.3 or above.\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/8"
+              },
+              "startTime": "2026-12-24T02:23:02Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "ref": "app/requirements.txt"
+          },
+          "id": "cc972862fea23c2c7936628d933f5c6d87b4dd4260f26f0269180af644d5b9e8",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cwe": [
+              "1035",
+              "937"
+            ],
+            "gemnasium": [
+              "ed3b5889-bdb6-4b6f-a26e-bc3785269ce9"
+            ],
+            "ghsa": [
+              "GHSA-qppv-j76h-2rpx"
+            ],
+            "gms": [
+              "GMS-2023-1908"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ],
+            "severity_rating": "unrated"
+          },
+          "refs": [
+            {
+              "url": "https://github.com/advisories/GHSA-qppv-j76h-2rpx"
+            },
+            {
+              "url": "https://github.com/tornadoweb/tornado/commit/b7a5dd29bb02950303ae96055082c12a1ea0a4fe"
+            },
+            {
+              "url": "https://github.com/tornadoweb/tornado/security/advisories/GHSA-qppv-j76h-2rpx"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/1035.html"
+            },
+            {
+              "url": "https://cwe.mitre.org/data/definitions/937.html"
+            },
+            {
+              "url": "https://gitlab.com/gitlab-org/security-products/gemnasium-db/-/blob/master/pypi/tornado/GMS-2023-1908.yml"
+            }
+          ],
+          "title": "Tornado vulnerable to HTTP request smuggling via improper parsing of `Content-Length` fields and chunk lengths",
+          "verificationMethod": "automated"
+        }
+      ],
+      "resultsChecksum": {
+        "algorithm": "sha256",
+        "value": "f4851ff2672d3625076faa8d4e59fcd7d1fac2d4c35c29a05689688849082865"
+      },
+      "name": "GitLab Security Scan",
+      "summary": "Scanner: GitLab SBoM Vulnerability Scanner v19.8.0",
+      "title": "GitLab Dependency Scanning Security Scan"
+    }
+  ],
+  "components": [
+    {
+      "name": "GitLab SBoM Vulnerability Scanner",
+      "type": "repository"
+    }
+  ],
+  "extensions": {
+    "passthrough": {
+      "gitlab": {
+        "scan": {
+          "analyzer": {
+            "id": "dependency-scanning",
+            "name": "dependency-scanning",
+            "url": "https://gitlab.com/gitlab-org/security-products/analyzers/dependency-scanning",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "2.5.48"
+          },
+          "end_time": "2026-12-24T02:23:02",
+          "observability": {
+            "events": [
+              {
+                "event": "collect_ds_analyzer_scan_metrics_from_pipeline",
+                "label": "2.5.48",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c",
+                "value": 103
+              },
+              {
+                "event": "collect_ds_analyzer_scan_duration_metrics_from_pipeline",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c",
+                "value": 458543306
+              },
+              {
+                "event": "collect_ds_analyzer_scan_static_reachability_duration_metrics_from_pipeline",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c",
+                "value": 0
+              },
+              {
+                "event": "collect_ds_analyzer_scan_sbom_duration_metrics_from_pipeline",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c",
+                "value": 0
+              },
+              {
+                "event": "collect_ds_analyzer_scan_security_report_duration_metrics_from_pipeline",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c",
+                "value": 0
+              },
+              {
+                "event": "collect_ds_analyzer_scan_sbom_metrics_from_pipeline",
+                "input_file_path": "app/requirements.txt",
+                "label": "pypi",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c",
+                "value": 28
+              },
+              {
+                "event": "collect_ds_analyzer_scan_ci_integration_metrics_from_pipeline",
+                "label": "template::v2",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c"
+              },
+              {
+                "event": "collect_ds_analyzer_scan_manifest_fallback_metrics_from_pipeline",
+                "input_file_path": "app/requirements.txt",
+                "label": "pip",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c"
+              },
+              {
+                "event": "collect_ds_analyzer_sbom_scan_cache_metrics_from_pipeline",
+                "input_file_path": "app/requirements.txt",
+                "label": "cache_hit",
+                "property": "986e0a2e-5860-44d0-8363-f0fbd0a54b2c"
+              }
+            ]
+          },
+          "scanner": {
+            "id": "gitlab-sbom-vulnerability-scanner",
+            "name": "GitLab SBoM Vulnerability Scanner",
+            "url": "https://docs.gitlab.com/user/application_security/dependency_scanning/dependency_scanning_sbom/",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "19.8.0"
+          },
+          "start_time": "2026-12-24T02:23:02",
+          "status": "success",
+          "type": "dependency_scanning"
+        }
+      }
+    }
+  },
+  "generator": {
+    "name": "gitlab-to-hdf",
+    "version": "1.0.0"
+  },
+  "timestamp": "2026-12-24T02:23:02Z",
+  "tool": {
+    "name": "GitLab SBoM Vulnerability Scanner",
+    "version": "19.8.0"
+  }
+}

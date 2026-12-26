@@ -63,3 +63,13 @@ export function getFingerprint(id: string): ConverterFingerprint | undefined {
 export function _resetRegistry(): void {
   registry.length = 0;
 }
+
+/**
+ * The fingerprint every HDF Results exporter shares: an object with a baselines
+ * array. Exporters are not detection targets, so the confidence is low (0.5).
+ * Mirrors Go's registry.HDFResultsInput.
+ */
+export function hdfResultsInput(input: unknown): number {
+  if (typeof input !== 'object' || input === null) return 0;
+  return Array.isArray((input as Record<string, unknown>).baselines) ? 0.5 : 0;
+}
