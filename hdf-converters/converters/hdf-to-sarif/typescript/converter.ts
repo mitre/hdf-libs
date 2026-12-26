@@ -23,12 +23,12 @@ import {
   setIf,
   statusOf,
   stringSlice,
+  resultLocation,
   stringifyDocument,
 } from '../../../shared/typescript/exportmap.js';
 import {
   type CarriedBags,
   HDF_BAG_KEY,
-  REGION_TAG,
   baselineExtensions,
   readCarriedBags,
   remainingExtensions,
@@ -586,21 +586,6 @@ function stringValued(m: Obj | undefined): Obj | undefined {
 
 // --- locations and suppressions ---
 
-/**
- * The SARIF region members HDF can carry through the sarif-region tag. They are
- * integers in SARIF; a carried value that is not a whole number is dropped
- * rather than coerced.
- */
-const REGION_INT_FIELDS = [
-  'startLine',
-  'startColumn',
-  'endLine',
-  'endColumn',
-  'charOffset',
-  'charLength',
-  'byteOffset',
-  'byteLength',
-];
 
 /**
  * Maps a requirement's location onto SARIF locations.
@@ -614,9 +599,7 @@ const REGION_INT_FIELDS = [
 function buildLocations(req: Obj, baselineName: string, ruleId: string, carried: CarriedBags, ordinal: number): Obj[] {
   // A per-result carried location wins. HDF puts sourceLocation on the REQUIREMENT,
   // so without this every result of a rule reports at the first one's location.
-  const perLoc = carriedResultLocation(req, ordinal);
-  const source = perLoc ?? asMap(req.sourceLocation);
-  const region = buildRegion(req, source, perLoc ? asMap(perLoc.region) : undefined);
+  const { source, region } = resultLocation(req, ordinal);
   const uri = getStr(source, 'ref');
   const bag = carried.find({ on: 'location', baseline: baselineName, ruleId });
 
@@ -630,45 +613,6 @@ function buildLocations(req: Obj, baselineName: string, ruleId: string, carried:
   if (Object.keys(physical).length > 0) location.physicalLocation = physical;
   setBag(location, undefined, bag);
   return Object.keys(location).length > 0 ? [location] : [];
-}
-
-/**
- * Assembles a SARIF region, in precedence order: the per-result carried region,
- * then the requirement-level sarif-region tag, then sourceLocation.line for
- * startLine. The per-result region is most specific — it is the one the tool
- * reported for THIS finding — so it wins. Mirrors Go's buildRegion.
- */
-function buildRegion(req: Obj, source: Obj | undefined, perResult?: Obj): Obj {
-  const carried = asMap(asMap(req.tags)?.[REGION_TAG]);
-  const region: Obj = {};
-  for (const field of REGION_INT_FIELDS) {
-    const v = wholeNumber(perResult?.[field]) ?? wholeNumber(carried?.[field]);
-    if (v !== undefined) region[field] = v;
-  }
-  if (!('startLine' in region)) {
-    const v = wholeNumber(source?.line);
-    if (v !== undefined) region.startLine = v;
-  }
-  setIf(region, 'sourceLanguage', getStr(carried, 'sourceLanguage'));
-  // Per-result snippet first, then the requirement-level sarif-region tag.
-  for (const src of [perResult, carried]) {
-    const text = getStr(asMap(src?.snippet), 'text');
-    if (text !== '') {
-      region.snippet = { text };
-      break;
-    }
-  }
-  return region;
-}
-
-/**
- * A JSON number that is a positive whole value, which is what every SARIF region
- * position is. A fractional or non-positive value is not a line or column, so it
- * is dropped rather than truncated into a wrong one.
- */
-function wholeNumber(v: unknown): number | undefined {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0) return undefined;
-  return v;
 }
 
 /** The SARIF review-status enum. */
@@ -724,21 +668,6 @@ function carriedSuppressions(req: Obj): Obj[] {
     out.push(suppression);
   }
   return out;
-}
-
-/**
- * Reads the location sarif-to-hdf carried for the result at this ordinal, shaped
- * like a Source_Location so it drops straight into the requirement-level path.
- * Mirrors Go's carriedResultLocation.
- */
-function carriedResultLocation(req: Obj, ordinal: number): Obj | undefined {
-  const tags = asMap(req.tags);
-  if (!tags) return undefined;
-  const entries = asArr(tags['sarif-results']);
-  if (!entries || ordinal < 0 || ordinal >= entries.length) return undefined;
-  const entry = asMap(entries[ordinal]);
-  const loc = asMap(entry?.location);
-  return loc && Object.keys(loc).length > 0 ? loc : undefined;
 }
 
 /**

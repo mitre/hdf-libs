@@ -1,0 +1,98 @@
+[
+  {
+    "check_name": "756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc8",
+    "description": "Probable insecure usage of temp file/directory.",
+    "fingerprint": "7a9d37d6bf4a7e9f07cc7d11daac74c8c6167f5f2b005cbebba250ed9adfe906",
+    "location": {
+      "lines": {
+        "begin": 1
+      },
+      "path": "python/hardcoded/hardcoded-tmp.py"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "8f8edf0c175df9eb63bb4da361c7770910acb1cbd3737f213a5c6929fd56048d",
+    "description": "Predictable pseudorandom number generator",
+    "fingerprint": "845d95f7be9a2aca8e18ee00368ae595266070f16f31da054b517bd7f5d73e1f",
+    "location": {
+      "lines": {
+        "begin": 47
+      },
+      "path": "groovy/src/main/java/com/gitlab/security_products/tests/App.groovy"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "6a7375f272b607870327ea03814ea7ef0e913b1edcbe7eed70e7a2ce64455e6f",
+    "description": "Use of insecure MD2, MD4, or MD5 hash function.",
+    "fingerprint": "4ac3a9bcdb87f74efbc2418fe7743dc8548405f686f980b7fa1f8867ad297788",
+    "location": {
+      "lines": {
+        "begin": 13
+      },
+      "path": "python/imports/imports-aliases.py"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "47f7fccbb39495c68dac599833fa631a5c043025e8a50fc036f86bafde7ff349",
+    "description": "Pickle library appears to be in use, possible security issue.",
+    "fingerprint": "947e42d80251c9114ae6b854016bf9ee929e21870e980b83b8f88072e269cf84",
+    "location": {
+      "lines": {
+        "begin": 15
+      },
+      "path": "python/imports/imports-aliases.py"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "47f7fccbb39495c68dac599833fa631a5c043025e8a50fc036f86bafde7fd987",
+    "description": "Possible unprotected redirect",
+    "fingerprint": "d3277250223a13c5981ad407b9c2f39da358a6657a3514698e65c36903acbc60",
+    "location": {
+      "lines": {
+        "begin": 6
+      },
+      "path": "app/controllers/groups_controller.rb"
+    },
+    "severity": "minor"
+  },
+  {
+    "check_name": "7e126e060d3d0b5f0b11506528c82fa40f5d144d85b2460ab01c44c7c9043be7",
+    "description": "Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')",
+    "fingerprint": "4b9e5df8b1b8b859186526d0e9dc8bb9f77673a05b9dd7d5bd38074b7a7ebcd4",
+    "location": {
+      "lines": {
+        "begin": 304
+      },
+      "path": "django/contrib/gis/db/backends/postgis/operations.py"
+    },
+    "severity": "major"
+  },
+  {
+    "check_name": "d3b2641a795cbd8f4428dff4db7b5f9822785f563a644e834666205b6d868b61",
+    "description": "Relative Path Traversal",
+    "fingerprint": "883dafe600588f53441e4880f2a4ad9daf62965e0a812e3446d3d244dee1acb8",
+    "location": {
+      "lines": {
+        "begin": 60
+      },
+      "path": "java-groovy-cmdi-groovyshell-taint.java"
+    },
+    "severity": "blocker"
+  },
+  {
+    "check_name": "47f7fccbb39495c68dac599833fa631a5c043025e8a50fc036f86bafde7kl090",
+    "description": "Cipher with no integrity",
+    "fingerprint": "243e75b21b8b19cfc76a91bfadb4bb74c6a39d17a3c648732d9222bc4c60b93b",
+    "location": {
+      "lines": {
+        "begin": 29
+      },
+      "path": "groovy/src/main/java/com/gitlab/security_products/tests/App.groovy"
+    },
+    "severity": "major"
+  }
+]

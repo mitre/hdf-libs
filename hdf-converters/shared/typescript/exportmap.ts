@@ -14,6 +14,7 @@ import {
   compareCodePoint,
   computeEffectiveStatus,
   formatJsonNumber,
+  governingImpactOverrideIndex,
   governingOverrideIndex,
   governingStatusOverride,
   parseTimestamp,
@@ -537,4 +538,110 @@ export function buildJsonRawSourceRecordFromValue(
     mediaType: 'application/json',
     pointer,
   };
+}
+
+/**
+ * The requirement tag carrying source-region precision
+ * (startColumn/endLine/endColumn/offsets/snippet). HDF's Source_Location is
+ * {ref, line} and closed, so the rest of a region lives in this documented tag
+ * convention rather than in a schema field.
+ */
+export const REGION_TAG = 'sarif-region';
+
+/**
+ * The region members HDF can carry through REGION_TAG. They are integers; a
+ * carried value that is not a whole number is dropped rather than coerced.
+ */
+const REGION_INT_FIELDS = [
+  'startLine',
+  'startColumn',
+  'endLine',
+  'endColumn',
+  'charOffset',
+  'charLength',
+  'byteOffset',
+  'byteLength',
+];
+
+/**
+ * Where the result at `ordinal` was found: its source, shaped like a
+ * Source_Location ({ref, line}), and its region. A location carried per result
+ * (the sarif-results tag) wins over the requirement's sourceLocation, because
+ * HDF puts sourceLocation on the requirement. Mirrors Go's ResultLocation.
+ */
+export function resultLocation(req: Obj, ordinal: number): { source: Obj | undefined; region: Obj } {
+  const perLoc = carriedResultLocation(req, ordinal);
+  const source = perLoc ?? asMap(req.sourceLocation);
+  return { source, region: resultRegion(req, source, perLoc ? asMap(perLoc.region) : undefined) };
+}
+
+/**
+ * Assembles a region, in precedence order: the per-result carried region, then
+ * the requirement-level REGION_TAG, then sourceLocation.line for startLine.
+ */
+function resultRegion(req: Obj, source: Obj | undefined, perResult?: Obj): Obj {
+  const carried = asMap(asMap(req.tags)?.[REGION_TAG]);
+  const region: Obj = {};
+  for (const field of REGION_INT_FIELDS) {
+    const v = wholeNumber(perResult?.[field]) ?? wholeNumber(carried?.[field]);
+    if (v !== undefined) region[field] = v;
+  }
+  if (!('startLine' in region)) {
+    const v = wholeNumber(source?.line);
+    if (v !== undefined) region.startLine = v;
+  }
+  setIf(region, 'sourceLanguage', getStr(carried, 'sourceLanguage'));
+  // Per-result snippet first, then the requirement-level region tag.
+  for (const src of [perResult, carried]) {
+    const text = getStr(asMap(src?.snippet), 'text');
+    if (text !== '') {
+      region.snippet = { text };
+      break;
+    }
+  }
+  return region;
+}
+
+/**
+ * A JSON number that is a positive whole value, which is what every region
+ * position is. A fractional or non-positive value is not a line or column, so it
+ * is dropped rather than truncated into a wrong one.
+ */
+function wholeNumber(v: unknown): number | undefined {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0) return undefined;
+  return v;
+}
+
+/**
+ * Reads the location sarif-to-hdf carried for the result at this ordinal, shaped
+ * like a Source_Location. Mirrors Go's CarriedResultLocation.
+ */
+export function carriedResultLocation(req: Obj, ordinal: number): Obj | undefined {
+  const tags = asMap(req.tags);
+  if (!tags) return undefined;
+  const entries = asArr(tags['sarif-results']);
+  if (!entries || ordinal < 0 || ordinal >= entries.length) return undefined;
+  const entry = asMap(entries[ordinal]);
+  const loc = asMap(entry?.location);
+  return loc && Object.keys(loc).length > 0 ? loc : undefined;
+}
+
+/**
+ * The impact the governing impact override sets now, if one governs: the most
+ * recently applied non-expired override carrying an impact. Mirrors Go's
+ * ImpactOverrideInForce.
+ */
+export function impactOverrideInForce(req: Obj): number | undefined {
+  const inputs = (asArr(req.statusOverrides) ?? []).map((raw): StatusOverrideInput => {
+    const o = asMap(raw);
+    const value = asMap(o?.impact)?.value;
+    return {
+      status: getStr(o, 'status') || undefined,
+      appliedAt: absentIfGoZeroTime(getStr(o, 'appliedAt') || undefined),
+      expiresAt: absentIfGoZeroTime(getStr(o, 'expiresAt') || undefined),
+      impact: typeof value === 'number' ? value : undefined,
+    };
+  });
+  const index = governingImpactOverrideIndex(inputs);
+  return index >= 0 ? inputs[index]!.impact : undefined;
 }

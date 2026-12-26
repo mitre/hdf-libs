@@ -36,12 +36,6 @@ const (
 	// SARIF has no field for is carried. One key rather than many prefixed ones
 	// keeps the collision surface minimal and groups the block for a consumer.
 	hdfBagKey = "hdf"
-
-	// regionTag is the requirement tag carrying SARIF region precision
-	// (startColumn/endLine/endColumn/offsets/snippet). HDF's Source_Location is
-	// {ref, line} and closed, so the rest of a region lives in this documented
-	// tag convention rather than in a schema field.
-	regionTag = "sarif-region"
 )
 
 // ConvertHDFToSARIF converts HDF Results JSON bytes to a SARIF 2.1.0 log.
