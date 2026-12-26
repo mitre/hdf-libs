@@ -2080,6 +2080,7 @@
             {
               "baseScore": 5.8,
               "baseSeverity": "medium",
+              "source": "CVE-2012-5783",
               "version": "3.1"
             }
           ],
@@ -2124,6 +2125,7 @@
             {
               "baseScore": 4.3,
               "baseSeverity": "medium",
+              "source": "CVE-2012-6153",
               "version": "3.1"
             }
           ],
@@ -2168,6 +2170,7 @@
             {
               "baseScore": 5.8,
               "baseSeverity": "medium",
+              "source": "CVE-2014-3577",
               "version": "3.1"
             }
           ],
@@ -2210,6 +2213,7 @@
             {
               "baseScore": 4.3,
               "baseSeverity": "medium",
+              "source": "CVE-2015-5262",
               "version": "3.1"
             }
           ],
@@ -2255,6 +2259,7 @@
             {
               "baseScore": 3.5,
               "baseSeverity": "low",
+              "source": "CVE-2019-2692",
               "version": "3.1"
             }
           ],
@@ -2299,6 +2304,7 @@
             {
               "baseScore": 3.5,
               "baseSeverity": "low",
+              "source": "CVE-2020-2933",
               "version": "3.1"
             }
           ],
@@ -2341,6 +2347,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2020-13935",
               "version": "3.1"
             }
           ],
@@ -2390,6 +2397,7 @@
             {
               "baseScore": 4.3,
               "baseSeverity": "medium",
+              "source": "CVE-2013-2172",
               "version": "3.1"
             }
           ],
@@ -2434,6 +2442,7 @@
             {
               "baseScore": 4.3,
               "baseSeverity": "medium",
+              "source": "CVE-2013-4517",
               "version": "3.1"
             }
           ],
@@ -2479,6 +2488,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2021-40690",
               "version": "3.1"
             }
           ],
@@ -2521,6 +2531,7 @@
             {
               "baseScore": 4,
               "baseSeverity": "medium",
+              "source": "CVE-2021-22096",
               "version": "3.1"
             }
           ],
@@ -2563,6 +2574,7 @@
             {
               "baseScore": 8.5,
               "baseSeverity": "high",
+              "source": "CVE-2021-42550",
               "version": "3.1"
             }
           ],
@@ -2612,6 +2624,7 @@
             {
               "baseScore": 1.9,
               "baseSeverity": "low",
+              "source": "CVE-2020-15250",
               "version": "3.1"
             }
           ],
@@ -2654,6 +2667,7 @@
             {
               "baseScore": 7.5,
               "baseSeverity": "high",
+              "source": "CVE-2015-0254",
               "version": "3.1"
             }
           ],
@@ -2696,6 +2710,7 @@
             {
               "baseScore": 7.5,
               "baseSeverity": "high",
+              "source": "CVE-2019-17571",
               "version": "3.1"
             }
           ],
@@ -2738,6 +2753,7 @@
             {
               "baseScore": 6,
               "baseSeverity": "medium",
+              "source": "CVE-2021-4104",
               "version": "3.1"
             }
           ],
@@ -2780,6 +2796,7 @@
             {
               "baseScore": 4.3,
               "baseSeverity": "medium",
+              "source": "CVE-2015-2944",
               "version": "3.1"
             }
           ],
@@ -2824,6 +2841,7 @@
             {
               "baseScore": 7.5,
               "baseSeverity": "high",
+              "source": "CVE-2015-4852",
               "version": "3.1"
             }
           ],
@@ -2868,6 +2886,7 @@
             {
               "baseScore": 7.5,
               "baseSeverity": "high",
+              "source": "CVE-2015-6420",
               "version": "3.1"
             }
           ],
@@ -2912,6 +2931,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2015-0886",
               "version": "3.1"
             }
           ],
@@ -2954,6 +2974,7 @@
             {
               "baseScore": 4,
               "baseSeverity": "medium",
+              "source": "CVE-2017-2582",
               "version": "3.1"
             }
           ],
@@ -2998,6 +3019,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2017-2646",
               "version": "3.1"
             }
           ],
@@ -3042,6 +3064,7 @@
             {
               "baseScore": 6.4,
               "baseSeverity": "medium",
+              "source": "SRCCLR-SID-2367",
               "version": "3.1"
             }
           ],
@@ -3084,6 +3107,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2020-13934",
               "version": "3.1"
             }
           ],
@@ -3126,6 +3150,7 @@
             {
               "baseScore": 4,
               "baseSeverity": "medium",
+              "source": "CVE-2020-13943",
               "version": "3.1"
             }
           ],
@@ -3168,6 +3193,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2020-17527",
               "version": "3.1"
             }
           ],
@@ -3210,6 +3236,7 @@
             {
               "baseScore": 4.3,
               "baseSeverity": "medium",
+              "source": "CVE-2021-24122",
               "version": "3.1"
             }
           ],
@@ -3252,6 +3279,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2021-25122",
               "version": "3.1"
             }
           ],
@@ -3294,6 +3322,7 @@
             {
               "baseScore": 4.4,
               "baseSeverity": "medium",
+              "source": "CVE-2021-25329",
               "version": "3.1"
             }
           ],
@@ -3336,6 +3365,7 @@
             {
               "baseScore": 5.8,
               "baseSeverity": "medium",
+              "source": "CVE-2021-30640",
               "version": "3.1"
             }
           ],
@@ -3378,6 +3408,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2021-33037",
               "version": "3.1"
             }
           ],
@@ -3420,6 +3451,7 @@
             {
               "baseScore": 5.8,
               "baseSeverity": "medium",
+              "source": "CVE-2021-29425",
               "version": "3.1"
             }
           ],
@@ -3462,6 +3494,7 @@
             {
               "baseScore": 5.1,
               "baseSeverity": "medium",
+              "source": "SRCCLR-SID-5295",
               "version": "3.1"
             }
           ],
@@ -3504,6 +3537,7 @@
             {
               "baseScore": 7.5,
               "baseSeverity": "high",
+              "source": "CVE-2016-1000031",
               "version": "3.1"
             }
           ],
@@ -3548,6 +3582,7 @@
             {
               "baseScore": 4.3,
               "baseSeverity": "medium",
+              "source": "CVE-2018-1002200",
               "version": "3.1"
             }
           ],
@@ -3592,6 +3627,7 @@
             {
               "baseScore": 5,
               "baseSeverity": "medium",
+              "source": "CVE-2021-42340",
               "version": "3.1"
             }
           ],
@@ -3634,6 +3670,7 @@
             {
               "baseScore": 3.6,
               "baseSeverity": "low",
+              "source": "CVE-2020-5421",
               "version": "3.1"
             }
           ],
@@ -3676,6 +3713,7 @@
             {
               "baseScore": 4.6,
               "baseSeverity": "medium",
+              "source": "CVE-2021-22118",
               "version": "3.1"
             }
           ],
@@ -3718,6 +3756,7 @@
             {
               "baseScore": 7.5,
               "baseSeverity": "high",
+              "source": "CVE-2017-1000487",
               "version": "3.1"
             }
           ],
