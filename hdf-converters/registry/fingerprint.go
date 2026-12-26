@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 )
 
 // SourceNameFromFingerprintID derives the source-format name a detected
@@ -70,19 +72,21 @@ func DetectConverter(input []byte) *DetectionResult {
 	return &best
 }
 
-// maxDetectSize is the maximum input size for fingerprint detection (100 MB).
-// Fingerprinting only needs top-level structure; full parsing of larger files
-// is wasteful and a DoS risk.
-const maxDetectSize = 100 * 1024 * 1024
-
-// maxXMLPreamble is the maximum bytes scanned for XML root element detection.
-// XML fingerprints only need the preamble (declarations, DOCTYPE, root tag).
-const maxXMLPreamble = 8 * 1024
+// detectionWindow is how much of a non-JSON input the walk hands a fingerprint:
+// enough for the declarations, DOCTYPE and root tag a structural match needs. It
+// bounds what a fingerprint has to see, so it is a correctness bound and not a
+// memory one — unrelated to --max-size, and it must not move when that does.
+const detectionWindow = 8 * 1024
 
 // DetectConverterAll returns all matching ingest converters sorted by
 // confidence descending.
+//
+// Oversized input is refused rather than truncated, at the host's configured
+// maximum — a reader of that configuration, never a writer of it. Detection
+// declares no ceiling of its own so a file the host will read and convert is
+// never a file it cannot auto-detect.
 func DetectConverterAll(input []byte) []DetectionResult {
-	if len(input) > maxDetectSize {
+	if len(input) > hdfutil.ResolveMaxInputSize(0) {
 		return nil
 	}
 
@@ -109,8 +113,8 @@ func DetectConverterAll(input []byte) []DetectionResult {
 	} else {
 		// For XML/text, only pass the preamble to fingerprints
 		preamble := input
-		if len(preamble) > maxXMLPreamble {
-			preamble = preamble[:maxXMLPreamble]
+		if len(preamble) > detectionWindow {
+			preamble = preamble[:detectionWindow]
 		}
 		parsed = string(preamble)
 	}
@@ -212,6 +216,9 @@ func DetectFamily(input []byte) InputFamily {
 	case '<':
 		return FamilyXML
 	default:
+		// No CSV family: deciding that arbitrary delimited text is CSV misfires too
+		// often, so delimited input lands in text. Recognizing one tool's header row
+		// is a different, narrower check — unclaimed here, not ruled out.
 		return FamilyText
 	}
 }

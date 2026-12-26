@@ -1,8 +1,12 @@
 package registry
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -382,6 +386,69 @@ func TestDetectConverter_VersionPassthrough(t *testing.T) {
 	result := DetectConverter([]byte(sarifInput))
 	require.NotNil(t, result)
 	assert.Equal(t, "2.1.0", result.Version)
+}
+
+// detectionSizeCase is one row of ../shared/testdata/detection-size-limit-cases.json.
+// The TypeScript detectConverterAll suite reads the same file, so the two walks
+// cannot drift apart on the bound they enforce.
+type detectionSizeCase struct {
+	Name               string `json:"name"`
+	ConfiguredMax      int    `json:"configuredMax"`
+	OffsetFromLimit    int    `json:"offsetFromLimit"`
+	Detect             bool   `json:"detect"`
+	AboveLegacyCeiling bool   `json:"aboveLegacyCeiling"`
+	Why                string `json:"why"`
+}
+
+// legacyDetectCeiling is the ceiling detection used to hardcode, kept only so a
+// row can assert its input exceeds it and the regression stays covered.
+const legacyDetectCeiling = 100 * 1024 * 1024
+
+// paddedJUnit returns a detectable JUnit document padded to exactly n bytes.
+// The filler is non-whitespace so no trim shortens it. Most of it lands inside
+// the 8 KB detection window, which is fine: the fingerprint matches on the root
+// element and ignores the trailing text, so the verdict is the document's.
+func paddedJUnit(n int) []byte {
+	out := make([]byte, n)
+	copy(out, junitInput)
+	for i := len(junitInput); i < n; i++ {
+		out[i] = 'x'
+	}
+	return out
+}
+
+// Detection inherits the host's configured maximum instead of a ceiling of its
+// own, so a file the host will read is a file the host can auto-detect.
+func TestDetectConverterAll_HonorsConfiguredMaxInputSize(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "shared", "testdata", "detection-size-limit-cases.json"))
+	require.NoError(t, err, "read the shared detection size table")
+	var table struct {
+		Cases []detectionSizeCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &table))
+	require.NotEmpty(t, table.Cases)
+
+	for _, c := range table.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Cleanup(func() { hdfutil.SetDefaultMaxInputSize(0) })
+			hdfutil.SetDefaultMaxInputSize(c.ConfiguredMax)
+			limit := hdfutil.ResolveMaxInputSize(0)
+			size := limit + c.OffsetFromLimit
+			if c.AboveLegacyCeiling {
+				require.Greater(t, size, legacyDetectCeiling, c.Why)
+			}
+
+			ResetRegistry()
+			registerTestFingerprints()
+			results := DetectConverterAll(paddedJUnit(size))
+			if !c.Detect {
+				assert.Empty(t, results, c.Why)
+				return
+			}
+			require.Len(t, results, 1, c.Why)
+			assert.Equal(t, "junit-to-hdf", results[0].Fingerprint.ID, c.Why)
+		})
+	}
 }
 
 func TestSourceNameFromFingerprintID(t *testing.T) {

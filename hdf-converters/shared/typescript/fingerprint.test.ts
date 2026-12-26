@@ -1,4 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { resolveMaxInputSize, setDefaultMaxInputSize } from '@mitre/hdf-utilities/size';
 import { detectConverter, detectConverterAll, detectFamily } from './fingerprint.js';
 import { registerFingerprint, _resetRegistry, type ConverterFingerprint } from './registry.js';
 
@@ -322,5 +326,61 @@ describe('version detection', () => {
     const results = detectConverterAll(SARIF_INPUT);
     expect(results).toHaveLength(1);
     expect(results[0].version).toBe('2.1.0');
+  });
+});
+
+interface DetectionSizeCase {
+  name: string;
+  configuredMax: number;
+  offsetFromLimit: number;
+  detect: boolean;
+  aboveLegacyCeiling?: boolean;
+  why: string;
+}
+
+const sizeTable = JSON.parse(
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '..', 'testdata', 'detection-size-limit-cases.json'),
+    'utf-8',
+  ),
+) as { cases: DetectionSizeCase[] };
+
+/** The ceiling detection used to hardcode, kept so a row can assert it is exceeded. */
+const LEGACY_DETECT_CEILING = 100 * 1024 * 1024;
+
+/**
+ * A detectable JUnit document padded to exactly n characters. The filler is
+ * non-whitespace so no trim shortens it. Most of it lands inside the 8 KB
+ * detection window, which is fine: the fingerprint matches on the root element
+ * and ignores the trailing text, so the verdict is the document's.
+ */
+function paddedJUnit(n: number): string {
+  return JUNIT_INPUT.padEnd(n, 'x');
+}
+
+describe('detection inherits the host input-size limit', () => {
+  beforeEach(() => _resetRegistry());
+  afterEach(() => setDefaultMaxInputSize(0));
+
+  it('reads a non-empty shared table', () => {
+    expect(sizeTable.cases.length).toBeGreaterThan(0);
+  });
+
+  it.each(sizeTable.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    setDefaultMaxInputSize(c.configuredMax);
+    const limit = resolveMaxInputSize();
+    const size = limit + c.offsetFromLimit;
+    if (c.aboveLegacyCeiling) {
+      expect(size, c.why).toBeGreaterThan(LEGACY_DETECT_CEILING);
+    }
+
+    registerFingerprint(junitFP);
+    const results = detectConverterAll(paddedJUnit(size));
+    if (!c.detect) {
+      expect(results, c.why).toHaveLength(0);
+      return;
+    }
+    expect(results, c.why).toHaveLength(1);
+    expect(results[0]?.fingerprint.id, c.why).toBe('junit-to-hdf');
   });
 });

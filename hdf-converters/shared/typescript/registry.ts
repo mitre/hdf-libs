@@ -5,7 +5,8 @@
  * Safe for client bundles. Converters are loaded lazily by consumers.
  */
 
-export type InputFamily = 'json' | 'xml' | 'csv' | 'text';
+/** Mirrors the Go InputFamily constants in registry/registry.go; the two must match. */
+export type InputFamily = 'json' | 'xml' | 'text';
 export type ConverterDirection = 'ingest' | 'export';
 export type OutputType = 'results' | 'baseline' | 'plan' | 'amendments'
                        | 'system' | 'evidence-package' | 'raw';
