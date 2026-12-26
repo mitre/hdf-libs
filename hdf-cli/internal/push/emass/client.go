@@ -257,6 +257,39 @@ func shapeError(op string, resp *http.Response, reason error) error {
 	return &APIError{Op: op, Kind: FailureResponse, Status: status, err: reason}
 }
 
+// GetSystem implements API. The id is in the path, so eMASS answers for one
+// system or for none, and only a 404 means none.
+func (c *Client) GetSystem(ctx context.Context, systemID string) (System, error) {
+	const op = "reading the system"
+	id, err := systemNumber(systemID)
+	if err != nil {
+		return System{}, fmt.Errorf("%s: %w", op, err)
+	}
+
+	out, resp, err := c.api.SystemsAPI.GetSystem(c.read(ctx), id).Execute()
+	if resp != nil {
+		defer func() { _ = resp.Body.Close() }()
+	}
+	if failure := classify(op, resp, err); failure != nil {
+		if resp != nil && resp.StatusCode == http.StatusNotFound {
+			return System{}, fmt.Errorf("%w: %w", ErrSystemNotFound, failure)
+		}
+		return System{}, failure
+	}
+
+	if out == nil || out.Data == nil {
+		return System{}, shapeError(op, resp, errors.New("the response carries no system"))
+	}
+	if got := out.Data.GetSystemId(); got != id {
+		return System{}, shapeError(op, resp, fmt.Errorf("the response is for system %d, not the %d requested", got, id))
+	}
+	return System{
+		ID:      strconv.FormatInt(id, 10),
+		Name:    out.Data.GetName(),
+		Acronym: out.Data.GetAcronym(),
+	}, nil
+}
+
 // GetTestResults implements API.
 func (c *Client) GetTestResults(ctx context.Context, systemID string) ([]TestResult, error) {
 	const op = "reading test results"

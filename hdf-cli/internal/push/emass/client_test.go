@@ -122,7 +122,62 @@ func TestClient_SatisfiesTheAdapterAPI(t *testing.T) {
 		_, ok := wrapper.MethodByName(name)
 		assert.True(t, ok, "Client is missing %s", name)
 	}
-	assert.Equal(t, 8, api.NumMethod(), "the adapter's API changed; cover the new method here")
+	assert.Equal(t, 9, api.NumMethod(), "the adapter's API changed; cover the new method here")
+}
+
+func TestClient_GetSystem(t *testing.T) {
+	s := newStub(t, serveJSON(http.StatusOK, `{"meta":{"code":200},"data":
+		{"systemId":42,"name":"Test System","acronym":"TS","policy":"RMF"}}`))
+
+	got, err := newClient(t, env(s.server.URL)).GetSystem(context.Background(), testSystem)
+	require.NoError(t, err)
+
+	req := s.only(t)
+	assert.Equal(t, http.MethodGet, req.Method)
+	assert.Equal(t, "/api/systems/42", req.Path, "read by its record id, which the path makes unique")
+	assert.Equal(t, testAPIKey, req.Header.Get("api-key"))
+	assert.Equal(t, emass.System{ID: "42", Name: "Test System", Acronym: "TS"}, got)
+}
+
+// Only a 404 means eMASS holds no such system. Anything else is a failure to
+// find out, and must not be reported as an answer.
+func TestClient_GetSystemSeparatesAnUnknownIDFromAFailureToRead(t *testing.T) {
+	cases := []struct {
+		name     string
+		status   int
+		body     string
+		notFound bool
+		kind     emass.FailureKind
+		mentions []string
+	}{
+		{"no such system", http.StatusNotFound,
+			`{"meta":{"code":404,"errorMessage":"Not Found"}}`, true, emass.FailureRemote, []string{"404"}},
+		{"credential refused", http.StatusForbidden,
+			`{"meta":{"code":403,"errorMessage":"Forbidden"}}`, false, emass.FailureRemote, []string{"403"}},
+		// The id is in the path, so eMASS answers for one system or none. A body
+		// for a different one means the instance and the request disagree.
+		{"answers for another system", http.StatusOK,
+			`{"meta":{"code":200},"data":{"systemId":43,"name":"Other"}}`, false, emass.FailureResponse, []string{"43", "42"}},
+		{"answers with no system", http.StatusOK,
+			`{"meta":{"code":200}}`, false, emass.FailureResponse, []string{"no system"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStub(t, serveJSON(tc.status, tc.body))
+
+			_, err := newClient(t, env(s.server.URL)).GetSystem(context.Background(), testSystem)
+
+			require.Error(t, err)
+			assert.Equal(t, tc.notFound, errors.Is(err, emass.ErrSystemNotFound))
+			var apiErr *emass.APIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, tc.kind, apiErr.Kind)
+			assert.Equal(t, "reading the system", apiErr.Op)
+			for _, m := range tc.mentions {
+				assert.Contains(t, err.Error(), m)
+			}
+		})
+	}
 }
 
 func TestClient_GetTestResults(t *testing.T) {
@@ -542,6 +597,13 @@ func TestClient_RejectsASystemIDThatIsNotAnEMASSRecordNumber(t *testing.T) {
 	for _, id := range []string{"", "not-a-number", "0", "-1", "99999999999999999999"} {
 		t.Run(fmt.Sprintf("%q", id), func(t *testing.T) {
 			_, err := c.GetTestResults(context.Background(), id)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "system id")
+			assert.Empty(t, s.requests)
+
+			// The resolution is a push's first call, so it is where a malformed
+			// identifier is met first.
+			_, err = c.GetSystem(context.Background(), id)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "system id")
 			assert.Empty(t, s.requests)

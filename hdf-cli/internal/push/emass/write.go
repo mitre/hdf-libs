@@ -20,6 +20,9 @@ func (t *Target) Write(ctx context.Context, step push.Step) (push.WriteResult, e
 		return push.WriteResult{}, fmt.Errorf(
 			"a %s goes to eMASS in a batch, not one at a time; use WriteBatch", step.Entity.Kind)
 	}
+	if err := t.resolve(ctx, t.systemID(step)); err != nil {
+		return push.WriteResult{}, err
+	}
 
 	artifact, err := artifactFrom(step.Entity.Content)
 	if err != nil {
@@ -56,6 +59,9 @@ func (t *Target) WriteBatch(ctx context.Context, kind push.EntityKind, steps []p
 		if err := ValidateStep(step); err != nil {
 			return nil, err
 		}
+	}
+	if err := t.resolve(ctx, t.systemID(steps...)); err != nil {
+		return nil, err
 	}
 
 	switch kind {
