@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	gitlabtohdf "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-to-hdf/go"
@@ -49,4 +50,57 @@ func TestRoundTrip_GitLabReportIsStable(t *testing.T) {
 	again, err := ConvertHDFToGitLabDependencyScanning(secondJSON, "1.0.0", gitlabreport.Options{HDFDetails: true})
 	require.NoError(t, err)
 	assert.JSONEq(t, string(exported), string(again))
+}
+
+// A real GitLab report's cvss_vectors leave as they came, vendor and order kept,
+// less the forms the target version does not admit (CVSS 4.0 before 15.2.0).
+func TestRoundTrip_KeepsEachCVSSVectorTheTargetVersionAdmits(t *testing.T) {
+	report, err := os.ReadFile(filepath.Join("..", "..", "gitlab-to-hdf", "fixtures", "input", "gitlab-dependency-scanning-sbom.json"))
+	require.NoError(t, err)
+	var in struct {
+		Vulnerabilities []struct {
+			ID          string `json:"id"`
+			CVSSVectors []any  `json:"cvss_vectors"`
+		} `json:"vulnerabilities"`
+	}
+	require.NoError(t, json.Unmarshal(report, &in))
+	first, err := gitlabtohdf.ConvertGitlabToHDF(report, "1.0.0")
+	require.NoError(t, err)
+	hdfJSON, err := json.Marshal(first)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		version string
+		admits  func(vector string) bool
+	}{
+		{"15.0.7", func(v string) bool { return !strings.HasPrefix(v, "CVSS:4.0/") }},
+		{"15.1.4", func(v string) bool { return !strings.HasPrefix(v, "CVSS:4.0/") }},
+		{"15.2.5", func(string) bool { return true }},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			out, err := ConvertHDFToGitLabDependencyScanning(hdfJSON, "1.0.0", gitlabreport.Options{Version: tc.version})
+			require.NoError(t, err)
+			var got struct {
+				Vulnerabilities []struct {
+					ID          string `json:"id"`
+					CVSSVectors []any  `json:"cvss_vectors"`
+				} `json:"vulnerabilities"`
+			}
+			require.NoError(t, json.Unmarshal(out, &got))
+			byID := map[string][]any{}
+			for _, v := range got.Vulnerabilities {
+				byID[v.ID] = v.CVSSVectors
+			}
+			require.Len(t, byID, len(in.Vulnerabilities))
+			for _, v := range in.Vulnerabilities {
+				var want []any
+				for _, cv := range v.CVSSVectors {
+					if tc.admits(cv.(map[string]any)["vector"].(string)) {
+						want = append(want, cv)
+					}
+				}
+				assert.Equal(t, want, byID[v.ID], v.ID)
+			}
+		})
+	}
 }

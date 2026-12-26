@@ -553,6 +553,43 @@ describe('GitLab origin', () => {
     expect((await vulns('sast', fromGitLab('sast', failed('R', {}, { code: lowRecord }))))[0]?.id).not.toBe('o');
   });
 
+  it('restores the record\'s CVSS vectors with their vendor, filtered by the target version', async () => {
+    const v31 = 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H';
+    const v40 = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N';
+    const origin = JSON.stringify({
+      id: '8bcd5e3c-6f6e-4a39-a1ea-1b0a2c4f0002',
+      identifiers: [{ type: 'cve', name: 'CVE-2023-41419', value: 'CVE-2023-41419' }],
+      location: { file: 'requirements.txt', dependency: { package: { name: 'gevent' }, version: '1.2.2' } },
+      cvss_vectors: [{ vendor: 'GitHub', vector: v40 }, { vendor: 'NVD', vector: v31 }],
+    });
+    const cvss = [{ version: '4.0', baseVector: v40 }, { version: '3.1', baseVector: v31 }];
+    const document = fromGitLab('dependency_scanning', record(origin)(failed('R', { cvss })));
+    for (const version of ['15.0.7', '15.1.4']) {
+      expect((await vulns('dependency_scanning', document, { version }))[0]?.cvss_vectors, version).toEqual([{ vendor: 'NVD', vector: v31 }]);
+    }
+    expect((await vulns('dependency_scanning', document, { version: '15.2.5' }))[0]?.cvss_vectors).toEqual([
+      { vendor: 'GitHub', vector: v40 },
+      { vendor: 'NVD', vector: v31 },
+    ]);
+  });
+
+  it('restores at most ten of the record\'s CVSS vectors', async () => {
+    const origin = JSON.stringify({
+      id: 'abc',
+      identifiers: [{ type: 'x', name: 'x', value: 'x' }],
+      location: { file: 'a.py' },
+      cvss_vectors: Array.from({ length: 12 }, () => ({ vendor: 'NVD', vector: 'AV:N/AC:L/Au:N/C:P/I:P/A:P' })),
+    });
+    expect((await vulns('sast', fromGitLab('sast', record(origin)(failed('R')))))[0]?.cvss_vectors).toHaveLength(10);
+  });
+
+  it('falls back to the requirement\'s CVSS when the record carries no vectors', async () => {
+    const v31 = 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H';
+    const origin = '{"id":"abc","identifiers":[{"type":"x","name":"x","value":"x"}],"location":{"file":"a.py"}}';
+    const document = fromGitLab('sast', record(origin)(failed('R', { cvss: [{ version: '3.1', baseVector: v31 }] })));
+    expect((await vulns('sast', document))[0]?.cvss_vectors).toEqual([{ vendor: 'unknown', vector: v31 }]);
+  });
+
   it('restores a record only into its own report type, and the scan with it', async () => {
     const report = await exported('sast', fromGitLab('dependency_scanning', record(lowRecord)(failed('R'))));
     expect((report.vulnerabilities as Obj[])[0]?.id).not.toBe('o');

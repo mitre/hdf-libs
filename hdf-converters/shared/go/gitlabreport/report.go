@@ -869,15 +869,43 @@ func cvssEntries(req map[string]interface{}) []map[string]interface{} {
 const maxCVSS = 10
 
 func cvssVectors(req map[string]interface{}, forms []vectorPattern) []interface{} {
-	var out []interface{}
+	var pairs []vendorVector
 	for _, c := range cvssEntries(req) {
-		vector := exportmap.GetStr(c, "baseVector")
-		admitted := slices.ContainsFunc(forms, func(f vectorPattern) bool {
-			n := utf8.RuneCountInString(vector)
-			return n >= f.min && n <= f.max && f.re.MatchString(vector)
+		pairs = append(pairs, vendorVector{unknown, exportmap.GetStr(c, "baseVector")})
+	}
+	return admitted(pairs, forms)
+}
+
+// originVectors are a GitLab-origin record's own cvss_vectors, vendor kept.
+func originVectors(origin map[string]interface{}) ([]vendorVector, bool) {
+	list, ok := exportmap.AsSlice(origin["cvss_vectors"])
+	if !ok || len(list) == 0 {
+		return nil, false
+	}
+	var pairs []vendorVector
+	for _, raw := range list {
+		entry, _ := exportmap.AsMap(raw)
+		vendor := exportmap.GetStr(entry, "vendor")
+		if vendor == "" {
+			vendor = unknown
+		}
+		pairs = append(pairs, vendorVector{vendor, exportmap.GetStr(entry, "vector")})
+	}
+	return pairs, true
+}
+
+type vendorVector struct{ vendor, vector string }
+
+// admitted are the pairs the target version admits, at most maxCVSS.
+func admitted(pairs []vendorVector, forms []vectorPattern) []interface{} {
+	var out []interface{}
+	for _, p := range pairs {
+		ok := slices.ContainsFunc(forms, func(f vectorPattern) bool {
+			n := utf8.RuneCountInString(p.vector)
+			return n >= f.min && n <= f.max && f.re.MatchString(p.vector)
 		})
-		if admitted && len(out) < maxCVSS {
-			out = append(out, map[string]interface{}{"vendor": unknown, "vector": vector})
+		if ok && len(out) < maxCVSS {
+			out = append(out, map[string]interface{}{"vendor": p.vendor, "vector": p.vector})
 		}
 	}
 	return out
@@ -894,6 +922,12 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 	}
 	if carried, ok := exportmap.AsSlice(origin["flags"]); ok {
 		vuln["flags"] = carried
+	}
+	if pairs, ok := originVectors(origin); ok {
+		delete(vuln, "cvss_vectors")
+		if found := admitted(pairs, vectors); len(found) > 0 {
+			vuln["cvss_vectors"] = found
+		}
 	}
 	return vuln
 }

@@ -46,3 +46,24 @@ describe('hdf-to-gitlab-dependency-scanning round trip', () => {
     expect(await convertHdfToGitLabDependencyScanning(second, '1.0.0', { hdfDetails: true })).toBe(exported);
   });
 });
+
+describe('hdf-to-gitlab-dependency-scanning CVSS round trip', () => {
+  // A real GitLab report's cvss_vectors leave as they came, vendor and order kept,
+  // less the forms the target version does not admit (CVSS 4.0 before 15.2.0).
+  it.each([
+    ['15.0.7', (v: string) => !v.startsWith('CVSS:4.0/')],
+    ['15.1.4', (v: string) => !v.startsWith('CVSS:4.0/')],
+    ['15.2.5', () => true],
+  ] as const)('keeps each vector %s admits', async (version, admits) => {
+    const report = readFileSync(join(CONVERTERS, 'gitlab-to-hdf', 'fixtures', 'input', 'gitlab-dependency-scanning-sbom.json'), 'utf-8');
+    type Vuln = { id: string; cvss_vectors?: Array<{ vendor: string; vector: string }> };
+    const input = (JSON.parse(report) as { vulnerabilities: Vuln[] }).vulnerabilities;
+    const out = await convertHdfToGitLabDependencyScanning(await convertGitlabToHdf(report, '1.0.0'), '1.0.0', { version });
+    const byId = new Map((JSON.parse(out) as { vulnerabilities: Vuln[] }).vulnerabilities.map((v) => [v.id, v.cvss_vectors]));
+    expect(byId.size).toBe(input.length);
+    for (const v of input) {
+      const want = (v.cvss_vectors ?? []).filter((cv) => admits(cv.vector));
+      expect(byId.get(v.id) ?? [], v.id).toEqual(want);
+    }
+  });
+});

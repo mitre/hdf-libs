@@ -611,12 +611,31 @@ function cvssEntries(req: Obj): Obj[] {
 const MAX_CVSS = 10;
 
 function cvssVectors(req: Obj, forms: VectorPattern[]): Obj[] {
+  return admitted(cvssEntries(req).map((c) => ({ vendor: 'unknown', vector: getStr(c, 'baseVector') })), forms);
+}
+
+interface VendorVector {
+  vendor: string;
+  vector: string;
+}
+
+/** A GitLab-origin record's own cvss_vectors, vendor kept; undefined if it has none. */
+function originVectors(origin: Obj): VendorVector[] | undefined {
+  const list = asArr(origin.cvss_vectors);
+  if (!list || list.length === 0) return undefined;
+  return list.map((raw) => {
+    const entry = asMap(raw) ?? {};
+    return { vendor: getStr(entry, 'vendor') || 'unknown', vector: getStr(entry, 'vector') };
+  });
+}
+
+/** The pairs whose vector a form of the target version admits, at most MAX_CVSS. */
+function admitted(pairs: VendorVector[], forms: VectorPattern[]): Obj[] {
   const out: Obj[] = [];
-  for (const c of cvssEntries(req)) {
-    const vector = getStr(c, 'baseVector');
+  for (const { vendor, vector } of pairs) {
     const n = Array.from(vector).length;
     if (forms.some((f) => n >= f.min && n <= f.max && f.re.test(vector)) && out.length < MAX_CVSS) {
-      out.push({ vendor: 'unknown', vector });
+      out.push({ vendor, vector });
     }
   }
   return out;
@@ -631,6 +650,12 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
   if (carried) vuln.links = carried;
   const flags = asArr(origin.flags);
   if (flags) vuln.flags = flags;
+  const pairs = originVectors(origin);
+  if (pairs) {
+    delete vuln.cvss_vectors;
+    const found = admitted(pairs, vectors);
+    if (found.length > 0) vuln.cvss_vectors = found;
+  }
   return vuln;
 }
 

@@ -8,6 +8,7 @@ import {
   type RequirementResult,
   type HDFResults,
   type Component,
+  type Cvss,
   type Reference,
   type SourceLocation,
   ResultStatus,
@@ -21,6 +22,7 @@ import {
 } from '@mitre/hdf-mappings';
 import {parseJSON, parseTimestamp} from '@mitre/hdf-utilities';
 import {buildJsonRawSourceRecord, parseJSONPreservingNumbers} from '../../../shared/typescript/exportmap.js';
+import {buildCvss, cvssVersionFromVector} from '../../../shared/typescript/cvss.js';
 import {type CarriedDetails, CarriagePlan, DroppedOverrides, ReportCarriage, carriedRequirement} from './carriage.js';
 import {buildNoFindingsRequirement, ensureDefaultDescription, inputChecksum, buildNistCciTags, deriveControlTypeFromTags, limitArray, markUnratedSeverity, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
 
@@ -58,7 +60,14 @@ interface GitLabVulnerability {
   identifiers?: GitLabIdentifier[];
   location?: GitLabLocation;
   links?: Array<{url?: string}>;
+  cvss_vectors?: GitLabCvssVector[];
   details?: CarriedDetails;
+}
+
+/** One vendor's CVSS vector for a vulnerability. */
+interface GitLabCvssVector {
+  vendor?: string;
+  vector?: string;
 }
 
 interface GitLabIdentifier {
@@ -339,7 +348,27 @@ function vulnRequirement(
   if (sourceLocation) req.sourceLocation = sourceLocation;
   const affectedPackages = carriage.affectedPackages(vuln.location);
   if (affectedPackages) req.affectedPackages = affectedPackages;
+  const cvss = cvssFromVectors(vuln.cvss_vectors, cveIdentifier(vuln.identifiers ?? []));
+  if (cvss) req.cvss = cvss;
   return req;
+}
+
+/**
+ * Each cvss_vectors entry, in GitLab's order, as a CVSS entry scored from its
+ * vector. source is the CVE the score belongs to, never the vendor; HDF has no
+ * field for who issued a score yet.
+ */
+export function cvssFromVectors(vectors: GitLabCvssVector[] | undefined, cve: string): Cvss[] | undefined {
+  const out: Cvss[] = [];
+  for (const v of vectors ?? []) {
+    if (!v.vector) continue;
+    out.push(buildCvss({version: cvssVersionFromVector(v.vector), baseVector: v.vector, source: cve}));
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function cveIdentifier(identifiers: GitLabIdentifier[]): string {
+  return identifiers.find((id) => id.type?.toLowerCase() === 'cve' && id.value)?.value ?? '';
 }
 
 function vulnTags(vuln: GitLabVulnerability, nistTags: string[]): Record<string, unknown> {
