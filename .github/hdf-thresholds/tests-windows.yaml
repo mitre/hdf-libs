@@ -6,9 +6,11 @@
 # names NTFS cannot hold. 42 adds the eMASS transport's opt-in live test, which skips
 # wherever the instance address is unset, so it skips on every CI leg rather than only this
 # one. 43 adds the client-certificate test's unreadable-key case, which needs POSIX mode
-# bits to make a file unreadable. Re-measure on a green run, never on the run being gated.
+# bits to make a file unreadable. 44 adds the eMASS mock checks, which skip as one test
+# wherever neither HDF_EMASS_SPEC nor HDF_EMASS_MOCK is set. Re-measure on a green run,
+# never on the run being gated.
 rules:
     - name: skipped stays within the windows budget
       where:
           status: notReviewed
-      max: 43
+      max: 44
