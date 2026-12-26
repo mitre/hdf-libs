@@ -1,0 +1,22 @@
+{
+  "schemas": [
+    {
+      "file": "dependency-scanning-report-format-15.0.7.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.0.7/dist/dependency-scanning-report-format.json",
+      "sha256": "d4cfa7c467adbccca694c7ae4f8b60bfa8022f9ae6b6acf38a4200083d4060c3",
+      "retrieved": "2026-12-09"
+    },
+    {
+      "file": "dependency-scanning-report-format-15.1.4.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.1.4/dist/dependency-scanning-report-format.json",
+      "sha256": "c5066215a961ed06fac663a0fb6fcfd3e2725551df9a27d3dd11ec54084042a2",
+      "retrieved": "2026-12-09"
+    },
+    {
+      "file": "dependency-scanning-report-format-15.2.5.json",
+      "source": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/v15.2.5/dist/dependency-scanning-report-format.json",
+      "sha256": "172516195568babba3b9aead126b076ade756da4ad4cdb988eaf1545e088af32",
+      "retrieved": "2026-12-09"
+    }
+  ]
+}
