@@ -32,6 +32,8 @@ The CLI is **Go only, by design.** Most packages in this monorepo ship a TypeScr
     - [fetch gitlab-vulnerabilities](#fetch-gitlab-vulnerabilities) -- GitLab Vulnerability Report with triage state (Ultimate)
     - [fetch sonarqube](#fetch-sonarqube) -- SonarQube issues
     - [fetch splunk](#fetch-splunk) -- Splunk HDF events
+  - [push](#push) -- Push an evidence package to a GRC system of record
+    - [push emass](#push-emass) -- eMASS, through its REST API
   - [mcp](#mcp) -- Run the HDF MCP server (stdio transport)
   - [version](#version) -- Print version information
 - [Global Flags](#global-flags)
@@ -1314,6 +1316,50 @@ EXAMPLES
   hdf fetch splunk --url https://splunk.example.com --index hdf --guid abc123 | jq .
 ```
 
+### push
+
+Push an HDF evidence package to a GRC system of record. A push reads what the target already holds, diffs the package against it, and prints the plan. It writes nothing until that plan is confirmed, at the `[y/N]` prompt or with `-y`. Without a terminal and without `-y` it refuses, after printing the plan, and exits 1.
+
+Credentials and the target's address come from the environment, never from flags; each target names its own variables. See [Credential Handling](#credential-handling).
+
+```
+USAGE
+  hdf push <target> <evidence-package> [flags]
+
+FLAGS (every target)
+  -y, --yes                  Push without asking for confirmation
+      --no-partial           Write nothing unless every check that can run before a write passes, and stop at the first failed write
+  -o, --output string        Write the receipt to this file (default: none; --json prints it)
+      --prior-receipt string The receipt of the last push to this system, for conflict detection
+      --on-conflict string   When the target's record changed since the package was prepared: skip, overwrite or fail (default "skip")
+```
+
+Every push that reaches a plan produces a receipt recording, per entity, what was created, updated, skipped or failed, and which document it came from. `-o` writes it whatever the outcome, including a refusal, a declined prompt and a `--no-partial` abort. `--json` prints it to stdout and moves the plan and summary to stderr, so stdout is the receipt alone. A receipt passed back with `--prior-receipt` must be from a push to the same target and system.
+
+Entities the package carries but the push will not write are named in the plan and the receipt: a requirement whose posture cannot be asserted (`skipped-unverifiable`), and one the push should have written but could not, such as a requirement with no assessment procedure configured (`failed`). `--no-partial` refuses the whole push over any `failed` entity, any conflict that would leave the package's version unwritten, and any write body the target's own validation refuses.
+
+#### push emass
+
+Push to the eMASS system named by the package's hdf-system document: its `identifier`, read as an eMASS system id when `identifierScheme` is `https://emass.mil`. eMASS must already hold the system; an identifier it does not hold fails, naming the identifier, before anything is written.
+
+Test results come from the package's results documents, POA&M items from its amendments, and artifacts from its `externalEvidence` files, which must be files inside the package.
+
+Operator input is what eMASS requires and a package cannot supply. It comes from the `--operator` JSON file, from the environment, or both; a value set in both must agree.
+
+| Key | Variable | Needed for |
+|-----|----------|------------|
+| `pocOrganization` | `HDF_EMASS_POC_ORGANIZATION` | POA&M items |
+| `resources` | `HDF_EMASS_RESOURCES` | POA&M items |
+| `testedBy` | `HDF_EMASS_TESTED_BY` | test results, as "Last, First" |
+| `assessmentProcedures` | (file only) | test results: an object from HDF requirement id to eMASS assessment procedure |
+
+```
+EXAMPLES
+  hdf push emass package.json --operator operator.json
+  hdf push emass package.json -y -o receipt.json
+  hdf push emass package.json -y --json --prior-receipt last-receipt.json
+```
+
 ### mcp
 
 Run the HDF Model Context Protocol (MCP) server over stdio, so an MCP client (an AI agent or any MCP-aware host) can read, analyze, and author HDF documents through a small typed tool surface instead of shelling out to the CLI. The client launches `hdf mcp` as a subprocess; stdout carries only JSON-RPC frames and must not be shared with any other output, and logs go to stderr.
@@ -1381,10 +1427,10 @@ One vocabulary for every command, so a pipeline can test the code rather than pa
 | Code | Meaning |
 |------|---------|
 | `0` | Success. In a bulk run, every file succeeded. |
-| `1` | Failure. A single-file operation failed; a bulk run where every file failed; a gate (`validate threshold`) where any document failed or could not be evaluated; a command that builds one output from several inputs (`system add-component`, `events fold` and `apply`, `evidence build`) where an input could not be read, in which case nothing is written — for `evidence build --from-dir` that means a named input, while a file the scan could not read is skipped and reported at exit 0 unless `--require-readable` is passed; `query` with no matching requirements. |
+| `1` | Failure. A single-file operation failed; a bulk run where every file failed; a gate (`validate threshold`) where any document failed or could not be evaluated; a command that builds one output from several inputs (`system add-component`, `events fold` and `apply`, `evidence build`) where an input could not be read, in which case nothing is written — for `evidence build --from-dir` that means a named input, while a file the scan could not read is skipped and reported at exit 0 unless `--require-readable` is passed; `query` with no matching requirements; a `push` that failed, wrote nothing because a check refused it, or was declined at the prompt or refused for want of a terminal. |
 | `2` | Usage. The invocation itself was wrong: an unknown flag, a missing required flag, the wrong number of arguments, or a command name that does not exist — at the root (`hdf bogus`) or under a group (`hdf evidence bogus`). A group invoked with no subcommand at all prints its help and exits 0. |
-| `3` | Partial. A bulk run where some files succeeded and some failed. The per-file lines and each failure are on stderr; the summary line is on stdout. |
-| `4` | Nothing to do. A glob matched no files in a command that expands them (`convert`, `evidence build`, `list`, `query`, `validate`, `validate threshold`), and the message names the pattern; or `evidence build` was given no results files at all. An `amend apply` whose register matched no requirement is not this: it exits 0 unless `--require-match` is passed. |
+| `3` | Partial. A bulk run where some files succeeded and some failed. The per-file lines and each failure are on stderr; the summary line is on stdout. A `push` where some writes succeeded and some failed; its receipt names which. |
+| `4` | Nothing to do. A glob matched no files in a command that expands them (`convert`, `evidence build`, `list`, `query`, `validate`, `validate threshold`), and the message names the pattern; or `evidence build` was given no results files at all; or a `push` whose target already holds everything in the package. An `amend apply` whose register matched no requirement is not this: it exits 0 unless `--require-match` is passed. |
 
 `--fail-fast` aborts at the first failing file and exits 1, because the files after it were never processed. `diff` is the one command whose successful run can exit non-zero: it exits 1 when the documents differ, as GNU diff does, with or without `--exit-code`, and `--detailed-exitcode` replaces that verdict with codes 10 to 14. Both are documented under [diff](#diff); a diff that cannot read its inputs exits 1, as above, and a usage error such as an unknown flag exits 2 like any other command.
 
@@ -1481,7 +1527,7 @@ Both `--from` and `--to` accept `format@version` when a format has more than one
 
 ## Credential Handling
 
-The `fetch` commands connect to live APIs. Credentials are **never** accepted as CLI flags to prevent exposure in shell history, process listings, and CI logs.
+The `fetch` and `push` commands connect to live APIs. Credentials are **never** accepted as CLI flags to prevent exposure in shell history, process listings, and CI logs. For `push`, the target's address is not a flag either, because pointing a write at the wrong instance is its own incident.
 
 | Service | Environment Variable | Config File Fallback |
 |---------|---------------------|---------------------|
@@ -1490,6 +1536,7 @@ The `fetch` commands connect to live APIs. Credentials are **never** accepted as
 | GitLab | `GITLAB_TOKEN` or `GLAB_TOKEN` | glab CLI config (`glab auth login`) |
 | SonarQube | `SONARQUBE_TOKEN` | None |
 | Splunk | `SPLUNK_TOKEN` | None |
+| eMASS (`push emass`) | `EMASSER_HOST_URL`, `EMASSER_API_KEY`, `EMASSER_USER_UID`; for mutual TLS `EMASSER_CERT_FILE_PATH` and `EMASSER_KEY_FILE_PATH` (unencrypted), with `EMASSER_CA_FILE_PATH` to verify the instance. These are emasser's own names. | None |
 
 For GitLab, the glab CLI config is read from the platform's standard config directory:
 

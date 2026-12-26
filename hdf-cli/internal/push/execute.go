@@ -55,11 +55,24 @@ const (
 // kinds, because the request itself succeeded and reported each entity
 // separately; only a failed request stops the run. Neither path is atomic.
 func Execute(ctx context.Context, target Target, systemID string, pkg PackageRef, plan Plan) (*Receipt, error) {
+	return ExecuteWith(ctx, target, systemID, pkg, plan, ExecuteOptions{})
+}
+
+// ExecuteOptions adjusts how Execute proceeds past a failure.
+type ExecuteOptions struct {
+	// StopAtFirstFailure ends the batch path after the first request that
+	// reports a failure, leaving later kinds planned. It is --no-partial's limit
+	// on a failure no pre-write check predicted (ADR-0026 Decision 6).
+	StopAtFirstFailure bool
+}
+
+// ExecuteWith is Execute with options.
+func ExecuteWith(ctx context.Context, target Target, systemID string, pkg PackageRef, plan Plan, opts ExecuteOptions) (*Receipt, error) {
 	receipt := NewReceipt(pkg, target.Name(), systemID, plan)
 	receipt.StartedAt = time.Now().UTC()
 
 	if batcher, ok := target.(BatchWriter); ok {
-		return receipt, writeBatched(ctx, batcher, plan, receipt)
+		return receipt, writeBatched(ctx, batcher, plan, receipt, opts)
 	}
 	return receipt, writeOneByOne(ctx, target, plan, receipt)
 }
@@ -86,7 +99,7 @@ func writeOneByOne(ctx context.Context, target Target, plan Plan, receipt *Recei
 // writeBatched sends one request per kind. A batch reports per object, so a
 // rejected entity is recorded as its own failure and the entities that
 // succeeded in the same request keep their outcomes.
-func writeBatched(ctx context.Context, target BatchWriter, plan Plan, receipt *Receipt) error {
+func writeBatched(ctx context.Context, target BatchWriter, plan Plan, receipt *Receipt, opts ExecuteOptions) error {
 	var failures int
 	for _, kind := range writeKinds(plan) {
 		steps := stepsOfKind(plan, kind)
@@ -125,6 +138,9 @@ func writeBatched(ctx context.Context, target BatchWriter, plan Plan, receipt *R
 
 		if err != nil {
 			return fmt.Errorf("writing a batch of %s: %w", kind, err)
+		}
+		if failures > 0 && opts.StopAtFirstFailure {
+			return fmt.Errorf("%d of %d writes failed, so the push stopped before the next kind; the receipt records which", failures, len(plan.Writes()))
 		}
 	}
 	if failures > 0 {
