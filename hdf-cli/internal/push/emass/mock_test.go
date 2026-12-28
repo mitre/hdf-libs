@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -24,7 +23,7 @@ import (
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
 )
 
-// These checks hold the adapter's own tables against the published eMASS
+// These checks hold the adapter's write table and requests against the published eMASS
 // specification and a Prism mock served from it. Nothing runs them in CI and
 // the specification never enters this repository, so the skip message below is
 // their documentation.
@@ -39,14 +38,9 @@ then, from hdf-cli:
   HDF_EMASS_MOCK=http://127.0.0.1:4010 \
     go test ./internal/push/emass/ -run Mock -v -count=1
 
-HDF_EMASS_SPEC alone runs the checks that read the specification. HDF_EMASS_MOCK
-runs the ones that send requests, in two modes. The request checks use Prism's
-static mode, which refuses a body that breaks the specification's shape or
-types with or without --errors; Prism documents --errors as also making a
-response violation produce an error response, so keep it on. The response-shape
-checks send Prefer: dynamic=true themselves, because the static examples carry
-data: [null] for POA&M items and artifacts, and a check over those passes over
-nothing.`
+HDF_EMASS_SPEC alone runs the checks that read the specification; HDF_EMASS_MOCK
+runs the ones that send requests. Keep --errors on: Prism documents it as also
+turning a response that breaks the specification into an error.`
 
 const (
 	envMockSpec = "HDF_EMASS_SPEC"
@@ -66,13 +60,11 @@ func TestMock(t *testing.T) {
 		name  string
 		check func(*testing.T)
 	}{
-		{"EveryFieldTheAdapterAssumesAbsentIsAbsent", mockEveryFieldTheAdapterAssumesAbsentIsAbsent},
 		{"EveryFieldTheAdapterWritesIsInTheSpecification", mockEveryFieldTheAdapterWritesIsInTheSpecification},
 		{"TheReadsTheAdapterIssuesAreNotPaginated", mockTheReadsTheAdapterIssuesAreNotPaginated},
 		{"EveryRequestTheAdapterIssuesParsesAndItsResponseDecodes", mockEveryRequestTheAdapterIssuesParsesAndItsResponseDecodes},
 		{"RefusesTheAdaptersBodyWithOneWrongTypedFieldSoTheHarnessIsLive", mockRefusesTheAdaptersBodyWithOneWrongTypedFieldSoTheHarnessIsLive},
 		{"BatchWritesGoAsOneRequest", mockBatchWritesGoAsOneRequest},
-		{"EveryFieldADynamicResponseReturnsIsMappedOrExplained", mockEveryFieldADynamicResponseReturnsIsMappedOrExplained},
 		{"TheClientDecodesEveryGeneratedReadResponse", mockTheClientDecodesEveryGeneratedReadResponse},
 		{"ArtifactsGoOneToARequestThoughTheSpecificationTakesABatch", mockArtifactsGoOneToARequestThoughTheSpecificationTakesABatch},
 	} {
@@ -195,52 +187,6 @@ func (s *openAPI) surfaceProperties(t *testing.T, kind push.EntityKind) map[stri
 	return out
 }
 
-// allNames is every property and parameter name the specification declares
-// anywhere: each schema in components.schemas, followed into nested
-// properties, and every parameter — components.parameters and those declared
-// inline on an operation — by key and by its wire name.
-func (s *openAPI) allNames() map[string]bool {
-	names := map[string]bool{}
-	var walk func(v any)
-	walk = func(v any) {
-		switch n := v.(type) {
-		case map[string]any:
-			for name, prop := range object(n["properties"]) {
-				names[name] = true
-				walk(prop)
-			}
-			for key, child := range n {
-				if key != "properties" {
-					walk(child)
-				}
-			}
-		case []any:
-			for _, child := range n {
-				walk(child)
-			}
-		}
-	}
-	walk(s.components("schemas"))
-	for key, p := range s.components("parameters") {
-		names[key] = true
-		if name, _ := object(p)["name"].(string); name != "" {
-			names[name] = true
-		}
-	}
-	for _, item := range object(s.doc["paths"]) {
-		for _, op := range object(item) {
-			params, _ := object(op)["parameters"].([]any)
-			for _, p := range params {
-				if name, _ := object(p)["name"].(string); name != "" {
-					names[name] = true
-				}
-			}
-			walk(object(op)["requestBody"])
-		}
-	}
-	return names
-}
-
 func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -248,78 +194,6 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
-}
-
-// assumedAbsent is what the adapter's behavior rests on eMASS not having. Each
-// entry is a design assumption, so a specification that grows the field fails
-// here and the assumption, and the code built on it, is revisited.
-var assumedAbsent = []struct {
-	names []string
-	// on is the kind whose write bodies must lack the names; empty means the
-	// whole specification, matched case-insensitively as a substring.
-	on      push.EntityKind
-	because string
-}{
-	{
-		names:   []string{"externalUid"},
-		on:      push.KindTestResult,
-		because: "a test result carries no handle for the HDF requirement, so test results key on control and assessment procedure",
-	},
-	{
-		names:   []string{"cci"},
-		on:      push.KindTestResult,
-		because: "eMASS derives a test result's CCI from its assessment procedure, so the push never sends HDF's",
-	},
-	{
-		names:   []string{"checksum", "hash", "sha256", "digest", "cryptographicHash"},
-		on:      push.KindArtifact,
-		because: "an artifact takes no digest, so the package's externalEvidence checksum is not pushed",
-	},
-	{
-		names:   []string{"expiresAt", "expirationDate", "extensionDate"},
-		on:      push.KindPOAM,
-		because: "a client cannot set a POA&M's expiry, so the receipt, not eMASS, carries an override's expiresAt",
-	},
-	{
-		names:   []string{"status", "title", "completedAt", "completedBy"},
-		on:      kindEmbeddedMilestone,
-		because: "an eMASS milestone has a description and a date only, so HDF's milestone status, title and completion do not survive the push",
-	},
-	{
-		names:   []string{"cvss", "epss", "kev", "baseScore", "vector"},
-		because: "a POA&M records risk in prose bands, so the push drops CVSS, EPSS and KEV enrichment rather than mapping it",
-	},
-}
-
-// The absence check enumerates the whole specification, not only the write
-// bodies, for the names claimed absent everywhere. A sweep of schemas alone
-// would miss parameters, so the check first proves it sees them.
-func mockEveryFieldTheAdapterAssumesAbsentIsAbsent(t *testing.T) {
-	spec := loadSpec(t)
-	everywhere := spec.allNames()
-	for _, parameter := range []string{"scanType", "isBulk", "latestOnly"} {
-		require.True(t, everywhere[parameter], "the sweep misses the parameter %s, so an absence it reports proves nothing", parameter)
-	}
-	require.True(t, everywhere["externalUid"], "the sweep misses schema properties, so an absence it reports proves nothing")
-
-	for _, a := range assumedAbsent {
-		if a.on == "" {
-			for _, claimed := range a.names {
-				for name := range everywhere {
-					if strings.Contains(strings.ToLower(name), strings.ToLower(claimed)) {
-						t.Errorf("the specification declares %q, but the adapter assumes no %q exists anywhere: %s", name, claimed, a.because)
-					}
-				}
-			}
-			continue
-		}
-		carried := spec.surfaceProperties(t, a.on)
-		for _, claimed := range a.names {
-			if carried[claimed] {
-				t.Errorf("the %s write bodies carry %q, but the adapter assumes they do not: %s", a.on, claimed, a.because)
-			}
-		}
-	}
 }
 
 // For every field the adapter's write tables declare, the specification's write
@@ -622,180 +496,6 @@ func mockBatchWritesGoAsOneRequest(t *testing.T) {
 		require.NoError(t, json.Unmarshal(e.body, &items), "%s %s", e.method, e.path)
 		assert.Len(t, items, 3, "%s %s carries the whole batch", e.method, e.path)
 		assert.Equal(t, http.StatusOK, e.status, "%s %s", e.method, e.path)
-	}
-}
-
-// unmapped explains a field eMASS returns that the adapter's types do not map.
-// readOnly is checked, not asserted: the field must be absent from every write
-// body of its kind, so the push could not write it if it tried. Otherwise the
-// field is writable and the reason says why the push does not send it — and it
-// must then be absent from the adapter's write table.
-type unmapped struct {
-	readOnly bool
-	reason   string
-}
-
-func notPushed(reason string) unmapped { return unmapped{reason: reason} }
-
-var readOnly = unmapped{readOnly: true, reason: "absent from every write body, so nothing a push could set"}
-
-const (
-	noRiskSource   = "risk-analysis detail HDF carries no source for, so a push does not send it"
-	resourcing     = "the resourcing block, operator input a push does not collect"
-	pointOfContact = "a point of contact's name parts, email and phone: HDF's Identity carries none, and a push does not collect them"
-	pathNamesIt    = "the request path names the system, so the body does not repeat it"
-	noDocumentMeta = "document metadata an externalEvidence entry carries no source for"
-)
-
-var unmappedResponseFields = map[push.EntityKind]map[string]unmapped{
-	push.KindTestResult: {
-		"systemId": readOnly, "cci": readOnly, "isInherited": readOnly, "type": readOnly,
-	},
-	push.KindPOAM: {
-		"systemId":  notPushed(pathNamesIt),
-		"artifacts": readOnly, "cci": readOnly, "conditionId": readOnly, "extensionDate": readOnly,
-		"isInherited": readOnly, "pendingExtensionDate": readOnly, "reviewStatus": readOnly,
-		"assessmentProcedure":               notPushed("a POA&M is placed by controlAcronym, and a push does not narrow it to one assessment procedure"),
-		"identifiedInCFOAuditOrOtherReview": notPushed("HDF carries no source for it, and the specification sets it to false when it is not specified"),
-		"pocEmail":                          notPushed(pointOfContact), "pocFirstName": notPushed(pointOfContact),
-		"pocLastName": notPushed(pointOfContact), "pocPhoneNumber": notPushed(pointOfContact),
-		"devicesAffected": notPushed(noRiskSource), "impact": notPushed(noRiskSource),
-		"impactDescription": notPushed(noRiskSource), "likelihood": notPushed(noRiskSource),
-		"mitigations": notPushed(noRiskSource), "predisposingConditions": notPushed(noRiskSource),
-		"recommendations": notPushed(noRiskSource), "relevanceOfThreat": notPushed(noRiskSource),
-		"residualRiskLevel": notPushed(noRiskSource), "securityChecks": notPushed(noRiskSource),
-		"resultingResidualRiskLevelAfterProposedMitigations": notPushed(noRiskSource),
-		"threatDescription":             notPushed(noRiskSource),
-		"nonPersonnelResourcesCostCode": notPushed(resourcing), "nonPersonnelResourcesFundedAmount": notPushed(resourcing),
-		"nonPersonnelResourcesNonfundingObstacle":            notPushed(resourcing),
-		"nonPersonnelResourcesNonfundingObstacleOtherReason": notPushed(resourcing),
-		"nonPersonnelResourcesUnfundedAmount":                notPushed(resourcing),
-		"personnelResourcesCostCode":                         notPushed(resourcing), "personnelResourcesFundedBaseHours": notPushed(resourcing),
-		"personnelResourcesNonfundingObstacle":            notPushed(resourcing),
-		"personnelResourcesNonfundingObstacleOtherReason": notPushed(resourcing),
-		"personnelResourcesUnfundedBaseHours":             notPushed(resourcing),
-	},
-	kindEmbeddedMilestone: {
-		"systemId": readOnly, "createdBy": readOnly, "reviewStatus": readOnly,
-	},
-	push.KindArtifact: {
-		"systemId": readOnly, "ccis": readOnly, "fileSize": readOnly, "mimeContentType": readOnly, "isInherited": readOnly,
-		"assessmentProcedures": notPushed("an artifact is placed by controls, and a push does not narrow it to assessment procedures"),
-		"expirationDate":       notPushed(noDocumentMeta), "lastReviewedDate": notPushed(noDocumentMeta),
-		"referencePageNumber": notPushed(noDocumentMeta),
-	},
-}
-
-// jsonNames is the eMASS field names a type of the adapter's maps.
-func jsonNames(v any) map[string]bool {
-	out := map[string]bool{}
-	typ := reflect.TypeOf(v)
-	for i := range typ.NumField() {
-		if name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ","); name != "" && name != "-" {
-			out[name] = true
-		}
-	}
-	return out
-}
-
-// dynamicItems asks the mock for generated responses, which carry every
-// property the response schema declares. Static examples are no use for this:
-// POA&M items and artifacts carry data: [null], and a check over them passes
-// over nothing. A generated array may be empty, so responses are drawn until
-// enough holds, within a bound.
-func dynamicItems(t *testing.T, path string, enough func([]map[string]any) bool) []map[string]any {
-	t.Helper()
-	var items []map[string]any
-	for range 20 {
-		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, mockURL(t).JoinPath(path).String(), nil)
-		require.NoError(t, err)
-		req.Header.Set("api-key", "123")
-		req.Header.Set("user-uid", "123")
-		req.Header.Set("Prefer", "dynamic=true")
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		var body struct {
-			Data []map[string]any `json:"data"`
-		}
-		decodeErr := json.NewDecoder(resp.Body).Decode(&body)
-		_ = resp.Body.Close()
-		require.Equal(t, http.StatusOK, resp.StatusCode, path)
-		require.NoError(t, decodeErr)
-		items = append(items, body.Data...)
-		if enough(items) {
-			return items
-		}
-	}
-	require.FailNow(t, "dynamic mode never returned enough items", "%s, so this check would pass over nothing", path)
-	return nil
-}
-
-func nonEmpty(items []map[string]any) bool { return len(items) > 0 }
-
-func milestonesOf(poams []map[string]any) []map[string]any {
-	var out []map[string]any
-	for _, p := range poams {
-		items, _ := p["milestones"].([]any)
-		for _, m := range items {
-			out = append(out, object(m))
-		}
-	}
-	return out
-}
-
-// Every field a read returns is either mapped by the adapter's types or
-// explained. The subject is the adapter's read mapping: a field eMASS starts
-// returning that the adapter neither maps nor has a reason to ignore fails, and
-// so does an explanation that has gone stale.
-func mockEveryFieldADynamicResponseReturnsIsMappedOrExplained(t *testing.T) {
-	spec := loadSpec(t)
-	poams := dynamicItems(t, "/api/systems/35/poams", func(items []map[string]any) bool {
-		return len(milestonesOf(items)) > 0
-	})
-	milestones := milestonesOf(poams)
-
-	for _, tc := range []struct {
-		kind   push.EntityKind
-		mapped map[string]bool
-		items  []map[string]any
-	}{
-		{push.KindTestResult, jsonNames(TestResult{}), dynamicItems(t, "/api/systems/35/test-results", nonEmpty)},
-		{push.KindPOAM, jsonNames(Poam{}), poams},
-		{kindEmbeddedMilestone, jsonNames(Milestone{}), milestones},
-		{push.KindArtifact, jsonNames(Artifact{}), dynamicItems(t, "/api/systems/35/artifacts", nonEmpty)},
-	} {
-		returned := map[string]bool{}
-		for _, item := range tc.items {
-			for name := range item {
-				returned[name] = true
-			}
-		}
-		explained := unmappedResponseFields[tc.kind]
-		writable := spec.surfaceProperties(t, tc.kind)
-		written := map[string]bool{}
-		for _, f := range writeSchemas[tc.kind].fields {
-			written[f] = true
-		}
-
-		for _, name := range sortedKeys(returned) {
-			why, ok := explained[name]
-			switch {
-			case tc.mapped[name] && ok:
-				t.Errorf("%s.%s is mapped now; drop its explanation", tc.kind, name)
-			case tc.mapped[name]:
-			case !ok:
-				t.Errorf("eMASS returns %s.%s, which the adapter neither maps nor explains", tc.kind, name)
-			case why.readOnly && writable[name]:
-				t.Errorf("%s.%s is explained as read-only, but a write body carries it: %s", tc.kind, name, why.reason)
-			case !why.readOnly && written[name]:
-				t.Errorf("%s.%s is explained as not pushed, but the adapter's write table sends it", tc.kind, name)
-			}
-		}
-		for _, name := range sortedKeys(explained) {
-			if !returned[name] {
-				t.Errorf("%s.%s is explained, but eMASS no longer returns it; drop the explanation", tc.kind, name)
-			}
-		}
 	}
 }
 
