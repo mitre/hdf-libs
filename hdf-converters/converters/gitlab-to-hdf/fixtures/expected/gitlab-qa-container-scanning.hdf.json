@@ -1,0 +1,419 @@
+{
+  "baselines": [
+    {
+      "requirements": [
+        {
+          "descriptions": [
+            {
+              "data": "Short description to match in specs",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade glibc from 2.24-11+deb9u3 to 2.24-11+deb9u4",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: glibc@2.24-11+deb9u3",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:glibc:CVE-2017-18269\",\n  \"description\": \"Short description to match in specs\",\n  \"id\": \"52018b6745ad5b362900a790b63ad146fc9aea9e\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2017-18269\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2017-18269\",\n      \"value\": \"CVE-2017-18269\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2017-18269\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"glibc\"\n      },\n      \"version\": \"2.24-11+deb9u3\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"name\": \"CVE-2017-18269 in glibc\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"Critical\",\n  \"solution\": \"Upgrade glibc from 2.24-11+deb9u3 to 2.24-11+deb9u4\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/0"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "52018b6745ad5b362900a790b63ad146fc9aea9e",
+          "impact": 0.9,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2017-18269"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2017-18269"
+            }
+          ],
+          "title": "CVE-2017-18269 in glibc",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "elf/dl-load.c in the GNU C Library (aka glibc or libc6) 2.19 through 2.26 mishandles RPATH and RUNPATH containing $ORIGIN for a privileged (setuid or AT_SECURE) program, which allows local users to gain privileges via a Trojan horse library in the current working directory, related to the fillin_rpath and decompose_rpath functions. This is associated with misinterpretion of an empty RPATH/RUNPATH token as the \"./\" directory. NOTE: this configuration of RPATH/RUNPATH for a privileged program is apparently very uncommon; most likely, no such program is shipped with any common Linux distribution.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade glibc from 2.24-11+deb9u3 to 2.24-11+deb9u4",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: glibc@2.24-11+deb9u3",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:glibc:CVE-2017-16997\",\n  \"description\": \"elf/dl-load.c in the GNU C Library (aka glibc or libc6) 2.19 through 2.26 mishandles RPATH and RUNPATH containing $ORIGIN for a privileged (setuid or AT_SECURE) program, which allows local users to gain privileges via a Trojan horse library in the current working directory, related to the fillin_rpath and decompose_rpath functions. This is associated with misinterpretion of an empty RPATH/RUNPATH token as the \\\"./\\\" directory. NOTE: this configuration of RPATH/RUNPATH for a privileged program is apparently very uncommon; most likely, no such program is shipped with any common Linux distribution.\",\n  \"id\": \"5f08a4fe9f00467e0bf5029c1435a3d8c8b90598\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2017-16997\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2017-16997\",\n      \"value\": \"CVE-2017-16997\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2017-16997\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"glibc\"\n      },\n      \"version\": \"2.24-11+deb9u3\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"message\": \"CVE-2017-16997 in glibc\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"Critical\",\n  \"solution\": \"Upgrade glibc from 2.24-11+deb9u3 to 2.24-11+deb9u4\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/1"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "5f08a4fe9f00467e0bf5029c1435a3d8c8b90598",
+          "impact": 0.9,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2017-16997"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2017-16997"
+            }
+          ],
+          "title": "5f08a4fe9f00467e0bf5029c1435a3d8c8b90598",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "In glibc 2.26 and earlier there is confusion in the usage of getcwd() by realpath() which can be used to write before the destination buffer leading to a buffer underflow and potential code execution.",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: glibc@2.24-11+deb9u3",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:glibc:CVE-2018-1000001\",\n  \"description\": \"In glibc 2.26 and earlier there is confusion in the usage of getcwd() by realpath() which can be used to write before the destination buffer leading to a buffer underflow and potential code execution.\",\n  \"id\": \"f447b8d75631a6fb9acee51dbdc4f2d111024784\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2018-1000001\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-1000001\",\n      \"value\": \"CVE-2018-1000001\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-1000001\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"glibc\"\n      },\n      \"version\": \"2.24-11+deb9u3\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"message\": \"CVE-2018-1000001 in glibc\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"High\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/2"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "f447b8d75631a6fb9acee51dbdc4f2d111024784",
+          "impact": 0.7,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2018-1000001"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2018-1000001"
+            }
+          ],
+          "title": "f447b8d75631a6fb9acee51dbdc4f2d111024784",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "The iconv program in the GNU C Library (aka glibc or libc6) 2.25 and earlier, when invoked with the -c option, enters an infinite loop when processing invalid multi-byte input sequences, leading to a denial of service.",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: glibc@2.24-11+deb9u3",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:glibc:CVE-2016-10228\",\n  \"description\": \"The iconv program in the GNU C Library (aka glibc or libc6) 2.25 and earlier, when invoked with the -c option, enters an infinite loop when processing invalid multi-byte input sequences, leading to a denial of service.\",\n  \"id\": \"2632247a7856e5f96fd3eb5739c4352321e37f3d\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2016-10228\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2016-10228\",\n      \"value\": \"CVE-2016-10228\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2016-10228\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"glibc\"\n      },\n      \"version\": \"2.24-11+deb9u3\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"message\": \"CVE-2016-10228 in glibc\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"Medium\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/3"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "2632247a7856e5f96fd3eb5739c4352321e37f3d",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2016-10228"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2016-10228"
+            }
+          ],
+          "title": "2632247a7856e5f96fd3eb5739c4352321e37f3d",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "An Invalid Memory Address Dereference exists in the function elf_end in libelf in elfutils through v0.174. Although eu-size is intended to support ar files inside ar files, handle_ar in size.c closes the outer ar file before handling all inner entries. The vulnerability allows attackers to cause a denial of service (application crash) with a crafted ELF file.",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: elfutils@0.168-1",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:elfutils:CVE-2018-18520\",\n  \"description\": \"An Invalid Memory Address Dereference exists in the function elf_end in libelf in elfutils through v0.174. Although eu-size is intended to support ar files inside ar files, handle_ar in size.c closes the outer ar file before handling all inner entries. The vulnerability allows attackers to cause a denial of service (application crash) with a crafted ELF file.\",\n  \"id\": \"82f8c9fa788a49a1a8be4529c8ec77648e98024c\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2018-18520\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-18520\",\n      \"value\": \"CVE-2018-18520\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-18520\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"elfutils\"\n      },\n      \"version\": \"0.168-1\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"message\": \"CVE-2018-18520 in elfutils\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"Low\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/4"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "82f8c9fa788a49a1a8be4529c8ec77648e98024c",
+          "impact": 0.3,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2018-18520"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2018-18520"
+            }
+          ],
+          "title": "82f8c9fa788a49a1a8be4529c8ec77648e98024c",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "Stack consumption vulnerability in the regcomp implementation in the GNU C Library (aka glibc or libc6) through 2.11.3, and 2.12.x through 2.12.2, allows context-dependent attackers to cause a denial of service (resource exhaustion) via a regular expression containing adjacent repetition operators, as demonstrated by a {10,}{10,}{10,}{10,} sequence in the proftpd.gnu.c exploit for ProFTPD.",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: glibc@2.24-11+deb9u3",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:glibc:CVE-2010-4052\",\n  \"description\": \"Stack consumption vulnerability in the regcomp implementation in the GNU C Library (aka glibc or libc6) through 2.11.3, and 2.12.x through 2.12.2, allows context-dependent attackers to cause a denial of service (resource exhaustion) via a regular expression containing adjacent repetition operators, as demonstrated by a {10,}{10,}{10,}{10,} sequence in the proftpd.gnu.c exploit for ProFTPD.\",\n  \"id\": \"79e6d0252266a205525e0e5a3d43090efe3e7aab\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2010-4052\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2010-4052\",\n      \"value\": \"CVE-2010-4052\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2010-4052\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"glibc\"\n      },\n      \"version\": \"2.24-11+deb9u3\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"message\": \"CVE-2010-4052 in glibc\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"Low\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/5"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "79e6d0252266a205525e0e5a3d43090efe3e7aab",
+          "impact": 0.3,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2010-4052"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ]
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2010-4052"
+            }
+          ],
+          "title": "79e6d0252266a205525e0e5a3d43090efe3e7aab",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "A Bleichenbacher type side-channel based padding oracle attack was found in the way nettle handles endian conversion of RSA decrypted PKCS#1 v1.5 data. An attacker who is able to run a process on the same physical core as the victim process, could use this flaw extract plaintext or in some cases downgrade any TLS connections to a vulnerable server.",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: nettle@3.3-1",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:nettle:CVE-2018-16869\",\n  \"description\": \"A Bleichenbacher type side-channel based padding oracle attack was found in the way nettle handles endian conversion of RSA decrypted PKCS#1 v1.5 data. An attacker who is able to run a process on the same physical core as the victim process, could use this flaw extract plaintext or in some cases downgrade any TLS connections to a vulnerable server.\",\n  \"id\": \"301fcb2182f9e334d1cd3641b60be7a0e5c91c12\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2018-16869\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-16869\",\n      \"value\": \"CVE-2018-16869\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-16869\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"nettle\"\n      },\n      \"version\": \"3.3-1\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"message\": \"CVE-2018-16869 in nettle\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"Unknown\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/6"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "301fcb2182f9e334d1cd3641b60be7a0e5c91c12",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2018-16869"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ],
+            "severity_rating": "unrated"
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2018-16869"
+            }
+          ],
+          "title": "301fcb2182f9e334d1cd3641b60be7a0e5c91c12",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "Perl before 5.26.3 and 5.28.x before 5.28.1 has a buffer overflow via a crafted regular expression that triggers invalid write operations.",
+              "label": "default"
+            },
+            {
+              "data": "Upgrade perl from 5.24.1-3+deb9u3 to 5.24.1-3+deb9u5",
+              "label": "fix"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Image: registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e | Package: perl@5.24.1-3+deb9u3",
+              "rawSourceRecord": {
+                "content": "{\n  \"category\": \"container_scanning\",\n  \"confidence\": \"Unknown\",\n  \"cve\": \"debian:9:perl:CVE-2018-18311\",\n  \"description\": \"Perl before 5.26.3 and 5.28.x before 5.28.1 has a buffer overflow via a crafted regular expression that triggers invalid write operations.\",\n  \"id\": \"e232a5094127fccbf0008b61c2bcfe821566f315\",\n  \"identifiers\": [\n    {\n      \"name\": \"CVE-2018-18311\",\n      \"type\": \"cve\",\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-18311\",\n      \"value\": \"CVE-2018-18311\"\n    }\n  ],\n  \"links\": [\n    {\n      \"url\": \"https://security-tracker.debian.org/tracker/CVE-2018-18311\"\n    }\n  ],\n  \"location\": {\n    \"dependency\": {\n      \"package\": {\n        \"name\": \"perl\"\n      },\n      \"version\": \"5.24.1-3+deb9u3\"\n    },\n    \"image\": \"registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e\",\n    \"operating_system\": \"debian:9\"\n  },\n  \"message\": \"CVE-2018-18311 in perl\",\n  \"scanner\": {\n    \"id\": \"trivy\",\n    \"name\": \"trivy\"\n  },\n  \"severity\": \"Unknown\",\n  \"solution\": \"Upgrade perl from 5.24.1-3+deb9u3 to 5.24.1-3+deb9u5\"\n}",
+                "encoding": "utf-8",
+                "mediaType": "application/json",
+                "pointer": "/vulnerabilities/7"
+              },
+              "startTime": "2022-11-22T16:07:51Z",
+              "status": "failed"
+            }
+          ],
+          "id": "e232a5094127fccbf0008b61c2bcfe821566f315",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "cve": [
+              "CVE-2018-18311"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ],
+            "severity_rating": "unrated"
+          },
+          "refs": [
+            {
+              "url": "https://security-tracker.debian.org/tracker/CVE-2018-18311"
+            }
+          ],
+          "title": "e232a5094127fccbf0008b61c2bcfe821566f315",
+          "verificationMethod": "automated"
+        }
+      ],
+      "resultsChecksum": {
+        "algorithm": "sha256",
+        "value": "93b3abb41815dbff641a412f96a7c493b3cc818b54c6bcae69331da8ea292419"
+      },
+      "name": "GitLab Security Scan",
+      "summary": "Scanner: Trivy v0.32.1",
+      "title": "GitLab Container Scanning Security Scan"
+    }
+  ],
+  "components": [
+    {
+      "name": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
+      "type": "containerImage",
+      "osName": "debian",
+      "osVersion": "9"
+    }
+  ],
+  "extensions": {
+    "passthrough": {
+      "gitlab": {
+        "scan": {
+          "analyzer": {
+            "id": "gcs",
+            "name": "GitLab Container Scanning",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "5.2.5"
+          },
+          "end_time": "2022-11-22T16:08:11",
+          "scanner": {
+            "id": "trivy",
+            "name": "Trivy",
+            "url": "https://github.com/aquasecurity/trivy/",
+            "vendor": {
+              "name": "GitLab"
+            },
+            "version": "0.32.1"
+          },
+          "start_time": "2022-11-22T16:07:51",
+          "status": "success",
+          "type": "container_scanning"
+        }
+      }
+    }
+  },
+  "generator": {
+    "name": "gitlab-to-hdf",
+    "version": "1.0.0"
+  },
+  "timestamp": "2022-11-22T16:08:11Z",
+  "tool": {
+    "name": "Trivy",
+    "version": "0.32.1"
+  }
+}
