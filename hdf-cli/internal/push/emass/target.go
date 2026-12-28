@@ -2,6 +2,7 @@ package emass
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"strconv"
@@ -21,6 +22,9 @@ type Target struct {
 	// content: a POA&M not yet created has neither, so comparing them would make
 	// every POA&M differ on every push.
 	ids map[string]poamIDs
+	// systems holds what resolve read, shared with every bound copy so a push
+	// reads its system once however many entry points it passes through.
+	systems map[string]System
 	// system is the eMASS system id, resolved by the caller from the package's
 	// hdf-system identifier before the push begins.
 	system string
@@ -31,7 +35,7 @@ type Target struct {
 // bytes are deliberately not in an entity's content: content is what the
 // reconciler compares, and a file's bytes have no business in a diff.
 func New(api API, files fs.FS) *Target {
-	return &Target{api: api, files: files, ids: map[string]poamIDs{}}
+	return &Target{api: api, files: files, ids: map[string]poamIDs{}, systems: map[string]System{}}
 }
 
 // poamIDs is the identifier pair a POA&M update must carry.
@@ -56,6 +60,24 @@ func (t *Target) ForSystem(systemID string) *Target {
 // system can be threaded without changing every call site.
 func (t *Target) systemID(...push.Step) string { return t.system }
 
+// resolve confirms eMASS holds the system before anything is read from or
+// written to it. Read and both write paths call it, so the guarantee does not
+// depend on a caller reading first. Only a success is remembered.
+func (t *Target) resolve(ctx context.Context, systemID string) error {
+	if _, done := t.systems[systemID]; done {
+		return nil
+	}
+	system, err := t.api.GetSystem(ctx, systemID)
+	switch {
+	case errors.Is(err, ErrSystemNotFound):
+		return fmt.Errorf("system identifier %q resolves to no eMASS system: %w", systemID, err)
+	case err != nil:
+		return fmt.Errorf("resolving system identifier %q: %w", systemID, err)
+	}
+	t.systems[systemID] = system
+	return nil
+}
+
 // Name implements push.Target.
 func (t *Target) Name() string { return TargetName }
 
@@ -63,6 +85,9 @@ func (t *Target) Name() string { return TargetName }
 // this works for a caller with no write approval, which is what makes a dry run
 // available to anyone who can read the system.
 func (t *Target) Read(ctx context.Context, systemID string) ([]push.Entity, error) {
+	if err := t.resolve(ctx, systemID); err != nil {
+		return nil, err
+	}
 	var entities []push.Entity
 
 	results, err := t.api.GetTestResults(ctx, systemID)

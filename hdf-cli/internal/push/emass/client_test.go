@@ -3,22 +3,31 @@ package emass_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"mime"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	emassapi "github.com/mitre/emass_client/src/go_client/v3"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push/emass"
+	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard/httpguardtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -113,7 +122,62 @@ func TestClient_SatisfiesTheAdapterAPI(t *testing.T) {
 		_, ok := wrapper.MethodByName(name)
 		assert.True(t, ok, "Client is missing %s", name)
 	}
-	assert.Equal(t, 8, api.NumMethod(), "the adapter's API changed; cover the new method here")
+	assert.Equal(t, 9, api.NumMethod(), "the adapter's API changed; cover the new method here")
+}
+
+func TestClient_GetSystem(t *testing.T) {
+	s := newStub(t, serveJSON(http.StatusOK, `{"meta":{"code":200},"data":
+		{"systemId":42,"name":"Test System","acronym":"TS","policy":"RMF"}}`))
+
+	got, err := newClient(t, env(s.server.URL)).GetSystem(context.Background(), testSystem)
+	require.NoError(t, err)
+
+	req := s.only(t)
+	assert.Equal(t, http.MethodGet, req.Method)
+	assert.Equal(t, "/api/systems/42", req.Path, "read by its record id, which the path makes unique")
+	assert.Equal(t, testAPIKey, req.Header.Get("api-key"))
+	assert.Equal(t, emass.System{ID: "42", Name: "Test System", Acronym: "TS"}, got)
+}
+
+// Only a 404 means eMASS holds no such system. Anything else is a failure to
+// find out, and must not be reported as an answer.
+func TestClient_GetSystemSeparatesAnUnknownIDFromAFailureToRead(t *testing.T) {
+	cases := []struct {
+		name     string
+		status   int
+		body     string
+		notFound bool
+		kind     emass.FailureKind
+		mentions []string
+	}{
+		{"no such system", http.StatusNotFound,
+			`{"meta":{"code":404,"errorMessage":"Not Found"}}`, true, emass.FailureRemote, []string{"404"}},
+		{"credential refused", http.StatusForbidden,
+			`{"meta":{"code":403,"errorMessage":"Forbidden"}}`, false, emass.FailureRemote, []string{"403"}},
+		// The id is in the path, so eMASS answers for one system or none. A body
+		// for a different one means the instance and the request disagree.
+		{"answers for another system", http.StatusOK,
+			`{"meta":{"code":200},"data":{"systemId":43,"name":"Other"}}`, false, emass.FailureResponse, []string{"43", "42"}},
+		{"answers with no system", http.StatusOK,
+			`{"meta":{"code":200}}`, false, emass.FailureResponse, []string{"no system"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStub(t, serveJSON(tc.status, tc.body))
+
+			_, err := newClient(t, env(s.server.URL)).GetSystem(context.Background(), testSystem)
+
+			require.Error(t, err)
+			assert.Equal(t, tc.notFound, errors.Is(err, emass.ErrSystemNotFound))
+			var apiErr *emass.APIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, tc.kind, apiErr.Kind)
+			assert.Equal(t, "reading the system", apiErr.Op)
+			for _, m := range tc.mentions {
+				assert.Contains(t, err.Error(), m)
+			}
+		})
+	}
 }
 
 func TestClient_GetTestResults(t *testing.T) {
@@ -476,10 +540,13 @@ func TestClient_ResolvesTheInstanceAddressAndCredentialsFromTheEnvironment(t *te
 	spec := emass.ConfigSpec()
 	assert.Equal(t, "EMASSER_HOST_URL", spec.BaseURLVar)
 	assert.Equal(t, []string{"EMASSER_API_KEY"}, spec.SecretVars)
-	assert.Equal(t, []string{"EMASSER_USER_UID"}, spec.PlainVars)
+	// The certificate, key and CA are paths, not secrets: an operator needs to
+	// see which certificate a write was made with. The key material itself is
+	// read only into the TLS transport and never enters the Config.
+	assert.Equal(t, []string{"EMASSER_USER_UID", "EMASSER_CA_FILE_PATH", "EMASSER_CERT_FILE_PATH", "EMASSER_KEY_FILE_PATH"}, spec.PlainVars)
 	assert.Equal(t, spec.BaseURLVar, emass.EnvBaseURL)
 	assert.Equal(t, spec.SecretVars[0], emass.EnvAPIKey)
-	assert.Equal(t, spec.PlainVars[0], emass.EnvUserUID)
+	assert.Equal(t, []string{emass.EnvUserUID, emass.EnvCAPath, emass.EnvCertPath, emass.EnvKeyPath}, spec.PlainVars)
 }
 
 func TestClient_HasNoFieldAFlagValueCouldBeAssignedTo(t *testing.T) {
@@ -530,6 +597,13 @@ func TestClient_RejectsASystemIDThatIsNotAnEMASSRecordNumber(t *testing.T) {
 	for _, id := range []string{"", "not-a-number", "0", "-1", "99999999999999999999"} {
 		t.Run(fmt.Sprintf("%q", id), func(t *testing.T) {
 			_, err := c.GetTestResults(context.Background(), id)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "system id")
+			assert.Empty(t, s.requests)
+
+			// The resolution is a push's first call, so it is where a malformed
+			// identifier is met first.
+			_, err = c.GetSystem(context.Background(), id)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "system id")
 			assert.Empty(t, s.requests)
@@ -809,3 +883,251 @@ func TestClient_RejectsMoreOutcomesThanObjectsSent(t *testing.T) {
 	assert.Contains(t, err.Error(), "2 outcomes")
 	assert.Contains(t, err.Error(), "1 objects")
 }
+
+// mtlsServer is an eMASS instance behind TLS. It records the client
+// certificate subject each request presented, and counts the connections it
+// accepted so a test can prove a refused configuration never dialed it.
+type mtlsServer struct {
+	server   *httptest.Server
+	subjects []string
+	conns    atomic.Int32
+}
+
+const testClientName = "emass-push-client"
+
+func newMTLSServer(t *testing.T, pki *httpguardtest.PKI, auth tls.ClientAuthType, respond http.HandlerFunc) *mtlsServer {
+	t.Helper()
+	m := &mtlsServer{}
+	m.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		subject := ""
+		if len(r.TLS.PeerCertificates) > 0 {
+			subject = r.TLS.PeerCertificates[0].Subject.CommonName
+		}
+		m.subjects = append(m.subjects, subject)
+		respond(w, r)
+	}))
+	m.server.TLS = &tls.Config{
+		Certificates: []tls.Certificate{pki.ServerCertificate(t)},
+		ClientAuth:   auth,
+		ClientCAs:    pki.Pool(),
+		MinVersion:   tls.VersionTLS12,
+	}
+	m.server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			m.conns.Add(1)
+		}
+	}
+	m.server.StartTLS()
+	t.Cleanup(m.server.Close)
+	return m
+}
+
+// mtlsEnv points the client at baseURL, trusting pki, presenting the pair given.
+func mtlsEnv(t *testing.T, baseURL string, pki *httpguardtest.PKI, certPath, keyPath string) map[string]string {
+	t.Helper()
+	pairs := env(baseURL)
+	pairs[emass.EnvCAPath] = pki.WriteCA(t)
+	pairs[emass.EnvCertPath] = certPath
+	pairs[emass.EnvKeyPath] = keyPath
+	return pairs
+}
+
+// readOrWrite answers a GET as a test-results read and anything else as a
+// successful test-results write, so one server serves both halves of a test.
+func readOrWrite(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		serveJSON(http.StatusOK, `{"meta":{"code":200},"data":[
+			{"systemId":42,"control":"AC-1","cci":"CCI-000001","assessmentProcedure":"AC-1.1",
+			 "testedBy":"Smith, Joe","testDate":1638741660,"description":"Reviewed the policy",
+			 "complianceStatus":"Compliant"}]}`)(w, r)
+		return
+	}
+	serveJSON(http.StatusOK, `{"meta":{"code":200},"data":[
+		{"systemId":42,"cci":"CCI-000001","success":true}]}`)(w, r)
+}
+
+func TestClient_PresentsTheClientCertificateFromTheEnvironment(t *testing.T) {
+	pki := httpguardtest.NewPKI(t)
+	certPath, keyPath := pki.WriteClientPair(t, testClientName)
+	m := newMTLSServer(t, pki, tls.RequireAndVerifyClientCert, readOrWrite)
+	c := newClient(t, mtlsEnv(t, m.server.URL, pki, certPath, keyPath))
+
+	read, err := c.GetTestResults(context.Background(), testSystem)
+	require.NoError(t, err, "the handshake must succeed, not merely the config be populated")
+	require.Len(t, read, 1)
+	assert.Equal(t, "AC-1.1", read[0].AssessmentProcedure)
+
+	written, err := c.AddTestResults(context.Background(), testSystem,
+		[]emass.TestResult{{Control: "AC-1", AssessmentProcedure: "AC-1.1", ComplianceStatus: "Compliant"}})
+	require.NoError(t, err)
+	require.Len(t, written, 1)
+	assert.NoError(t, written[0].Err)
+
+	t.Logf("negotiated client certificate subject CN per request: %v", m.subjects)
+	t.Logf("converted read: %+v", read)
+	t.Logf("converted write outcome: key=%s err=%v", written[0].Key, written[0].Err)
+	assert.Equal(t, []string{testClientName, testClientName}, m.subjects,
+		"the server must have verified the configured certificate on the read and the write")
+}
+
+func TestClient_RefusesAnUnusableCertificateBeforeAnyConnection(t *testing.T) {
+	pki := httpguardtest.NewPKI(t)
+	certPath, keyPath := pki.WriteClientPair(t, testClientName)
+	encryptedKey := filepath.Join(t.TempDir(), "encrypted.key")
+	require.NoError(t, os.WriteFile(encryptedKey, pem.EncodeToMemory(&pem.Block{
+		Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("placeholder ciphertext"),
+	}), 0o600))
+	absent := filepath.Join(t.TempDir(), "absent.pem")
+
+	// blameless lists the variables the message must not name: an operator told
+	// to fix the wrong file is worse off than one told nothing.
+	cases := []struct {
+		name      string
+		set       map[string]string
+		unset     string
+		variable  string
+		says      string
+		blameless []string
+	}{
+		{"the certificate file does not exist", map[string]string{emass.EnvCertPath: absent}, "",
+			emass.EnvCertPath, strconv.Quote(absent), []string{emass.EnvKeyPath, emass.EnvCAPath}},
+		{"the key file does not exist", map[string]string{emass.EnvKeyPath: absent}, "",
+			emass.EnvKeyPath, strconv.Quote(absent), []string{emass.EnvCertPath, emass.EnvCAPath}},
+		{"the certificate does not pair with the key", map[string]string{emass.EnvCertPath: pki.WriteCA(t)}, "",
+			emass.EnvCertPath, "does not match", []string{emass.EnvCAPath}},
+		{"the key is encrypted", map[string]string{emass.EnvKeyPath: encryptedKey}, "",
+			emass.EnvKeyPath, "is encrypted", []string{emass.EnvCertPath, emass.EnvCAPath}},
+		{"the CA file does not exist", map[string]string{emass.EnvCAPath: absent}, "",
+			emass.EnvCAPath, strconv.Quote(absent), []string{emass.EnvCertPath, emass.EnvKeyPath}},
+		{"a certificate without a key", nil, emass.EnvKeyPath,
+			emass.EnvKeyPath, emass.EnvCertPath, []string{emass.EnvCAPath}},
+		{"a key without a certificate", nil, emass.EnvCertPath,
+			emass.EnvCertPath, emass.EnvKeyPath, []string{emass.EnvCAPath}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMTLSServer(t, pki, tls.RequireAndVerifyClientCert, readOrWrite)
+			pairs := mtlsEnv(t, m.server.URL, pki, certPath, keyPath)
+			for k, v := range tc.set {
+				pairs[k] = v
+			}
+			if tc.unset != "" {
+				delete(pairs, tc.unset)
+			}
+
+			_, err := emass.NewClient(lookup(pairs))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.variable, "the message must name the variable to fix")
+			assert.Contains(t, err.Error(), tc.says)
+			for _, other := range tc.blameless {
+				assert.NotContains(t, err.Error(), other, "the message blames a variable that is not at fault")
+			}
+			assert.Zero(t, m.conns.Load(), "a refused configuration must never dial the instance")
+		})
+	}
+
+	t.Run("the key file is unreadable", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("file mode bits do not deny a read here")
+		}
+		unreadable := filepath.Join(t.TempDir(), "unreadable.key")
+		key, err := os.ReadFile(keyPath)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(unreadable, key, 0o000))
+
+		m := newMTLSServer(t, pki, tls.RequireAndVerifyClientCert, readOrWrite)
+		pairs := mtlsEnv(t, m.server.URL, pki, certPath, unreadable)
+		_, err = emass.NewClient(lookup(pairs))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), emass.EnvKeyPath)
+		assert.NotContains(t, err.Error(), emass.EnvCertPath, "only the key is unreadable")
+		assert.Contains(t, err.Error(), "permission denied")
+		assert.Zero(t, m.conns.Load())
+	})
+}
+
+func TestClient_WorksWithoutACertificateAgainstAServerThatAsksForNone(t *testing.T) {
+	pki := httpguardtest.NewPKI(t)
+	m := newMTLSServer(t, pki, tls.NoClientCert, readOrWrite)
+	pairs := env(m.server.URL)
+	pairs[emass.EnvCAPath] = pki.WriteCA(t)
+
+	got, err := newClient(t, pairs).GetTestResults(context.Background(), testSystem)
+	require.NoError(t, err, "mTLS is optional: no certificate configured must still connect")
+	require.Len(t, got, 1)
+	assert.Equal(t, []string{""}, m.subjects, "no certificate was configured, so none may be presented")
+}
+
+func TestClient_NeverLeaksTheCertificateOrKey(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	flags := log.Flags()
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(os.Stderr)
+		log.SetFlags(flags)
+	})
+
+	pki := httpguardtest.NewPKI(t)
+	certPath, keyPath := pki.WriteClientPair(t, testClientName)
+	m := newMTLSServer(t, pki, tls.RequireAndVerifyClientCert, readOrWrite)
+
+	_, err := newClient(t, mtlsEnv(t, m.server.URL, pki, certPath, keyPath)).GetTestResults(context.Background(), testSystem)
+	require.NoError(t, err)
+	require.Equal(t, []string{testClientName}, m.subjects, "the certificate must have been used, or this proves nothing")
+
+	_, refused := emass.NewClient(lookup(mtlsEnv(t, m.server.URL, pki, pki.WriteCA(t), keyPath)))
+	require.Error(t, refused, "a mismatched pair must fail, or this proves nothing about its message")
+
+	for _, path := range []string{certPath, keyPath} {
+		material := pemBody(t, path)
+		assert.NotContains(t, logged.String(), material, "%s reached the log", filepath.Base(path))
+		assert.NotContains(t, refused.Error(), material, "%s reached an error message", filepath.Base(path))
+	}
+}
+
+// pemBody returns the base64 body of the first PEM block in path, the part a
+// leak would carry.
+func pemBody(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	block, _ := pem.Decode(data)
+	require.NotNil(t, block)
+	lines := strings.Split(strings.TrimSpace(string(pem.EncodeToMemory(&pem.Block{Type: block.Type, Bytes: block.Bytes}))), "\n")
+	require.Greater(t, len(lines), 2)
+	return lines[1]
+}
+
+func TestClient_RefusesACrossHostRedirectOverMutualTLS(t *testing.T) {
+	pki := httpguardtest.NewPKI(t)
+	certPath, keyPath := pki.WriteClientPair(t, testClientName)
+	elsewhere := newMTLSServer(t, pki, tls.RequireAndVerifyClientCert, readOrWrite)
+	redirector := newMTLSServer(t, pki, tls.RequireAndVerifyClientCert, func(w http.ResponseWriter, _ *http.Request) {
+		http.Redirect(w, &http.Request{}, elsewhere.server.URL+"/api/systems/42/poams", http.StatusFound)
+	})
+
+	_, err := newClient(t, mtlsEnv(t, redirector.server.URL, pki, certPath, keyPath)).GetPoams(context.Background(), testSystem)
+	require.Error(t, err, "a cross-host redirect must fail rather than follow")
+	assert.ErrorIs(t, err, emassapi.ErrCrossHostRedirect)
+	assert.Equal(t, []string{testClientName}, redirector.subjects, "the first hop must have been made over mTLS")
+	assert.Zero(t, elsewhere.conns.Load(), "the second host was dialed at all")
+}
+
+// A replaced default transport is not a *http.Transport, so the TLS settings
+// have nothing to be installed on. Building anyway would push without them.
+func TestClient_RefusesToBuildOnAReplacedDefaultTransport(t *testing.T) {
+	original := http.DefaultTransport
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("the replacement must never be used")
+	})
+	t.Cleanup(func() { http.DefaultTransport = original })
+
+	_, err := emass.NewClient(lookup(env("https://emass.example.invalid")))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "http.DefaultTransport has been replaced")
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

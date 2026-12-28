@@ -47,7 +47,7 @@ func Reconcile(desired Desired, remote []Entity, policy Policy) (Plan, error) {
 		seen[id] = true
 	}
 
-	plan := Plan{Steps: make([]Step, 0, len(desired.Entities)), Unmatchable: unmatchable}
+	plan := Plan{Steps: make([]Step, 0, len(desired.Entities)), Unmatchable: unmatchable, Withheld: desired.Withheld}
 	for _, want := range desired.Entities {
 		current, found := byKey[entityID{want.Kind, want.Key}]
 		if !found {

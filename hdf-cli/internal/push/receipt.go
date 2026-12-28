@@ -92,6 +92,13 @@ func NewReceipt(pkg PackageRef, target, systemID string, plan Plan) *Receipt {
 		}
 		r.Entries = append(r.Entries, entry)
 	}
+	for _, w := range plan.Withheld {
+		entry := Entry{Kind: w.Kind, Key: w.Key, Source: w.Source, Outcome: w.Outcome, Reason: w.Reason}
+		if w.Outcome == OutcomeFailed {
+			entry.Reason, entry.Error = "", w.Reason
+		}
+		r.Entries = append(r.Entries, entry)
+	}
 	return r
 }
 

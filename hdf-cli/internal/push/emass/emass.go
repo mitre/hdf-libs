@@ -4,7 +4,10 @@
 // and the conflict policy stay in the parent package.
 package emass
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // API is the subset of eMASS this adapter uses, in this package's own types.
 //
@@ -12,6 +15,10 @@ import "context"
 // to the generated surface lands in the one wrapper that implements it. The
 // types below carry only the fields the crosswalk maps, not a mirror of the API.
 type API interface {
+	// GetSystem reads the system a push targets. A push resolves it before
+	// anything else, so an identifier eMASS does not hold fails before a write.
+	GetSystem(ctx context.Context, systemID string) (System, error)
+
 	GetTestResults(ctx context.Context, systemID string) ([]TestResult, error)
 	GetPoams(ctx context.Context, systemID string) ([]Poam, error)
 	GetArtifacts(ctx context.Context, systemID string) ([]Artifact, error)
@@ -23,6 +30,18 @@ type API interface {
 	UpdatePoams(ctx context.Context, systemID string, poams []Poam) ([]ObjectOutcome, error)
 	AddArtifact(ctx context.Context, systemID string, a Artifact, content []byte) (ObjectOutcome, error)
 	UpdateArtifact(ctx context.Context, systemID string, a Artifact) (ObjectOutcome, error)
+}
+
+// ErrSystemNotFound reports a system id eMASS holds no record for, as distinct
+// from a read that failed to find out.
+var ErrSystemNotFound = errors.New("eMASS holds no system with that id")
+
+// System is the eMASS system a push writes to, carrying what an operator
+// recognizes it by.
+type System struct {
+	ID      string
+	Name    string
+	Acronym string
 }
 
 // ObjectOutcome is eMASS's per-object result within a request. eMASS reports

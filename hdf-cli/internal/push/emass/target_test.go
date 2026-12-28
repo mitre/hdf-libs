@@ -2,6 +2,8 @@ package emass_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/push"
@@ -37,6 +39,13 @@ type fakeAPI struct {
 	// dropOutcomes omits the last n outcomes, modelling a target that reports on
 	// fewer entities than it was sent.
 	dropOutcomes int
+
+	// systemErr fails the system read, as an identifier eMASS does not hold would.
+	systemErr error
+	// systemReads and writeCalls count requests, so a test can see how often a
+	// push resolved its system and whether anything was written at all.
+	systemReads int
+	writeCalls  int
 }
 
 // trim drops the last dropOutcomes entries, so a test can model a response that
@@ -46,6 +55,14 @@ func (f *fakeAPI) trim(out []emass.ObjectOutcome) []emass.ObjectOutcome {
 		return out
 	}
 	return out[:len(out)-f.dropOutcomes]
+}
+
+func (f *fakeAPI) GetSystem(_ context.Context, systemID string) (emass.System, error) {
+	f.systemReads++
+	if f.systemErr != nil {
+		return emass.System{}, f.systemErr
+	}
+	return emass.System{ID: systemID, Name: "Test System", Acronym: "TS"}, nil
 }
 
 func (f *fakeAPI) GetTestResults(context.Context, string) ([]emass.TestResult, error) {
@@ -62,6 +79,7 @@ func (f *fakeAPI) GetArtifacts(context.Context, string) ([]emass.Artifact, error
 // response echoes only cci, success and errors, so the adapter can match them to
 // submitted entities by position alone.
 func (f *fakeAPI) AddTestResults(_ context.Context, _ string, r []emass.TestResult) ([]emass.ObjectOutcome, error) {
+	f.writeCalls++
 	f.sentTestResults = append(f.sentTestResults, r...)
 	out := make([]emass.ObjectOutcome, 0, len(r))
 	for i := range r {
@@ -75,6 +93,7 @@ func (f *fakeAPI) AddTestResults(_ context.Context, _ string, r []emass.TestResu
 }
 
 func (f *fakeAPI) AddPoams(_ context.Context, _ string, p []emass.Poam) ([]emass.ObjectOutcome, error) {
+	f.writeCalls++
 	f.sentPoams = append(f.sentPoams, p...)
 	out := f.outcomesFor(len(p), func(i int) string { return p[i].ExternalUID })
 	for i := range out {
@@ -84,6 +103,7 @@ func (f *fakeAPI) AddPoams(_ context.Context, _ string, p []emass.Poam) ([]emass
 }
 
 func (f *fakeAPI) UpdatePoams(_ context.Context, _ string, p []emass.Poam) ([]emass.ObjectOutcome, error) {
+	f.writeCalls++
 	f.updatedPoams = append(f.updatedPoams, p...)
 	if f.updateErr != nil {
 		return nil, f.updateErr
@@ -92,6 +112,7 @@ func (f *fakeAPI) UpdatePoams(_ context.Context, _ string, p []emass.Poam) ([]em
 }
 
 func (f *fakeAPI) AddArtifact(_ context.Context, _ string, a emass.Artifact, content []byte) (emass.ObjectOutcome, error) {
+	f.writeCalls++
 	// Refused before recording, so sentArtifacts holds only what eMASS accepted
 	// — which is what a partial-failure receipt has to agree with.
 	if err, refused := f.rejectKey[a.Filename]; refused {
@@ -103,6 +124,7 @@ func (f *fakeAPI) AddArtifact(_ context.Context, _ string, a emass.Artifact, con
 }
 
 func (f *fakeAPI) UpdateArtifact(_ context.Context, _ string, a emass.Artifact) (emass.ObjectOutcome, error) {
+	f.writeCalls++
 	f.updatedArtifacts = append(f.updatedArtifacts, a)
 	return emass.ObjectOutcome{Key: a.Filename}, f.writeErr
 }
@@ -174,4 +196,102 @@ func TestEmassTarget_ReadMarksUncorrelatablePoams(t *testing.T) {
 
 	assert.Empty(t, entities[0].Key, "no externalUid means no key this push can match")
 	assert.Equal(t, "12", entities[0].ID, "but the id is kept so the plan can name it")
+}
+
+// Every way into the adapter that can write, plus Read, which a dry run takes.
+// Resolution sits at each, so a caller that skipped Read still cannot write to a
+// system eMASS does not hold.
+func entryPoints() map[string]func(context.Context, *emass.Target) error {
+	return map[string]func(context.Context, *emass.Target) error{
+		"read": func(ctx context.Context, a *emass.Target) error {
+			_, err := a.Read(ctx, "36")
+			return err
+		},
+		"test results": func(ctx context.Context, a *emass.Target) error {
+			_, err := a.WriteBatch(ctx, push.KindTestResult,
+				[]push.Step{stepFor(push.KindTestResult, "AC-1/AC-1.1", validTestResult())})
+			return err
+		},
+		"POA&M items": func(ctx context.Context, a *emass.Target) error {
+			_, err := a.WriteBatch(ctx, push.KindPOAM,
+				[]push.Step{stepFor(push.KindPOAM, "RHEL-08-010010", validPoam())})
+			return err
+		},
+		"one artifact": func(ctx context.Context, a *emass.Target) error {
+			_, err := a.Write(ctx, stepFor(push.KindArtifact, "scan.json", validArtifact()))
+			return err
+		},
+	}
+}
+
+func TestTarget_RefusesAPushWhoseSystemIdentifierResolvesToNothing(t *testing.T) {
+	for name, call := range entryPoints() {
+		t.Run(name, func(t *testing.T) {
+			api := &fakeAPI{systemErr: fmt.Errorf("reading the system: %w", emass.ErrSystemNotFound)}
+
+			err := call(context.Background(), emass.New(api, packageFS()).ForSystem("36"))
+
+			require.Error(t, err)
+			assert.ErrorIs(t, err, emass.ErrSystemNotFound)
+			assert.Contains(t, err.Error(), `system identifier "36" resolves to no eMASS system`,
+				"Decision 4: the failure names the identifier")
+			assert.Zero(t, api.writeCalls, "nothing may be written to a system that does not resolve")
+		})
+	}
+}
+
+// A read that fails for another reason, a refused credential or an instance that
+// cannot be reached, must not be reported as an identifier that matches nothing:
+// the operator would go looking for a typo that is not there.
+func TestTarget_TellsAnUnreadableSystemFromOneThatDoesNotExist(t *testing.T) {
+	for name, call := range entryPoints() {
+		t.Run(name, func(t *testing.T) {
+			api := &fakeAPI{systemErr: errors.New("reading the system: eMASS returned 403: Forbidden")}
+
+			err := call(context.Background(), emass.New(api, packageFS()).ForSystem("36"))
+
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, emass.ErrSystemNotFound)
+			assert.Contains(t, err.Error(), `resolving system identifier "36"`)
+			assert.Contains(t, err.Error(), "403", "the cause is kept")
+			assert.NotContains(t, err.Error(), "resolves to no eMASS system")
+			assert.Zero(t, api.writeCalls)
+		})
+	}
+}
+
+// A push reads the system once, however many entry points it goes through and
+// whether it reads before binding or after.
+func TestTarget_ResolvesTheSystemOncePerPush(t *testing.T) {
+	api := &fakeAPI{}
+	adapter := emass.New(api, packageFS())
+	ctx := context.Background()
+
+	_, err := adapter.Read(ctx, "36")
+	require.NoError(t, err)
+	bound := adapter.ForSystem("36")
+	for name, call := range entryPoints() {
+		require.NoError(t, call(ctx, bound), name)
+	}
+
+	assert.Equal(t, 1, api.systemReads)
+	assert.Equal(t, 3, api.writeCalls, "the writes themselves still went out")
+}
+
+// A failed resolution is not remembered as a success: the next attempt reads
+// the system again rather than writing on the strength of the first try.
+func TestTarget_DoesNotRememberAFailedResolution(t *testing.T) {
+	api := &fakeAPI{systemErr: errors.New("eMASS was not reached")}
+	adapter := emass.New(api, packageFS()).ForSystem("36")
+	ctx := context.Background()
+
+	_, err := adapter.Read(ctx, "36")
+	require.Error(t, err)
+
+	api.systemErr = nil
+	_, err = adapter.WriteBatch(ctx, push.KindTestResult,
+		[]push.Step{stepFor(push.KindTestResult, "AC-1/AC-1.1", validTestResult())})
+	require.NoError(t, err)
+	assert.Equal(t, 2, api.systemReads)
+	assert.Equal(t, 1, api.writeCalls)
 }

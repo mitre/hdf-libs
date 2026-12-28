@@ -6,7 +6,10 @@
 // second target is an adapter, not a rewrite.
 package push
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // EntityKind names a class of record a target holds. The kinds are the ones an
 // evidence package can speak to, not any one system's schema names.
@@ -50,6 +53,22 @@ type Desired struct {
 	// conflict layer 3 and is always optional: nil loses that layer and nothing
 	// else.
 	Prior *Receipt
+	// Withheld are entities the package carries that this push will not write,
+	// each with the outcome the receipt records for it.
+	Withheld []Withheld
+}
+
+// Withheld names one entity the package carries and the push leaves unwritten,
+// so the plan and the receipt account for it instead of dropping it.
+type Withheld struct {
+	Kind   EntityKind
+	Key    string
+	Source string
+	// Outcome is OutcomeSkippedUnverifiable for an entity there was nothing to
+	// write for, or OutcomeFailed for one the push should have written and could
+	// not.
+	Outcome Outcome
+	Reason  string
 }
 
 // Action is what the plan decided for one entity.
@@ -88,6 +107,8 @@ type Plan struct {
 	// written: a push that created alongside one would be silently duplicating
 	// a record an operator already has.
 	Unmatchable []Unmatchable
+	// Withheld is carried from Desired unchanged.
+	Withheld []Withheld
 }
 
 // Unmatchable is one record on the target that no package entity can be matched
@@ -138,3 +159,13 @@ const (
 	ConflictOverwrite ConflictPolicy = "overwrite"
 	ConflictFail      ConflictPolicy = "fail"
 )
+
+// ParseConflictPolicy reads the --on-conflict vocabulary.
+func ParseConflictPolicy(s string) (ConflictPolicy, error) {
+	switch p := ConflictPolicy(s); p {
+	case ConflictSkip, ConflictOverwrite, ConflictFail:
+		return p, nil
+	default:
+		return "", fmt.Errorf("unknown conflict policy %q; use skip, overwrite or fail", s)
+	}
+}

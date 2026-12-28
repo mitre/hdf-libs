@@ -196,6 +196,7 @@ For more information: https://github.com/mitre/hdf-libs`,
 	cmd.AddCommand(NewLabelCmd())
 	cmd.AddCommand(NewGenerateCmd())
 	cmd.AddCommand(NewFetchCmd())
+	cmd.AddCommand(NewPushCmd())
 	cmd.AddCommand(NewMCPCmd())
 	cmd.AddCommand(NewVersionCmd())
 
@@ -244,6 +245,13 @@ func rejectUnknownSubcommands(cmd *cobra.Command) {
 		if suggestions := c.SuggestionsFor(args[0]); !c.DisableSuggestions && len(suggestions) > 0 {
 			msg += "\n\nDid you mean this?\n\t" + strings.Join(suggestions, "\n\t")
 		}
+		var available []string
+		for _, sub := range c.Commands() {
+			if sub.IsAvailableCommand() {
+				available = append(available, sub.Name())
+			}
+		}
+		msg += "\n\nAvailable commands:\n\t" + strings.Join(available, "\n\t")
 		return errors.New(msg)
 	}
 	cmd.RunE = func(c *cobra.Command, args []string) error {
