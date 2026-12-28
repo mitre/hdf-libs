@@ -4,7 +4,9 @@
 // the highest-confidence match for a given input.
 package registry
 
-// InputFamily represents the broad format category of converter input.
+// InputFamily represents the broad format category of converter input. It mirrors
+// the TypeScript InputFamily union in shared/typescript/registry.ts; the two must
+// match, since a fingerprint's family decides which inputs it is offered.
 type InputFamily string
 
 const (
