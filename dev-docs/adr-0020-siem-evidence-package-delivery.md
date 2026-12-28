@@ -4,7 +4,7 @@
 - **Date:** 2026-11-08
 - **Decision owner:** Repository maintainer
 - **Supersedes:** [ADR-0019](adr-0019-siem-source-preservation.md) section 3's standalone CLI delivery recommendation. Its preservation semantics, library APIs, profile evolution, compatibility and live-verification requirements remain in force.
-- **Related:** [ADR-0017](adr-0017-raw-source-artifact-carriage-and-requirement-rollup.md), [ADR-0007](adr-0007-hdf-mcp-server.md), [SIEM integration plan](../SIEM-INTEGRATION-PLAN.md).
+- **Related:** [ADR-0017](adr-0017-raw-source-artifact-carriage-and-requirement-rollup.md), [ADR-0007](adr-0007-hdf-mcp-server.md), [SIEM integration testing](../site/docs/contributing/siem-integration-testing.md).
 
 ## Scope
 
@@ -90,7 +90,7 @@ This is verification of the selected SIEM export and its required files, not a c
 | Ship a standalone three-file ZIP with an optional package adapter | Reject: makes parallel delivery surfaces the default and leaves package verification outside the recovery path |
 | Keep metadata inside every finding and omit source delivery | Reject: repeats shared data and does not establish complete original-byte recovery |
 
-No third-party dependency or infrastructure component is introduced by this decision. Reuse the internal `hdf-engine` checksum and parsing functions, `internal/evidenceref` decoding, generated HDF types, embedded package validator and `evidence_bundle.go` archive/atomic-write helpers. General package writing remains CLI-owned; no second Go/TS writer framework is needed. The existing CI `run.json` entry with `x-github-actions` supplies a precedent for custom-format generated supporting evidence. Vendor environment qualification remains governed by the integration plan; this decision changes no vendor or runtime selection.
+No third-party dependency or infrastructure component is introduced by this decision. Reuse the internal `hdf-engine` checksum and parsing functions, `internal/evidenceref` decoding, generated HDF types, embedded package validator and `evidence_bundle.go` archive/atomic-write helpers. General package writing remains CLI-owned; no second Go/TS writer framework is needed. The existing CI `run.json` entry with `x-github-actions` supplies a precedent for custom-format generated supporting evidence. Vendor environment qualification remains governed by [ADR-0019's live acceptance contract](adr-0019-siem-source-preservation.md#live-ingestion-and-readback-acceptance); this decision changes no vendor or runtime selection.
 
 ## Consequences
 
@@ -102,4 +102,4 @@ The extra inventory records checksums also used in the SIEM source relationship;
 
 - [CLI conversion adapter](../hdf-cli/cmd/hdf/cmd/convert_bundle.go) composes the three library artifacts and the minimal inventory.
 - [Package/profile helpers](../hdf-cli/cmd/hdf/cmd/evidence_siem.go) centralize format selection, URI handling and checksum checks.
-- [SIEM guide](../site/docs/guides/siem-export.md) documents consumer use; the [integration plan](../SIEM-INTEGRATION-PLAN.md) defines live ingestion and readback verification.
+- [SIEM guide](../site/docs/guides/siem-export.md) documents consumer use; [ADR-0019's live acceptance contract](adr-0019-siem-source-preservation.md#live-ingestion-and-readback-acceptance) defines live ingestion and readback verification, which the [integration testing runbook](../site/docs/contributing/siem-integration-testing.md) runs.
