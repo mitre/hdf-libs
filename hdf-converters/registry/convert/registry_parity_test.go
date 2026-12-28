@@ -15,9 +15,10 @@ import (
 // merge — trivy's registration was relocated here from package cmd. 84 adds the
 // oscal-component and oscal-sap aliases, the names auto-detect derives for
 // component definitions and assessment plans. 85 adds gitlab-vulnerabilities,
-// the Vulnerability Report envelope converter, 86 hadolint, 87 hdf→html, and 88
-// hdf→sarif.)
-const wantRegisteredPairs = 88
+// the Vulnerability Report envelope converter, 86 hadolint, 87 hdf→html, 88
+// hdf→sarif, 90 hdf→gitlab-sast and hdf→gitlab-dependency-scanning, 91
+// hdf→gitlab-codequality, and 92 hdf→gitlab-container-scanning.)
+const wantRegisteredPairs = 92
 
 // TestRegistry_ListsAllConverters asserts count parity: importing this package
 // self-registers every converter, so ListConverters must report the full set.

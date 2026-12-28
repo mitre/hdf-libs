@@ -1,0 +1,220 @@
+{
+  "scan": {
+    "analyzer": {
+      "id": "brakeman",
+      "name": "Brakeman",
+      "vendor": {
+        "name": "GitLab"
+      },
+      "version": "3.1.3"
+    },
+    "end_time": "2022-11-20T04:06:06",
+    "scanner": {
+      "id": "brakeman",
+      "name": "Brakeman",
+      "url": "https://brakemanscanner.org",
+      "vendor": {
+        "name": "GitLab"
+      },
+      "version": "5.2.2"
+    },
+    "start_time": "2022-11-20T04:06:05",
+    "status": "success",
+    "type": "sast"
+  },
+  "version": "15.0.7",
+  "vulnerabilities": [
+    {
+      "id": "756a4302f62d4b44d8d64e1a925d7a076fcc80918b7319e62bb28d4d4baa2bc8",
+      "identifiers": [
+        {
+          "name": "Bandit Test ID B108",
+          "type": "bandit_test_id",
+          "url": "https://docs.openstack.org/bandit/latest/plugins/b108_hardcoded_tmp_directory.html",
+          "value": "B108"
+        }
+      ],
+      "location": {
+        "end_line": 1,
+        "file": "python/hardcoded/hardcoded-tmp.py",
+        "start_line": 1
+      },
+      "name": "Probable insecure usage of temp file/directory.",
+      "severity": "Medium"
+    },
+    {
+      "id": "8f8edf0c175df9eb63bb4da361c7770910acb1cbd3737f213a5c6929fd56048d",
+      "identifiers": [
+        {
+          "name": "Find Security Bugs-PREDICTABLE_RANDOM",
+          "type": "find_sec_bugs_type",
+          "url": "https://find-sec-bugs.github.io/bugs.htm#PREDICTABLE_RANDOM",
+          "value": "PREDICTABLE_RANDOM"
+        }
+      ],
+      "location": {
+        "class": "com.gitlab.security_products.tests.App",
+        "end_line": 47,
+        "file": "groovy/src/main/java/com/gitlab/security_products/tests/App.groovy",
+        "method": "generateSecretToken2",
+        "start_line": 47
+      },
+      "name": "Predictable pseudorandom number generator",
+      "severity": "Medium"
+    },
+    {
+      "id": "6a7375f272b607870327ea03814ea7ef0e913b1edcbe7eed70e7a2ce64455e6f",
+      "identifiers": [
+        {
+          "name": "Bandit Test ID B303",
+          "type": "bandit_test_id",
+          "value": "B303"
+        }
+      ],
+      "location": {
+        "end_line": 13,
+        "file": "python/imports/imports-aliases.py",
+        "start_line": 13
+      },
+      "name": "Use of insecure MD2, MD4, or MD5 hash function.",
+      "severity": "Medium"
+    },
+    {
+      "id": "47f7fccbb39495c68dac599833fa631a5c043025e8a50fc036f86bafde7ff349",
+      "identifiers": [
+        {
+          "name": "Bandit Test ID B301",
+          "type": "bandit_test_id",
+          "value": "B301"
+        }
+      ],
+      "location": {
+        "end_line": 15,
+        "file": "python/imports/imports-aliases.py",
+        "start_line": 15
+      },
+      "name": "Pickle library appears to be in use, possible security issue.",
+      "severity": "Medium"
+    },
+    {
+      "description": "Possible unprotected redirect near line 46",
+      "flags": [
+        {
+          "description": "This vulnerability has been identified as a potential false positive by the VET post-analyzer",
+          "origin": "vet",
+          "type": "flagged-as-likely-false-positive"
+        }
+      ],
+      "id": "47f7fccbb39495c68dac599833fa631a5c043025e8a50fc036f86bafde7fd987",
+      "identifiers": [
+        {
+          "name": "Brakeman Warning Code 18",
+          "type": "brakeman_warning_code",
+          "url": "https://brakemanscanner.org/docs/warning_types/redirect/",
+          "value": "18"
+        }
+      ],
+      "location": {
+        "class": "GroupsController",
+        "file": "app/controllers/groups_controller.rb",
+        "method": "new_group",
+        "start_line": 6
+      },
+      "name": "Possible unprotected redirect",
+      "severity": "Low"
+    },
+    {
+      "description": "Detected possible formatted SQL query. Use parameterized queries instead.\n",
+      "id": "7e126e060d3d0b5f0b11506528c82fa40f5d144d85b2460ab01c44c7c9043be7",
+      "identifiers": [
+        {
+          "name": "bandit.B608",
+          "type": "semgrep_id",
+          "url": "https://semgrep.dev/r/gitlab.bandit.B608",
+          "value": "bandit.B608"
+        },
+        {
+          "name": "CWE-89",
+          "type": "cwe",
+          "url": "https://cwe.mitre.org/data/definitions/89.html",
+          "value": "89"
+        },
+        {
+          "name": "A1:2017 - Injection",
+          "type": "owasp",
+          "value": "A1:2017"
+        },
+        {
+          "name": "Bandit Test ID B608",
+          "type": "bandit_test_id",
+          "value": "B608"
+        }
+      ],
+      "location": {
+        "file": "django/contrib/gis/db/backends/postgis/operations.py",
+        "start_line": 304
+      },
+      "name": "Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')",
+      "severity": "Medium"
+    },
+    {
+      "description": "Detected user input controlling a file path. An attacker could control\nthe location of this file, to include going backwards in the directory\nwith '../'. \n\nTo address this, ensure that user-controlled variables in file\npaths are sanitized. You may also consider using a utility method such as\norg.apache.commons.io.FilenameUtils.getName(...) to only retrieve the file\nname from the path.\n\nExample of using `org.apache.commons.io.FilenameUtils.getName(...)` to \nonly retrieve the file name from the path\n```\nString fileName = org.apache.commons.io.FilenameUtils.getName(userControlledInput);\nFile file = new File(\"/path/to/directory/\" + fileName);\n```\n",
+      "id": "d3b2641a795cbd8f4428dff4db7b5f9822785f563a644e834666205b6d868b61",
+      "identifiers": [
+        {
+          "name": "java_traversal_rule-RelativePathTraversal",
+          "type": "semgrep_id",
+          "value": "java_traversal_rule-RelativePathTraversal"
+        },
+        {
+          "name": "CWE-23",
+          "type": "cwe",
+          "url": "https://cwe.mitre.org/data/definitions/23.html",
+          "value": "23"
+        },
+        {
+          "name": "A01:2021 - Broken Access Control",
+          "type": "owasp",
+          "value": "A01:2021"
+        },
+        {
+          "name": "A5:2017 - Broken Access Control",
+          "type": "owasp",
+          "value": "A5:2017"
+        }
+      ],
+      "location": {
+        "file": "java-groovy-cmdi-groovyshell-taint.java",
+        "start_line": 60
+      },
+      "name": "Relative Path Traversal",
+      "severity": "Critical"
+    },
+    {
+      "id": "47f7fccbb39495c68dac599833fa631a5c043025e8a50fc036f86bafde7kl090",
+      "identifiers": [
+        {
+          "name": "Find Security Bugs-CIPHER_INTEGRITY",
+          "type": "find_sec_bugs_type",
+          "url": "https://find-sec-bugs.github.io/bugs.htm#CIPHER_INTEGRITY",
+          "value": "CIPHER_INTEGRITY"
+        },
+        {
+          "name": "CWE-353",
+          "type": "cwe",
+          "url": "https://cwe.mitre.org/data/definitions/353.html",
+          "value": "353"
+        }
+      ],
+      "location": {
+        "class": "com.gitlab.security_products.tests.App",
+        "end_line": 29,
+        "file": "groovy/src/main/java/com/gitlab/security_products/tests/App.groovy",
+        "method": "insecureCypher",
+        "start_line": 29
+      },
+      "name": "Cipher with no integrity",
+      "severity": "Medium"
+    }
+  ]
+}
