@@ -8,6 +8,7 @@
 import {
   type ConverterFingerprint,
   getFingerprint,
+  hdfResultsInput,
   registerFingerprint,
 } from '../../../shared/typescript/registry.js';
 
@@ -17,12 +18,7 @@ export const hdfToSarifFingerprint: ConverterFingerprint = {
   direction: 'export',
   inputFamily: 'json',
   outputType: 'raw',
-  fingerprint: (input: unknown): number => {
-    if (typeof input !== 'object' || input === null) return 0;
-    const obj = input as Record<string, unknown>;
-    if (Array.isArray(obj.baselines)) return 0.5;
-    return 0;
-  },
+  fingerprint: hdfResultsInput,
 };
 
 export function register(): void {
