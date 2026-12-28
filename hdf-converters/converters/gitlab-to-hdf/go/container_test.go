@@ -41,7 +41,8 @@ func containerReport(locations ...string) []byte {
 }
 
 // One component per image in the order the report first names it; the
-// operating system only when it is one name:version for every finding on it.
+// operating system only when it is one name:version, or name and version split
+// at the first space as GitLab's current analyzer writes it, for every finding on it.
 func TestContainerScanning_ImagesAndOperatingSystems(t *testing.T) {
 	result, err := ConvertGitlabToHDF(containerReport(
 		`{"image":"a","operating_system":"alpine:3.20"}`,
@@ -52,6 +53,9 @@ func TestContainerScanning_ImagesAndOperatingSystems(t *testing.T) {
 		`{"image":"d","operating_system":"x:y:z"}`,
 		`{"image":"e"}`,
 		`{"operating_system":"debian:9"}`,
+		`{"image":"f","operating_system":"debian 11.7"}`,
+		`{"image":"g","operating_system":"amazon 2 (Karoo)"}`,
+		`{"image":"h","operating_system":"debian "}`,
 	), "1.0.0")
 	require.NoError(t, err)
 	type component struct{ name, osName, osVersion string }
@@ -60,7 +64,8 @@ func TestContainerScanning_ImagesAndOperatingSystems(t *testing.T) {
 		assert.Equal(t, hdf.ContainerImage, c.Type)
 		got = append(got, component{c.Name, deref(c.OSName), deref(c.OSVersion)})
 	}
-	assert.Equal(t, []component{{"a", "alpine", "3.20"}, {"b", "", ""}, {"c", "", ""}, {"d", "", ""}, {"e", "", ""}}, got)
+	assert.Equal(t, []component{{"a", "alpine", "3.20"}, {"b", "", ""}, {"c", "", ""}, {"d", "", ""}, {"e", "", ""},
+		{"f", "debian", "11.7"}, {"g", "amazon", "2 (Karoo)"}, {"h", "", ""}}, got)
 }
 
 // A Container Scanning report that names no image keeps the scanner's component.
@@ -77,4 +82,15 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// GitLab's current analyzer writes the operating system as "debian 11.7".
+func TestContainerScanning_CurrentAnalyzerOperatingSystem(t *testing.T) {
+	input, err := os.ReadFile(filepath.Join("..", "fixtures", "input", "gitlab-container-scanning-trivy-debian.json"))
+	require.NoError(t, err)
+	result, err := ConvertGitlabToHDF(input, "1.0.0")
+	require.NoError(t, err)
+	require.Len(t, result.Components, 1)
+	assert.Equal(t, "debian", deref(result.Components[0].OSName))
+	assert.Equal(t, "11.7", deref(result.Components[0].OSVersion))
 }

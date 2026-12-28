@@ -77,3 +77,37 @@ func TestRoundTrip_RestoresGitLabsReport(t *testing.T) {
 		}
 	}
 }
+
+// GitLab's current analyzer report (no name, "debian 11.7", details) comes back
+// finding for finding, with no name, so GitLab titles each one as it did.
+func TestRoundTrip_CurrentAnalyzerReport(t *testing.T) {
+	report, err := os.ReadFile(filepath.Join("..", "..", "gitlab-to-hdf", "fixtures", "input", "gitlab-container-scanning-trivy-debian.json"))
+	require.NoError(t, err)
+	hdfDoc, err := gitlabtohdf.ConvertGitlabToHDF(report, "1.0.0")
+	require.NoError(t, err)
+	hdfJSON, err := json.Marshal(hdfDoc)
+	require.NoError(t, err)
+
+	var original struct {
+		Scan            map[string]any   `json:"scan"`
+		Vulnerabilities []map[string]any `json:"vulnerabilities"`
+	}
+	require.NoError(t, json.Unmarshal(report, &original))
+	for _, version := range gitlabreport.Versions {
+		exported, err := ConvertHDFToGitLabContainerScanning(hdfJSON, "1.0.0", gitlabreport.Options{Version: version})
+		require.NoError(t, err)
+		var again struct {
+			Scan            map[string]any   `json:"scan"`
+			Vulnerabilities []map[string]any `json:"vulnerabilities"`
+		}
+		require.NoError(t, json.Unmarshal(exported, &again))
+		assert.Equal(t, original.Scan, again.Scan, version)
+		require.Len(t, again.Vulnerabilities, len(original.Vulnerabilities), version)
+		for i, v := range original.Vulnerabilities {
+			for _, key := range []string{"id", "identifiers", "links", "location", "severity", "details"} {
+				assert.Equal(t, v[key], again.Vulnerabilities[i][key], "%s %d %s", version, i, key)
+			}
+			assert.NotContains(t, again.Vulnerabilities[i], "name", "%s %d", version, i)
+		}
+	}
+}

@@ -80,7 +80,6 @@
         "image": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
         "operating_system": "debian:9"
       },
-      "name": "5f08a4fe9f00467e0bf5029c1435a3d8c8b90598",
       "severity": "Critical",
       "solution": "Upgrade glibc from 2.24-11+deb9u3 to 2.24-11+deb9u4"
     },
@@ -110,7 +109,6 @@
         "image": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
         "operating_system": "debian:9"
       },
-      "name": "f447b8d75631a6fb9acee51dbdc4f2d111024784",
       "severity": "High"
     },
     {
@@ -139,7 +137,6 @@
         "image": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
         "operating_system": "debian:9"
       },
-      "name": "2632247a7856e5f96fd3eb5739c4352321e37f3d",
       "severity": "Medium"
     },
     {
@@ -168,7 +165,6 @@
         "image": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
         "operating_system": "debian:9"
       },
-      "name": "82f8c9fa788a49a1a8be4529c8ec77648e98024c",
       "severity": "Low"
     },
     {
@@ -197,7 +193,6 @@
         "image": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
         "operating_system": "debian:9"
       },
-      "name": "79e6d0252266a205525e0e5a3d43090efe3e7aab",
       "severity": "Low"
     },
     {
@@ -226,7 +221,6 @@
         "image": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
         "operating_system": "debian:9"
       },
-      "name": "301fcb2182f9e334d1cd3641b60be7a0e5c91c12",
       "severity": "Unknown"
     },
     {
@@ -255,7 +249,6 @@
         "image": "registry.gitlab.com/gitlab-org/security-products/dast/webgoat-8.0@sha256:bc09fe2e0721dfaeee79364115aeedf2174cce0947b9ae5fe7c33312ee019a4e",
         "operating_system": "debian:9"
       },
-      "name": "e232a5094127fccbf0008b61c2bcfe821566f315",
       "severity": "Unknown",
       "solution": "Upgrade perl from 5.24.1-3+deb9u3 to 5.24.1-3+deb9u5"
     }

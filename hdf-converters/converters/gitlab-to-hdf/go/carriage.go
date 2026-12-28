@@ -216,7 +216,7 @@ func (d droppedOverrides) warn() {
 
 // imageComponents are a Container Scanning report's images, one containerImage
 // each in the order first named, with osName and osVersion when every finding on
-// the image names one name:version operating system, the form GitLab writes.
+// the image names one operating system GitLab's way (see operatingSystem).
 func imageComponents(scanType string, vulns []GitLabVulnerability) []hdf.Component {
 	if scanType != "container_scanning" {
 		return nil
@@ -245,15 +245,23 @@ func imageComponents(scanType string, vulns []GitLabVulnerability) []hdf.Compone
 	return components
 }
 
-// operatingSystem is the one name:version every finding on an image names.
+// operatingSystem is the one operating system every finding on an image names:
+// name:version, as GitLab's premade report writes it, or name and version split
+// at the first space, as its current analyzer does ("debian 11.7").
 func operatingSystem(systems map[string]bool) (string, string, bool) {
 	if len(systems) != 1 {
 		return "", "", false
 	}
 	for system := range systems {
-		parts := strings.Split(system, ":")
-		if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
-			return parts[0], parts[1], true
+		if strings.Contains(system, ":") {
+			parts := strings.Split(system, ":")
+			if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+				return parts[0], parts[1], true
+			}
+			return "", "", false
+		}
+		if name, version, ok := strings.Cut(system, " "); ok && name != "" && version != "" {
+			return name, version, true
 		}
 	}
 	return "", "", false

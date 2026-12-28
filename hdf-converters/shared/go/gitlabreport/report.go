@@ -189,7 +189,15 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 		}
 		rerooted += moved
 		if opts.HDFDetails && len(found) > 0 {
-			found[0].(map[string]interface{})["details"] = details(c.req)
+			first := found[0].(map[string]interface{})
+			merged, ok := first["details"].(map[string]interface{})
+			if !ok {
+				merged = map[string]interface{}{}
+			}
+			for key, value := range details(c.req) {
+				merged[key] = value
+			}
+			first["details"] = merged
 		}
 		vulns = append(vulns, found...)
 	}
@@ -1077,7 +1085,26 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 			vuln["cvss_vectors"] = found
 		}
 	}
+	// A record with no name has the reader's id fallback as title; GitLab titles it itself.
+	if exportmap.GetStr(origin, "name") == "" && title(req) == exportmap.GetStr(origin, "id") {
+		delete(vuln, "name")
+	}
+	if restored := originDetails(origin); len(restored) > 0 {
+		vuln["details"] = restored
+	}
 	return vuln
+}
+
+// originDetails is the record's own details, without a details["hdf"] it carried.
+func originDetails(origin map[string]interface{}) map[string]interface{} {
+	carried, _ := exportmap.AsMap(origin["details"])
+	restored := map[string]interface{}{}
+	for key, value := range carried {
+		if key != detailsKey {
+			restored[key] = value
+		}
+	}
+	return restored
 }
 
 // originVulnerability is the GitLab vulnerability gitlab-to-hdf kept in the

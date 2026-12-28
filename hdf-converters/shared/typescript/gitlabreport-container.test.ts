@@ -205,3 +205,34 @@ describe('Container Scanning', () => {
     }
   });
 });
+
+describe('Container Scanning, a GitLab-origin record', () => {
+  const named = JSON.stringify({ ...(JSON.parse(CONTAINER_RECORD) as Obj), name: 'Named' });
+  const names: Array<[string, string, string, string | undefined]> = [
+    ['no name, the id as title', 'c1', CONTAINER_RECORD, undefined],
+    ['no name, a changed title', 'glibc on gl-img', CONTAINER_RECORD, 'glibc on gl-img'],
+    ['named', 'Named', named, 'Named'],
+  ];
+  it.each(names)('writes the name GitLab would title it by: %s', async (_case, title, content, want) => {
+    const { found } = await build(fromGitLab('container_scanning', record(content)(failed('R', { title }))));
+    expect(found).toHaveLength(1);
+    if (want === undefined) expect(found[0]).not.toHaveProperty('name');
+    else expect(found[0]?.name).toBe(want);
+  });
+
+  it('restores its own details, without a details["hdf"] it carried', async () => {
+    const vendor = { name: 'Vendor Status', type: 'text', value: 'affected' };
+    const content = JSON.stringify({
+      ...(JSON.parse(CONTAINER_RECORD) as Obj),
+      details: { vendor_status: vendor, hdf: { name: 'HDF requirement', type: 'code', lang: 'json', value: '{}' } },
+    });
+    const document = fromGitLab('container_scanning', record(content)(failed('R')));
+    const { found } = await build(document);
+    expect(found[0]?.details).toEqual({ vendor_status: vendor });
+
+    const report = JSON.parse(await exportReport(JSON.stringify(document), 'container_scanning', CONVERTER, '9.9.9', { hdfDetails: true }, SCHEMAS)) as Obj;
+    const details = (report.vulnerabilities as Obj[])[0]?.details as Obj;
+    expect(details.vendor_status).toEqual(vendor);
+    expect((details.hdf as Obj).value).not.toBe('{}');
+  });
+});

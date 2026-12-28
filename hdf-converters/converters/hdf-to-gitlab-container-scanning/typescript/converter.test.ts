@@ -85,4 +85,19 @@ describe('hdf-to-gitlab-container-scanning round trip', () => {
       for (const key of ['id', 'identifiers', 'links', 'location', 'severity']) expect(exported.vulnerabilities[i]![key]).toEqual(v[key]);
     });
   });
+
+  it('gives back the current analyzer\'s report finding for finding, with no name', async () => {
+    const current = read('gitlab-to-hdf/fixtures/input/gitlab-container-scanning-trivy-debian.json');
+    const original = JSON.parse(current) as { scan: Obj; vulnerabilities: Obj[] };
+    const hdf = await convertGitlabToHdf(current, '1.0.0');
+    for (const version of VERSIONS) {
+      const exported = JSON.parse(await convertHdfToGitLabContainerScanning(hdf, '1.0.0', { version })) as { scan: Obj; vulnerabilities: Obj[] };
+      expect(exported.scan).toEqual(original.scan);
+      expect(exported.vulnerabilities).toHaveLength(original.vulnerabilities.length);
+      original.vulnerabilities.forEach((v, i) => {
+        for (const key of ['id', 'identifiers', 'links', 'location', 'severity', 'details']) expect(exported.vulnerabilities[i]![key]).toEqual(v[key]);
+        expect(exported.vulnerabilities[i]).not.toHaveProperty('name');
+      });
+    }
+  });
 });

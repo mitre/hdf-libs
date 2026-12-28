@@ -164,7 +164,7 @@ export async function buildReport(
     for (const [reason, n] of Object.entries(skips)) skipped[reason] = (skipped[reason] ?? 0) + n;
     if (!written(req, cleared, found, skipped)) continue;
     rerooted += moved;
-    if (options.hdfDetails && found.length > 0) found[0]!.details = details(req);
+    if (options.hdfDetails && found.length > 0) found[0]!.details = { ...(asMap(found[0]!.details) ?? {}), ...details(req) };
     vulnerabilities.push(...found);
   }
   const scan = buildScan(doc, selected, kind, t.ownRecords, converterName, converterVersion);
@@ -739,7 +739,16 @@ async function fromOrigin(req: Obj, origin: Obj, vectors: VectorPattern[]): Prom
     const found = admitted(pairs, vectors);
     if (found.length > 0) vuln.cvss_vectors = found;
   }
+  // A record with no name has the reader's id fallback as title; GitLab titles it itself.
+  if (getStr(origin, 'name') === '' && title(req) === getStr(origin, 'id')) delete vuln.name;
+  const restored = originDetails(origin);
+  if (Object.keys(restored).length > 0) vuln.details = restored;
   return vuln;
+}
+
+/** The record's own details, without a details["hdf"] it carried. Mirrors Go. */
+function originDetails(origin: Obj): Obj {
+  return Object.fromEntries(Object.entries(asMap(origin.details) ?? {}).filter(([key]) => key !== 'hdf'));
 }
 
 /** The GitLab vulnerability kept in rawSourceRecord, if this type can restore it. */

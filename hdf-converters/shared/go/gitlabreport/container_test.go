@@ -1,6 +1,7 @@
 package gitlabreport
 
 import (
+	"strings"
 	"testing"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
@@ -227,4 +228,49 @@ func TestContainer_HasNoDependencyFiles(t *testing.T) {
 		assert.NotContains(t, report, "dependency_files", version)
 		assert.Equal(t, "container_scanning", report["scan"].(map[string]any)["type"])
 	}
+}
+
+// GitLab's analyzer writes no name, and GitLab then titles the finding itself.
+// The title gitlab-to-hdf fell back to is the record's id; writing it as name
+// would title the finding with that id, so a record with no name is written
+// with none unless the title was changed.
+func TestContainer_GitLabOriginWithNoNameWritesNone(t *testing.T) {
+	named := strings.Replace(containerRecord, `"id":"c1",`, `"id":"c1","name":"Named",`, 1)
+	for name, tc := range map[string]struct{ title, record, want string }{
+		"no name, the id as title": {"c1", containerRecord, ""},
+		"no name, a changed title": {"glibc on gl-img", containerRecord, "glibc on gl-img"},
+		"named":                    {"Named", named, "Named"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := fromGitLab(ContainerScanning, failed("R", testhdf.Title(tc.title), record(tc.record)))
+			found, _ := buildContainer(t, doc)
+			require.Len(t, found, 1)
+			got, has := found[0].(map[string]any)["name"]
+			if tc.want == "" {
+				assert.False(t, has, "name written: %v", got)
+				return
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// A record's own details are restored, without a details["hdf"] it carried;
+// --gitlab-hdf-details adds the requirement's to them.
+func TestContainer_GitLabOriginRestoresItsDetails(t *testing.T) {
+	withDetails := strings.Replace(containerRecord, `"severity":"High",`, `"severity":"High","details":{`+
+		`"vendor_status":{"name":"Vendor Status","type":"text","value":"affected"},`+
+		`"hdf":{"name":"HDF requirement","type":"code","lang":"json","value":"{}"}},`, 1)
+	doc := fromGitLab(ContainerScanning, failed("R", record(withDetails)))
+	vendor := map[string]any{"name": "Vendor Status", "type": "text", "value": "affected"}
+
+	found, _ := buildContainer(t, doc)
+	require.Len(t, found, 1)
+	assert.Equal(t, map[string]any{"vendor_status": vendor}, found[0].(map[string]any)["details"])
+
+	report := export(t, ContainerScanning, doc, Options{HDFDetails: true})
+	details := vulns(t, report)[0]["details"].(map[string]any)
+	assert.Equal(t, vendor, details["vendor_status"])
+	require.Contains(t, details, detailsKey)
+	assert.NotEqual(t, "{}", details[detailsKey].(map[string]any)["value"], "the carried hdf entry is replaced by the requirement's")
 }
