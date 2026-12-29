@@ -52,6 +52,27 @@ func TestRoundTrip_GitLabReportIsStable(t *testing.T) {
 	assert.JSONEq(t, string(exported), string(again))
 }
 
+// Without --gitlab-hdf-details, GitLab's own report comes back with its
+// remediations as GitLab wrote them, diff included (ADR-0027 §5).
+func TestRoundTrip_RemediationsRestoredWithoutDetails(t *testing.T) {
+	report, err := os.ReadFile(filepath.Join("..", "..", "gitlab-to-hdf", "fixtures", "input", "gitlab-qa-dependency-scanning.json"))
+	require.NoError(t, err)
+	read, err := gitlabtohdf.ConvertGitlabToHDF(report, "1.0.0")
+	require.NoError(t, err)
+	readJSON, err := json.Marshal(read)
+	require.NoError(t, err)
+	exported, err := ConvertHDFToGitLabDependencyScanning(readJSON, "1.0.0", gitlabreport.Options{})
+	require.NoError(t, err)
+
+	var source, back struct {
+		Remediations json.RawMessage `json:"remediations"`
+	}
+	require.NoError(t, json.Unmarshal(report, &source))
+	require.NoError(t, json.Unmarshal(exported, &back))
+	require.NotEmpty(t, source.Remediations)
+	assert.JSONEq(t, string(source.Remediations), string(back.Remediations))
+}
+
 // A real GitLab report's cvss_vectors leave as they came, vendor and order kept,
 // less the forms the target version does not admit (CVSS 4.0 before 15.2.0).
 func TestRoundTrip_KeepsEachCVSSVectorTheTargetVersionAdmits(t *testing.T) {

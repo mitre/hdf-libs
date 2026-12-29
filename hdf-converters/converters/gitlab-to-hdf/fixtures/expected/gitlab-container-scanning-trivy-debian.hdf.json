@@ -1930,6 +1930,7 @@
   "extensions": {
     "passthrough": {
       "gitlab": {
+        "remediations": [],
         "scan": {
           "analyzer": {
             "id": "gcs",

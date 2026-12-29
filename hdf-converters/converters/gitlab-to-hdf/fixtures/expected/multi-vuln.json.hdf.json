@@ -177,6 +177,17 @@
   "extensions": {
     "passthrough": {
       "gitlab": {
+        "remediations": [
+          {
+            "diff": "--- a/requirements.txt\n+++ b/requirements.txt\n@@ -1 +1 @@\n-exec-lib==1.0\n+exec-lib==2.0\n",
+            "fixes": [
+              {
+                "id": "11111111-1111-1111-1111-111111111111"
+              }
+            ],
+            "summary": "Upgrade exec library to version 2.0"
+          }
+        ],
         "scan": {
           "analyzer": {
             "id": "semgrep",
