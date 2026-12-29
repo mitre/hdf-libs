@@ -70,6 +70,7 @@ import (
 	// Export converters.
 	_ "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-csv/go"
 	_ "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-codequality/go"
+	_ "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-container-scanning/go"
 	_ "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-dependency-scanning/go"
 	_ "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-sast/go"
 	_ "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-html/go"

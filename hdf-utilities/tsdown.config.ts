@@ -10,6 +10,7 @@ export default defineConfig({
     'src/csv/index.ts',
     'src/object/index.ts',
     'src/string/index.ts',
+    'src/size/index.ts',
   ],
   format: 'esm',
   dts: true,

@@ -21,19 +21,26 @@ import (
 // A JSON string whose entire value is a canonical UTC date-time.
 var wholeValueUTCDateTime = regexp.MustCompile(`"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}(?:\.\d+)?)Z"`)
 
-// designatorCaseVariants writes the shared Results fixture twice, canonical and
-// with every whole-value date-time's designators lowered.
+// designatorCaseVariants writes the shared Results fixture, given a fixed root
+// timestamp, twice: canonical and with every whole-value date-time's designators lowered.
 func designatorCaseVariants(t *testing.T) (upper, lower string) {
 	t.Helper()
 	dir := t.TempDir()
 	upper = filepath.Join(dir, "upper.json")
 	lower = filepath.Join(dir, "lower.json")
 
-	lowered := wholeValueUTCDateTime.ReplaceAll(fixtures.Results.Minimal, []byte(`"${1}t${2}z"`))
-	require.NotEqual(t, string(fixtures.Results.Minimal), string(lowered),
+	// A root timestamp keeps exporters that stamp the document from using the wall clock.
+	var doc map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(fixtures.Results.Minimal, &doc))
+	doc["timestamp"] = json.RawMessage(`"2025-01-15T10:05:00Z"`)
+	canonical, err := json.Marshal(doc)
+	require.NoError(t, err)
+
+	lowered := wholeValueUTCDateTime.ReplaceAll(canonical, []byte(`"${1}t${2}z"`))
+	require.NotEqual(t, string(canonical), string(lowered),
 		"fixture carries no whole-value date-time, so this test would prove nothing")
 
-	require.NoError(t, os.WriteFile(upper, fixtures.Results.Minimal, 0o600))
+	require.NoError(t, os.WriteFile(upper, canonical, 0o600))
 	require.NoError(t, os.WriteFile(lower, lowered, 0o600))
 	return upper, lower
 }
@@ -99,29 +106,15 @@ func TestConvertCommand_LowercaseDesignatorsToCSV(t *testing.T) {
 
 func TestConvertCommand_LowercaseDesignatorsToOscalSAR(t *testing.T) {
 	upper, lower := designatorCaseVariants(t)
-	// Not a byte comparison: the exporter mints a UUID and stamps its own run time,
-	// which can differ by a second between runs. Compare the input's instants only.
-	fromInput := inputInstants(t)
-	got := fromInput(convertToFile(t, upper, "oscal-sar", "json"))
-	require.NotEmpty(t, got, "the SAR carries none of the input's instants, so this test would prove nothing")
-	assert.Equal(t, got, fromInput(convertToFile(t, lower, "oscal-sar", "json")),
+	// Byte comparison is not available here: the exporter mints a fresh UUID per
+	// run. The instants are what this card is about, so compare those.
+	upperTimes := dateTimes(t, convertToFile(t, upper, "oscal-sar", "json"))
+	assert.Equal(t, upperTimes,
+		dateTimes(t, convertToFile(t, lower, "oscal-sar", "json")),
 		"oscal-sar must emit the same instants for either designator case")
-}
 
-// inputInstants keeps, from an output's date-times, those the shared fixture carries.
-func inputInstants(t *testing.T) func([]byte) []string {
-	t.Helper()
-	in := map[string]bool{}
-	for _, v := range dateTimes(t, fixtures.Results.Minimal) {
-		in[v] = true
-	}
-	return func(out []byte) []string {
-		var kept []string
-		for _, v := range dateTimes(t, out) {
-			if in[v] {
-				kept = append(kept, v)
-			}
-		}
-		return kept
-	}
+	input, err := os.ReadFile(upper)
+	require.NoError(t, err)
+	assert.Subset(t, dateTimes(t, input), upperTimes,
+		"every compared instant must come from the input, not the wall clock")
 }

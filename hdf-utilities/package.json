@@ -36,6 +36,10 @@
     "./string": {
       "types": "./dist/string/index.d.ts",
       "import": "./dist/string/index.js"
+    },
+    "./size": {
+      "types": "./dist/size/index.d.ts",
+      "import": "./dist/size/index.js"
     }
   },
   "sideEffects": false,

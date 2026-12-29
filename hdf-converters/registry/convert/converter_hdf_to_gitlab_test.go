@@ -73,6 +73,11 @@ func convertReport(t *testing.T, c Converter) reportSummary {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return summaryOf(t, out)
+}
+
+func summaryOf(t *testing.T, out []byte) reportSummary {
+	t.Helper()
 	var r struct {
 		Version         string           `json:"version"`
 		Vulnerabilities []map[string]any `json:"vulnerabilities"`
@@ -182,4 +187,52 @@ func TestGitLabWrappers_ProjectRootForSASTAndCodeQuality(t *testing.T) {
 		t.Errorf("Code Quality with a root: %s %v", out, err)
 	}
 	cq.(ProjectRootSetter).SetProjectRoot("")
+}
+
+// gitlabContainerWrapperInput has one image and two baselines, so --baseline
+// halves the report.
+const gitlabContainerWrapperInput = `{"generator":{"name":"t","version":"1"},
+"components":[{"name":"img","type":"containerImage","osName":"debian","osVersion":"12"}],"baselines":[
+{"name":"a","requirements":[{"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
+"affectedPackages":[{"purl":"pkg:deb/debian/x@1"}],"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]},
+{"name":"b","requirements":[{"id":"B","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
+"affectedPackages":[{"purl":"pkg:deb/debian/y@2"}],"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
+
+// The Container Scanning wrapper passes the version, --baseline and
+// --gitlab-hdf-details through, takes no project root, and names its converter
+// in a failure.
+func TestGitLabContainerScanningWrapper(t *testing.T) {
+	c, err := GetConverter("hdf", "gitlab-container-scanning")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name() != "HDF Results to GitLab Container Scanning" {
+		t.Errorf("name %q", c.Name())
+	}
+	if _, ok := c.(ProjectRootSetter); ok {
+		t.Error("Container Scanning takes no project root")
+	}
+	summary := func() reportSummary {
+		t.Helper()
+		out, err := c.Convert([]byte(gitlabContainerWrapperInput))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return summaryOf(t, out)
+	}
+	c.(OutputVersionSetter).SetOutputVersion("15.1.4")
+	c.(BaselineSetter).SetBaseline("b")
+	c.(HDFDetailsSetter).SetHDFDetails(true)
+	if got, want := summary(), (reportSummary{"15.1.4", 1, 1}); got != want {
+		t.Errorf("with version and baseline: %+v, want %+v", got, want)
+	}
+	c.(OutputVersionSetter).SetOutputVersion("")
+	c.(BaselineSetter).SetBaseline("")
+	c.(HDFDetailsSetter).SetHDFDetails(false)
+	if got, want := summary(), (reportSummary{"15.0.7", 2, 0}); got != want {
+		t.Errorf("defaults restored: %+v, want %+v", got, want)
+	}
+	if _, err := c.Convert([]byte(`not json`)); err == nil || !strings.Contains(err.Error(), "hdf-to-gitlab-container-scanning conversion failed") {
+		t.Errorf("error %v", err)
+	}
 }
