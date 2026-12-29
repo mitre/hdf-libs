@@ -134,8 +134,8 @@ func TestGitLabCodeQualityWrapper(t *testing.T) {
 	}
 }
 
-// The SAST and Code Quality wrappers pass --project-root through; Dependency
-// Scanning, which writes only GitLab's own locations, takes none.
+// The SAST, Code Quality and Dependency Scanning wrappers pass --project-root
+// through: each writes a path from the repository root.
 func TestGitLabWrappers_ProjectRootForSASTAndCodeQuality(t *testing.T) {
 	const input = `{"generator":{"name":"t","version":"1"},"baselines":[{"name":"a","requirements":[
 {"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
@@ -174,15 +174,26 @@ func TestGitLabWrappers_ProjectRootForSASTAndCodeQuality(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := ds.(ProjectRootSetter); ok {
-		t.Error("Dependency Scanning takes no project root")
+	const dsInput = `{"generator":{"name":"t","version":"1"},"baselines":[{"name":"a","requirements":[
+{"id":"A","impact":0.5,"tags":{},"descriptions":[{"label":"default","data":"d"}],
+"affectedPackages":[{"purl":"pkg:npm/debug@1.0.5","locations":[{"path":"/builds/g/p/web/yarn.lock","context":"sourceTree"}]}],
+"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
+	dsSetter, ok := ds.(ProjectRootSetter)
+	if !ok {
+		t.Fatal("Dependency Scanning takes the project root")
 	}
+	dsSetter.SetProjectRoot("/builds/g/p")
+	out, err := ds.Convert([]byte(dsInput))
+	if err != nil || !strings.Contains(string(out), `"file": "web/yarn.lock"`) {
+		t.Errorf("Dependency Scanning with a root: %s %v", out, err)
+	}
+	dsSetter.SetProjectRoot("")
 	cq, err := GetConverter("hdf", "gitlab-codequality")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cq.(ProjectRootSetter).SetProjectRoot("/builds/g/p")
-	out, err := cq.Convert([]byte(input))
+	out, err = cq.Convert([]byte(input))
 	if err != nil || !strings.Contains(string(out), `"path": "src/a.go"`) {
 		t.Errorf("Code Quality with a root: %s %v", out, err)
 	}

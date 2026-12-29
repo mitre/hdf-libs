@@ -18,10 +18,10 @@ real tool output, read in place by `go/golden_test.go` and
   output for a file byte-identical to heimdall2
   `libs/hdf-converters/sample_jsons/hadolint/sample_input_report/heimdall_dockerfile.hadolint.json`.
   Rule DL3041 fires at lines 15 and 42, but the importer records line 42 only
-  in the result's `codeDesc` text, not as a structured location, so both
-  results take the requirement's line 15 and the same message: an issue
-  identical in path, lines and description is written once (ADR-0027
-  Decision 8), so the golden has 3 issues for 4 hadolint findings.
+  in the result's `codeDesc` text, not as a structured location, so the
+  second result has no location of its own: the requirement's line 15 is
+  written once and the other result counted in a warning (ADR-0027
+  Decision 2), so the golden has 3 issues for 4 hadolint findings.
 - `gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json` —
   gitlab-to-hdf's output for GitLab's own QA Dependency Scanning report: four
   failed findings with a manifest file and no line, all skipped as "no line".

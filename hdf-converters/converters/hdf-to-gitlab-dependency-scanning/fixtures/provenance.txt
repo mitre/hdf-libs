@@ -13,8 +13,20 @@ real tool output, read in place by `go/golden_test.go` and
 - `deptrack-to-hdf/fixtures/expected/fpf-default.json.hdf.json` —
   deptrack-to-hdf's output for a file byte-identical to heimdall2
   `libs/hdf-converters/sample_jsons/dependency_track_mapper/sample_input_report/fpf-default.json`.
-  Two failed findings with packages but no manifest file, so neither can be
-  written.
+  Two failed findings with packages but no sourceTree location, so neither can
+  be written.
+- `snyk-to-hdf/fixtures/expected/nodejs-goof-local.json.hdf.json` —
+  snyk-to-hdf's output for its real `nodejs-goof-local.json` (see snyk-to-hdf's
+  provenance): 27 failed findings, each package carrying `displayTargetFile`
+  `package-lock.json` as a sourceTree location. Its source records no scan
+  time, so the golden tests mask `scan.start_time` and `end_time`.
+- `grype-to-hdf/fixtures/expected/directory_scan.json.hdf.json` — grype-to-hdf's
+  output for its real directory scan (see grype-to-hdf's provenance): 6 failed
+  findings on `/requirements.txt`, written repo-relative as `requirements.txt`.
+- `neuvector-to-hdf/fixtures/expected/neuvector-mitre-heimdall2.json.hdf.json` —
+  neuvector-to-hdf's output for its real image scan (see neuvector-to-hdf's
+  provenance): 104 failed findings whose packages carry only containerImage
+  locations or none, so none is written. Scan times masked as for snyk.
 
 `go/roundtrip_test.go` and `typescript/converter.test.ts` also read
 `gitlab-to-hdf/fixtures/input/gitlab-qa-dependency-scanning.json` directly for
@@ -29,8 +41,9 @@ the TypeScript peer is asserted byte-identical to them.
 Each golden is a GitLab Dependency Scanning report declaring `version` 15.0.7
 (the default), with `scan.analyzer` hdf-to-gitlab-dependency-scanning 1.0.0
 (the test's converter version) and `scan.scanner` gemnasium 3.10.7 restored
-from the GitLab report, or Dependency-Track at version `unknown` (the document
-records none) for the Dependency-Track document.
+from the GitLab report, or the document's `tool` otherwise: Dependency-Track,
+Snyk and NeuVector at version `unknown` (their documents record none), Grype
+0.117.0.
 
 ## Schema
 The GitLab Dependency Scanning report schemas are vendored at `../schemas/`

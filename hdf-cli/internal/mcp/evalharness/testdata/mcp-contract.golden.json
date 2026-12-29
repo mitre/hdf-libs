@@ -2427,6 +2427,13 @@
         "uri": "hdf://enum/Override_Type"
       },
       {
+        "description": "What a Package_Location path is relative to. 'sourceTree': a file in the scanned source tree or directory, such as a manifest or lockfile. 'containerImage': a path inside a container image's filesystem, such as a package database or a jar in the image.",
+        "mimeType": "application/json",
+        "name": "hdf-enum-Package_Location_Context",
+        "title": "HDF enum: Package_Location_Context",
+        "uri": "hdf://enum/Package_Location_Context"
+      },
+      {
         "description": "The type of assessment. 'automated' for scanner-driven, 'manual' for human-performed, 'hybrid' for both.",
         "mimeType": "application/json",
         "name": "hdf-enum-Plan_Type",

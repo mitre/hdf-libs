@@ -7,6 +7,23 @@
             {
               "cpe": "cpe:2.3:a:binutils:binutils:2.38-4ubuntu2.6:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/binutils/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/binutils.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "binutils",
               "purl": "pkg:deb/ubuntu/binutils@2.38-4ubuntu2.6?arch=amd64\u0026distro=ubuntu-22.04",
               "version": "2.38-4ubuntu2.6"
@@ -92,6 +109,23 @@
             {
               "cpe": "cpe:2.3:a:binutils:binutils:2.38-4ubuntu2.6:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/binutils/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/binutils.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "binutils",
               "purl": "pkg:deb/ubuntu/binutils@2.38-4ubuntu2.6?arch=amd64\u0026distro=ubuntu-22.04",
               "version": "2.38-4ubuntu2.6"
@@ -177,6 +211,23 @@
             {
               "cpe": "cpe:2.3:a:binutils:binutils:2.38-4ubuntu2.6:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/binutils/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/binutils.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "binutils",
               "purl": "pkg:deb/ubuntu/binutils@2.38-4ubuntu2.6?arch=amd64\u0026distro=ubuntu-22.04",
               "version": "2.38-4ubuntu2.6"
@@ -264,6 +315,23 @@
             {
               "cpe": "cpe:2.3:a:binutils:binutils:2.38-4ubuntu2.6:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/binutils/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/binutils.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "binutils",
               "purl": "pkg:deb/ubuntu/binutils@2.38-4ubuntu2.6?arch=amd64\u0026distro=ubuntu-22.04",
               "version": "2.38-4ubuntu2.6"
@@ -352,6 +420,23 @@
             {
               "cpe": "cpe:2.3:a:cpp:cpp:4:11.2.0-1ubuntu1:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/cpp/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/cpp.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "cpp",
               "purl": "pkg:deb/ubuntu/cpp@4:11.2.0-1ubuntu1?arch=amd64\u0026upstream=gcc-defaults%401.193ubuntu1\u0026distro=ubuntu-22.04",
               "version": "4:11.2.0-1ubuntu1"
@@ -434,6 +519,23 @@
             {
               "cpe": "cpe:2.3:a:cpp:cpp:4:11.2.0-1ubuntu1:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/cpp/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/cpp.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "cpp",
               "purl": "pkg:deb/ubuntu/cpp@4:11.2.0-1ubuntu1?arch=amd64\u0026upstream=gcc-defaults%401.193ubuntu1\u0026distro=ubuntu-22.04",
               "version": "4:11.2.0-1ubuntu1"
@@ -532,6 +634,23 @@
               "cpe": "cpe:2.3:a:curl:curl:7.81.0-1ubuntu1.16:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "7.81.0-1ubuntu1.17",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/curl/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/curl.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "curl",
               "purl": "pkg:deb/ubuntu/curl@7.81.0-1ubuntu1.16?arch=amd64\u0026distro=ubuntu-22.04",
               "version": "7.81.0-1ubuntu1.16"
@@ -540,6 +659,23 @@
               "cpe": "cpe:2.3:a:libcurl3-gnutls:libcurl3-gnutls:7.81.0-1ubuntu1.16:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "7.81.0-1ubuntu1.17",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/libcurl3-gnutls/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/libcurl3-gnutls:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "libcurl3-gnutls",
               "purl": "pkg:deb/ubuntu/libcurl3-gnutls@7.81.0-1ubuntu1.16?arch=amd64\u0026upstream=curl\u0026distro=ubuntu-22.04",
               "version": "7.81.0-1ubuntu1.16"
@@ -636,6 +772,28 @@
               "cpe": "cpe:2.3:a:libpython3.10-minimal:libpython3.10-minimal:3.10.12-1~22.04.4:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "3.10.12-1~22.04.5",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/libpython3.10-minimal/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/libpython3.10-minimal:amd64.conffiles"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/libpython3.10-minimal:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "libpython3.10-minimal",
               "purl": "pkg:deb/ubuntu/libpython3.10-minimal@3.10.12-1~22.04.4?arch=amd64\u0026upstream=python3.10\u0026distro=ubuntu-22.04",
               "version": "3.10.12-1~22.04.4"
@@ -644,6 +802,23 @@
               "cpe": "cpe:2.3:a:libpython3.10-stdlib:libpython3.10-stdlib:3.10.12-1~22.04.4:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "3.10.12-1~22.04.5",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/libpython3.10-minimal/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/libpython3.10-stdlib:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "libpython3.10-stdlib",
               "purl": "pkg:deb/ubuntu/libpython3.10-stdlib@3.10.12-1~22.04.4?arch=amd64\u0026upstream=python3.10\u0026distro=ubuntu-22.04",
               "version": "3.10.12-1~22.04.4"
@@ -757,6 +932,23 @@
             {
               "cpe": "cpe:2.3:a:libpython3.11:libpython3.11:3.11.0~rc1-1~22.04:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/usr/share/doc/libpython3.11-minimal/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/info/libpython3.11:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "libpython3.11",
               "purl": "pkg:deb/ubuntu/libpython3.11@3.11.0~rc1-1~22.04?arch=amd64\u0026upstream=python3.11\u0026distro=ubuntu-22.04",
               "version": "3.11.0~rc1-1~22.04"
@@ -764,6 +956,23 @@
             {
               "cpe": "cpe:2.3:a:libpython3.11-dev:libpython3.11-dev:3.11.0~rc1-1~22.04:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/usr/share/doc/libpython3.11-minimal/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/info/libpython3.11-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "libpython3.11-dev",
               "purl": "pkg:deb/ubuntu/libpython3.11-dev@3.11.0~rc1-1~22.04?arch=amd64\u0026upstream=python3.11\u0026distro=ubuntu-22.04",
               "version": "3.11.0~rc1-1~22.04"
@@ -889,6 +1098,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -982,6 +1208,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1054,6 +1297,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1139,6 +1399,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1227,6 +1504,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1306,6 +1600,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1392,6 +1703,23 @@
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "5.15.0-116.126",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1474,6 +1802,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1577,6 +1922,23 @@
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "5.15.0-116.126",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1659,6 +2021,23 @@
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "5.15.0-116.126",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1744,6 +2123,23 @@
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "5.15.0-116.126",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1824,6 +2220,23 @@
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "5.15.0-116.126",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -1910,6 +2323,23 @@
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
               "fixedInVersion": "5.15.0-116.126",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"
@@ -2000,6 +2430,23 @@
             {
               "cpe": "cpe:2.3:a:linux-libc-dev:linux-libc-dev:5.15.0-113.123:*:*:*:*:*:*:*",
               "ecosystem": "deb",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/usr/share/doc/linux-libc-dev/copyright"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0bbf3e64c8b076609ce0a0b49a39e3392992b82dea57fba51f0aa1304e821869",
+                  "path": "/var/lib/dpkg/info/linux-libc-dev:amd64.md5sums"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:8b4c7a90e5edb88774351f3fd5c661a3fa0f8fedcf68f696981d3a5fdae85d86",
+                  "path": "/var/lib/dpkg/status"
+                }
+              ],
               "name": "linux-libc-dev",
               "purl": "pkg:deb/ubuntu/linux-libc-dev@5.15.0-113.123?arch=amd64\u0026upstream=linux\u0026distro=ubuntu-22.04",
               "version": "5.15.0-113.123"

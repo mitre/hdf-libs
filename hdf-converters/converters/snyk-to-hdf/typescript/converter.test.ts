@@ -536,6 +536,27 @@ describe('snyk to HDF converter', async () => {
   });
 });
 
+// nodejs-goof-local.json reports "displayTargetFile": "package-lock.json", the
+// lockfile its packages were resolved from; nodejs-goof-remote.json reports null.
+describe('affectedPackages locations', () => {
+  it('carries displayTargetFile as a sourceTree location', async () => {
+    const hdf = JSON.parse(await convertSnykToHdf(loadFixture('nodejs-goof-local.json'))) as HDFResults;
+    for (const req of hdf.baselines[0]!.requirements) {
+      expect(req.affectedPackages).toHaveLength(1);
+      expect(req.affectedPackages?.[0]?.locations).toEqual([
+        { path: 'package-lock.json', context: 'sourceTree' },
+      ]);
+    }
+  });
+
+  it('writes no location when displayTargetFile is null', async () => {
+    const hdf = JSON.parse(await convertSnykToHdf(loadFixture('nodejs-goof-remote.json'))) as HDFResults;
+    for (const req of hdf.baselines[0]!.requirements) {
+      for (const pkg of req.affectedPackages ?? []) expect(pkg.locations).toBeUndefined();
+    }
+  });
+});
+
 describe('unrated severity marker', () => {
   it('tags absent severity with severity_rating: unrated, leaves rated severities untagged', async () => {
     const input = JSON.stringify({

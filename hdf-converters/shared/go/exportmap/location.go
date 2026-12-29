@@ -15,11 +15,22 @@ var regionIntFields = []string{
 }
 
 // ResultLocation is where the result at ordinal was found: its source, shaped
-// like a Source_Location ({ref, line}), and its region. A location carried per
-// result (the sarif-results tag) wins over the requirement's sourceLocation,
-// because HDF puts sourceLocation on the requirement, and a rule with ten
-// findings in ten places would otherwise report all ten at the first.
+// like a Source_Location ({ref, line}), and its region. The result's own
+// sourceLocation wins, then a location carried per result (the sarif-results
+// tag), then the requirement's sourceLocation: a rule with ten findings in ten
+// places would otherwise report all ten at the first.
 func ResultLocation(req map[string]interface{}, ordinal int) (source, region map[string]interface{}) {
+	if own := ownSourceLocation(req, ordinal); own != nil {
+		// The requirement's region tag positions the requirement's place, not this one.
+		tags, _ := AsMap(req["tags"])
+		carried, _ := AsMap(tags[RegionTag])
+		region = map[string]interface{}{}
+		if v, ok := wholeNumber(own["line"]); ok {
+			region["startLine"] = v
+		}
+		SetIf(region, "sourceLanguage", GetStr(carried, "sourceLanguage"))
+		return own, region
+	}
 	source, _ = AsMap(req["sourceLocation"])
 	perRegion := map[string]interface{}{}
 	if per := CarriedResultLocation(req, ordinal); len(per) > 0 {
@@ -27,6 +38,26 @@ func ResultLocation(req map[string]interface{}, ordinal int) (source, region map
 		perRegion, _ = AsMap(per["region"])
 	}
 	return source, resultRegion(req, source, perRegion)
+}
+
+// HasOwnLocation reports whether the result at ordinal carries a location of its
+// own, its sourceLocation or a sarif-results entry, rather than its requirement's.
+func HasOwnLocation(req map[string]interface{}, ordinal int) bool {
+	return ownSourceLocation(req, ordinal) != nil || len(CarriedResultLocation(req, ordinal)) > 0
+}
+
+// ownSourceLocation is the result's own non-empty sourceLocation, or nil.
+func ownSourceLocation(req map[string]interface{}, ordinal int) map[string]interface{} {
+	results, ok := AsSlice(req["results"])
+	if !ok || ordinal < 0 || ordinal >= len(results) {
+		return nil
+	}
+	result, _ := AsMap(results[ordinal])
+	own, ok := AsMap(result["sourceLocation"])
+	if !ok || len(own) == 0 {
+		return nil
+	}
+	return own
 }
 
 // resultRegion assembles a region, in precedence order: the per-result carried

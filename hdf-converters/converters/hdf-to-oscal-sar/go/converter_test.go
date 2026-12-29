@@ -1395,7 +1395,7 @@ func TestConvert_OSCALSAR_RoundTrip_PreservesAllComponents(t *testing.T) {
 
 	img, ok := byName["nginx"]
 	require.True(t, ok, "container image component lost")
-	assert.Equal(t, hdf.ContainerImage, img.Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, img.Type)
 	require.NotNil(t, img.ComponentID)
 	assert.Equal(t, "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", *img.ComponentID)
 	require.NotNil(t, img.Registry)
@@ -1537,7 +1537,7 @@ func TestConvert_OSCALSAR_RoundTrip_PreservesComponentsWithoutResults(t *testing
 
 	img, ok := byName["nginx"]
 	require.True(t, ok, "container image component lost")
-	assert.Equal(t, hdf.ContainerImage, img.Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, img.Type)
 	require.NotNil(t, img.Registry)
 	assert.Equal(t, "docker.io", *img.Registry)
 	require.NotNil(t, img.Tag)

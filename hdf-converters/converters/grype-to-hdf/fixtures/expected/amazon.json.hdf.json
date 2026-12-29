@@ -8,6 +8,13 @@
               "cpe": "cpe:2.3:a:ca-certificates:ca-certificates:2023.2.64-1.amzn2.0.1:*:*:*:*:*:*:*",
               "ecosystem": "rpm",
               "fixedInVersion": "2023.2.68-1.amzn2.0.1",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0044b36762beca646f20eb6730e3575ec671a8857b39485f38ba0e715d375483",
+                  "path": "/var/lib/rpm/Packages"
+                }
+              ],
               "name": "ca-certificates",
               "purl": "pkg:rpm/amzn/ca-certificates@2023.2.64-1.amzn2.0.1?arch=noarch\u0026upstream=ca-certificates-2023.2.64-1.amzn2.0.1.src.rpm\u0026distro=amzn-2",
               "version": "2023.2.64-1.amzn2.0.1"
@@ -78,6 +85,13 @@
               "cpe": "cpe:2.3:a:amazonlinux:krb5-libs:1.15.1-55.amzn2.2.7:*:*:*:*:*:*:*",
               "ecosystem": "rpm",
               "fixedInVersion": "1.15.1-55.amzn2.2.8",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0044b36762beca646f20eb6730e3575ec671a8857b39485f38ba0e715d375483",
+                  "path": "/var/lib/rpm/Packages"
+                }
+              ],
               "name": "krb5-libs",
               "purl": "pkg:rpm/amzn/krb5-libs@1.15.1-55.amzn2.2.7?arch=aarch64\u0026upstream=krb5-1.15.1-55.amzn2.2.7.src.rpm\u0026distro=amzn-2",
               "version": "1.15.1-55.amzn2.2.7"
@@ -145,6 +159,13 @@
               "cpe": "cpe:2.3:a:openssl-libs:openssl-libs:1:1.0.2k-24.amzn2.0.12:*:*:*:*:*:*:*",
               "ecosystem": "rpm",
               "fixedInVersion": "1.0.2k-24.amzn2.0.13",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:0044b36762beca646f20eb6730e3575ec671a8857b39485f38ba0e715d375483",
+                  "path": "/var/lib/rpm/Packages"
+                }
+              ],
               "name": "openssl-libs",
               "purl": "pkg:rpm/amzn/openssl-libs@1.0.2k-24.amzn2.0.12?arch=aarch64\u0026epoch=1\u0026upstream=openssl-1.0.2k-24.amzn2.0.12.src.rpm\u0026distro=amzn-2",
               "version": "1:1.0.2k-24.amzn2.0.12"
@@ -236,6 +257,23 @@
               "cpe": "cpe:2.3:a:pip_developers_project:python-pip:23.0.1:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "23.3",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/pip-23.0.1.dist-info/METADATA"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/pip-23.0.1.dist-info/RECORD"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/pip-23.0.1.dist-info/top_level.txt"
+                }
+              ],
               "name": "pip",
               "purl": "pkg:pypi/pip@23.0.1",
               "version": "23.0.1"
@@ -326,6 +364,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -401,6 +451,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -497,6 +559,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -575,6 +649,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -656,6 +742,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -791,6 +889,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -873,6 +983,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -952,6 +1074,18 @@
             {
               "cpe": "cpe:2.3:a:python_software_foundation:python:3.9.19:*:*:*:*:*:*:*",
               "ecosystem": "generic",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/bin/python3.9"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/libpython3.9.so.1.0"
+                }
+              ],
               "name": "python",
               "purl": "pkg:generic/python@3.9.19",
               "version": "3.9.19"
@@ -1050,6 +1184,23 @@
               "cpe": "cpe:2.3:a:python:setuptools:58.1.0:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "65.5.1",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/setuptools-58.1.0.dist-info/METADATA"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/setuptools-58.1.0.dist-info/RECORD"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/setuptools-58.1.0.dist-info/top_level.txt"
+                }
+              ],
               "name": "setuptools",
               "purl": "pkg:pypi/setuptools@58.1.0",
               "version": "58.1.0"
@@ -1147,6 +1298,23 @@
               "cpe": "cpe:2.3:a:python:setuptools:58.1.0:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "70.0.0",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/setuptools-58.1.0.dist-info/METADATA"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/setuptools-58.1.0.dist-info/RECORD"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:b98baf0908da50e172bd5dedbd8738e0ce574fe1d7229fec407c64e8725685c0",
+                  "path": "/var/lang/lib/python3.9/site-packages/setuptools-58.1.0.dist-info/top_level.txt"
+                }
+              ],
               "name": "setuptools",
               "purl": "pkg:pypi/setuptools@58.1.0",
               "version": "58.1.0"
@@ -1222,6 +1390,13 @@
             {
               "cpe": "cpe:2.3:a:golang:go:1.22.4:-:*:*:*:*:*:*",
               "ecosystem": "go",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:9a9b5814afc2b76039ada8e0f4445eeec0c487bcf7637b36b20a7f25bb15b369",
+                  "path": "/usr/local/bin/aws-lambda-rie"
+                }
+              ],
               "name": "stdlib",
               "purl": "pkg:golang/stdlib@1.22.4",
               "version": "go1.22.4"
@@ -1301,6 +1476,23 @@
               "cpe": "cpe:2.3:a:python:urllib3:1.26.18:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "1.26.19",
+              "locations": [
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:734a487fcc033d64cea626bc74e5937eda7014ad9b80d4b3af36f5cce52d2b03",
+                  "path": "/var/runtime/urllib3-1.26.18.dist-info/METADATA"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:734a487fcc033d64cea626bc74e5937eda7014ad9b80d4b3af36f5cce52d2b03",
+                  "path": "/var/runtime/urllib3-1.26.18.dist-info/RECORD"
+                },
+                {
+                  "context": "containerImage",
+                  "layerId": "sha256:734a487fcc033d64cea626bc74e5937eda7014ad9b80d4b3af36f5cce52d2b03",
+                  "path": "/var/runtime/urllib3-1.26.18.dist-info/top_level.txt"
+                }
+              ],
               "name": "urllib3",
               "purl": "pkg:pypi/urllib3@1.26.18",
               "version": "1.26.18"

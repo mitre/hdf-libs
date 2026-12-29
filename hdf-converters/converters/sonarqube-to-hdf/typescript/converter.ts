@@ -661,10 +661,12 @@ function createResultFromIssue(
   const lineInfo = issue.line ? ` LINE : ${issue.line}` : '';
   const codeDesc = `${componentPath}${lineInfo}`;
 
-  return createResult(status, issue.message, {
+  const result = createResult(status, issue.message, {
     codeDesc,
     startTime: parseTimestamp(issue.creationDate) ?? new Date('0001-01-01T00:00:00Z'),
   });
+  result.sourceLocation = issue.line ? { ref: componentPath, line: issue.line } : { ref: componentPath };
+  return result;
 }
 
 function extractSourceLocation(

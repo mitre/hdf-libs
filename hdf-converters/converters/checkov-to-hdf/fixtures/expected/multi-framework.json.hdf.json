@@ -16,6 +16,10 @@
           "results": [
             {
               "codeDesc": "Resource: aws_iam_policy.ebs_csi_policy\nFile: /main.tf (lines [100,102])",
+              "sourceLocation": {
+                "line": 100,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "passed"
             }
@@ -58,6 +62,10 @@
           "results": [
             {
               "codeDesc": "Resource: aws.default\nFile: /main.tf (lines [4,6])",
+              "sourceLocation": {
+                "line": 4,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "passed"
             }
@@ -102,11 +110,19 @@
           "results": [
             {
               "codeDesc": "Resource: vpc\nFile: /main.tf (lines [26,49])",
+              "sourceLocation": {
+                "line": 26,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "failed"
             },
             {
               "codeDesc": "Resource: eks\nFile: /main.tf (lines [51,96])",
+              "sourceLocation": {
+                "line": 51,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "failed"
             }
@@ -152,6 +168,10 @@
             {
               "codeDesc": "Resource: aws_s3_bucket.logs\nFile: /main.tf (lines [115,119])",
               "message": "Skipping access logging for demo bucket",
+              "sourceLocation": {
+                "line": 115,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "notReviewed"
             }
@@ -197,6 +217,10 @@
             {
               "codeDesc": "Resource: aws_s3_bucket.logs\nFile: /main.tf (lines [115,119])",
               "message": "Skipping public access block for demo",
+              "sourceLocation": {
+                "line": 115,
+                "ref": "/main.tf"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "notReviewed"
             }
@@ -241,6 +265,10 @@
           "results": [
             {
               "codeDesc": "Resource: /Dockerfile.\nFile: /Dockerfile (lines [1,41])",
+              "sourceLocation": {
+                "line": 1,
+                "ref": "/Dockerfile"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "passed"
             }
@@ -283,6 +311,10 @@
           "results": [
             {
               "codeDesc": "Resource: /Dockerfile.\nFile: /Dockerfile (lines [1,41])",
+              "sourceLocation": {
+                "line": 1,
+                "ref": "/Dockerfile"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "passed"
             }
@@ -325,6 +357,10 @@
           "results": [
             {
               "codeDesc": "Resource: /Dockerfile.FROM\nFile: /Dockerfile (lines [22,22])",
+              "sourceLocation": {
+                "line": 22,
+                "ref": "/Dockerfile"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "failed"
             }
@@ -367,6 +403,10 @@
           "results": [
             {
               "codeDesc": "Resource: /Dockerfile.\nFile: /Dockerfile (lines [1,41])",
+              "sourceLocation": {
+                "line": 1,
+                "ref": "/Dockerfile"
+              },
               "startTime": "2026-08-16T05:17:20.504861Z",
               "status": "failed"
             }

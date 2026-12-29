@@ -1,8 +1,6 @@
 package convert
 
 import (
-	"fmt"
-
 	hdftogitlabcodequality "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-codequality/go"
 	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/gitlabreport"
 )
@@ -23,10 +21,7 @@ func (c *hdfToGitLabCodeQualityConverter) SetProjectRoot(root string) { c.opts.P
 
 func (c *hdfToGitLabCodeQualityConverter) Convert(input []byte) ([]byte, error) {
 	out, err := hdftogitlabcodequality.ConvertHDFToGitLabCodeQuality(input, c.opts)
-	if err != nil {
-		return nil, fmt.Errorf("hdf-to-gitlab-codequality conversion failed: %w", err)
-	}
-	return out, nil
+	return conversionResult("hdf-to-gitlab-codequality", out, err)
 }
 
 func init() {

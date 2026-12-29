@@ -697,3 +697,23 @@ func TestConvertSnykToHDF_UnratedSeverityMarker(t *testing.T) {
 	_, has := tagsByID["SNYK-RATED-1"][shared.UnratedSeverityTag]
 	assert.False(t, has, "rated severity must not carry the severity_rating tag")
 }
+
+// nodejs-goof-local.json reports "displayTargetFile": "package-lock.json", the
+// lockfile its packages were resolved from; nodejs-goof-remote.json reports null.
+func TestConvertSnyk_PackageLocationFromDisplayTargetFile(t *testing.T) {
+	result, err := ConvertSnykToHDF(loadFixture(t, "input/nodejs-goof-local.json"), testVersion)
+	require.NoError(t, err)
+	want := []hdf.PackageLocation{{Path: "package-lock.json", Context: hdf.SourceTree}}
+	for _, req := range result.Baselines[0].Requirements {
+		require.Len(t, req.AffectedPackages, 1, req.ID)
+		assert.Equal(t, want, req.AffectedPackages[0].Locations, req.ID)
+	}
+
+	remote, err := ConvertSnykToHDF(loadFixture(t, "input/nodejs-goof-remote.json"), testVersion)
+	require.NoError(t, err)
+	for _, req := range remote.Baselines[0].Requirements {
+		for _, pkg := range req.AffectedPackages {
+			assert.Nil(t, pkg.Locations, req.ID)
+		}
+	}
+}

@@ -63,7 +63,7 @@ func TestConvert_Image_Vulnerabilities(t *testing.T) {
 
 	// Container-image component.
 	require.Len(t, res.Components, 1)
-	assert.Equal(t, hdf.ContainerImage, res.Components[0].Type)
+	assert.Equal(t, hdf.TargetTypeContainerImage, res.Components[0].Type)
 	require.NotNil(t, res.Components[0].OSName)
 	assert.Equal(t, "ubuntu", *res.Components[0].OSName)
 	assert.Equal(t, "24.04", *res.Components[0].OSVersion)

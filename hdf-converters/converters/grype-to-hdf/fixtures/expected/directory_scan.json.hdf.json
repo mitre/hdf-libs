@@ -8,6 +8,12 @@
               "cpe": "cpe:2.3:a:python-jinja2:python-jinja2:2.10:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "2.10.1",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "/requirements.txt"
+                }
+              ],
               "name": "jinja2",
               "purl": "pkg:pypi/jinja2@2.10",
               "version": "2.10"
@@ -189,6 +195,12 @@
               "cpe": "cpe:2.3:a:python-jinja2:python-jinja2:2.10:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "2.11.3",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "/requirements.txt"
+                }
+              ],
               "name": "jinja2",
               "purl": "pkg:pypi/jinja2@2.10",
               "version": "2.10"
@@ -295,6 +307,12 @@
               "cpe": "cpe:2.3:a:python-jinja2:python-jinja2:2.10:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "3.1.4",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "/requirements.txt"
+                }
+              ],
               "name": "jinja2",
               "purl": "pkg:pypi/jinja2@2.10",
               "version": "2.10"
@@ -403,6 +421,12 @@
               "cpe": "cpe:2.3:a:python-jinja2:python-jinja2:2.10:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "3.1.3",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "/requirements.txt"
+                }
+              ],
               "name": "jinja2",
               "purl": "pkg:pypi/jinja2@2.10",
               "version": "2.10"
@@ -511,6 +535,12 @@
               "cpe": "cpe:2.3:a:python-jinja2:python-jinja2:2.10:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "3.1.5",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "/requirements.txt"
+                }
+              ],
               "name": "jinja2",
               "purl": "pkg:pypi/jinja2@2.10",
               "version": "2.10"
@@ -605,6 +635,12 @@
               "cpe": "cpe:2.3:a:python-jinja2:python-jinja2:2.10:*:*:*:*:*:*:*",
               "ecosystem": "pypi",
               "fixedInVersion": "3.1.6",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "/requirements.txt"
+                }
+              ],
               "name": "jinja2",
               "purl": "pkg:pypi/jinja2@2.10",
               "version": "2.10"

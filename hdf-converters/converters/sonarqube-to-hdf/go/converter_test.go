@@ -355,6 +355,27 @@ func TestConvertSonarqubeToHDF_ExtractCWETags(t *testing.T) {
 	assert.Contains(t, cweSlice, "CWE-476")
 }
 
+func TestCreateResultFromIssue_CarriesItsOwnSourceLocation(t *testing.T) {
+	componentMap := map[string]Component{
+		"juice-shop:src/a.ts": {Key: "juice-shop:src/a.ts", Path: "src/a.ts"},
+		"juice-shop:legacy":   {Key: "juice-shop:legacy", LongName: "legacy/Main.java"},
+	}
+	line := 7
+	issue := func(component string, line *int) Issue {
+		return Issue{Component: component, Status: "OPEN", CreationDate: "2024-01-01T00:00:00+0000", Line: line}
+	}
+
+	located := createResultFromIssue(issue("juice-shop:src/a.ts", &line), componentMap)
+	assert.Equal(t, "src/a.ts LINE : 7", located.CodeDesc)
+	require.NotNil(t, located.SourceLocation)
+	assert.Equal(t, hdf.SourceLocation{Ref: hdfutil.Ptr("src/a.ts"), Line: hdfutil.Ptr(7.0)}, *located.SourceLocation)
+
+	fileLevel := createResultFromIssue(issue("juice-shop:legacy", nil), componentMap)
+	require.NotNil(t, fileLevel.SourceLocation)
+	assert.Equal(t, hdf.SourceLocation{Ref: hdfutil.Ptr("legacy/Main.java")}, *fileLevel.SourceLocation,
+		"the same path codeDesc names, and no line for a file-level issue")
+}
+
 func TestConvertSonarqubeToHDF_CreateResultsPerIssue(t *testing.T) {
 	result, err := ConvertSonarqubeToHDF(loadMinimalFixture(t), testConverterVersion)
 	require.NoError(t, err)

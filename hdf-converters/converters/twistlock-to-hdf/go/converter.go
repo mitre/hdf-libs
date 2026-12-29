@@ -491,7 +491,7 @@ func ConvertTwistlockToHDF(input []byte, converterVersion string) (*hdf.HDFResul
 	now := time.Now().UTC()
 
 	// Code-repo scans carry no image id, so there is no image label to attach.
-	component := hdf.Component{Name: targetName, Type: hdf.ContainerImage}
+	component := hdf.Component{Name: targetName, Type: hdf.TargetTypeContainerImage}
 	if imageID := report.Results[0].ID; imageID != "" {
 		component.Labels = map[string]string{"image": imageID}
 	}

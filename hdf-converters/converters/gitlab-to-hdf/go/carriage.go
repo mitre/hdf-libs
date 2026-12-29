@@ -1,13 +1,12 @@
 package gitlab_to_hdf
 
 import (
-	_ "embed"
 	"encoding/json"
 	"log"
-	"path"
 	"strings"
 
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
+	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/gitlabpackage"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	hdfvalidators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
@@ -17,26 +16,6 @@ import (
 // back: the package as affectedPackages, the report's scan, dependency_files and
 // remediations in extensions.passthrough.gitlab, and a requirement
 // hdf-to-gitlab-* carried in details["hdf"].
-
-// The table sits beside this package because go:embed cannot reach a parent
-// directory; typescript/converter.ts imports the same file.
-//
-//go:embed ecosystems.json
-var ecosystemsJSON []byte
-
-var ecosystems = func() struct {
-	PackageManagers map[string]hdf.Ecosystem `json:"packageManagers"`
-	Manifests       map[string]hdf.Ecosystem `json:"manifests"`
-} {
-	var t struct {
-		PackageManagers map[string]hdf.Ecosystem `json:"packageManagers"`
-		Manifests       map[string]hdf.Ecosystem `json:"manifests"`
-	}
-	if err := json.Unmarshal(ecosystemsJSON, &t); err != nil {
-		panic("gitlab-to-hdf: ecosystems.json: " + err.Error())
-	}
-	return t
-}()
 
 // reportCarriage is what one report carries beyond its vulnerabilities.
 type reportCarriage struct {
@@ -93,18 +72,7 @@ func (c reportCarriage) affectedPackages(loc *GitLabLocation) []hdf.AffectedPack
 	if loc == nil || loc.Dependency == nil || loc.Dependency.Package == nil {
 		return nil
 	}
-	name, version := loc.Dependency.Package.Name, loc.Dependency.Version
-	if name == "" || version == "" {
-		return nil
-	}
-	eco, ok := ecosystems.PackageManagers[c.packageManagers[loc.File]]
-	if !ok {
-		eco, ok = ecosystems.Manifests[path.Base(loc.File)]
-	}
-	if !ok {
-		return nil
-	}
-	return []hdf.AffectedPackage{{Name: &name, Version: &version, Ecosystem: &eco}}
+	return gitlabpackage.Dependency(loc.Dependency.Package.Name, loc.Dependency.Version, loc.File, c.packageManagers[loc.File])
 }
 
 // carriedDetails is details["hdf"] as hdf-to-gitlab-* writes it.
@@ -242,7 +210,7 @@ func imageComponents(scanType string, vulns []GitLabVulnerability) []hdf.Compone
 	}
 	components := make([]hdf.Component, 0, len(order))
 	for _, image := range order {
-		c := hdf.Component{Name: image, Type: hdf.ContainerImage}
+		c := hdf.Component{Name: image, Type: hdf.TargetTypeContainerImage}
 		if osName, osVersion, ok := operatingSystem(systems[image]); ok {
 			c.OSName, c.OSVersion = &osName, &osVersion
 		}

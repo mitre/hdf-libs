@@ -756,7 +756,7 @@ func TestConvertGrypeToHDF_ContainerImageComponent(t *testing.T) {
 	}
 	c := result.Components[0]
 
-	if c.Type != hdf.ContainerImage {
+	if c.Type != hdf.TargetTypeContainerImage {
 		t.Errorf("component Type = %q, want containerImage", c.Type)
 	}
 	const wantRepoDigest = "golang@sha256:3f8e3ad3e7c128d29ac3004ac8314967c5ddbfa5bfa7caa59b0de493fc01686a"

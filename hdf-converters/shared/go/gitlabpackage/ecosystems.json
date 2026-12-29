@@ -1,5 +1,5 @@
 {
-  "$comment": "How gitlab-to-hdf names the ecosystem of a Dependency Scanning finding's package (ADR-0027). packageManagers maps a report's dependency_files[].package_manager; manifests maps a manifest's file name, used when the report lists no package manager for that file. A file matched by neither gets no affectedPackages entry. Read by converter.go (embedded) and typescript/converter.ts (imported).",
+  "$comment": "How the GitLab importers (gitlab-to-hdf, gitlab-vulnerabilities-to-hdf) name the ecosystem of a Dependency Scanning finding's package (ADR-0027). packageManagers maps a report's dependency_files[].package_manager; manifests maps a manifest's file name, used when no package manager is known for that file. A file matched by neither gets no affectedPackages entry. Read by package.go (embedded) and shared/typescript/gitlab-package.ts (imported).",
   "packageManagers": {
     "yarn": "npm",
     "npm": "npm",

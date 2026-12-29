@@ -159,7 +159,7 @@ func sarToHDFResults(sar *AssessmentResults, rawInput []byte, converterVersion s
 // types. A foreign SAR's subject types (component, inventory-item, party, …) are
 // not among them, so those subjects do not reconstitute as HDF components.
 var hdfComponentTypes = map[string]bool{
-	string(hdf.Host): true, string(hdf.ContainerImage): true, string(hdf.ContainerInstance): true,
+	string(hdf.Host): true, string(hdf.TargetTypeContainerImage): true, string(hdf.ContainerInstance): true,
 	string(hdf.ContainerPlatform): true, string(hdf.CloudAccount): true, string(hdf.CloudResource): true,
 	string(hdf.Repository): true, string(hdf.Application): true, string(hdf.Artifact): true,
 	string(hdf.Network): true, string(hdf.Database): true, string(hdf.AIModel): true, string(hdf.Dataset): true,

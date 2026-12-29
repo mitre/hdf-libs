@@ -3,8 +3,8 @@
   "recorded": "2026-12-18",
   "packages": {
     "hdf-converters": {
-      "uncoveredTestFiles": 274,
-      "testFiles": 274
+      "uncoveredTestFiles": 283,
+      "testFiles": 283
     },
     "hdf-diff": {
       "uncoveredTestFiles": 42,

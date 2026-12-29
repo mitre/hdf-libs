@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
@@ -618,6 +619,36 @@ func countDistinctCheckIDs(t *testing.T, input []byte) int {
 // Ground-truth anchor: one requirement per distinct check_id (checks sharing a
 // check_id are grouped). Counted independently of the converter so a silent
 // under-extraction fails even when Go and TS goldens agree.
+func TestConvertCheckovToHDF_EachResultCarriesItsResourcesLocation(t *testing.T) {
+	result, err := ConvertCheckovToHDF(loadFixture(t, "input/multi-framework.json"), testVersion)
+	require.NoError(t, err)
+	var tf1 *hdf.EvaluatedRequirement
+	for i := range result.Baselines[0].Requirements {
+		if result.Baselines[0].Requirements[i].ID == "CKV_TF_1" {
+			tf1 = &result.Baselines[0].Requirements[i]
+		}
+	}
+	require.NotNil(t, tf1)
+	require.Len(t, tf1.Results, 2)
+	for i, want := range []float64{26, 51} {
+		loc := tf1.Results[i].SourceLocation
+		require.NotNil(t, loc, "result %d", i)
+		assert.Equal(t, "/main.tf", *loc.Ref)
+		require.NotNil(t, loc.Line)
+		assert.InDelta(t, want, *loc.Line, 0, "the start of the resource's line range")
+	}
+}
+
+func TestCheckToResult_SourceLocationFollowsFilePathAndRange(t *testing.T) {
+	noRange := checkToResult(CheckovCheck{FilePath: "/Dockerfile"}, time.Time{})
+	require.NotNil(t, noRange.SourceLocation)
+	assert.Equal(t, "/Dockerfile", *noRange.SourceLocation.Ref)
+	assert.Nil(t, noRange.SourceLocation.Line, "no line range, no line")
+
+	assert.Nil(t, checkToResult(CheckovCheck{FileLineRange: []int{3, 4}}, time.Time{}).SourceLocation,
+		"no file, no location, as for the requirement")
+}
+
 func TestConvertCheckovToHDF_DistinctCheckIDAnchor(t *testing.T) {
 	input := loadFixture(t, "input/multi-framework.json")
 	result, err := ConvertCheckovToHDF(input, testVersion)

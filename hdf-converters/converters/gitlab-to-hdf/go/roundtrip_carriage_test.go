@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
-	hdfvalidators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,26 +50,15 @@ func TestAffectedPackages_EcosystemFromPackageManagerThenManifest(t *testing.T) 
 	reqs := result.Baselines[0].Requirements
 	require.Len(t, reqs, 4)
 	npm, gem := hdf.Npm, hdf.Gem
-	assert.Equal(t, []hdf.AffectedPackage{{Name: ptr("debug"), Version: ptr("1.0.5"), Ecosystem: &npm}}, reqs[0].AffectedPackages, "the report's package manager")
-	assert.Equal(t, []hdf.AffectedPackage{{Name: ptr("rack"), Version: ptr("2.0.1"), Ecosystem: &gem}}, reqs[1].AffectedPackages, "the manifest's name")
+	in := func(file string) []hdf.PackageLocation {
+		return []hdf.PackageLocation{{Path: file, Context: hdf.SourceTree}}
+	}
+	assert.Equal(t, []hdf.AffectedPackage{{Name: ptr("debug"), Version: ptr("1.0.5"), Ecosystem: &npm, Locations: in("web/yarn.lock")}},
+		reqs[0].AffectedPackages, "the report's package manager")
+	assert.Equal(t, []hdf.AffectedPackage{{Name: ptr("rack"), Version: ptr("2.0.1"), Ecosystem: &gem, Locations: in("api/Gemfile.lock")}},
+		reqs[1].AffectedPackages, "the manifest's name")
 	assert.Empty(t, reqs[2].AffectedPackages, "composer has no HDF ecosystem")
 	assert.Empty(t, reqs[3].AffectedPackages, "a bundled file names no ecosystem, and none is guessed")
-}
-
-// The table's values are decoded straight into hdf.Ecosystem in both languages,
-// so each must be one the schema admits, and never generic (the owner's rule).
-func TestEcosystemTable_EveryValueIsAnHDFEcosystem(t *testing.T) {
-	tables := map[string]map[string]hdf.Ecosystem{"packageManagers": ecosystems.PackageManagers, "manifests": ecosystems.Manifests}
-	for table, entries := range tables {
-		require.NotEmpty(t, entries, table)
-		for key, eco := range entries {
-			assert.NotEqual(t, hdf.Generic, eco, "%s[%q]", table, key)
-			doc := `{"baselines":[{"name":"b","requirements":[{"id":"R","impact":0.5,"tags":{},` +
-				`"descriptions":[{"label":"default","data":"d"}],"affectedPackages":[{"name":"p","version":"1","ecosystem":"` +
-				string(eco) + `"}],"results":[{"status":"failed","codeDesc":"x","startTime":"2024-03-01T10:00:00Z"}]}]}]}`
-			assert.True(t, hdfvalidators.ValidateResults([]byte(doc)).Valid, "%s[%q] = %q", table, key, eco)
-		}
-	}
 }
 
 func TestPassthrough_CarriesScanAndDependencyFiles(t *testing.T) {

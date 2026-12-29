@@ -150,6 +150,39 @@ describe('checkov to HDF converter', async () => {
       expect(hdf.baselines[0]!.requirements[0]!.code).toBeUndefined();
     });
 
+    // Mirrors TestConvertCheckovToHDF_EachResultCarriesItsResourcesLocation.
+    it("gives each result its resource's file and the start of its line range", async () => {
+      const hdf = JSON.parse(await convertCheckovToHdf(loadFixture('multi-framework.json'))) as HDFResults;
+      const tf1 = hdf.baselines[0]!.requirements.find(r => r.id === 'CKV_TF_1')!;
+      expect(tf1.results.map(r => r.sourceLocation)).toEqual([
+        { ref: '/main.tf', line: 26 },
+        { ref: '/main.tf', line: 51 },
+      ]);
+    });
+
+    // Mirrors TestCheckToResult_SourceLocationFollowsFilePathAndRange.
+    it('writes no line without a line range, and no location without a file', async () => {
+      const check = (id: string, filePath: string, range: unknown) => ({
+        check_id: id, check_name: 'Test check', check_result: { result: 'FAILED' }, severity: null,
+        file_path: filePath, file_line_range: range, resource: 'r', guideline: null, code_block: null,
+        check_class: 'c',
+      });
+      const input = JSON.stringify({
+        check_type: 'dockerfile',
+        results: {
+          passed_checks: [],
+          failed_checks: [check('CKV_TEST_1', '/Dockerfile', []), check('CKV_TEST_2', '', [3, 4])],
+          skipped_checks: [],
+          parsing_errors: [],
+        },
+        summary: { passed: 0, failed: 2, skipped: 0, parsing_errors: 0, resource_count: 2, checkov_version: '3.2.524' },
+      });
+      const hdf = JSON.parse(await convertCheckovToHdf(input)) as HDFResults;
+      const byId = new Map(hdf.baselines[0]!.requirements.map(r => [r.id, r]));
+      expect(byId.get('CKV_TEST_1')!.results[0]!.sourceLocation).toEqual({ ref: '/Dockerfile' });
+      expect(byId.get('CKV_TEST_2')!.results[0]!.sourceLocation).toBeUndefined();
+    });
+
     it('should map PASSED to passed status', async () => {
       const hdf = JSON.parse(await convertCheckovToHdf(loadFixture('minimal.json'))) as HDFResults;
       const ckvTF2 = hdf.baselines[0]!.requirements.find(r => r.id === 'CKV_TF_2');

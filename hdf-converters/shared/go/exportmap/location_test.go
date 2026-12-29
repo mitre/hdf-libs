@@ -25,6 +25,56 @@ func TestResultLocation_PerResultLocationWins(t *testing.T) {
 	}, region)
 }
 
+func TestResultLocation_PrefersTheResultsOwnSourceLocation(t *testing.T) {
+	req := map[string]interface{}{
+		"sourceLocation": map[string]interface{}{"ref": "src/a.ts", "line": 7.0},
+		"tags": map[string]interface{}{
+			RegionTag: map[string]interface{}{"startLine": 7.0, "endLine": 8.0, "sourceLanguage": "typescript"},
+			"sarif-results": []interface{}{
+				map[string]interface{}{},
+				map[string]interface{}{"location": map[string]interface{}{"ref": "src/c.ts", "region": map[string]interface{}{"startLine": 3.0}}},
+			},
+		},
+		"results": []interface{}{
+			map[string]interface{}{"status": "failed"},
+			map[string]interface{}{"status": "failed", "sourceLocation": map[string]interface{}{"ref": "src/b.ts", "line": 9.0}},
+			map[string]interface{}{"status": "failed", "sourceLocation": map[string]interface{}{"ref": "src/d.ts"}},
+		},
+	}
+	source, region := ResultLocation(req, 1)
+	assert.Equal(t, map[string]interface{}{"ref": "src/b.ts", "line": 9.0}, source)
+	assert.Equal(t, map[string]interface{}{"startLine": 9.0, "sourceLanguage": "typescript"}, region,
+		"the requirement's region describes the requirement's place, not this result's")
+
+	source, region = ResultLocation(req, 2)
+	assert.Equal(t, "src/d.ts", GetStr(source, "ref"))
+	assert.Equal(t, map[string]interface{}{"sourceLanguage": "typescript"}, region, "a result with no line gets none")
+
+	source, _ = ResultLocation(req, 0)
+	assert.Equal(t, "src/a.ts", GetStr(source, "ref"), "with neither its own location nor a carried one, the requirement's")
+}
+
+func TestHasOwnLocation(t *testing.T) {
+	req := map[string]interface{}{
+		"sourceLocation": map[string]interface{}{"ref": "src/a.ts", "line": 7.0},
+		"tags": map[string]interface{}{"sarif-results": []interface{}{
+			map[string]interface{}{}, map[string]interface{}{"location": map[string]interface{}{"ref": "src/c.ts"}},
+		}},
+		"results": []interface{}{
+			map[string]interface{}{"status": "failed", "sourceLocation": map[string]interface{}{}},
+			map[string]interface{}{"status": "failed"},
+			map[string]interface{}{"status": "failed", "sourceLocation": map[string]interface{}{"ref": "src/b.ts"}},
+			"not a result",
+		},
+	}
+	assert.False(t, HasOwnLocation(req, 0), "an empty sourceLocation is no location")
+	assert.True(t, HasOwnLocation(req, 1), "a sarif-results entry")
+	assert.True(t, HasOwnLocation(req, 2), "the result's own sourceLocation")
+	assert.False(t, HasOwnLocation(req, 3))
+	assert.False(t, HasOwnLocation(req, -1))
+	assert.False(t, HasOwnLocation(map[string]interface{}{}, 0))
+}
+
 func TestResultLocation_FallsBackToSourceLocationAndRegionTag(t *testing.T) {
 	req := map[string]interface{}{
 		"sourceLocation": map[string]interface{}{"ref": "app.py", "line": 12.0},

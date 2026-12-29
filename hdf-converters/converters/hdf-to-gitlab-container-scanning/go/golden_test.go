@@ -31,7 +31,7 @@ func TestGoldens(t *testing.T) {
 			input, err := os.ReadFile(filepath.Clean(filepath.Join("..", "..", c.input)))
 			require.NoError(t, err)
 			out, err := ConvertHDFToGitLabContainerScanning(input, "1.0.0", gitlabreport.Options{})
-			require.NoError(t, err)
+			requireWritten(t, err, c.findings)
 
 			raw, err := schemas.ForVersion(gitlabreport.DefaultVersion)
 			require.NoError(t, err)
@@ -49,4 +49,16 @@ func TestGoldens(t *testing.T) {
 			assert.Equal(t, string(want), string(out), "run with -update after an intended change")
 		})
 	}
+}
+
+// requireWritten expects an export with no finding to say its report is empty:
+// every such golden skips failed findings it could not write.
+func requireWritten(t *testing.T, err error, findings int) {
+	t.Helper()
+	if findings > 0 {
+		require.NoError(t, err)
+		return
+	}
+	var empty *gitlabreport.EmptyReportError
+	require.ErrorAs(t, err, &empty)
 }

@@ -1,8 +1,6 @@
 package convert
 
 import (
-	"fmt"
-
 	hdftogitlabsast "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-sast/go"
 	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/gitlabreport"
 )
@@ -25,10 +23,7 @@ func (c *hdfToGitLabSASTConverter) SetProjectRoot(root string) { c.opts.ProjectR
 
 func (c *hdfToGitLabSASTConverter) Convert(input []byte) ([]byte, error) {
 	out, err := hdftogitlabsast.ConvertHDFToGitLabSAST(input, version, c.opts)
-	if err != nil {
-		return nil, fmt.Errorf("hdf-to-gitlab-sast conversion failed: %w", err)
-	}
-	return out, nil
+	return conversionResult("hdf-to-gitlab-sast", out, err)
 }
 
 func init() {

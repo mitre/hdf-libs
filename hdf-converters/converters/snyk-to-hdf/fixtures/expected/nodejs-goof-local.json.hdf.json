@@ -7,6 +7,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "0.5.2",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "adm-zip",
               "purl": "pkg:npm/adm-zip@0.4.7",
               "version": "0.4.7"
@@ -65,6 +71,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "0.4.11",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "adm-zip",
               "purl": "pkg:npm/adm-zip@0.4.7",
               "version": "0.4.7"
@@ -142,6 +154,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "6.12.3",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "ajv",
               "purl": "pkg:npm/ajv@6.10.2",
               "version": "6.10.2"
@@ -204,6 +222,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "3.0.8",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "handlebars",
               "purl": "pkg:npm/handlebars@4.0.14",
               "version": "4.0.14"
@@ -273,6 +297,12 @@
           "affectedPackages": [
             {
               "ecosystem": "npm",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "hbs",
               "purl": "pkg:npm/hbs@4.0.4",
               "version": "4.0.4"
@@ -330,6 +360,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "9.18.2",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "highlight.js",
               "purl": "pkg:npm/highlight.js@9.18.1",
               "version": "9.18.1"
@@ -398,6 +434,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "10.4.1",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "highlight.js",
               "purl": "pkg:npm/highlight.js@9.18.1",
               "version": "9.18.1"
@@ -459,6 +501,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "2.19.3",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "moment",
               "purl": "pkg:npm/moment@2.15.1",
               "version": "2.15.1"
@@ -526,6 +574,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "0.5.18",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "adm-zip",
               "purl": "pkg:npm/adm-zip@0.4.7",
               "version": "0.4.7"
@@ -594,6 +648,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "6.14.0",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "ajv",
               "purl": "pkg:npm/ajv@6.10.2",
               "version": "6.10.2"
@@ -671,6 +731,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "3.0.1",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "ansi-regex",
               "purl": "pkg:npm/ansi-regex@3.0.0",
               "version": "3.0.0"
@@ -800,6 +866,12 @@
           "affectedPackages": [
             {
               "ecosystem": "npm",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "babel-traverse",
               "purl": "pkg:npm/babel-traverse@6.26.0",
               "version": "6.26.0"
@@ -882,6 +954,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "1.20.6",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "body-parser",
               "purl": "pkg:npm/body-parser@1.9.0",
               "version": "1.9.0"
@@ -956,6 +1034,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "1.1.12",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "brace-expansion",
               "purl": "pkg:npm/brace-expansion@1.1.11",
               "version": "1.1.11"
@@ -1070,6 +1154,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "0.7.0",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "cookie",
               "purl": "pkg:npm/cookie@0.1.2",
               "version": "0.1.2"
@@ -1145,6 +1235,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "3.5.1",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "diff",
               "purl": "pkg:npm/diff@1.4.0",
               "version": "1.4.0"
@@ -1216,6 +1312,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "3.1.10",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "ejs",
               "purl": "pkg:npm/ejs@1.0.0",
               "version": "1.0.0"
@@ -1285,6 +1387,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "2.5.5",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "ejs",
               "purl": "pkg:npm/ejs@1.0.0",
               "version": "1.0.0"
@@ -1354,6 +1462,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "2.5.5",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "ejs",
               "purl": "pkg:npm/ejs@1.0.0",
               "version": "1.0.0"
@@ -1423,6 +1537,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "4.19.2",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "express",
               "purl": "pkg:npm/express@4.12.4",
               "version": "4.12.4"
@@ -1493,6 +1613,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "4.20.0",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "express",
               "purl": "pkg:npm/express@4.12.4",
               "version": "4.12.4"
@@ -1554,6 +1680,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "2.5.4",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "form-data",
               "purl": "pkg:npm/form-data@2.3.3",
               "version": "2.3.3"
@@ -1632,6 +1764,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "4.7.9",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "handlebars",
               "purl": "pkg:npm/handlebars@4.0.14",
               "version": "4.0.14"
@@ -1703,6 +1841,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "4.7.9",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "handlebars",
               "purl": "pkg:npm/handlebars@4.0.14",
               "version": "4.0.14"
@@ -1777,6 +1921,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "4.7.9",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "handlebars",
               "purl": "pkg:npm/handlebars@4.0.14",
               "version": "4.0.14"
@@ -1851,6 +2001,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "4.7.9",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "handlebars",
               "purl": "pkg:npm/handlebars@4.0.14",
               "version": "4.0.14"
@@ -1924,6 +2080,12 @@
             {
               "ecosystem": "npm",
               "fixedInVersion": "2.4.12",
+              "locations": [
+                {
+                  "context": "sourceTree",
+                  "path": "package-lock.json"
+                }
+              ],
               "name": "sha.js",
               "purl": "pkg:npm/sha.js@2.4.11",
               "version": "2.4.11"

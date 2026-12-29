@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { buildReport, SKIP_NOT_GITLAB_ORIGIN } from '../../../shared/typescript/gitlabreport.js';
+import { writtenReport } from '../../../shared/typescript/gitlabreport-testing.js';
+import { buildReport, SKIP_NO_SOURCE_TREE_LOCATION } from '../../../shared/typescript/gitlabreport.js';
 import v1507 from '../schemas/dependency-scanning-report-format-15.0.7.json';
 import { convertGitlabToHdf } from '../../gitlab-to-hdf/typescript/converter.js';
 import { convertHdfToGitLabDependencyScanning } from './converter.js';
@@ -14,17 +15,33 @@ const CONVERTERS = join(HERE, '..', '..');
 
 // Real HDF this repository's importers produced from real inputs (see
 // fixtures/provenance.txt), read in place.
-const CASES: Array<[string, string, number, Record<string, number>]> = [
-  ['gitlab-qa-dependency-scanning', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json', 4, {}],
-  ['deptrack-fpf', 'deptrack-to-hdf/fixtures/expected/fpf-default.json.hdf.json', 0, { [SKIP_NOT_GITLAB_ORIGIN]: 2 }],
+// The last member marks an input whose source records no scan time; mirrors Go's
+// unscanned, whose scan times are masked.
+const CASES: Array<[string, string, number, Record<string, number>, boolean]> = [
+  ['gitlab-qa-dependency-scanning', 'gitlab-to-hdf/fixtures/expected/gitlab-qa-dependency-scanning.hdf.json', 4, {}, false],
+  ['deptrack-fpf', 'deptrack-to-hdf/fixtures/expected/fpf-default.json.hdf.json', 0, { [SKIP_NO_SOURCE_TREE_LOCATION]: 2 }, false],
+  ['snyk-nodejs-goof-local', 'snyk-to-hdf/fixtures/expected/nodejs-goof-local.json.hdf.json', 27, {}, true],
+  ['grype-directory-scan', 'grype-to-hdf/fixtures/expected/directory_scan.json.hdf.json', 6, {}, false],
+  [
+    'neuvector-mitre-heimdall2',
+    'neuvector-to-hdf/fixtures/expected/neuvector-mitre-heimdall2.json.hdf.json',
+    0,
+    { [SKIP_NO_SOURCE_TREE_LOCATION]: 104 },
+    true,
+  ],
 ];
 
+const SCAN_TIME = /"(start|end)_time": "[^"]*"/g;
+const maskScanTimes = (text: string, unscanned: boolean): string =>
+  unscanned ? text.replace(SCAN_TIME, '"$1_time": "masked"') : text;
+
 describe('hdf-to-gitlab-dependency-scanning goldens (TS↔Go parity)', () => {
-  it.each(CASES)('%s', async (golden, input, findings, skipped) => {
+  it.each(CASES)('%s', async (golden, input, findings, skipped, unscanned) => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const out = await convertHdfToGitLabDependencyScanning(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0');
+    const out = await writtenReport(convertHdfToGitLabDependencyScanning(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0'), findings);
     expect((JSON.parse(out) as { vulnerabilities: unknown[] }).vulnerabilities).toHaveLength(findings);
-    expect(out).toBe(readFileSync(join(HERE, '..', 'fixtures', 'expected', `${golden}.gl-dependency-scanning-report.json`), 'utf-8'));
+    const want = readFileSync(join(HERE, '..', 'fixtures', 'expected', `${golden}.gl-dependency-scanning-report.json`), 'utf-8');
+    expect(maskScanTimes(out, unscanned)).toBe(maskScanTimes(want, unscanned));
     const built = await buildReport(readFileSync(join(CONVERTERS, input), 'utf-8'), 'dependency_scanning', 'hdf-to-gitlab-dependency-scanning', '1.0.0', {}, v1507);
     expect(built.skipped).toEqual(skipped);
   });

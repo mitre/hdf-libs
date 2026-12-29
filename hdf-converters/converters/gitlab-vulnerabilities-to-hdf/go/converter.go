@@ -13,12 +13,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	shared "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go"
+	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/gitlabpackage"
 	"github.com/mitre/hdf-libs/hdf-mappings/go/v3/cci"
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
@@ -497,6 +499,9 @@ func findingBaselines(env *Envelope, fetchedAt time.Time, checksum *hdf.Checksum
 		}
 		byType[reportType] = append(byType[reportType], convertVulnerability(v, env.Project, fetchedAt))
 	}
+	if warning := noManifestWarning(countNoManifest(limited)); warning != "" {
+		log.Print(warning)
+	}
 	order := make([]string, 0, len(byType))
 	for reportType := range byType {
 		order = append(order, reportType)
@@ -521,6 +526,10 @@ func findingBaselines(env *Envelope, fetchedAt time.Time, checksum *hdf.Checksum
 			Summary:         &summary,
 			Requirements:    byType[reportType],
 			ResultsChecksum: checksum,
+			// The report type the hdf-to-gitlab-* exporters select a baseline by.
+			Extensions: &hdf.Extensions{Passthrough: map[string]interface{}{
+				"gitlab": map[string]interface{}{"reportType": reportType},
+			}},
 		})
 	}
 	return baselines
@@ -652,6 +661,7 @@ func convertVulnerability(v *Vulnerability, project Project, fetchedAt time.Time
 		Refs:               buildRefs(v),
 		Code:               &code,
 		SourceLocation:     buildSourceLocation(v.Location),
+		AffectedPackages:   affectedPackages(v),
 		Cvss:               buildCvss(v),
 		VerificationMethod: shared.DeriveVerificationMethod(&code),
 		Results: []hdf.RequirementResult{{
@@ -988,6 +998,43 @@ func parseLine(s *string) *float64 {
 	}
 	f := float64(n)
 	return &f
+}
+
+// dependencyScanning is the reportType of a Dependency Scanning finding.
+const dependencyScanning = "DEPENDENCY_SCANNING"
+
+// noManifestFile is the location.file GitLab reports for a dependency it found
+// without a manifest.
+const noManifestFile = "."
+
+// affectedPackages names a Dependency Scanning finding's package. The GraphQL
+// location carries no package manager, so the manifest's name decides.
+func affectedPackages(v *Vulnerability) []hdf.AffectedPackage {
+	loc := v.Location
+	if v.ReportType != dependencyScanning || loc == nil || loc.Dependency == nil {
+		return nil
+	}
+	return gitlabpackage.Dependency(loc.Dependency.Package.Name, loc.Dependency.Version, loc.File, "")
+}
+
+func countNoManifest(vulns []Vulnerability) int {
+	n := 0
+	for i := range vulns {
+		v := &vulns[i]
+		if v.ReportType == dependencyScanning && v.Location != nil && v.Location.Dependency != nil &&
+			v.Location.File == noManifestFile {
+			n++
+		}
+	}
+	return n
+}
+
+func noManifestWarning(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("WARNING: %s: %d dependency finding(s) name no manifest (GitLab reported %q), "+
+		"so they carry no affectedPackages and cannot be exported as Dependency Scanning", generatorName, n, noManifestFile)
 }
 
 // buildCodeDesc renders the location for the result, by union member.

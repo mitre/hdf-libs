@@ -1,8 +1,6 @@
 package convert
 
 import (
-	"fmt"
-
 	hdftogitlabcontainerscanning "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-to-gitlab-container-scanning/go"
 	"github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/gitlabreport"
 )
@@ -26,10 +24,7 @@ func (c *hdfToGitLabContainerScanningConverter) SetHDFDetails(on bool) { c.opts.
 
 func (c *hdfToGitLabContainerScanningConverter) Convert(input []byte) ([]byte, error) {
 	out, err := hdftogitlabcontainerscanning.ConvertHDFToGitLabContainerScanning(input, version, c.opts)
-	if err != nil {
-		return nil, fmt.Errorf("hdf-to-gitlab-container-scanning conversion failed: %w", err)
-	}
-	return out, nil
+	return conversionResult("hdf-to-gitlab-container-scanning", out, err)
 }
 
 func init() {

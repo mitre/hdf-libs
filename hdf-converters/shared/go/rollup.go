@@ -3,6 +3,7 @@ package shared
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
@@ -69,8 +70,9 @@ func mergeRequirement(dst *hdf.EvaluatedRequirement, src hdf.EvaluatedRequiremen
 	// results: concatenate, in source order.
 	dst.Results = concat(dst.Results, src.Results)
 
-	// affectedPackages: union, de-duplicated on purl where present, else name + version.
-	dst.AffectedPackages = unionBy(dst.AffectedPackages, src.AffectedPackages, packageIdentity)
+	// affectedPackages: union, de-duplicated on purl where present, else name +
+	// version; a repeated package's locations join the first one's.
+	dst.AffectedPackages = mergePackages(dst.AffectedPackages, src.AffectedPackages)
 
 	// code: first-wins.
 
@@ -161,6 +163,29 @@ func unionBy[T any](a, b []T, key func(T) string) []T {
 		return a
 	}
 	return concat(a, add)
+}
+
+// mergePackages is the union of a and b on packageIdentity, in order. A package
+// b repeats keeps a's entry, with b's locations appended in order, each once.
+func mergePackages(a, b []hdf.AffectedPackage) []hdf.AffectedPackage {
+	if len(b) == 0 {
+		return a
+	}
+	out := slices.Clone(a)
+	at := make(map[string]int, len(a)+len(b))
+	for i, p := range out {
+		at[packageIdentity(p)] = i
+	}
+	for _, p := range b {
+		i, seen := at[packageIdentity(p)]
+		if !seen {
+			at[packageIdentity(p)] = len(out)
+			out = append(out, p)
+			continue
+		}
+		out[i].Locations = unionBy(out[i].Locations, p.Locations, canonical[hdf.PackageLocation])
+	}
+	return out
 }
 
 // packageIdentity is ADR-0017 §6's de-duplication key for affectedPackages: the

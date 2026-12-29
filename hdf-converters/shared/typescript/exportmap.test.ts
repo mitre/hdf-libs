@@ -8,6 +8,7 @@ import {
   asMap,
   asArr,
   carriedResultLocation,
+  hasOwnLocation,
   impactOverrideInForce,
   resultLocation,
   addBaselineMetadata,
@@ -493,6 +494,49 @@ describe('resultLocation', () => {
     const { source, region } = resultLocation(req, 1);
     expect(getStr(source, 'ref')).toBe('second.go');
     expect(region).toEqual({ startLine: 7, endLine: 8, sourceLanguage: 'go', snippet: { text: 'x := 1' } });
+  });
+
+  // Mirrors Go's TestResultLocation_PrefersTheResultsOwnSourceLocation.
+  it("prefers the result's own sourceLocation, then sarif-results, then the requirement's", () => {
+    const req = {
+      sourceLocation: { ref: 'src/a.ts', line: 7 },
+      tags: {
+        [REGION_TAG]: { startLine: 7, endLine: 8, sourceLanguage: 'typescript' },
+        'sarif-results': [{}, { location: { ref: 'src/c.ts', region: { startLine: 3 } } }],
+      },
+      results: [
+        { status: 'failed' },
+        { status: 'failed', sourceLocation: { ref: 'src/b.ts', line: 9 } },
+        { status: 'failed', sourceLocation: { ref: 'src/d.ts' } },
+      ],
+    };
+    const own = resultLocation(req, 1);
+    expect(own.source).toEqual({ ref: 'src/b.ts', line: 9 });
+    expect(own.region).toEqual({ startLine: 9, sourceLanguage: 'typescript' });
+    const noLine = resultLocation(req, 2);
+    expect(getStr(noLine.source, 'ref')).toBe('src/d.ts');
+    expect(noLine.region).toEqual({ sourceLanguage: 'typescript' });
+    expect(getStr(resultLocation(req, 0).source, 'ref')).toBe('src/a.ts');
+  });
+
+  // Mirrors TestHasOwnLocation.
+  it('says whether a result carries a location of its own', () => {
+    const req = {
+      sourceLocation: { ref: 'src/a.ts', line: 7 },
+      tags: { 'sarif-results': [{}, { location: { ref: 'src/c.ts' } }] },
+      results: [
+        { status: 'failed', sourceLocation: {} },
+        { status: 'failed' },
+        { status: 'failed', sourceLocation: { ref: 'src/b.ts' } },
+        'not a result',
+      ],
+    };
+    expect(hasOwnLocation(req, 0)).toBe(false);
+    expect(hasOwnLocation(req, 1)).toBe(true);
+    expect(hasOwnLocation(req, 2)).toBe(true);
+    expect(hasOwnLocation(req, 3)).toBe(false);
+    expect(hasOwnLocation(req, -1)).toBe(false);
+    expect(hasOwnLocation({}, 0)).toBe(false);
   });
 
   it('falls back to sourceLocation and the region tag, dropping positions that are not whole', () => {

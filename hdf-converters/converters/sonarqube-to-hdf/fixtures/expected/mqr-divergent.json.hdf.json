@@ -13,6 +13,10 @@
             {
               "codeDesc": "hdf-cli/cmd/hdf/cmd/evidence.go LINE : 53",
               "message": "Refactor this method to reduce its Cognitive Complexity from 37 to the 15 allowed.",
+              "sourceLocation": {
+                "line": 53,
+                "ref": "hdf-cli/cmd/hdf/cmd/evidence.go"
+              },
               "startTime": "2026-07-11T00:41:28Z",
               "status": "failed"
             }
@@ -386,6 +390,10 @@
             {
               "codeDesc": "site/generate-schema-docs.mjs LINE : 21",
               "message": "Prefer `node:fs` over `fs`.",
+              "sourceLocation": {
+                "line": 21,
+                "ref": "site/generate-schema-docs.mjs"
+              },
               "startTime": "2026-04-03T21:54:44Z",
               "status": "failed"
             }
@@ -442,6 +450,10 @@
             {
               "codeDesc": "hdf-schema/src/create-index.ts LINE : 11",
               "message": "Prefer `node:fs` over `fs`.",
+              "sourceLocation": {
+                "line": 11,
+                "ref": "hdf-schema/src/create-index.ts"
+              },
               "startTime": "2026-04-18T23:19:56Z",
               "status": "failed"
             }
@@ -498,6 +510,10 @@
             {
               "codeDesc": "hdf-converters/converters/netsparker-to-hdf/typescript/converter.ts LINE : 126",
               "message": "Prefer `Number.isNaN` over `isNaN`.",
+              "sourceLocation": {
+                "line": 126,
+                "ref": "hdf-converters/converters/netsparker-to-hdf/typescript/converter.ts"
+              },
               "startTime": "2026-06-29T02:52:37Z",
               "status": "failed"
             }
@@ -558,6 +574,10 @@
             {
               "codeDesc": "hdf-converters/converters/prisma-to-hdf/typescript/converter.ts LINE : 304",
               "message": "`headers` should be a `Set`, and use `headers.has()` to check existence or non-existence.",
+              "sourceLocation": {
+                "line": 304,
+                "ref": "hdf-converters/converters/prisma-to-hdf/typescript/converter.ts"
+              },
               "startTime": "2026-06-05T17:38:54Z",
               "status": "failed"
             }

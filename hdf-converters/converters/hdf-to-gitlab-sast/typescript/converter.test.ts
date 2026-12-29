@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { writtenReport } from '../../../shared/typescript/gitlabreport-testing.js';
 import { buildReport, SKIP_NO_FILE } from '../../../shared/typescript/gitlabreport.js';
 import v1507 from '../schemas/sast-report-format-15.0.7.json';
 import { convertGitlabToHdf } from '../../gitlab-to-hdf/typescript/converter.js';
@@ -23,7 +24,7 @@ const CASES: Array<[string, string, number, Record<string, number>]> = [
 describe('hdf-to-gitlab-sast goldens (TS↔Go parity)', () => {
   it.each(CASES)('%s', async (golden, input, findings, skipped) => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const out = await convertHdfToGitLabSast(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0');
+    const out = await writtenReport(convertHdfToGitLabSast(readFileSync(join(CONVERTERS, input), 'utf-8'), '1.0.0'), findings);
     expect((JSON.parse(out) as { vulnerabilities: unknown[] }).vulnerabilities).toHaveLength(findings);
     expect(out).toBe(readFileSync(join(HERE, '..', 'fixtures', 'expected', `${golden}.gl-sast-report.json`), 'utf-8'));
     const built = await buildReport(readFileSync(join(CONVERTERS, input), 'utf-8'), 'sast', 'hdf-to-gitlab-sast', '1.0.0', {}, v1507);

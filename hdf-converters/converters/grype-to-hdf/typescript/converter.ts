@@ -10,6 +10,8 @@ import {
   type EvaluatedBaseline,
   type EvaluatedRequirement,
   type Kev,
+  type PackageLocation,
+  PackageLocationContext,
   type RequirementResult,
   ResultStatus,
   VerificationMethodEnum,
@@ -357,7 +359,7 @@ export function mapGrypeTypeToEcosystem(grypeType?: string): Ecosystem {
 // buildAffectedPackages produces a single AffectedPackage from match.artifact.
 // First cpes[] element is taken (Grype lists alias-generator variants; the
 // first matches the package's canonical vendor:product identity).
-function buildAffectedPackages(match: GrypeMatch): AffectedPackage[] {
+function buildAffectedPackages(match: GrypeMatch, sourceType: string | undefined): AffectedPackage[] {
   const artifact = match.artifact;
   const fix = match.vulnerability.fix;
   const pkg = buildAffectedPackage({
@@ -368,7 +370,33 @@ function buildAffectedPackages(match: GrypeMatch): AffectedPackage[] {
     purl: artifact.purl,
     fixedInVersion: fix?.state === 'fixed' ? fix.versions?.[0] : undefined,
   });
-  return pkg ? [pkg] : [];
+  if (!pkg) return [];
+  const locations = buildPackageLocations(artifact.locations, sourceType);
+  if (locations) pkg.locations = locations;
+  return [pkg];
+}
+
+/**
+ * Maps artifact.locations by source.type: a directory scan's paths are in the
+ * source tree, an image scan's inside the image. Any other source type does not
+ * say which, so nothing is carried.
+ */
+export function buildPackageLocations(
+  locations: GrypeLocation[] | undefined,
+  sourceType: string | undefined,
+): PackageLocation[] | undefined {
+  let context: PackageLocationContext;
+  if (sourceType === 'directory') context = PackageLocationContext.SourceTree;
+  else if (sourceType === 'image') context = PackageLocationContext.ContainerImage;
+  else return undefined;
+  const out: PackageLocation[] = [];
+  for (const loc of locations ?? []) {
+    if (!loc.path) continue;
+    const entry: PackageLocation = { path: loc.path, context };
+    if (context === PackageLocationContext.ContainerImage && loc.layerID) entry.layerId = loc.layerID;
+    out.push(entry);
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 // Valid canonical CWE-N identifier (MITRE catalog convention: no leading zeros).
@@ -407,7 +435,7 @@ function buildKev(k?: GrypeKev): Kev | undefined {
   return out;
 }
 
-function convertMatchToRequirement(match: GrypeMatch, rawMatch: unknown, isIgnored: boolean, targetName: string, startTime: Date, sourcePointer: string): EvaluatedRequirement {
+function convertMatchToRequirement(match: GrypeMatch, rawMatch: unknown, isIgnored: boolean, targetName: string, sourceType: string | undefined, startTime: Date, sourcePointer: string): EvaluatedRequirement {
   const vuln = match.vulnerability;
   const cveId = vuln.id;
   const severity = vuln.severity;
@@ -498,7 +526,7 @@ function convertMatchToRequirement(match: GrypeMatch, rawMatch: unknown, isIgnor
   // tight; the schema treats all five as optional).
   const cvss = buildCvssEntries(vuln, match.relatedVulnerabilities);
   if (cvss) requirement.cvss = cvss;
-  requirement.affectedPackages = buildAffectedPackages(match);
+  requirement.affectedPackages = buildAffectedPackages(match, sourceType);
   const cwe = extractCwe(vuln.cwe);
   if (cwe) requirement.cwe = cwe;
   const epss = buildEpss(vuln.epss);
@@ -578,7 +606,7 @@ export async function convertGrypeToHdf(input: string, converterVersion = '1.0.0
       console.warn(`WARNING: Input truncated at ${limitedMatches.length} match items (original: ${grypeData.matches.length})`);
     }
     for (const [i, match] of limitedMatches.entries()) {
-      requirements.push(convertMatchToRequirement(match, preserved?.matches?.[i] ?? match, false, targetName, resultStart, `/matches/${i}`));
+      requirements.push(convertMatchToRequirement(match, preserved?.matches?.[i] ?? match, false, targetName, grypeData.source?.type, resultStart, `/matches/${i}`));
     }
   }
 
@@ -591,7 +619,7 @@ export async function convertGrypeToHdf(input: string, converterVersion = '1.0.0
       console.warn(`WARNING: Input truncated at ${limitedIgnored.length} ignoredMatch items (original: ${grypeData.ignoredMatches.length})`);
     }
     for (const [i, match] of limitedIgnored.entries()) {
-      requirements.push(convertMatchToRequirement(match, preserved?.ignoredMatches?.[i] ?? match, true, targetName, resultStart, `/ignoredMatches/${i}`));
+      requirements.push(convertMatchToRequirement(match, preserved?.ignoredMatches?.[i] ?? match, true, targetName, grypeData.source?.type, resultStart, `/ignoredMatches/${i}`));
     }
   }
 

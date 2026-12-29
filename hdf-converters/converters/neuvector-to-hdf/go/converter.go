@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -326,35 +327,13 @@ func buildRefs(vuln NeuVectorVuln) []hdf.Reference {
 // buildRequirement converts a NeuVector vulnerability to an EvaluatedRequirement.
 // ml recovers status/source from report.modules. The scan-wide report.cmds is
 // baseline-scope metadata and lives on baseline.extensions, not per requirement.
-func buildRequirement(vuln NeuVectorVuln, scanTime time.Time, ml moduleLookup) hdf.EvaluatedRequirement {
+func buildRequirement(vuln NeuVectorVuln, fileNames []string, scanTime time.Time, ml moduleLookup) hdf.EvaluatedRequirement {
 	cweIDs := extractCWEs(vuln.Description)
 	cveIDs := extractCVEs(vuln)
 	nist := shared.MapCWEToNIST(cweIDs, shared.DefaultRemediationNIST)
 	cciTags := cci.NISTToCCI(nist)
 
-	extras := map[string]interface{}{}
-	if len(cveIDs) > 0 {
-		extras["cve"] = hdfutil.StringsToInterfaces(cveIDs)
-	}
-	if vuln.FeedRating != "" {
-		extras["feed_rating"] = vuln.FeedRating
-	}
-	if vuln.Severity != "" {
-		extras["severity"] = vuln.Severity
-	}
-	if status := ml.status(vuln); status != "" {
-		extras["status"] = status
-	}
-	if source := ml.source(vuln); source != "" {
-		extras["source"] = source
-	}
-	if vuln.PublishedTimestamp != 0 {
-		extras["published_timestamp"] = vuln.PublishedTimestamp
-	}
-	if vuln.LastModifiedTimestamp != 0 {
-		extras["last_modified_timestamp"] = vuln.LastModifiedTimestamp
-	}
-	tags := shared.BuildNISTCCITagsWithExtras(nist, cciTags, extras)
+	tags := shared.BuildNISTCCITagsWithExtras(nist, cciTags, vulnExtras(vuln, cveIDs, ml))
 
 	descriptions := []hdf.Description{
 		{Label: "default", Data: vuln.Description},
@@ -395,6 +374,40 @@ func buildRequirement(vuln NeuVectorVuln, scanTime time.Time, ml moduleLookup) h
 		req.Refs = refs
 	}
 
+	req.AffectedPackages = affectedPackages(vuln, fileNames)
+	return req
+}
+
+// vulnExtras are the NeuVector-specific tags a vulnerability carries, each only
+// when the source sets it.
+func vulnExtras(vuln NeuVectorVuln, cveIDs []string, ml moduleLookup) map[string]interface{} {
+	extras := map[string]interface{}{}
+	if len(cveIDs) > 0 {
+		extras["cve"] = hdfutil.StringsToInterfaces(cveIDs)
+	}
+	if vuln.FeedRating != "" {
+		extras["feed_rating"] = vuln.FeedRating
+	}
+	if vuln.Severity != "" {
+		extras["severity"] = vuln.Severity
+	}
+	if status := ml.status(vuln); status != "" {
+		extras["status"] = status
+	}
+	if source := ml.source(vuln); source != "" {
+		extras["source"] = source
+	}
+	if vuln.PublishedTimestamp != 0 {
+		extras["published_timestamp"] = vuln.PublishedTimestamp
+	}
+	if vuln.LastModifiedTimestamp != 0 {
+		extras["last_modified_timestamp"] = vuln.LastModifiedTimestamp
+	}
+	return extras
+}
+
+// affectedPackages is the vulnerability's package, with its file_names.
+func affectedPackages(vuln NeuVectorVuln, fileNames []string) []hdf.AffectedPackage {
 	// NeuVector scans container images; the package ecosystem isn't
 	// disambiguated by the source format, so record `generic`.
 	// NeuVector emits CPE 2.2 URIs (`cpe:/...`); the schema requires
@@ -417,9 +430,13 @@ func buildRequirement(vuln NeuVectorVuln, scanTime time.Time, ml moduleLookup) h
 		CPE:            firstCPE,
 		FixedInVersion: vuln.FixedVersion,
 	}); pkg != nil {
-		req.AffectedPackages = []hdf.AffectedPackage{*pkg}
+		// NeuVector scans images, so file_name is a path inside the image.
+		for _, name := range fileNames {
+			pkg.Locations = append(pkg.Locations, hdf.PackageLocation{Path: name, Context: hdf.PackageLocationContextContainerImage})
+		}
+		return []hdf.AffectedPackage{*pkg}
 	}
-	return req
+	return nil
 }
 
 // imageTitle constructs the baseline title from the image metadata.
@@ -454,7 +471,7 @@ func splitBaseOS(baseOS string) (name, version string) {
 func buildComponent(report NeuVectorScanReport) hdf.Component {
 	comp := hdf.Component{
 		Name: targetName(report),
-		Type: hdf.ContainerImage,
+		Type: hdf.TargetTypeContainerImage,
 		Labels: map[string]string{
 			"image":    fmt.Sprintf("%s/%s:%s", report.Registry, report.Repository, report.Tag),
 			"registry": report.Registry,
@@ -495,7 +512,7 @@ func ConvertNeuVectorToHDF(input []byte, converterVersion string) (*hdf.HDFResul
 
 	checksum := shared.InputChecksum(input)
 
-	vulns := uniqueVulns(scan.Report.Vulnerabilities)
+	vulns, fileNames := uniqueVulns(scan.Report.Vulnerabilities)
 
 	// NeuVector reports carry image build time (created_at) and CVE-DB version
 	// time (cvedb_create_time), but neither is the scan time, so use conversion
@@ -506,7 +523,7 @@ func ConvertNeuVectorToHDF(input []byte, converterVersion string) (*hdf.HDFResul
 
 	requirements := make([]hdf.EvaluatedRequirement, 0, len(vulns))
 	for _, vuln := range vulns {
-		requirements = append(requirements, buildRequirement(vuln, now, ml))
+		requirements = append(requirements, buildRequirement(vuln, fileNames[vulnID(vuln)], now, ml))
 	}
 
 	target := targetName(scan.Report)
@@ -564,17 +581,22 @@ func parseScan(input []byte) (*NeuVectorScan, error) {
 }
 
 // uniqueVulns caps the vulnerabilities and drops exact duplicates of the
-// name/package_name/package_version composite ID (first wins, with a warning).
+// name/package_name/package_version composite ID (first wins, with a warning),
+// keeping each id's distinct non-empty file_names in order.
 // Each vulnerability is otherwise unique, so no grouping is needed (unlike Snyk,
 // which groups by vuln ID). It is the single definition of the
 // input-to-requirement relation: the conversion builds one requirement per
 // returned entry and ExpectedRequirementCount counts them.
-func uniqueVulns(vulns []NeuVectorVuln) []NeuVectorVuln {
+func uniqueVulns(vulns []NeuVectorVuln) ([]NeuVectorVuln, map[string][]string) {
 	limited := shared.LimitSliceWithWarning(vulns, 0, "vulnerability")
 	seen := make(map[string]bool)
+	fileNames := make(map[string][]string)
 	unique := make([]NeuVectorVuln, 0, len(limited))
 	for _, vuln := range limited {
 		id := vulnID(vuln)
+		if vuln.FileName != "" && !slices.Contains(fileNames[id], vuln.FileName) {
+			fileNames[id] = append(fileNames[id], vuln.FileName)
+		}
 		if seen[id] {
 			log.Printf("WARNING: Duplicate vulnerability ID %s skipped", id)
 			continue
@@ -582,7 +604,7 @@ func uniqueVulns(vulns []NeuVectorVuln) []NeuVectorVuln {
 		seen[id] = true
 		unique = append(unique, vuln)
 	}
-	return unique
+	return unique, fileNames
 }
 
 // ExpectedRequirementCount states how many requirements the input must convert
@@ -595,7 +617,8 @@ func ExpectedRequirementCount(input []byte) (int, string, error) {
 	if err != nil {
 		return 0, unit, err
 	}
-	count := len(uniqueVulns(scan.Report.Vulnerabilities))
+	unique, _ := uniqueVulns(scan.Report.Vulnerabilities)
+	count := len(unique)
 	if count == 0 {
 		return 1, unit, nil
 	}

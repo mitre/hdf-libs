@@ -4,8 +4,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HDFResults } from '@mitre/hdf-schema';
-import ecosystems from '../go/ecosystems.json';
-import { ecosystemTable } from './carriage.js';
 import { convertGitlabToHdf } from './converter.js';
 
 function dependencyReport(dependencyFiles: unknown, ...vulnerabilities: unknown[]): string {
@@ -54,8 +52,8 @@ describe('affectedPackages', () => {
     );
     const reqs = (await convert(input)).baselines[0]!.requirements;
     expect(reqs.map((r) => r.affectedPackages)).toEqual([
-      [{ name: 'debug', version: '1.0.5', ecosystem: 'npm' }],
-      [{ name: 'rack', version: '2.0.1', ecosystem: 'gem' }],
+      [{ name: 'debug', version: '1.0.5', ecosystem: 'npm', locations: [{ path: 'web/yarn.lock', context: 'sourceTree' }] }],
+      [{ name: 'rack', version: '2.0.1', ecosystem: 'gem', locations: [{ path: 'api/Gemfile.lock', context: 'sourceTree' }] }],
       undefined,
       undefined,
     ]);
@@ -279,17 +277,3 @@ describe('overrides in details["hdf"]', () => {
   });
 });
 
-// Mirrors Go's TestEcosystemTable_EveryValueIsAnHDFEcosystem.
-describe('ecosystem table', () => {
-  it('maps every package manager and manifest to an HDF ecosystem other than generic', () => {
-    for (const table of [ecosystems.packageManagers, ecosystems.manifests]) {
-      expect(() => ecosystemTable(table)).not.toThrow();
-      expect([...ecosystemTable(table).values()]).not.toContain('generic');
-    }
-  });
-
-  it('refuses a value that is not one, or is generic', () => {
-    expect(() => ecosystemTable({ yarn: 'bogus' })).toThrow('gitlab-to-hdf: ecosystems.json: yarn maps to "bogus", not an HDF ecosystem other than generic');
-    expect(() => ecosystemTable({ yarn: 'generic' })).toThrow('yarn maps to "generic"');
-  });
-});

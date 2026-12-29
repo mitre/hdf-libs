@@ -101,7 +101,23 @@ function checkToResult(check: CheckovCheck, scanTime: Date): RequirementResult {
   }
 
   // message carries the suppression comment, so results without one carry no message key.
-  return createResult(status, message, { codeDesc, startTime: scanTime });
+  const result = createResult(status, message, { codeDesc, startTime: scanTime });
+  const location = fileLocation(check);
+  if (location) result.sourceLocation = location;
+  return result;
+}
+
+/**
+ * The check's file and the START of its file_line_range ([start, end]), or
+ * undefined when the check names no file. Mirrors Go's fileLocation.
+ */
+function fileLocation(check: CheckovCheck): SourceLocation | undefined {
+  if (!check.file_path) return undefined;
+  const loc: SourceLocation = { ref: check.file_path };
+  if (Array.isArray(check.file_line_range) && typeof check.file_line_range[0] === 'number') {
+    loc.line = check.file_line_range[0];
+  }
+  return loc;
 }
 
 /** A check paired with the check_type of the report it came from. */
@@ -180,15 +196,8 @@ function buildRequirement(checkId: string, group: CheckWithType[], scanTime: Dat
     req.code = code;
   }
 
-  // Promote the finding's file/line locus into the structured, queryable
-  // sourceLocation. file_line_range is [start, end]; line is the START line.
-  if (rep.file_path) {
-    const loc: SourceLocation = { ref: rep.file_path };
-    if (Array.isArray(rep.file_line_range) && typeof rep.file_line_range[0] === 'number') {
-      loc.line = rep.file_line_range[0];
-    }
-    req.sourceLocation = loc;
-  }
+  const location = fileLocation(rep);
+  if (location) req.sourceLocation = location;
 
   const controlType = deriveControlTypeFromTags(nist);
   if (controlType !== undefined) {

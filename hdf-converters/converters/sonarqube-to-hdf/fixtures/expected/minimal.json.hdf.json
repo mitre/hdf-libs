@@ -13,6 +13,10 @@
             {
               "codeDesc": "src/main/java/com/example/Example.java LINE : 42",
               "message": "Remove this unused private method.",
+              "sourceLocation": {
+                "line": 42,
+                "ref": "src/main/java/com/example/Example.java"
+              },
               "startTime": "2026-01-15T10:30:00Z",
               "status": "failed"
             }
@@ -58,6 +62,10 @@
             {
               "codeDesc": "src/main/java/com/example/Security.java LINE : 128",
               "message": "A NullPointerException could be thrown; \"user\" is nullable here.",
+              "sourceLocation": {
+                "line": 128,
+                "ref": "src/main/java/com/example/Security.java"
+              },
               "startTime": "2026-01-20T14:22:00Z",
               "status": "failed"
             }

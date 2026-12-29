@@ -13,6 +13,10 @@
             {
               "codeDesc": "src/main/java/com/example/generated/Module0001.java LINE : 12",
               "message": "Remove this unused \"unusedField1\" private field.",
+              "sourceLocation": {
+                "line": 12,
+                "ref": "src/main/java/com/example/generated/Module0001.java"
+              },
               "startTime": "2026-03-24T02:51:47Z",
               "status": "failed"
             }
@@ -69,6 +73,10 @@
             {
               "codeDesc": "src/main/java/com/example/generated/Module0001.java LINE : 3",
               "message": "Remove this unused import 'java.util.ArrayList'.",
+              "sourceLocation": {
+                "line": 3,
+                "ref": "src/main/java/com/example/generated/Module0001.java"
+              },
               "startTime": "2026-03-24T02:51:47Z",
               "status": "failed"
             }
@@ -125,6 +133,10 @@
             {
               "codeDesc": "src/main/java/com/example/generated/Module0001.java LINE : 52",
               "message": "Complete the task associated to this TODO comment.",
+              "sourceLocation": {
+                "line": 52,
+                "ref": "src/main/java/com/example/generated/Module0001.java"
+              },
               "startTime": "2026-03-24T02:51:47Z",
               "status": "failed"
             }
@@ -181,6 +193,10 @@
             {
               "codeDesc": "src/main/java/com/example/generated/Module0001.java LINE : 26",
               "message": "Remove this unused private \"neverCalled\" method.",
+              "sourceLocation": {
+                "line": 26,
+                "ref": "src/main/java/com/example/generated/Module0001.java"
+              },
               "startTime": "2026-03-24T02:51:47Z",
               "status": "failed"
             }
@@ -237,6 +253,10 @@
             {
               "codeDesc": "src/main/java/com/example/generated/Module0001.java LINE : 19",
               "message": "Add a nested comment explaining why this method is empty, throw an UnsupportedOperationException or complete the implementation.",
+              "sourceLocation": {
+                "line": 19,
+                "ref": "src/main/java/com/example/generated/Module0001.java"
+              },
               "startTime": "2026-03-24T02:51:47Z",
               "status": "failed"
             }
@@ -293,6 +313,10 @@
             {
               "codeDesc": "src/main/java/com/example/generated/Module0001.java LINE : 48",
               "message": "Define a constant instead of duplicating this literal \"DUPLICATED_LITERAL_0001\" 3 times.",
+              "sourceLocation": {
+                "line": 48,
+                "ref": "src/main/java/com/example/generated/Module0001.java"
+              },
               "startTime": "2026-03-24T02:51:47Z",
               "status": "failed"
             }
@@ -396,6 +420,10 @@
             {
               "codeDesc": "src/main/java/com/example/generated/Module0001.java LINE : 32",
               "message": "Remove this unused \"unused1\" local variable.",
+              "sourceLocation": {
+                "line": 32,
+                "ref": "src/main/java/com/example/generated/Module0001.java"
+              },
               "startTime": "2026-03-24T02:51:47Z",
               "status": "failed"
             }
