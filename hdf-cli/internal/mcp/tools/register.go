@@ -2,6 +2,7 @@ package tools
 
 import (
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp/loader"
+	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -20,7 +21,13 @@ func RegisterAll(s *sdkmcp.Server) {
 // Keeping the mcp package free of any dependency on this one, the wiring is
 // injected: mcp never imports tools.
 func RegisterSelected(s *sdkmcp.Server, names []string) {
-	ldr := loader.New(mcpMaxInputSizeInt(), 0, 0)
+	maxInput := mcpMaxInputSizeInt()
+	// Publish the ceiling as the converters' process default here, not per call:
+	// the SDK runs tools/call handlers concurrently, so a per-call write races
+	// every converter's read of this documented set-once global. Registration
+	// precedes the transport, and only hdf_convert reaches detection today.
+	hdfutil.SetDefaultMaxInputSize(maxInput)
+	ldr := loader.New(maxInput, 0, 0)
 	if len(names) == 0 {
 		names = canonicalToolOrder
 	}
