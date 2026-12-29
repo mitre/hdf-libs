@@ -45,6 +45,20 @@ func TestDependencyScanning_OneFindingPerSourceTreeLocation(t *testing.T) {
 	}
 }
 
+// ADR-0027 §2: a requirement with an empty id gives no identifier, so its
+// findings are skipped and counted, as for every target.
+func TestDependencyScanning_EmptyRequirementIDIsSkippedAndCounted(t *testing.T) {
+	logged := captureLog(t)
+	doc := testhdf.Results(
+		failed("", withPackages(npmPackage("lodash", "4.17.4", inTree("package-lock.json"), inTree("yarn.lock")))),
+		failed("KEEP", withPackages(npmPackage("debug", "1.0.5", inTree("package-lock.json")))),
+	)
+	v := vulns(t, export(t, DependencyScanning, doc, Options{}))
+	require.Len(t, v, 1)
+	assert.Equal(t, manifestAt("package-lock.json", "debug", "1.0.5"), v[0]["location"])
+	assert.Equal(t, "WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 2 with no requirement id\n", logged.String())
+}
+
 // The package is named as Container Scanning names it: a purl's namespace and
 // name, else name and version.
 func TestDependencyScanning_PackageFromPurl(t *testing.T) {

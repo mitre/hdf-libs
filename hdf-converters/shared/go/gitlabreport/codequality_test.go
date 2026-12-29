@@ -454,6 +454,11 @@ func TestCodeQuality_ResultsWithoutTheirOwnShareTheRequirementsOnce(t *testing.T
 	report, err := BuildCodeQuality(marshal(t, testhdf.Results(waived)), testConverter, Options{})
 	require.NoError(t, err)
 	assert.Zero(t, report.Unlocated, "an omitted requirement's results are not counted twice")
+
+	noID, err := BuildCodeQuality(marshal(t, testhdf.Results(failed("", at("src/a.ts", 7), failedWith("m1", "m2", "m3")))), testConverter, Options{})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{SkipNoID: 1}, noID.Skipped)
+	assert.Zero(t, noID.Unlocated, "nothing is written for an empty id, so nothing is written again")
 }
 
 // A result with its own file but no line is skipped, never pinned to line 1.

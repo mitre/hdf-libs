@@ -11,6 +11,7 @@ const results_ = results;
 import type { EvaluatedRequirement, HDFResults } from '@mitre/hdf-schema';
 import {
   DEFAULT_VERSION,
+  SKIP_NO_ID,
   EmptyReportError,
   VERSIONS,
   buildCodeQuality,
@@ -1546,6 +1547,9 @@ describe("a result's own location", () => {
     expect(warn).toHaveBeenCalledWith(UNLOCATED);
     const waived = JSON.stringify(results(failed('WAIVED', { ...waiver, results: failedAt(undefined, undefined) })));
     expect((await buildCodeQuality(waived, CONVERTER, {})).unlocated).toBe(0);
+    const noId = await buildCodeQuality(JSON.stringify(results(failed('', { ...at('src/a.ts', 7), results: failedAt(undefined, undefined, undefined) }))), CONVERTER, {});
+    expect(noId.skipped).toEqual({ [SKIP_NO_ID]: 1 });
+    expect(noId.unlocated).toBe(0);
   });
 
   it('skips a Code Quality result whose own location has no line, never line 1', async () => {

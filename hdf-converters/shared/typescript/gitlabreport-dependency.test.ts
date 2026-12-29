@@ -64,6 +64,19 @@ describe('dependency scanning from package locations', () => {
     }
   });
 
+  // Mirrors Go's TestDependencyScanning_EmptyRequirementIDIsSkippedAndCounted.
+  it('skips and counts the findings of a requirement with an empty id, and writes the rest', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const v = await vulns(
+      results(
+        failed('', { affectedPackages: [npm('lodash', '4.17.4', inTree('package-lock.json'), inTree('yarn.lock'))] }),
+        failed('KEEP', { affectedPackages: [npm('debug', '1.0.5', inTree('package-lock.json'))] })
+      )
+    );
+    expect(v.map((x) => x.location)).toEqual([{ file: 'package-lock.json', dependency: dependencyOf('debug', '1.0.5') }]);
+    expect(warn).toHaveBeenCalledWith('WARNING: hdf-to-gitlab-test: 2 failed finding(s) not written: 2 with no requirement id');
+  });
+
   it('names the package as Container Scanning does, from the purl', async () => {
     const r = failed('R', { affectedPackages: [{ purl: 'pkg:npm/%40babel/traverse@7.22.5', locations: [inTree('package-lock.json')] }] });
     const v = await vulns(results(r));
