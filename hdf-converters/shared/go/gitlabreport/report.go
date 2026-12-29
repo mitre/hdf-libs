@@ -1,7 +1,7 @@
-// Package gitlabreport builds GitLab security reports — the SAST and Dependency
-// Scanning artifacts — from HDF results, as ADR-0027 decides. It works on
-// generically parsed JSON and encodes with sorted keys, so the TypeScript peer
-// (shared/typescript/gitlabreport.ts) produces the same bytes.
+// Package gitlabreport builds GitLab security reports — the SAST, Dependency
+// Scanning and Container Scanning artifacts — from HDF results, as ADR-0027
+// decides. It works on generically parsed JSON and encodes with sorted keys, so
+// the TypeScript peer (shared/typescript/gitlabreport.ts) produces the same bytes.
 package gitlabreport
 
 import (
@@ -30,6 +30,7 @@ type Kind string
 const (
 	SAST               Kind = "sast"
 	DependencyScanning Kind = "dependency_scanning"
+	ContainerScanning  Kind = "container_scanning"
 )
 
 // DefaultVersion is the schema version a bare --to target writes: the oldest
@@ -54,6 +55,13 @@ const (
 	// SkipNotGitLabOrigin is a Dependency Scanning finding with no GitLab record
 	// to name its manifest (ADR-0027 §2).
 	SkipNotGitLabOrigin = "no GitLab Dependency Scanning record"
+	// The Container Scanning reasons: no image, or no operating system, or no
+	// package to name; never filled with a placeholder (ADR-0027 §2).
+	SkipNoImage           = "no containerImage component"
+	SkipAmbiguousImage    = "no one containerImage component for its baseline"
+	SkipNoOperatingSystem = "an image with no osName or osVersion"
+	SkipNoPackage         = "no affected package"
+	SkipNoPackageVersion  = "a package with no name or version"
 )
 
 // rxURIScheme is RFC 3986 §3.1's scheme, two characters or more so that a
@@ -160,13 +168,19 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 		return Report{}, err
 	}
 	generator, _ := exportmap.AsMap(doc["generator"])
-	refsAreFiles := !slices.Contains(configPathGenerators, exportmap.GetStr(generator, "name"))
-	ownRecords := recordKind(doc) == kind
+	t := target{
+		kind:         kind,
+		vectors:      vectors,
+		refsAreFiles: !slices.Contains(configPathGenerators, exportmap.GetStr(generator, "name")),
+		ownRecords:   recordKind(doc) == kind,
+		root:         opts.ProjectRoot,
+		images:       containerImages(doc),
+	}
 	vulns := []interface{}{}
 	skipped := map[string]int{}
 	rerooted := 0
 	for _, c := range considered {
-		found, skips, moved := findings(c.req, c.baseline, kind, vectors, refsAreFiles, ownRecords, opts.ProjectRoot)
+		found, skips, moved := findings(c.req, c.baseline, t)
 		for reason, n := range skips {
 			skipped[reason] += n
 		}
@@ -175,14 +189,22 @@ func Build(input []byte, kind Kind, converterName, converterVersion string, opts
 		}
 		rerooted += moved
 		if opts.HDFDetails && len(found) > 0 {
-			found[0].(map[string]interface{})["details"] = details(c.req)
+			first := found[0].(map[string]interface{})
+			merged, ok := first["details"].(map[string]interface{})
+			if !ok {
+				merged = map[string]interface{}{}
+			}
+			for key, value := range details(c.req) {
+				merged[key] = value
+			}
+			first["details"] = merged
 		}
 		vulns = append(vulns, found...)
 	}
 	version := versionOf(opts)
 	document := map[string]interface{}{
 		"version":         version,
-		"scan":            buildScan(doc, selected, kind, ownRecords, converterName, converterVersion),
+		"scan":            buildScan(doc, selected, kind, t.ownRecords, converterName, converterVersion),
 		"vulnerabilities": vulns,
 	}
 	if kind == DependencyScanning && version == dependencyFilesVersion {
@@ -289,32 +311,141 @@ func flagFalsePositive(vuln, req map[string]interface{}) {
 	})
 }
 
+// target is what one report's findings are built against.
+type target struct {
+	kind         Kind
+	vectors      []vectorPattern
+	refsAreFiles bool
+	ownRecords   bool
+	root         string
+	// images are the document's containerImage components.
+	images []map[string]interface{}
+}
+
 // findings maps one failed requirement onto its vulnerabilities, one per
 // location, counts by reason each location that could not be written, and
 // counts the SAST paths written as repo-relative.
-func findings(req map[string]interface{}, baseline string, kind Kind, vectors []vectorPattern, refsAreFiles, ownRecords bool, root string) ([]interface{}, map[string]int, int) {
+func findings(req map[string]interface{}, baseline string, t target) ([]interface{}, map[string]int, int) {
 	var origin map[string]interface{}
-	if ownRecords {
-		origin = originVulnerability(req, kind)
+	if t.ownRecords {
+		origin = originVulnerability(req, t.kind)
 	}
 	if origin != nil {
-		return []interface{}{fromOrigin(req, origin, vectors)}, nil, 0
+		return []interface{}{fromOrigin(req, origin, t.vectors)}, nil, 0
 	}
-	if kind == DependencyScanning {
+	if t.kind == DependencyScanning {
 		return nil, map[string]int{SkipNotGitLabOrigin: 1}, 0
 	}
-	places, skipped, rerooted := sastPlaces(req, refsAreFiles, root)
-	if exportmap.GetStr(req, "id") == "" {
-		if len(places) > 0 {
-			skipped[SkipNoID] += len(places)
+	if t.kind == ContainerScanning {
+		found, skipped := containerFindings(req, baseline, t)
+		if exportmap.GetStr(req, "id") == "" {
+			return nil, skipNoID(skipped, len(found)), 0
 		}
-		return nil, skipped, 0
+		return found, skipped, 0
+	}
+	places, skipped, rerooted := sastPlaces(req, t.refsAreFiles, t.root)
+	if exportmap.GetStr(req, "id") == "" {
+		return nil, skipNoID(skipped, len(places)), 0
 	}
 	var out []interface{}
 	for _, loc := range places {
-		out = append(out, vulnerability(req, idName(baseline, req, loc, nil), sastLocation(loc), nil, vectors))
+		out = append(out, vulnerability(req, idName(baseline, req, loc, "", nil), sastLocation(loc), nil, t.vectors))
 	}
 	return out, skipped, rerooted
+}
+
+// skipNoID counts the n findings of a requirement with no id, which gives none.
+func skipNoID(skipped map[string]int, n int) map[string]int {
+	if n > 0 {
+		skipped[SkipNoID] += n
+	}
+	return skipped
+}
+
+// image is the container image a Container Scanning finding names.
+type image struct{ name, os string }
+
+// containerImages are the document's containerImage components.
+func containerImages(doc map[string]interface{}) []map[string]interface{} {
+	components, _ := exportmap.AsSlice(doc["components"])
+	var out []map[string]interface{}
+	for _, raw := range components {
+		if c, ok := exportmap.AsMap(raw); ok && exportmap.GetStr(c, "type") == "containerImage" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// imageFor is the baseline's image: the only containerImage component, else the
+// one whose baselineRefs names the baseline (ADR-0027 §2), or why there is none.
+func imageFor(images []map[string]interface{}, baseline string) (image, string) {
+	var chosen map[string]interface{}
+	if len(images) == 1 {
+		chosen = images[0]
+	}
+	for _, c := range images {
+		if len(images) > 1 && slices.Contains(exportmap.StringSlice(c["baselineRefs"]), baseline) {
+			if chosen != nil {
+				return image{}, SkipAmbiguousImage
+			}
+			chosen = c
+		}
+	}
+	switch {
+	case len(images) == 0:
+		return image{}, SkipNoImage
+	case chosen == nil:
+		return image{}, SkipAmbiguousImage
+	}
+	name := exportmap.GetStr(chosen, "name")
+	osName, osVersion := exportmap.GetStr(chosen, "osName"), exportmap.GetStr(chosen, "osVersion")
+	if name == "" {
+		return image{}, SkipNoImage
+	}
+	if osName == "" || osVersion == "" {
+		return image{}, SkipNoOperatingSystem
+	}
+	return image{name: name, os: osName + ":" + osVersion}, ""
+}
+
+// containerFindings are one finding per package GitLab can name, on the
+// baseline's image, and the packages that could not be written, by reason.
+func containerFindings(req map[string]interface{}, baseline string, t target) ([]interface{}, map[string]int) {
+	entries := packageEntries(req)
+	if entries == 0 {
+		return nil, map[string]int{SkipNoPackage: 1}
+	}
+	img, reason := imageFor(t.images, baseline)
+	if reason != "" {
+		return nil, map[string]int{reason: entries}
+	}
+	named := packages(req)
+	skipped := map[string]int{}
+	if missing := entries - len(named); missing > 0 {
+		skipped[SkipNoPackageVersion] = missing
+	}
+	var out []interface{}
+	var written []pkg
+	for _, p := range named {
+		if slices.Contains(written, p) {
+			continue
+		}
+		written = append(written, p)
+		out = append(out, vulnerability(req, idName(baseline, req, location{}, img.name, &p), containerLocation(img, p), nil, t.vectors))
+	}
+	return out, skipped
+}
+
+func containerLocation(img image, p pkg) map[string]interface{} {
+	return map[string]interface{}{
+		"image":            img.name,
+		"operating_system": img.os,
+		"dependency": map[string]interface{}{
+			"package": map[string]interface{}{"name": p.name},
+			"version": p.version,
+		},
+	}
 }
 
 // sastPlaces are the requirement's locations as repository paths GitLab can
@@ -563,8 +694,24 @@ const idPrefix = "https://mitre.github.io/hdf-libs/gitlab-report-id/"
 
 type pkg struct{ name, version string }
 
+// packageEntries counts the requirement's affectedPackages entries.
+func packageEntries(req map[string]interface{}) int {
+	list, _ := exportmap.AsSlice(req["affectedPackages"])
+	n := 0
+	for _, raw := range list {
+		if _, ok := exportmap.AsMap(raw); ok {
+			n++
+		}
+	}
+	return n
+}
+
+// osPurlTypes are the purl types of operating-system packages, which GitLab's
+// own Container Scanning report names without the distribution namespace.
+var osPurlTypes = []string{"apk", "deb", "rpm"}
+
 // packages are the requirement's affectedPackages GitLab can name: a purl's
-// namespace and name, else name and version.
+// name (with its namespace unless an operating-system type), else name and version.
 func packages(req map[string]interface{}) []pkg {
 	list, _ := exportmap.AsSlice(req["affectedPackages"])
 	var out []pkg
@@ -575,10 +722,7 @@ func packages(req map[string]interface{}) []pkg {
 		}
 		name, version := exportmap.GetStr(p, "name"), exportmap.GetStr(p, "version")
 		if parsed := hdfutil.ParsePurl(exportmap.GetStr(p, "purl")); parsed != nil {
-			name = parsed.Name
-			if parsed.Namespace != nil && *parsed.Namespace != "" {
-				name = *parsed.Namespace + "/" + parsed.Name
-			}
+			name = purlName(parsed)
 			if parsed.Version != nil {
 				version = *parsed.Version
 			}
@@ -590,13 +734,25 @@ func packages(req map[string]interface{}) []pkg {
 	return out
 }
 
-func idName(baseline string, req map[string]interface{}, loc location, p *pkg) string {
+// purlName is the purl's name, after its namespace unless an operating-system type.
+func purlName(parsed *hdfutil.ParsedPurl) string {
+	if parsed.Namespace == nil || *parsed.Namespace == "" || slices.Contains(osPurlTypes, parsed.Type) {
+		return parsed.Name
+	}
+	return *parsed.Namespace + "/" + parsed.Name
+}
+
+// idName is ADR-0027 §4's id key; image is empty outside Container Scanning.
+func idName(baseline string, req map[string]interface{}, loc location, image string, p *pkg) string {
 	parts := []string{baseline, exportmap.GetStr(req, "id"), loc.file, ""}
 	if loc.start > 0 {
 		parts[3] = strconv.FormatInt(int64(loc.start), 10)
 	}
 	if loc.end > 0 {
 		parts = append(parts, strconv.FormatInt(int64(loc.end), 10))
+	}
+	if image != "" {
+		parts = append(parts, image)
 	}
 	if p != nil {
 		parts = append(parts, p.name, p.version)
@@ -929,7 +1085,26 @@ func fromOrigin(req, origin map[string]interface{}, vectors []vectorPattern) map
 			vuln["cvss_vectors"] = found
 		}
 	}
+	// A record with no name has the reader's id fallback as title; GitLab titles it itself.
+	if exportmap.GetStr(origin, "name") == "" && title(req) == exportmap.GetStr(origin, "id") {
+		delete(vuln, "name")
+	}
+	if restored := originDetails(origin); len(restored) > 0 {
+		vuln["details"] = restored
+	}
 	return vuln
+}
+
+// originDetails is the record's own details, without a details["hdf"] it carried.
+func originDetails(origin map[string]interface{}) map[string]interface{} {
+	carried, _ := exportmap.AsMap(origin["details"])
+	restored := map[string]interface{}{}
+	for key, value := range carried {
+		if key != detailsKey {
+			restored[key] = value
+		}
+	}
+	return restored
 }
 
 // originVulnerability is the GitLab vulnerability gitlab-to-hdf kept in the
@@ -942,17 +1117,29 @@ func originVulnerability(req map[string]interface{}, kind Kind) map[string]inter
 	}
 	ids, _ := exportmap.AsSlice(v["identifiers"])
 	loc, _ := exportmap.AsMap(v["location"])
-	if exportmap.GetStr(v, "id") == "" || len(ids) == 0 || exportmap.GetStr(loc, "file") == "" {
+	if exportmap.GetStr(v, "id") == "" || len(ids) == 0 || !locatedFor(kind, loc) {
 		return nil
 	}
-	if kind == DependencyScanning {
-		dep, _ := exportmap.AsMap(loc["dependency"])
-		p, _ := exportmap.AsMap(dep["package"])
-		if exportmap.GetStr(p, "name") == "" || exportmap.GetStr(dep, "version") == "" {
-			return nil
+	return v
+}
+
+// locatedFor reports whether loc has every member kind's location requires.
+func locatedFor(kind Kind, loc map[string]interface{}) bool {
+	required := []string{"file"}
+	if kind == ContainerScanning {
+		required = []string{"image", "operating_system"}
+	}
+	for _, key := range required {
+		if exportmap.GetStr(loc, key) == "" {
+			return false
 		}
 	}
-	return v
+	if kind == SAST {
+		return true
+	}
+	dep, _ := exportmap.AsMap(loc["dependency"])
+	p, _ := exportmap.AsMap(dep["package"])
+	return exportmap.GetStr(p, "name") != "" && exportmap.GetStr(dep, "version") != ""
 }
 
 var gitlabSeverities = map[string]string{

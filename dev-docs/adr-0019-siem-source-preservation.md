@@ -159,7 +159,18 @@ The design experiment at base `a9a5901d4cb3473dcdfc2a50efcdcecc098b7955` reprodu
 
 These prototype envelope sizes were measured with SHA-256 identifiers; the current profile uses SHA512. The figures are not complete production event sizes or indexed-storage estimates. The large input had noncanonical timestamps and served as a preservation/size input under the existing exporter policy, not evidence of schema validity. Original Splunk output already measured 91,847,909 bytes because it repeated baseline groups; adding preservation does not remove that duplication. Compact output needs its own migration and measurement.
 
-Production [Go](../hdf-converters/shared/go/exportmap/bundle_test.go) and [TypeScript](../hdf-converters/shared/typescript/exportbundle.test.ts) tests exercise byte recovery, complete requirement values, numeric tokens, Unicode and rejection of inconsistent artifacts. Large-string regressions cover 10 MiB plain strings in both languages and escaped strings in TypeScript. The [SIEM integration plan](../SIEM-INTEGRATION-PLAN.md) owns live ingestion/readback qualification and the Testcontainers lifecycle; startup alone is not product verification.
+Production [Go](../hdf-converters/shared/go/exportmap/bundle_test.go) and [TypeScript](../hdf-converters/shared/typescript/exportbundle.test.ts) tests exercise byte recovery, complete requirement values, numeric tokens, Unicode and rejection of inconsistent artifacts. Large-string regressions cover 10 MiB plain strings in both languages and escaped strings in TypeScript. Live ingestion/readback qualification and the Testcontainers lifecycle follow the [live acceptance contract](#live-ingestion-and-readback-acceptance) below; startup alone is not product verification.
+
+### Live ingestion and readback acceptance
+
+Live verification ingests exports from the current checkout's built CLI and packed TypeScript package into real Elasticsearch and Splunk services. A healthy container, an authenticated startup or an environment-only run is not product verification. The [SIEM integration testing runbook](../site/docs/contributing/siem-integration-testing.md) gives the commands.
+
+- **Elasticsearch:** the section 5 mapping, every bulk item checked, each event retrieved from the raw `_source` response, and preserved members confirmed absent from dynamically indexed fields. Synthetic-source reconstruction does not qualify.
+- **Splunk:** the section 5 HEC envelope; each complete `_raw` string is wrapped as an HEC `event` without parsing and re-serializing its inner JSON. Record the effective truncation and extraction settings; an HTTP success alone is not preservation.
+- **Both targets:** package-first recovery verifies the source, events and manifest checksums, then recovers baseline integrity/signature and the full requirement with source number spelling intact. Each missing or altered artifact, ambiguous reference and record disagreement must be rejected. Finding counts and status/severity queries are checked against source expectations, independently of golden output.
+- **Failure semantics:** a missing runtime, unsupported architecture, expired license, absent vendor-terms consent or timeout fails the requested run; it is never a passing skip. A target that normalizes or truncates a required value is a product blocker, not grounds to weaken a comparison.
+- **Environment:** development-only, adding no SIEM client or container library to published packages. Testcontainers Node runs the single Compose definition, whose images are pinned by digest, under a per-run project name, and teardown removes only that run's resources. Splunk's runtime terms are accepted only by an explicit opt-in that is off by default.
+- **Hosted CI:** each target must produce a complete report from a clean checkout of the tested commit, and the aggregate gate allows zero failures, errors or skips of the named integration verdicts.
 
 ## Consequences
 

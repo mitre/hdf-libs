@@ -5,6 +5,10 @@
  * Lightweight — no converter imports, safe for any bundle.
  */
 
+// The ./size subpath, not the package root: the root barrel pulls the XML and CSV
+// helpers, whose transitive deps declare only `main` and so fail to resolve under
+// a bundler at platform "neutral" — the platform this package's own config sets.
+import { resolveMaxInputSize } from '@mitre/hdf-utilities/size';
 import { getIngestFingerprints, type ConverterFingerprint, type InputFamily } from './registry.js';
 
 export interface DetectionResult {
@@ -28,13 +32,22 @@ export function detectConverter(input: string): DetectionResult | undefined {
   return best;
 }
 
-/** Maximum input size for fingerprint detection (100 MB). */
-const MAX_DETECT_SIZE = 100 * 1024 * 1024;
-/** Maximum characters scanned for XML/text root element detection. */
-const MAX_XML_PREAMBLE = 8 * 1024;
+/**
+ * How much of a non-JSON input the walk hands a fingerprint: enough for the
+ * declarations, DOCTYPE and root tag a structural match needs. It bounds what a
+ * fingerprint has to see, so it is a correctness bound and not a memory one —
+ * unrelated to --max-size, and it must not move when that does.
+ */
+const DETECTION_WINDOW = 8 * 1024;
 
+/**
+ * Oversized input is refused rather than truncated, at the host's configured
+ * maximum — a reader of that configuration, never a writer of it. Detection
+ * declares no ceiling of its own so a file the host will read and convert is
+ * never a file it cannot auto-detect.
+ */
 export function detectConverterAll(input: string): DetectionResult[] {
-  if (!input || input.length > MAX_DETECT_SIZE) return [];
+  if (!input || input.length > resolveMaxInputSize()) return [];
 
   // Strip a leading UTF-8 BOM so direct library callers (e.g. heimdall passing
   // raw input) detect BOM-prefixed JSON/XML; the CLI strips it earlier too.
@@ -44,8 +57,8 @@ export function detectConverterAll(input: string): DetectionResult[] {
   if (!family) return [];
 
   // For XML/text, only pass the preamble to fingerprints
-  const effectiveInput = (family !== 'json' && input.length > MAX_XML_PREAMBLE)
-    ? input.slice(0, MAX_XML_PREAMBLE)
+  const effectiveInput = (family !== 'json' && input.length > DETECTION_WINDOW)
+    ? input.slice(0, DETECTION_WINDOW)
     : input;
 
   let parsed: unknown;
@@ -89,7 +102,9 @@ export function detectFamily(input: string): InputFamily | undefined {
   if (!trimmed) return undefined;
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json';
   if (trimmed.startsWith('<')) return 'xml';
-  // CSV intentionally excluded — too many false positives (see design doc D1)
+  // No CSV family: deciding that arbitrary delimited text is CSV misfires too
+  // often, so delimited input lands in text. Recognizing one tool's header row
+  // is a different, narrower check — unclaimed here, not ruled out.
   return 'text';
 }
 

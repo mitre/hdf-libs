@@ -1,0 +1,26 @@
+{
+  "scan": {
+    "analyzer": {
+      "id": "hdf",
+      "name": "hdf-to-gitlab-container-scanning",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "1.0.0"
+    },
+    "end_time": "2026-09-20T20:02:31",
+    "scanner": {
+      "id": "grype",
+      "name": "Grype",
+      "vendor": {
+        "name": "MITRE"
+      },
+      "version": "0.117.0"
+    },
+    "start_time": "2026-09-20T20:02:31",
+    "status": "success",
+    "type": "container_scanning"
+  },
+  "version": "15.0.7",
+  "vulnerabilities": []
+}
