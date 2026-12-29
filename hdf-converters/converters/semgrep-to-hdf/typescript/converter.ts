@@ -29,6 +29,7 @@ import {
   createMinimalBaseline,
   createRequirement,
 } from '@mitre/hdf-schema';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 
 /**
  * Rule-level metadata from the Semgrep registry. Every field is optional: a
@@ -272,7 +273,7 @@ function referencesFor(metadata: SemgrepMetadata): string[] {
 
 /** The deduplicated reference URLs in refs[], their structured HDF home. */
 function refsFor(metadata: SemgrepMetadata): Reference[] {
-  return referencesFor(metadata).map((url) => ({ url }));
+  return referencesFor(metadata).map((url) => referenceFor(url));
 }
 
 function asvsOf(metadata: SemgrepMetadata): Record<string, unknown> | undefined {

@@ -304,6 +304,21 @@ describe('ZAP Converter', () => {
   });
 
   describe('external references (refs)', () => {
+    it('carries an extracted URL that is not a valid URI verbatim in ref', async () => {
+      const zap = {
+        '@version': '2.7.0',
+        site: [{'@host': 'example.com', alerts: [
+          {pluginid: '1', name: 'bad', reference: '<p>https://example.com/search?q=a|b</p><p>https://owasp.org/www-community/attacks/xss/</p>'},
+        ]}],
+      };
+      const hdf = parseJSON<HDFResults>(await convertZapToHdf(JSON.stringify(zap)));
+      expectValidResults(hdf);
+      expect(hdf.baselines[0].requirements.find(r => r.id === '1')?.refs).toStrictEqual([
+        {ref: 'https://example.com/search?q=a|b'},
+        {url: 'https://owasp.org/www-community/attacks/xss/'},
+      ]);
+    });
+
     // alert.reference is HTML-wrapped URLs; each real URL becomes a refs[] entry.
     it('extracts external reference URLs into refs[]', async () => {
       const input = loadFixture('minimal.json');

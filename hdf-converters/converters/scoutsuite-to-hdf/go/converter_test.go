@@ -618,3 +618,20 @@ func TestConvertScoutsuite_LeavesResourceIdentityUnsetWhileItemsShareOneResult(t
 	assert.Nil(t, req.Results[0].Resource)
 	assert.Nil(t, req.Results[0].ResourceID)
 }
+
+func TestBuildRequirement_SchemeLessReferenceGoesToRef(t *testing.T) {
+	req := buildRequirement("r", "r", Finding{Rationale: "x", References: []string{
+		"docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html", "",
+		"https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html",
+	}}, "2024-01-01T00:00:00Z")
+	assert.Equal(t, []hdf.Reference{
+		schemeRefText("docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html"),
+		schemeRefURL("https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html"),
+	}, req.Refs)
+}
+
+func schemeRefURL(s string) hdf.Reference { return hdf.Reference{URL: &s} }
+
+func schemeRefText(s string) hdf.Reference {
+	return hdf.Reference{Ref: &hdf.Ref{String: &s}}
+}

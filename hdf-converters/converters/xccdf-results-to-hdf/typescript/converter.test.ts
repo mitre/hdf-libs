@@ -857,6 +857,31 @@ describe('xccdf-results-to-hdf converter', async () => {
       ]);
     });
 
+    it('keeps a relative href verbatim in ref, beside any reference text', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_test_relhref">
+  <version>1.0</version>
+  <Rule id="rule_refs" selected="true" severity="low">
+    <title>Relative hrefs</title>
+    <reference href="https://public.cyber.mil/stigs/">DISA</reference>
+    <reference href="stigs/rhel9.html"/>
+    <reference href="stigs/rhel8.html">RHEL 8 STIG</reference>
+  </Rule>
+  <TestResult id="xccdf_test_tr" start-time="2021-01-01T00:00:00">
+    <target>host</target>
+    <rule-result idref="rule_refs" time="2021-01-01T00:00:00"><result>pass</result></rule-result>
+  </TestResult>
+</Benchmark>`;
+      const hdf = JSON.parse(await convertXccdfResultsToHdf(xml)) as HDFResults;
+      expectValidResults(hdf);
+      expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([
+        { ref: 'DISA', url: 'https://public.cyber.mil/stigs/' },
+        { ref: 'stigs/rhel9.html' },
+        { ref: 'RHEL 8 STIG' },
+        { ref: 'stigs/rhel8.html' },
+      ]);
+    });
+
     it('reads inline check-content that carries an attribute (array-of-object form)', async () => {
       const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_test_ccattr">

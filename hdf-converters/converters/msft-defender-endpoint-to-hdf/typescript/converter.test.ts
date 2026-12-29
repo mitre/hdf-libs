@@ -542,3 +542,15 @@ describe('msft-defender-endpoint to HDF converter', async () => {
     });
   });
 });
+
+describe('msft-defender-endpoint-to-hdf references', () => {
+  it('carries a scheme-less alertWebUrl in ref', async () => {
+    const input = JSON.stringify({value: [{
+      id: 'a', status: 'new', severity: 'low', category: 'Execution', title: 't', description: 'd',
+      alertWebUrl: 'security.microsoft.com/alerts/a',
+    }]});
+    const hdf = JSON.parse(await convertMsftDefenderEndpointToHdf(input)) as HDFResults;
+    expectValidResults(hdf);
+    expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([{ref: 'security.microsoft.com/alerts/a'}]);
+  });
+});

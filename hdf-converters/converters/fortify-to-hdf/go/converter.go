@@ -252,7 +252,7 @@ func buildRequirement(desc *Description, vulns []Vulnerability, snippetMap map[s
 	}
 
 	// External reference links: Fortify Description References carry an
-	// external URL in <Source>. Emit one hdf.Reference{URL} per distinct URL,
+	// external URL in <Source>. Emit one Reference per distinct URL,
 	// preserving order. Standards-mapping references (NIST/CWE/etc.) carry no
 	// Source URL and are already handled via tags.
 	if refs := buildRefs(desc.References.Reference); len(refs) > 0 {
@@ -427,7 +427,7 @@ func buildTipsData(tips []string) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// buildRefs emits one hdf.Reference{URL} per distinct external URL carried in a
+// buildRefs emits one Reference per distinct external URL carried in a
 // Description's References (<Source> element), preserving first-seen order.
 // Returns nil when no reference carries an external URL.
 func buildRefs(refs []Reference) []hdf.Reference {
@@ -442,8 +442,7 @@ func buildRefs(refs []Reference) []hdf.Reference {
 			continue
 		}
 		seen[u] = struct{}{}
-		urlCopy := u
-		hdfRefs = append(hdfRefs, hdf.Reference{URL: &urlCopy})
+		hdfRefs = append(hdfRefs, shared.ReferenceFor(u))
 	}
 	return hdfRefs
 }

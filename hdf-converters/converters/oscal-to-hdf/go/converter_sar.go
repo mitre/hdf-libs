@@ -742,8 +742,7 @@ func sarBuildRefs(findings []*Finding, obsMap map[string]*Observation) []hdf.Ref
 					continue
 				}
 				seenURL[ev.Href] = true
-				url := ev.Href
-				refs = append(refs, hdf.Reference{URL: &url})
+				refs = append(refs, shared.ReferenceFor(ev.Href))
 			}
 		}
 	}

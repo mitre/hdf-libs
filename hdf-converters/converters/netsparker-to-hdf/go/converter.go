@@ -297,14 +297,13 @@ func buildRefs(externalReferences string) []hdf.Reference {
 	matches := hrefPattern.FindAllStringSubmatch(externalReferences, -1)
 	refs := make([]hdf.Reference, 0, len(matches))
 	for _, m := range matches {
-		// Reference.url is schema-constrained to format "uri"; only emit
-		// absolute hrefs (a scheme is present), skipping empty/relative/fragment.
+		// Skip empty, relative and in-page fragment hrefs; ReferenceFor sends a
+		// kept href that is still not a valid URI to ref.
 		url := strings.TrimSpace(m[1])
 		if !strings.Contains(url, "://") {
 			continue
 		}
-		u := url
-		refs = append(refs, hdf.Reference{URL: &u})
+		refs = append(refs, shared.ReferenceFor(url))
 	}
 	if len(refs) == 0 {
 		return nil

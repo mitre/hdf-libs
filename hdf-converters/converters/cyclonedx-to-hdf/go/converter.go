@@ -438,8 +438,7 @@ func buildRefs(vuln CDXVulnerability) []hdf.Reference {
 			return
 		}
 		seen[url] = true
-		u := url
-		refs = append(refs, hdf.Reference{URL: &u})
+		refs = append(refs, shared.ReferenceFor(url))
 	}
 	if vuln.Source != nil {
 		add(vuln.Source.URL)

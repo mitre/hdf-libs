@@ -209,7 +209,7 @@ func buildSnykCvss(v SnykVuln) []hdf.Cvss {
 	})}
 }
 
-// buildSnykRefs emits one hdf.Reference{URL} per source reference that carries
+// buildSnykRefs emits one hdf.Reference per source reference that carries
 // a URL. Returns nil when the vulnerability carries no linkable references so
 // the refs[] field is omitted.
 func buildSnykRefs(refs []SnykReference) []hdf.Reference {
@@ -218,8 +218,7 @@ func buildSnykRefs(refs []SnykReference) []hdf.Reference {
 		if r.URL == "" {
 			continue
 		}
-		url := r.URL
-		out = append(out, hdf.Reference{URL: &url})
+		out = append(out, shared.ReferenceFor(r.URL))
 	}
 	return out
 }

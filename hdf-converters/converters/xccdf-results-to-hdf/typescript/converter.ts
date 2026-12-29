@@ -22,6 +22,7 @@ import {
   severityToImpact,
 } from '@mitre/hdf-schema';
 import { getCCINistMappings } from '@mitre/hdf-mappings';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 
 // ---------------------------------------------------------------------------
 // Parsed XCCDF types (post-fast-xml-parser with removeNSPrefix)
@@ -1571,7 +1572,7 @@ function checkDescriptionData(check: CheckElement | undefined): string {
  * Convert a rule's <reference> elements into HDF references. A Dublin Core
  * reference (publisher/identifier/type present) becomes a single-element object
  * array carrying those attributes; a plain-text reference becomes a string. The
- * href, when present, populates url. References that carry nothing are skipped.
+ * href goes through pushWithHref. References that carry nothing are skipped.
  * Inner keys are inserted alphabetically to match Go's map JSON ordering.
  */
 function buildRefs(refs: ReferenceElement[] | undefined): Reference[] {
@@ -1606,12 +1607,28 @@ function buildRefs(refs: ReferenceElement[] | undefined): Reference[] {
     if (ref !== undefined) {
       reference.ref = ref;
     }
-    if (href) {
-      reference.url = href;
-    }
-    out.push(reference);
+    pushWithHref(out, reference, href);
   }
   return out;
+}
+
+/**
+ * Puts an absolute href in reference.url. Any other href is kept verbatim as a
+ * ref: in place when the reference has no text, else in its own entry.
+ */
+function pushWithHref(out: Reference[], reference: Reference, href: string): void {
+  if (!href) {
+    out.push(reference);
+    return;
+  }
+  const carried = referenceFor(href);
+  if (carried.url !== undefined) {
+    out.push({ ...reference, url: carried.url });
+  } else if (reference.ref === undefined) {
+    out.push(carried);
+  } else {
+    out.push(reference, carried);
+  }
 }
 
 /**

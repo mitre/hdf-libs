@@ -623,3 +623,16 @@ func TestConvertPrisma_UnratedSeverityMarker(t *testing.T) {
 		assert.False(t, present, "%s: rated severity must not carry the severity_rating tag", id)
 	}
 }
+
+func TestBuildRefs_SchemeLessLinkGoesToRef(t *testing.T) {
+	assert.Equal(t, []hdf.Reference{schemeRefText("security-tracker.debian.org/tracker/CVE-2021-44228")},
+		buildRefs(prismaRecord{VulnerabilityLink: "security-tracker.debian.org/tracker/CVE-2021-44228"}))
+	assert.Equal(t, []hdf.Reference{schemeRefURL("https://nvd.nist.gov/vuln/detail/CVE-2021-44228")},
+		buildRefs(prismaRecord{VulnerabilityLink: "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"}))
+}
+
+func schemeRefURL(s string) hdf.Reference { return hdf.Reference{URL: &s} }
+
+func schemeRefText(s string) hdf.Reference {
+	return hdf.Reference{Ref: &hdf.Ref{String: &s}}
+}

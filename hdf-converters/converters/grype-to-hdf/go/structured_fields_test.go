@@ -374,3 +374,34 @@ func TestAffectedPackages_NoCpesArray(t *testing.T) {
 		t.Errorf("Expected ecosystem npm, got %v", pkg.Ecosystem)
 	}
 }
+
+func TestRefs_SchemeLessURLGoesToRef(t *testing.T) {
+	input := `{
+		"descriptor": {"name": "grype", "version": "0.79.3"},
+		"source": {"target": {"userInput": "test-image"}},
+		"matches": [{
+			"vulnerability": {
+				"id": "CVE-2024-9998",
+				"severity": "High",
+				"urls": ["https://nvd.nist.gov/vuln/detail/CVE-2021-44228", "access.redhat.com/downloads/content/package-browser"]
+			},
+			"matchDetails": [{"type": "exact-direct-match"}],
+			"artifact": {"name": "pkg", "version": "1.0", "type": "rpm"}
+		}]
+	}`
+	result, err := ConvertGrypeToHDF([]byte(input), testConverterVersion)
+	if err != nil {
+		t.Fatalf("Conversion failed: %v", err)
+	}
+	req := shared.MustFindRequirement(t, result.Baselines[0].Requirements, "Grype/CVE-2024-9998")
+	if len(req.Refs) != 2 {
+		t.Fatalf("Expected 2 refs, got %d", len(req.Refs))
+	}
+	if req.Refs[0].URL == nil || *req.Refs[0].URL != "https://nvd.nist.gov/vuln/detail/CVE-2021-44228" {
+		t.Errorf("absolute URL must stay in url, got %+v", req.Refs[0])
+	}
+	if req.Refs[1].URL != nil || req.Refs[1].Ref == nil || req.Refs[1].Ref.String == nil ||
+		*req.Refs[1].Ref.String != "access.redhat.com/downloads/content/package-browser" {
+		t.Errorf("scheme-less value must land verbatim in ref, got %+v", req.Refs[1])
+	}
+}

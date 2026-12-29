@@ -193,6 +193,31 @@ describe('cyclonedx to HDF converter', async () => {
     });
   });
 
+  describe('refs', () => {
+    it('carries a scheme-less link in ref and an absolute one in url', async () => {
+      const nvd = 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228';
+      const redhat = 'access.redhat.com/downloads/content/package-browser';
+      const input = JSON.stringify({
+        bomFormat: 'CycloneDX',
+        specVersion: '1.5',
+        vulnerabilities: [
+          {
+            id: 'CVE-2021-44228',
+            source: { url: nvd },
+            references: [{ id: 'RHSA-X', source: { url: redhat } }, { id: 'E', source: { url: '' } }],
+            advisories: [{ url: redhat }, { url: nvd }],
+            ratings: [{ severity: 'high' }],
+            affects: [{ ref: 'comp-1' }],
+          },
+        ],
+        components: [{ type: 'library', name: 'test-lib', 'bom-ref': 'comp-1' }],
+      });
+      const hdf = JSON.parse(await convertCyclonedxToHdf(input)) as HDFResults;
+      expectValidResults(hdf);
+      expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([{ url: nvd }, { ref: redhat }]);
+    });
+  });
+
   describe('tags', async () => {
     it('should populate nist and cci tags and drop the old scoring tags', async () => {
       const hdf = JSON.parse(

@@ -18,6 +18,7 @@ import {nistToCci, DEFAULT_STATIC_ANALYSIS_NIST_TAGS} from '@mitre/hdf-mappings'
 import {parseJSON, parseTimestamp, severityToImpactWithAliases} from '@mitre/hdf-utilities';
 import {inputChecksum, buildAffectedPackage, buildNistCciTags, ecosystemFromPurlType, buildNoFindingsRequirement, deriveControlTypeFromTags, digestToChecksums, limitArray, markUnratedSeverity, rollUpRequirements, validateInputSize, buildHdfResults, packageInstanceId as sharedPackageInstanceId } from '../../../shared/typescript/converterutil.js';
 import {buildCvss as buildSharedCvss, cvssVersionFromString} from '../../../shared/typescript/cvss.js';
+import {referenceFor} from '../../../shared/typescript/reference.js';
 import {buildJsonRawSourceRecord, parseJSONPreservingNumbers} from '../../../shared/typescript/exportmap.js';
 
 // Input types for Grype JSON
@@ -485,7 +486,7 @@ function convertMatchToRequirement(match: GrypeMatch, rawMatch: unknown, isIgnor
       {label: 'fix', data: fixInfo},
       {label: 'check', data: cvssInfo},
     ],
-    refs: refs.length > 0 ? refs.map(url => ({url})) : undefined,
+    refs: refs.length > 0 ? refs.map(referenceFor) : undefined,
     verificationMethod: VerificationMethodEnum.Automated,
   };
 

@@ -794,3 +794,16 @@ func TestConvertMsftDefenderEndpoint_VerificationMethod(t *testing.T) {
 			"requirement %q: MDE alerts come from automated EDR detection", req.ID)
 	}
 }
+
+func TestConvert_SchemeLessAlertWebURLGoesToRef(t *testing.T) {
+	doc := `{"value":[{"id":"a","status":"new","severity":"low","category":"Execution",` +
+		`"title":"t","description":"d","alertWebUrl":"security.microsoft.com/alerts/a"}]}`
+	result, err := ConvertMsftDefenderEndpointToHDF([]byte(doc), testVersion)
+	require.NoError(t, err)
+	req := result.Baselines[0].Requirements[0]
+	require.Len(t, req.Refs, 1)
+	assert.Nil(t, req.Refs[0].URL)
+	require.NotNil(t, req.Refs[0].Ref)
+	require.NotNil(t, req.Refs[0].Ref.String)
+	assert.Equal(t, "security.microsoft.com/alerts/a", *req.Refs[0].Ref.String)
+}

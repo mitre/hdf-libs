@@ -423,13 +423,9 @@ func buildRefs(item *ReportItem) []hdf.Reference {
 	var refs []hdf.Reference
 
 	// Nessus see_also is a whitespace-separated list of URLs (typically
-	// newline-delimited). Emit one Reference per URL so each .url is a
-	// standalone URI (schema requires format: uri).
+	// newline-delimited); each becomes its own Reference.
 	for _, u := range strings.Fields(item.SeeAlso) {
-		url := u
-		refs = append(refs, hdf.Reference{
-			URL: &url,
-		})
+		refs = append(refs, shared.ReferenceFor(u))
 	}
 
 	return refs

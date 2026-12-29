@@ -928,8 +928,7 @@ func buildRefs(v *Vulnerability) []hdf.Reference {
 			return
 		}
 		seen[u] = true
-		uc := u
-		refs = append(refs, hdf.Reference{URL: &uc})
+		refs = append(refs, shared.ReferenceFor(u))
 	}
 	add(v.WebURL)
 	for _, id := range v.Identifiers {

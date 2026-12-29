@@ -728,3 +728,47 @@ describe('neuvector result instance identity', () => {
     expect(req.results[0]!.resourceId).toBe('nodejs-nodemon@3.0.1-1.module+el8.10.0+21159+f5a7145d');
   });
 });
+
+describe('neuvector-to-hdf references', () => {
+  it('carries a scheme-less advisory link in ref', async () => {
+    const input = JSON.stringify({
+      error_message: '',
+      report: {
+        image_id: 'abc123',
+        registry: 'https://registry.example.com',
+        repository: 'test/image',
+        tag: 'latest',
+        digest: 'sha256:abc',
+        size: 100,
+        author: '',
+        base_os: 'alpine:3.12',
+        created_at: '2024-01-01T00:00:00Z',
+        cvedb_version: '1.0',
+        cvedb_create_time: '2024-01-01T00:00:00Z',
+        layers: [],
+        vulnerabilities: [{
+          name: 'CVE-2020-0001',
+          score: 7.5,
+          severity: 'High',
+          vectors: 'AV:N/AC:L/Au:N/C:P/I:P/A:P',
+          description: 'Test vuln with only v2 score',
+          file_name: '',
+          package_name: 'test-pkg',
+          package_version: '1.0.0',
+          fixed_version: '1.0.1',
+          link: 'security-tracker.debian.org/tracker/CVE-2020-0001',
+          score_v3: 0,
+          vectors_v3: '',
+          published_timestamp: 1700000000,
+          last_modified_timestamp: 1700000000,
+          feed_rating: 'High',
+        }],
+      },
+    });
+    const hdf = JSON.parse(await convertNeuvectorToHdf(input)) as HDFResults;
+    expectValidResults(hdf);
+    expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([
+      {ref: 'security-tracker.debian.org/tracker/CVE-2020-0001'},
+    ]);
+  });
+});

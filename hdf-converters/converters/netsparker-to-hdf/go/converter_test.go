@@ -868,3 +868,14 @@ func TestGetImpact_BestPracticeIsALowBand(t *testing.T) {
 	assert.Equal(t, "informational", hdfutil.ImpactToSeverity(0.0),
 		"0.0 is the informational band — what the alias used to claim")
 }
+
+func TestBuildRefs_InvalidAbsoluteHrefGoesToRef(t *testing.T) {
+	refs := buildRefs(`<a href="https://example.com/x">ok</a><a href="https://example.com/a b">bad</a>`)
+	require.Len(t, refs, 2)
+	require.NotNil(t, refs[0].URL)
+	assert.Equal(t, "https://example.com/x", *refs[0].URL)
+	assert.Nil(t, refs[1].URL)
+	require.NotNil(t, refs[1].Ref)
+	require.NotNil(t, refs[1].Ref.String)
+	assert.Equal(t, "https://example.com/a b", *refs[1].Ref.String)
+}

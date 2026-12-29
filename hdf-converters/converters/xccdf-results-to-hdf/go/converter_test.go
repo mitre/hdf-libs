@@ -2204,3 +2204,25 @@ func TestConvertXccdfResultsToHDF_DecodesCharacterReferencesInIdents(t *testing.
 	assert.Equal(t, "CCE-80000-0", req.Tags["cce"])
 	assert.Equal(t, []string{"V-71849"}, req.Tags["legacy_id"])
 }
+
+func TestBuildRefs_RelativeHrefIsKeptInRef(t *testing.T) {
+	refs := buildRefs([]RuleReference{
+		{Href: "https://public.cyber.mil/stigs/", Text: "DISA"},
+		{Href: "stigs/rhel9.html"},
+		{Href: "stigs/rhel8.html", Text: "RHEL 8 STIG"},
+	})
+	disa := schemeRefText("DISA")
+	disa.URL = schemeRefURL("https://public.cyber.mil/stigs/").URL
+	assert.Equal(t, []hdf.Reference{
+		disa,
+		schemeRefText("stigs/rhel9.html"),
+		schemeRefText("RHEL 8 STIG"),
+		schemeRefText("stigs/rhel8.html"),
+	}, refs)
+}
+
+func schemeRefURL(s string) hdf.Reference { return hdf.Reference{URL: &s} }
+
+func schemeRefText(s string) hdf.Reference {
+	return hdf.Reference{Ref: &hdf.Ref{String: &s}}
+}

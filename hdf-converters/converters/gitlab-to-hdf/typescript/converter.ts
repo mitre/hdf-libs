@@ -25,6 +25,7 @@ import {buildJsonRawSourceRecord, parseJSONPreservingNumbers} from '../../../sha
 import {buildCvss, cvssVersionFromVector} from '../../../shared/typescript/cvss.js';
 import {type CarriedDetails, CarriagePlan, DroppedOverrides, ReportCarriage, carriedRequirement, imageComponents} from './carriage.js';
 import {buildNoFindingsRequirement, ensureDefaultDescription, inputChecksum, buildNistCciTags, deriveControlTypeFromTags, limitArray, markUnratedSeverity, validateInputSize, serializeHdf} from '../../../shared/typescript/converterutil.js';
+import {referenceFor} from '../../../shared/typescript/reference.js';
 
 // --- GitLab Security Report input types ---
 
@@ -108,7 +109,7 @@ function buildRefs(vuln: GitLabVulnerability): Reference[] | undefined {
   const appendUrl = (url?: string): void => {
     if (!url || seen.has(url)) return;
     seen.add(url);
-    refs.push({url});
+    refs.push(referenceFor(url));
   };
   for (const link of vuln.links ?? []) {
     appendUrl(link.url);

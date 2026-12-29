@@ -838,3 +838,20 @@ func TestConvertAsff_MixedGroupGetsNoOverride(t *testing.T) {
 	require.Len(t, req.Results, 2, "both findings share the control id and fold into one requirement")
 	assert.Empty(t, req.StatusOverrides, "an unsuppressed failure must not be waived by its neighbour")
 }
+
+func TestBuildRequirement_SchemeLessReferenceGoesToRef(t *testing.T) {
+	const nvd = "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"
+	const redhat = "access.redhat.com/downloads/content/package-browser"
+	f := asffFinding{
+		ID:              "f-ref",
+		SourceURL:       redhat,
+		Vulnerabilities: []asffVulnerability{{ReferenceUrls: []string{nvd, "", redhat, nvd}}},
+	}
+	req := buildRequirement("f-ref", []asffFinding{f})
+	assert.Equal(t, []hdf.Reference{shared.ReferenceFor(redhat), shared.ReferenceFor(nvd),
+		shared.ReferenceFor(redhat)}, req.Refs)
+	require.NotNil(t, req.Refs[0].Ref)
+	assert.Equal(t, redhat, *req.Refs[0].Ref.String)
+	assert.Nil(t, req.Refs[0].URL)
+	assert.Equal(t, nvd, *req.Refs[1].URL)
+}

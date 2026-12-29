@@ -444,6 +444,29 @@ describe('burpsuite-to-hdf external references', () => {
     expect(refs[2]!.url).toBe('https://hstspreload.appspot.com/');
   });
 
+  it('carries a "://" href that is not a valid URI in ref, verbatim', async () => {
+    const xml = `<?xml version="1.0"?><issues burpVersion="2020.1" exportTime="Thu Feb 27 09:28:17 EST 2020">
+  <issue>
+    <serialNumber>1</serialNumber>
+    <type>999998</type>
+    <name>Test Issue</name>
+    <host ip="1.2.3.4">http://test.com</host>
+    <path>/test</path>
+    <location>/test</location>
+    <severity>Low</severity>
+    <confidence>Certain</confidence>
+    <references><![CDATA[<ul><li><a href="https://example.com/a|b">a</a></li><li><a href="https://nvd.nist.gov/vuln/detail/CVE-2021-44228">b</a></li></ul>]]></references>
+  </issue>
+</issues>`;
+    const out = parseOutput(await convertBurpsuiteToHdf(xml));
+    expectValidResults(out);
+    const req = findRequirement(out.baselines as Array<Record<string, unknown>>, '999998')!;
+    expect(req.refs).toStrictEqual([
+      { ref: 'https://example.com/a|b' },
+      { url: 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228' },
+    ]);
+  });
+
   it('omits refs[] when the issue carries no references', async () => {
     const xml = loadFixture('input/zero.webappsecurity.com.xml');
     const out = parseOutput(await convertBurpsuiteToHdf(xml));

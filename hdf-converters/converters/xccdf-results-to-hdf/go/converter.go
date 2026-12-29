@@ -368,7 +368,7 @@ func buildCheckCode(check Check) string {
 // buildRefs converts a rule's <reference> elements into HDF references. A Dublin
 // Core reference (publisher/identifier/type present) becomes a single-element
 // object array carrying those attributes; a plain-text reference becomes a
-// string. The href, when present, populates url. References that carry nothing
+// string. The href goes through appendWithHref. References that carry nothing
 // are skipped rather than emitting an empty entry. Map keys are emitted in Go's
 // alphabetical order so the output stays byte-identical to the TypeScript twin.
 func buildRefs(refs []RuleReference) []hdf.Reference {
@@ -408,13 +408,27 @@ func buildRefs(refs []RuleReference) []hdf.Reference {
 			refCopy := ref
 			reference.Ref = &refCopy
 		}
-		if r.Href != "" {
-			href := r.Href
-			reference.URL = &href
-		}
-		out = append(out, reference)
+		out = appendWithHref(out, reference, r.Href)
 	}
 	return out
+}
+
+// appendWithHref puts an absolute href in reference.url. Any other href is kept
+// verbatim as a ref: in place when the reference has no text, else in its own entry.
+func appendWithHref(out []hdf.Reference, reference hdf.Reference, href string) []hdf.Reference {
+	if href == "" {
+		return append(out, reference)
+	}
+	carried := shared.ReferenceFor(href)
+	switch {
+	case carried.URL != nil:
+		reference.URL = carried.URL
+		return append(out, reference)
+	case reference.Ref == nil:
+		return append(out, carried)
+	default:
+		return append(out, reference, carried)
+	}
 }
 
 // checkDescriptionData returns the text for the "check" description: the inline

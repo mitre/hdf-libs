@@ -3,6 +3,7 @@ import {
   DEFAULT_STATIC_ANALYSIS_NIST_TAGS,
 } from '@mitre/hdf-mappings';
 import { deriveControlTypeFromTags, inputChecksum, limitArray, stripHTML, buildNistCciTags, validateInputSize, buildHdfResults } from '../../../shared/typescript/converterutil.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import type {
   Component,
   EvaluatedBaseline,
@@ -205,7 +206,7 @@ function buildRequirement(
     for (const url of matched
       .map(p => p.actionUrl)
       .filter((u): u is string => u !== undefined && u !== '')) {
-      refs.push({ url });
+      refs.push(referenceFor(url));
     }
 
     const remediations = matched

@@ -358,6 +358,17 @@ describe('prisma to HDF converter', () => {
   });
 
   describe('external references (refs[])', () => {
+    it('carries a scheme-less Vulnerability Link verbatim in ref', async () => {
+      const csv = [
+        'Hostname,Distro,CVE ID,Compliance ID,Type,Severity,Packages,Source Package,Package Version,Package License,CVSS,Fix Status,Vulnerability Tags,Description,Cause,Published,Services,Cluster,Vulnerability Link',
+        'host-1,redhat-RHEL7,CVE-2021-44228,46,image,low,p,,1,,,,,d,,,,,security-tracker.debian.org/tracker/CVE-2021-44228',
+      ].join('\n');
+      const hdf = JSON.parse(await convertPrismaToHdf(csv)) as HDFResults;
+      expectValidResults(hdf);
+      const req = findRequirement(findBaseline(hdf.baselines, 'host-1')!.requirements, '46-CVE-2021-44228');
+      expect(req?.refs).toStrictEqual([{ ref: 'security-tracker.debian.org/tracker/CVE-2021-44228' }]);
+    });
+
     it('maps a populated Vulnerability Link to a single refs[] URL', async () => {
       const hdf = JSON.parse(await convertPrismaToHdf(loadFixture('minimal.csv'))) as HDFResults;
       const host1 = findBaseline(hdf.baselines, 'host-1.example.com');

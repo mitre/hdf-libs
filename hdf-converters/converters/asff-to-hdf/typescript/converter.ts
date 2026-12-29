@@ -27,6 +27,7 @@ import {
   DEFAULT_REMEDIATION_NIST_TAGS,
 } from '../../../shared/typescript/converterutil.js';
 import { buildCvss, cvssVersionFromString } from '../../../shared/typescript/cvss.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import type {
   HDFResults,
   EvaluatedBaseline,
@@ -35,6 +36,7 @@ import type {
   Description,
   Component,
   Cvss,
+  Reference,
   StatusOverride,
 } from '@mitre/hdf-schema';
 import {
@@ -596,14 +598,14 @@ function buildRequirement(id: string, group: AsffFinding[]): EvaluatedRequiremen
   // serialized as indented JSON (byte-identical to the Go twin's json.Indent of
   // the source bytes).
   req.code = JSON.stringify(primary, null, 2);
-  const refs: { url: string }[] = [];
-  if (primary.SourceUrl) refs.push({ url: primary.SourceUrl });
+  const refs: Reference[] = [];
+  if (primary.SourceUrl) refs.push(referenceFor(primary.SourceUrl));
   const seen = new Set<string>();
   for (const v of primary.Vulnerabilities ?? []) {
     for (const u of v.ReferenceUrls ?? []) {
       if (u && !seen.has(u)) {
         seen.add(u);
-        refs.push({ url: u });
+        refs.push(referenceFor(u));
       }
     }
   }

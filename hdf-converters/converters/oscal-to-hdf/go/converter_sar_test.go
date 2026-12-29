@@ -1124,3 +1124,22 @@ func TestConvertAssessmentResultsToHDF_SkipsNonComponentSubjects(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, results.Components)
 }
+
+func TestSarBuildRefs_InvalidURIGoesToRef(t *testing.T) {
+	obs := map[string]*Observation{"o1": {UUID: "o1", RelevantEvidence: []RelevantEvidence{
+		{Href: "https://example.com/evidence?id=a|b"},
+		{Href: "#local"},
+		{Href: "https://example.com/evidence/1"},
+	}}}
+	refs := sarBuildRefs([]*Finding{{RelatedObservations: []RelatedRef{{ObservationUUID: "o1"}}}}, obs)
+	assert.Equal(t, []hdf.Reference{
+		schemeRefText("https://example.com/evidence?id=a|b"),
+		schemeRefURL("https://example.com/evidence/1"),
+	}, refs)
+}
+
+func schemeRefURL(s string) hdf.Reference { return hdf.Reference{URL: &s} }
+
+func schemeRefText(s string) hdf.Reference {
+	return hdf.Reference{Ref: &hdf.Ref{String: &s}}
+}

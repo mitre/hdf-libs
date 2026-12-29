@@ -191,8 +191,7 @@ func buildRequirement(cs ControlScore, profiles []SecureScoreControlProfile, cre
 	if len(matched) > 0 {
 		for _, p := range matched {
 			if p.ActionURL != "" {
-				url := p.ActionURL
-				refs = append(refs, hdf.Reference{URL: &url})
+				refs = append(refs, shared.ReferenceFor(p.ActionURL))
 			}
 		}
 		remediations := make([]string, 0)

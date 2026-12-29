@@ -50,6 +50,26 @@ describe('timestamp parse fallback', () => {
 
 describe('GitLab to HDF converter', () => {
   describe('validation', () => {
+    it('carries a scheme-less link in ref and an absolute one in url', async () => {
+      const nvd = 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228';
+      const redhat = 'access.redhat.com/downloads/content/package-browser';
+      const input = JSON.stringify({
+        version: '15.1.0',
+        scan: {type: 'dependency_scanning', scanner: {name: 'Gemnasium'}},
+        vulnerabilities: [{
+          id: 'x', name: 'n', severity: 'High',
+          links: [{url: redhat}, {url: ''}],
+          identifiers: [
+            {type: 'cve', name: 'CVE-2021-44228', value: 'CVE-2021-44228', url: nvd},
+            {type: 'cve', name: 'dup', value: 'dup', url: redhat},
+          ],
+        }],
+      });
+      const hdf = parseJSON<HDFResults>(await convertGitlabToHdf(input));
+      expectValidResults(hdf);
+      expect(hdf.baselines[0]!.requirements[0]!.refs).toStrictEqual([{ref: redhat}, {url: nvd}]);
+    });
+
     it('should synthesize a passed placeholder when vulnerabilities array is missing', async () => {
       const input = JSON.stringify({version: '15.1.0', scan: {type: 'sast', scanner: {name: 'Semgrep'}}});
       const output = await convertGitlabToHdf(input);

@@ -600,3 +600,19 @@ func TestCweIDsUseSharedVocabulary(t *testing.T) {
 	assert.Equal(t, []string{"CWE-89", "CWE-79"}, req.Cwe)
 	assert.Contains(t, shared.NISTTagsFromMap(req.Tags), "SI-10")
 }
+
+func TestRefsFor_SchemeLessReferenceGoesToRef(t *testing.T) {
+	refs := refsFor(Metadata{References: StringOrSlice{
+		"owasp.org/Top10/A03_2021-Injection/", "https://cwe.mitre.org/data/definitions/79.html",
+	}})
+	assert.Equal(t, []hdf.Reference{
+		schemeRefText("owasp.org/Top10/A03_2021-Injection/"),
+		schemeRefURL("https://cwe.mitre.org/data/definitions/79.html"),
+	}, refs)
+}
+
+func schemeRefURL(s string) hdf.Reference { return hdf.Reference{URL: &s} }
+
+func schemeRefText(s string) hdf.Reference {
+	return hdf.Reference{Ref: &hdf.Ref{String: &s}}
+}

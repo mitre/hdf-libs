@@ -6,6 +6,7 @@ import {
 import { buildAffectedPackage, deriveControlTypeFromTags, ecosystemFromPurlType, inputChecksum, limitArray, mapCWEToNIST, markUnratedSeverity, validateInputSize, buildHdfResults, defaultOverrideExpiry} from '../../../shared/typescript/converterutil.js';
 import { parseBom, buildBom, BOMType, type BuildBomParts } from '../../../shared/typescript/bom/index.js';
 import { canonicalize } from '../../../shared/typescript/exportmap.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import {
   buildCvss,
   cvssVersionFromVector,
@@ -261,7 +262,7 @@ function buildRefs(vuln: CycloneDXVulnerability): Reference[] | undefined {
       return;
     }
     seen.add(url);
-    refs.push({ url });
+    refs.push(referenceFor(url));
   };
   add(vuln.source?.url);
   for (const r of vuln.references ?? []) {

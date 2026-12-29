@@ -249,6 +249,32 @@ describe('Fortify to HDF Converter', () => {
       expect(descs.find(d => d.label === 'tips')).toBeUndefined();
     });
 
+    it('carries an http(s) Source that is not a valid URI in ref, verbatim', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FVDL xmlns="xmlns://www.fortifysoftware.com/schema/fvdl" version="1.12">
+<Vulnerabilities>
+  <Vulnerability>
+    <ClassInfo><ClassID>CR</ClassID><DefaultSeverity>3.0</DefaultSeverity></ClassInfo>
+    <InstanceInfo><InstanceID>I</InstanceID><InstanceSeverity>3.0</InstanceSeverity></InstanceInfo>
+  </Vulnerability>
+</Vulnerabilities>
+<Description classID="CR">
+  <Abstract>Refs</Abstract><Explanation>e</Explanation>
+  <References>
+    <Reference><Title>t1</Title><Source>https://example.com/a|b</Source></Reference>
+    <Reference><Title>t2</Title><Source>https://nvd.nist.gov/vuln/detail/CVE-2021-44228</Source></Reference>
+  </References>
+</Description>
+</FVDL>`;
+      const out = parseOutput(await convertFortifyToHdf(xml));
+      expectValidResults(out);
+      const req = (out.baselines as Array<Record<string, unknown>>)[0]!.requirements as Array<Record<string, unknown>>;
+      expect(req[0]!.refs).toStrictEqual([
+        { ref: 'https://example.com/a|b' },
+        { url: 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228' },
+      ]);
+    });
+
     it('should surface external-URL references as refs[]', async () => {
       const fvdl = loadFixture('input/fortify_webgoat_results.fvdl');
       const out = parseOutput(await convertFortifyToHdf(fvdl));

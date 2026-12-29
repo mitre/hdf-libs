@@ -651,3 +651,19 @@ func TestGetStatus_ScoredProfileUnchanged(t *testing.T) {
 	assert.Equal(t, hdf.Failed, getStatus(profiles, ControlScore{ControlName: "C1", Score: 4}))
 	assert.InDelta(t, 1.0, getImpact(profiles, ControlScore{ControlName: "C1", Score: 10}), 0.0001)
 }
+
+func TestConvertMsftSecureScore_SchemeLessActionURLGoesToRef(t *testing.T) {
+	doc := `{"secureScore":{"value":[{"id":"ss-1","azureTenantId":"t1",` +
+		`"createdDateTime":"2026-01-01T00:00:00Z","controlScores":[` +
+		`{"controlName":"C1","controlCategory":"Identity","description":"d"}]}]},` +
+		`"profiles":{"value":[{"id":"C1","controlCategory":"Identity","title":"t",` +
+		`"actionUrl":"admin.microsoft.com/Adminportal/Home"}]}}`
+	out, err := ConvertMsftSecureScoreToHDF([]byte(doc), testVersion)
+	require.NoError(t, err)
+	req := out.Baselines[0].Requirements[0]
+	require.Len(t, req.Refs, 1)
+	assert.Nil(t, req.Refs[0].URL)
+	require.NotNil(t, req.Refs[0].Ref)
+	require.NotNil(t, req.Refs[0].Ref.String)
+	assert.Equal(t, "admin.microsoft.com/Adminportal/Home", *req.Refs[0].Ref.String)
+}

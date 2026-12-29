@@ -625,8 +625,7 @@ func buildRefs(urls []string) []hdf.Reference {
 			continue
 		}
 		seen[u] = true
-		url := u
-		refs = append(refs, hdf.Reference{URL: &url})
+		refs = append(refs, shared.ReferenceFor(u))
 	}
 	return refs
 }

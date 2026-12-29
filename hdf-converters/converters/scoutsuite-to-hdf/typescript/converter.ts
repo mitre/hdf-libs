@@ -20,6 +20,7 @@ import {
   createResult,
   type Description,
 } from '@mitre/hdf-schema';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 
 /**
  * ScoutSuite JSON output structures
@@ -248,7 +249,7 @@ function buildRequirement(
   const refs: Reference[] = [];
   for (const url of finding.references ?? []) {
     if (url) {
-      refs.push({ url });
+      refs.push(referenceFor(url));
     }
   }
 

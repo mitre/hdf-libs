@@ -355,8 +355,7 @@ func alertToRequirement(alert mdeAlert, scanTime time.Time) hdf.EvaluatedRequire
 
 	var refs []hdf.Reference
 	if alert.AlertWebURL != "" {
-		url := alert.AlertWebURL
-		refs = []hdf.Reference{{URL: &url}}
+		refs = []hdf.Reference{shared.ReferenceFor(alert.AlertWebURL)}
 	}
 
 	tags := buildTags(alert)

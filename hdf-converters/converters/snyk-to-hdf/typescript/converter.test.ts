@@ -263,6 +263,34 @@ describe('snyk to HDF converter', async () => {
   });
 
   describe('external references (refs[])', async () => {
+    it('carries a scheme-less reference url verbatim in ref', async () => {
+      const input = JSON.stringify({
+        ok: false,
+        packageManager: 'npm',
+        projectName: 'test',
+        vulnerabilities: [
+          {
+            id: 'SNYK-SCHEMELESS',
+            title: 't',
+            description: 'd',
+            severity: 'low',
+            identifiers: {},
+            from: [],
+            references: [
+              { title: 'GitHub Commit', url: 'github.com/lodash/lodash/pull/4336' },
+              { title: 'NVD', url: 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228' },
+            ],
+          },
+        ],
+      });
+      const out = JSON.parse(await convertSnykToHdf(input)) as HDFResults;
+      expectValidResults(out);
+      expect(out.baselines[0]!.requirements[0]!.refs).toStrictEqual([
+        { ref: 'github.com/lodash/lodash/pull/4336' },
+        { url: 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228' },
+      ]);
+    });
+
     it('emits one Reference{url} per source reference url', async () => {
       const hdf = JSON.parse(await convertSnykToHdf(loadFixture('minimal.json'))) as HDFResults;
       const req = hdf.baselines[0]!.requirements.find(r => r.id === 'SNYK-JS-ADMZIP-1065796');

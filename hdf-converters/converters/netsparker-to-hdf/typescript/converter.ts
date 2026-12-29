@@ -17,6 +17,7 @@ import {
   buildNoFindingsRequirement,
 } from '../../../shared/typescript/converterutil.js';
 import { buildCvss, cvssVersionFromVector } from '../../../shared/typescript/cvss.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import type {
   EvaluatedBaseline,
   EvaluatedRequirement,
@@ -331,13 +332,13 @@ function buildRefs(externalReferences: string | undefined): Reference[] | undefi
   }
   const refs: Reference[] = [];
   for (const match of externalReferences.matchAll(HREF_PATTERN)) {
-    // Reference.url is schema-constrained to format "uri"; only emit absolute
-    // hrefs (a scheme is present), skipping empty/relative/fragment.
+    // Skip empty, relative and in-page fragment hrefs; referenceFor sends a
+    // kept href that is still not a valid URI to ref.
     const url = match[1]?.trim() ?? '';
     if (!url.includes('://')) {
       continue;
     }
-    refs.push({ url });
+    refs.push(referenceFor(url));
   }
   return refs.length > 0 ? refs : undefined;
 }

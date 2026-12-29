@@ -222,4 +222,18 @@ describe('gitlab-vulnerabilities-to-hdf document', () => {
     const ci = readFileSync(join(FIXTURES_DIR, '..', '..', 'gitlab-to-hdf', 'fixtures', 'input', 'minimal-sast.json'), 'utf-8');
     await expect(convertGitlabVulnerabilitiesToHdf(ci)).rejects.toThrow();
   });
+
+  it('carries a scheme-less identifier or link URL in ref and an absolute one in url', async () => {
+    const nvd = 'https://nvd.nist.gov/vuln/detail/CVE-2021-44228';
+    const redhat = 'access.redhat.com/downloads/content/package-browser';
+    const env = JSON.parse(loadFixture('triaged.json'));
+    const node = env.vulnerabilities.find((v: { id: string }) => v.id === 'gid://gitlab/Vulnerability/1');
+    node.webUrl = nvd;
+    node.identifiers = [{ externalType: 'cve', externalId: 'CVE-2021-44228', name: 'CVE-2021-44228', url: redhat }];
+    node.links = [{ name: null, url: '' }, { name: null, url: redhat }];
+    env.vulnerabilities = [node];
+    const result = parseJSON<HDFResults>(await convertGitlabVulnerabilitiesToHdf(JSON.stringify(env)));
+    expectValidResults(result);
+    expect(requirementByGID(result, '1').refs).toStrictEqual([{ url: nvd }, { ref: redhat }]);
+  });
 });

@@ -697,3 +697,20 @@ func TestConvertSnykToHDF_UnratedSeverityMarker(t *testing.T) {
 	_, has := tagsByID["SNYK-RATED-1"][shared.UnratedSeverityTag]
 	assert.False(t, has, "rated severity must not carry the severity_rating tag")
 }
+
+func TestBuildSnykRefs_SchemeLessURLGoesToRef(t *testing.T) {
+	refs := buildSnykRefs([]SnykReference{
+		{Title: "GitHub Commit", URL: "github.com/lodash/lodash/pull/4336"},
+		{Title: "NVD", URL: "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"},
+	})
+	assert.Equal(t, []hdf.Reference{
+		schemeRefText("github.com/lodash/lodash/pull/4336"),
+		schemeRefURL("https://nvd.nist.gov/vuln/detail/CVE-2021-44228"),
+	}, refs)
+}
+
+func schemeRefURL(s string) hdf.Reference { return hdf.Reference{URL: &s} }
+
+func schemeRefText(s string) hdf.Reference {
+	return hdf.Reference{Ref: &hdf.Ref{String: &s}}
+}

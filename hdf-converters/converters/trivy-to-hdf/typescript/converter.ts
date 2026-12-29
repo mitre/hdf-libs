@@ -31,6 +31,7 @@ import {
   buildHdfResults,
 } from '../../../shared/typescript/converterutil.js';
 import {buildCvss as buildSharedCvss, cvssVersionFromVector} from '../../../shared/typescript/cvss.js';
+import {referenceFor} from '../../../shared/typescript/reference.js';
 import {convertSarifToHdf} from '../../sarif-to-hdf/typescript/converter.js';
 import {convertCyclonedxToHdf} from '../../cyclonedx-to-hdf/typescript/converter.js';
 import {convertAsffToHdf} from '../../asff-to-hdf/typescript/converter.js';
@@ -438,7 +439,7 @@ function buildRefs(urls: (string | undefined)[]): Reference[] | undefined {
   for (const u of urls) {
     if (!u || seen.has(u)) continue;
     seen.add(u);
-    refs.push({url: u});
+    refs.push(referenceFor(u));
   }
   return refs.length > 0 ? refs : undefined;
 }

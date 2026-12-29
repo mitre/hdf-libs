@@ -46,6 +46,7 @@ import {
   packageInstanceId,
 } from '../../../shared/typescript/converterutil.js';
 import { buildCvss as buildCvssEntry, cvssSeverityFromScore, cvssVersionFromVector } from '../../../shared/typescript/cvss.js';
+import { referenceFor } from '../../../shared/typescript/reference.js';
 import { requirementStatusInput } from '../../../shared/typescript/status.js';
 
 const CONVERTER_NAME = 'gitlab-vulnerabilities';
@@ -705,7 +706,7 @@ function buildRefs(v: Vulnerability): Reference[] {
   const add = (url: string | null | undefined): void => {
     if (!url || seen.has(url)) return;
     seen.add(url);
-    refs.push({ url });
+    refs.push(referenceFor(url));
   };
   add(v.webUrl);
   for (const id of v.identifiers ?? []) add(id.url);

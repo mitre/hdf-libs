@@ -442,8 +442,7 @@ func buildRequirement(issueType string, issues []BurpIssue, startTime time.Time)
 	if refURLs := extractReferenceURLs(rep.References); len(refURLs) > 0 {
 		hdfRefs = make([]hdf.Reference, len(refURLs))
 		for i, u := range refURLs {
-			urlCopy := u
-			hdfRefs[i] = hdf.Reference{URL: &urlCopy}
+			hdfRefs[i] = shared.ReferenceFor(u)
 		}
 	}
 
