@@ -1,0 +1,146 @@
+{
+  "baselines": [
+    {
+      "requirements": [
+        {
+          "descriptions": [
+            {
+              "data": "Ensure aws_availability_zones data source pins zone identity so its result set does not silently expand when AWS adds an Availability Zone",
+              "label": "default"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Resource: aws_availability_zones.available\nFile: /main.tf (lines [5,11])",
+              "startTime": "2026-12-21T14:53:40.971389Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "line": 5,
+            "ref": "/main.tf"
+          },
+          "id": "CKV_AWS_394",
+          "impact": 0.5,
+          "tags": {
+            "cci": [
+              "CCI-001643",
+              "CCI-003173"
+            ],
+            "check_type": [
+              "terraform"
+            ],
+            "nist": [
+              "SA-11",
+              "RA-5"
+            ],
+            "severity_rating": "unrated"
+          },
+          "code": "5 data \"aws_availability_zones\" \"available\" {\n6   # Exclude local zones\n7   filter {\n8     name   = \"opt-in-status\"\n9     values = [\"opt-in-not-required\"]\n10   }\n11 }",
+          "title": "Ensure aws_availability_zones data source pins zone identity so its result set does not silently expand when AWS adds an Availability Zone",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "Ensure Terraform module sources use a commit hash",
+              "label": "default"
+            },
+            {
+              "data": "https://docs.prismacloud.io/en/enterprise-edition/policy-reference/supply-chain-policies/terraform-policies/ensure-terraform-module-sources-use-git-url-with-commit-hash-revision",
+              "label": "check"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Resource: vpc\nFile: /main.tf (lines [31,55])",
+              "startTime": "2026-12-21T14:53:40.971389Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "line": 31,
+            "ref": "/main.tf"
+          },
+          "id": "CKV_TF_1",
+          "impact": 0.5,
+          "tags": {
+            "bc_check_id": "BC_CROSS_1",
+            "cci": [
+              "CCI-002705",
+              "CCI-003610"
+            ],
+            "check_type": [
+              "terraform"
+            ],
+            "nist": [
+              "SI-7(6)",
+              "SR-3"
+            ],
+            "severity_rating": "unrated"
+          },
+          "code": "31 module \"vpc\" {\n32   source  = \"terraform-aws-modules/vpc/aws\"\n33   version = \"~\u003e 6.0\"\n34 \n35   name = local.name\n36   cidr = local.vpc_cidr\n37 \n38   azs             = local.azs\n39   private_subnets = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 4, k)]\n40   public_subnets  = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 8, k + 48)]\n41   intra_subnets   = [for k, v in local.azs : cidrsubnet(local.vpc_cidr, 8, k + 52)]\n42 \n43   enable_nat_gateway = true\n44   single_nat_gateway = true\n45 \n46   public_subnet_tags = {\n47     \"kubernetes.io/role/elb\" = 1\n48   }\n49 \n50   private_subnet_tags = {\n51     \"kubernetes.io/role/internal-elb\" = 1\n52   }\n53 \n54   tags = local.tags\n55 }",
+          "controlType": "technical",
+          "title": "Ensure Terraform module sources use a commit hash",
+          "verificationMethod": "automated"
+        },
+        {
+          "descriptions": [
+            {
+              "data": "Ensure that Security Groups are attached to another resource",
+              "label": "default"
+            },
+            {
+              "data": "https://docs.prismacloud.io/en/enterprise-edition/policy-reference/aws-policies/aws-networking-policies/ensure-that-security-groups-are-attached-to-ec2-instances-or-elastic-network-interfaces-enis",
+              "label": "check"
+            }
+          ],
+          "results": [
+            {
+              "codeDesc": "Resource: module.eks_al2023.module.eks_managed_node_group.aws_security_group.this\nFile: /.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/25c846a384bc66d16cc801d2f851431deb38de5d/modules/eks-managed-node-group/main.tf (lines [794,813])",
+              "startTime": "2026-12-21T14:53:40.971389Z",
+              "status": "failed"
+            }
+          ],
+          "sourceLocation": {
+            "line": 794,
+            "ref": "/.external_modules/github.com/terraform-aws-modules/terraform-aws-eks/25c846a384bc66d16cc801d2f851431deb38de5d/modules/eks-managed-node-group/main.tf"
+          },
+          "id": "CKV2_AWS_5",
+          "impact": 0.5,
+          "tags": {
+            "bc_check_id": "BC_AWS_NETWORKING_51",
+            "cci": [
+              "CCI-000366"
+            ],
+            "check_type": [
+              "terraform"
+            ],
+            "nist": [
+              "CM-6"
+            ],
+            "severity_rating": "unrated"
+          },
+          "code": "794 resource \"aws_security_group\" \"this\" {\n795   count = local.create_security_group ? 1 : 0\n796 \n797   region = var.region\n798 \n799   name        = var.security_group_use_name_prefix ? null : local.security_group_name\n800   name_prefix = var.security_group_use_name_prefix ? \"${local.security_group_name}-\" : null\n801   description = var.security_group_description\n802   vpc_id      = data.aws_subnet.this[0].vpc_id\n803 \n804   tags = merge(\n805     var.tags,\n806     { \"Name\" = local.security_group_name },\n807     var.security_group_tags\n808   )\n809 \n810   lifecycle {\n811     create_before_destroy = true\n812   }\n813 }",
+          "controlType": "operational",
+          "title": "Ensure that Security Groups are attached to another resource",
+          "verificationMethod": "automated"
+        }
+      ],
+      "resultsChecksum": {
+        "algorithm": "sha256",
+        "value": "c9b42f33b3229c80f4323a1478297478332935b9023dc7bf1d9ce65de1f9b8e6"
+      },
+      "name": "Checkov Scan"
+    }
+  ],
+  "generator": {
+    "name": "checkov-to-hdf",
+    "version": "1.0.0"
+  },
+  "timestamp": "2026-12-21T14:53:40.971389Z",
+  "tool": {
+    "name": "Checkov",
+    "version": "3.4.15"
+  }
+}

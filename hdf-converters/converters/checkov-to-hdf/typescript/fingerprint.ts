@@ -1,11 +1,17 @@
 /**
  * Checkov format fingerprint.
  *
- * Detects JSON with check_type + results.passed_checks/failed_checks (single object or array).
+ * Detects JSON with check_type + results.passed_checks and/or failed_checks (single object or
+ * array); --quiet output writes failed_checks alone.
  * Strong signal (1.0) when summary.checkov_version is present; medium (0.8) otherwise.
  */
 
 import { registerFingerprint, getFingerprint, type ConverterFingerprint } from '../../../shared/typescript/registry.js';
+
+function hasCheckArrays(results: Record<string, unknown>): boolean {
+  const present = ['passed_checks', 'failed_checks'].filter((key) => key in results);
+  return present.length > 0 && present.every((key) => Array.isArray(results[key]));
+}
 
 function fingerprintObject(obj: Record<string, unknown>): number {
   if (typeof obj.check_type !== 'string') return 0;
@@ -13,7 +19,7 @@ function fingerprintObject(obj: Record<string, unknown>): number {
   const results = obj.results;
   if (typeof results !== 'object' || results === null) return 0;
   const res = results as Record<string, unknown>;
-  if (!Array.isArray(res.passed_checks) && !Array.isArray(res.failed_checks)) return 0;
+  if (!hasCheckArrays(res)) return 0;
 
   // Strong signal: summary with checkov_version
   const summary = obj.summary;

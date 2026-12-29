@@ -373,14 +373,11 @@ func TestMergeAmendments(t *testing.T) {
 		baselines := doc["baselines"].([]interface{})
 
 		// baseline-a AC-1 must receive no override — that is what baselineRef
-		// targeting means. It does gain resolved effective fields now, so the
-		// absence of effectiveStatus is no longer the signal: assert the override
-		// is absent and the status is the unoverridden roll-up, both of which a
-		// leak across the baselineRef would break.
+		// targeting means — and so, carrying no cache either, no effective fields.
 		bA := baselines[0].(map[string]interface{})
 		reqA := bA["requirements"].([]interface{})[0].(map[string]interface{})
 		assert.Empty(t, reqA["statusOverrides"], "baseline-a AC-1 must not receive the baseline-b override")
-		assert.Equal(t, "failed", reqA["effectiveStatus"], "its status is the roll-up of its own failed result, not the waiver's passed")
+		assert.NotContains(t, reqA, "effectiveStatus", "nothing amended baseline-a AC-1, so it gains no cached status")
 
 		// baseline-b AC-1 SHOULD be modified.
 		bB := baselines[1].(map[string]interface{})
@@ -1849,11 +1846,51 @@ func TestMergeAmendments_LeavesStandaloneOnlyFieldsOutOfTheInlineOverride(t *tes
 	assert.True(t, result.Valid, "merged document must validate: %v", result.Errors)
 }
 
+// twoRequirementDoc is minimalResults with a copy of AC-1 as AC-2, seeded with
+// extra fields; minimalAmendments then amends AC-1 only.
+func twoRequirementDoc(t *testing.T, secondSeed string) []byte {
+	t.Helper()
+	var doc map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(minimalResults), &doc))
+	doc["timestamp"] = "2026-06-01T00:00:00Z"
+	baseline := doc["baselines"].([]interface{})[0].(map[string]interface{})
+	first := baseline["requirements"].([]interface{})[0].(map[string]interface{})
+
+	raw, err := json.Marshal(first)
+	require.NoError(t, err)
+	var second map[string]interface{}
+	require.NoError(t, json.Unmarshal(raw, &second))
+	second["id"] = "AC-2"
+	if secondSeed != "" {
+		var seed map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte("{"+secondSeed+"}"), &seed))
+		for k, v := range seed {
+			second[k] = v
+		}
+	}
+	baseline["requirements"] = []interface{}{first, second}
+
+	out, err := json.Marshal(doc)
+	require.NoError(t, err)
+	return out
+}
+
+func unamendedRequirement(t *testing.T, merged []byte) map[string]interface{} {
+	t.Helper()
+	var out map[string]interface{}
+	require.NoError(t, json.Unmarshal(merged, &out))
+	reqs := out["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})
+	require.Len(t, reqs, 2)
+	second := reqs[1].(map[string]interface{})
+	require.Equal(t, "AC-2", second["id"], "the second requirement is the unamended one")
+	return second
+}
+
 // A merge that applies an override anywhere re-stamps the effective checksum on
-// EVERY requirement, so a requirement the amendment never mentions must have its
-// cached fields resolved from the same ladder call. The defect this guards
-// against left one carrying a stale effectiveStatus beside a checksum that
-// hashed the recomputed one, so the document disagreed with itself.
+// EVERY requirement, so one the amendment never mentions that has overrides or a
+// cache must have its cached fields resolved from the same ladder call. The defect
+// this guards against left a stale effectiveStatus beside a checksum that hashed
+// the recomputed one, so the document disagreed with itself.
 //
 // Only effectiveStatus moves: ComputeEffectiveImpact and ComputeDisposition read
 // a stored value as a documented fallback when a requirement carries no
@@ -1861,48 +1898,10 @@ func TestMergeAmendments_LeavesStandaloneOnlyFieldsOutOfTheInlineOverride(t *tes
 func TestMergeAmendments_UnamendedRequirementCacheAgreesWithItsChecksum(t *testing.T) {
 	const staleCache = `"effectiveStatus": "passed", "effectiveImpact": 0.1, "disposition": "waiver"`
 
-	twoRequirementDoc := func(t *testing.T, secondSeed string) []byte {
-		t.Helper()
-		var doc map[string]interface{}
-		require.NoError(t, json.Unmarshal([]byte(minimalResults), &doc))
-		doc["timestamp"] = "2026-06-01T00:00:00Z"
-		baseline := doc["baselines"].([]interface{})[0].(map[string]interface{})
-		first := baseline["requirements"].([]interface{})[0].(map[string]interface{})
-
-		raw, err := json.Marshal(first)
-		require.NoError(t, err)
-		var second map[string]interface{}
-		require.NoError(t, json.Unmarshal(raw, &second))
-		second["id"] = "AC-2"
-		if secondSeed != "" {
-			var seed map[string]interface{}
-			require.NoError(t, json.Unmarshal([]byte("{"+secondSeed+"}"), &seed))
-			for k, v := range seed {
-				second[k] = v
-			}
-		}
-		baseline["requirements"] = []interface{}{first, second}
-
-		out, err := json.Marshal(doc)
-		require.NoError(t, err)
-		return out
-	}
-
-	unamended := func(t *testing.T, merged []byte) map[string]interface{} {
-		t.Helper()
-		var out map[string]interface{}
-		require.NoError(t, json.Unmarshal(merged, &out))
-		reqs := out["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})
-		require.Len(t, reqs, 2)
-		second := reqs[1].(map[string]interface{})
-		require.Equal(t, "AC-2", second["id"], "the second requirement is the unamended one")
-		return second
-	}
-
 	t.Run("a stale cached status on an unamended requirement is resolved, not left to contradict its checksum", func(t *testing.T) {
 		merged, err := mergeBytes(twoRequirementDoc(t, staleCache), []byte(minimalAmendments))
 		require.NoError(t, err)
-		second := unamended(t, merged)
+		second := unamendedRequirement(t, merged)
 
 		assert.Equal(t, "failed", second["effectiveStatus"],
 			"the stored status is never read, so an unoverridden failed result rolls up to failed")
@@ -1920,32 +1919,52 @@ func TestMergeAmendments_UnamendedRequirementCacheAgreesWithItsChecksum(t *testi
 			"the checksum must hash the same effective fields the cache now carries")
 	})
 
-	t.Run("an unamended requirement with no stale cache gains only its resolved fields and checksum", func(t *testing.T) {
-		results := twoRequirementDoc(t, "")
-		var before map[string]interface{}
-		require.NoError(t, json.Unmarshal(results, &before))
-		beforeReq := before["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})[1].(map[string]interface{})
-
-		merged, err := mergeBytes(results, []byte(minimalAmendments))
+	t.Run("a single stale cached field is enough to refresh all three", func(t *testing.T) {
+		merged, err := mergeBytes(twoRequirementDoc(t, `"effectiveStatus": "passed"`), []byte(minimalAmendments))
 		require.NoError(t, err)
-		afterReq := unamended(t, merged)
+		second := unamendedRequirement(t, merged)
 
-		assert.Equal(t, "failed", afterReq["effectiveStatus"])
-		assert.InDelta(t, 0.5, afterReq["effectiveImpact"], 1e-9,
-			"no stored impact to fall back on, so the requirement's own impact governs")
-		assert.NotContains(t, afterReq, "disposition",
-			"nothing governs this requirement and no stored disposition exists to echo")
-
-		// Compare the whole requirement, so a field this change touches by
-		// accident fails here rather than going unnoticed. Assert each field is
-		// present before dropping it: deleting an absent key is a no-op, so
-		// without this the comparison would still pass if the stamp or the
-		// resolve stopped running altogether.
-		for _, written := range []string{"effectiveChecksum", "effectiveStatus", "effectiveImpact"} {
-			require.Contains(t, afterReq, written, "the merge writes %s on every requirement it stamps", written)
-			delete(afterReq, written)
-		}
-		assert.Equal(t, beforeReq, afterReq,
-			"nothing but the effective cache and its checksum may change on a requirement no override touched")
+		assert.Equal(t, "failed", second["effectiveStatus"])
+		assert.InDelta(t, 0.5, second["effectiveImpact"], 1e-9)
+		assert.NotContains(t, second, "disposition")
 	})
+
+	t.Run("an unamended requirement carrying its own overrides is resolved", func(t *testing.T) {
+		const ownWaiver = `"statusOverrides": [{"type": "waiver", "status": "passed",
+			"reason": "Risk accepted", "appliedAt": "2026-03-01T00:00:00Z",
+			"appliedBy": {"type": "email", "identifier": "admin@example.com"},
+			"expiresAt": "2099-12-31T00:00:00Z"}]`
+		merged, err := mergeBytes(twoRequirementDoc(t, ownWaiver), []byte(minimalAmendments))
+		require.NoError(t, err)
+		second := unamendedRequirement(t, merged)
+
+		assert.Equal(t, "passed", second["effectiveStatus"])
+		assert.InDelta(t, 0.5, second["effectiveImpact"], 1e-9)
+		assert.Equal(t, "waiver", second["disposition"])
+	})
+}
+
+// A requirement with no overrides and no cached effective field has nothing a
+// checksum could contradict, so the merge adds only the checksum, matching what
+// the importers write.
+func TestMerge_LeavesUnamendedRequirementsWithoutCachedFields(t *testing.T) {
+	results := twoRequirementDoc(t, "")
+	var before map[string]interface{}
+	require.NoError(t, json.Unmarshal(results, &before))
+	beforeReq := before["baselines"].([]interface{})[0].(map[string]interface{})["requirements"].([]interface{})[1].(map[string]interface{})
+
+	merged, err := mergeBytes(results, []byte(minimalAmendments))
+	require.NoError(t, err)
+	afterReq := unamendedRequirement(t, merged)
+
+	for _, absent := range []string{"effectiveStatus", "effectiveImpact", "disposition"} {
+		assert.NotContains(t, afterReq, absent, "nothing amended this requirement, so it gains no %s", absent)
+	}
+
+	// Assert the checksum is present before dropping it: deleting an absent key
+	// is a no-op, so the comparison below would pass if the stamp stopped running.
+	require.Contains(t, afterReq, "effectiveChecksum", "the merge stamps every requirement")
+	delete(afterReq, "effectiveChecksum")
+	assert.Equal(t, beforeReq, afterReq,
+		"nothing but the checksum may change on a requirement no override touched")
 }

@@ -50,19 +50,7 @@ func fingerprintObject(obj map[string]any) float64 {
 		return 0
 	}
 
-	// Results must have passed_checks and failed_checks as arrays
-	passed, hasPassed := resultsMap["passed_checks"]
-	if !hasPassed {
-		return 0
-	}
-	if _, isArr := passed.([]any); !isArr {
-		return 0
-	}
-	failed, hasFailed := resultsMap["failed_checks"]
-	if !hasFailed {
-		return 0
-	}
-	if _, isArr := failed.([]any); !isArr {
+	if !hasCheckArrays(resultsMap) {
 		return 0
 	}
 
@@ -77,4 +65,20 @@ func fingerprintObject(obj map[string]any) float64 {
 
 	// Medium signal: has check_type + results with check arrays but no version
 	return 0.8
+}
+
+// hasCheckArrays accepts --quiet output, which has failed_checks but no passed_checks.
+func hasCheckArrays(results map[string]any) bool {
+	found := false
+	for _, key := range []string{"passed_checks", "failed_checks"} {
+		value, present := results[key]
+		if !present {
+			continue
+		}
+		if _, isArr := value.([]any); !isArr {
+			return false
+		}
+		found = true
+	}
+	return found
 }

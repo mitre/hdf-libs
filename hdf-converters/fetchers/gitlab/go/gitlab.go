@@ -166,7 +166,7 @@ func (f *GitLabFetcher) Fetch(ctx context.Context) ([]byte, error) {
 	defer resp.Body.Close() //nolint:errcheck
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitLab API returned HTTP %d", resp.StatusCode)
+		return nil, statusError(resp.StatusCode, artifactPath, ref, f.params.JobName)
 	}
 
 	if f.params.MaxResponseSize < 0 {
@@ -189,6 +189,17 @@ func (f *GitLabFetcher) Fetch(ctx context.Context) ([]byte, error) {
 	}
 
 	return body, nil
+}
+
+// statusError names what was requested, never the request URL or its headers.
+func statusError(code int, artifactPath, ref, job string) error {
+	err := fmt.Errorf("GitLab API returned HTTP %d for artifact %q on ref %q from job %q",
+		code, artifactPath, ref, job)
+	if code == http.StatusNotFound {
+		return fmt.Errorf("%w; if the pipeline writes the report under another path, "+
+			"pass it with --artifact-path", err)
+	}
+	return err
 }
 
 // ResolveToken resolves a GitLab API token for hostname using this priority:

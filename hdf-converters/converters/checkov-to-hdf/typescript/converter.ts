@@ -30,10 +30,11 @@ interface CheckovReport {
   summary: CheckovSummary;
 }
 
+// --quiet output omits passed_checks and skipped_checks.
 interface CheckovResults {
-  passed_checks: CheckovCheck[];
-  failed_checks: CheckovCheck[];
-  skipped_checks: CheckovCheck[];
+  passed_checks?: CheckovCheck[];
+  failed_checks?: CheckovCheck[];
+  skipped_checks?: CheckovCheck[];
 }
 
 interface CheckovSummary {
@@ -251,7 +252,8 @@ export async function convertCheckovToHdf(input: string, converterVersion = '1.0
     if (!version && report.summary.checkov_version) {
       version = report.summary.checkov_version;
     }
-    for (const check of [...report.results.passed_checks, ...report.results.failed_checks, ...report.results.skipped_checks]) {
+    const { passed_checks = [], failed_checks = [], skipped_checks = [] } = report.results;
+    for (const check of [...passed_checks, ...failed_checks, ...skipped_checks]) {
       allChecks.push({ check, checkType: report.check_type });
     }
   }
