@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,8 +10,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/atomicfile"
 	gitlabvulnconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-vulnerabilities-to-hdf/go"
 	gitlabvuln "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/gitlab-vulnerabilities/go"
+	"github.com/mitre/hdf-libs/hdf-diff/go/v3/amend"
 )
 
 // GitLab's VulnerabilityState and VulnerabilityReportType enums, validated
@@ -34,6 +37,8 @@ func newFetchGitlabVulnerabilitiesCmd() *cobra.Command {
 		format           string
 		outputPath       string
 		outDir           string
+		amendmentsPath   string
+		amendmentsDir    string
 		pageSize         int
 		maxPages         int
 		maxResponseSize  int64
@@ -78,6 +83,14 @@ With --group it diagnoses every project in the group, one line each, under a
 count of how many have a populated report.
 Use --format raw to write the fetched envelope without conversion.
 
+--amendments (with --project) also writes the triage the report carries as a
+chained HDF amendments document, through the same extraction as 'hdf amend
+extract': each dismissal, resolution and severity change in force at the
+results timestamp becomes one attributed, expiring amendment. --amendments-dir
+(with --group) writes one per project, named after the project path like the
+results file, with the suffix .amendments.json. A project with no override in
+force gets no amendments document, and a note on stderr says so.
+
 Output defaults to stdout when no output path is given.`,
 		Example: `  # One project's triaged findings
   hdf fetch gitlab-vulnerabilities --project my-org/my-project out.json
@@ -91,6 +104,12 @@ Output defaults to stdout when no output path is given.`,
   # Only the dismissed set, because the justifications are what is under review
   hdf fetch gitlab-vulnerabilities --project my-org/my-project --state DISMISSED out.json
 
+  # The triage as a separate amendments document, beside the results
+  hdf fetch gitlab-vulnerabilities --project my-org/my-project -o out.json --amendments out.amendments.json
+
+  # One results file and one amendments document per repository
+  hdf fetch gitlab-vulnerabilities --group my-org --out-dir ./hdf/ --amendments-dir ./amendments/
+
   # Self-hosted instance, credentials check only
   hdf fetch gitlab-vulnerabilities --url https://gitlab.example.com --project my-org/my-project --check
 
@@ -101,24 +120,12 @@ Output defaults to stdout when no output path is given.`,
 			if outputPath == "" && len(args) > 0 {
 				outputPath = args[0]
 			}
-			if err := validateFetchFormat(format); err != nil {
+			targets := gitlabVulnTargets{project: project, group: group, outDir: outDir, format: format,
+				amendmentsPath: amendmentsPath, amendmentsDir: amendmentsDir, check: check}
+			if err := targets.validate(); err != nil {
 				return err
 			}
-			switch {
-			case project == "" && group == "":
-				return fmt.Errorf("one of --project or --group is required")
-			case project != "" && group != "":
-				return fmt.Errorf("--project and --group are mutually exclusive")
-			case group != "" && outDir == "" && !check:
-				return fmt.Errorf("--out-dir is required with --group (one HDF file is written per project)")
-			case project != "" && outDir != "":
-				return fmt.Errorf("--out-dir applies to --group; use --output or a positional path with --project")
-			}
-			stateList, err := parseGitlabEnumList(states, "--state", gitlabVulnerabilityStates)
-			if err != nil {
-				return err
-			}
-			typeList, err := parseGitlabEnumList(reportTypes, "--report-type", gitlabReportTypes)
+			stateList, typeList, err := parseGitlabFilters(states, reportTypes)
 			if err != nil {
 				return err
 			}
@@ -139,32 +146,13 @@ Output defaults to stdout when no output path is given.`,
 			}
 
 			if check {
-				diagnosis, err := f.Verify(cmd.Context())
-				if err != nil {
-					return fmt.Errorf("GitLab check failed: %w", err)
-				}
-				fmt.Fprintln(cmd.OutOrStdout(), diagnosis.String())
-				return nil
+				return runGitlabVulnerabilitiesCheck(cmd, f)
 			}
-
 			if group != "" {
-				return runGitlabVulnerabilitiesGroup(cmd, f, format, outDir)
+				return runGitlabVulnerabilitiesGroup(cmd, f, targets)
 			}
-
 			printDebug("Fetching GitLab Vulnerability Report for %s from %s", project, serverURL)
-			raw, err := f.Fetch(cmd.Context())
-			if err != nil {
-				return fmt.Errorf("failed to fetch GitLab data: %w", err)
-			}
-			printDebug("Fetched %d bytes", len(raw))
-			output, err := renderGitlabVulnerabilities(raw, format)
-			if err != nil {
-				return err
-			}
-			if format == fetchFormatRaw {
-				return writeConvertOutput(output, outputPath)
-			}
-			return writeValidatedHDFOutput(cmd, output, outputPath)
+			return runGitlabVulnerabilitiesProject(cmd, f, targets, outputPath)
 		},
 	}
 
@@ -177,6 +165,10 @@ Output defaults to stdout when no output path is given.`,
 	cmd.Flags().StringVar(&format, "format", "hdf", "Output format: hdf (convert to HDF) or raw (fetched envelope)")
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file path with --project (default: stdout)")
 	cmd.Flags().StringVar(&outDir, "out-dir", "", "Output directory with --group; one file per project")
+	cmd.Flags().StringVar(&amendmentsPath, "amendments", "",
+		"With --project, also write the report's triage as an HDF amendments document to this file")
+	cmd.Flags().StringVar(&amendmentsDir, "amendments-dir", "",
+		"With --group, also write one HDF amendments document per project to this directory")
 	cmd.Flags().IntVar(&pageSize, "page-size", 0, "Findings requested per GraphQL page (default: 25, sized to GitLab's query complexity cap)")
 	cmd.Flags().IntVar(&maxPages, "max-pages", 0, "Maximum pages per project, group listing or finding history (default: 500)")
 	cmd.Flags().Int64Var(&maxResponseSize, "max-response-size", 0, "Maximum response size in bytes per request (default: 25MB, -1 for no limit)")
@@ -184,6 +176,115 @@ Output defaults to stdout when no output path is given.`,
 	addNoValidateFlag(cmd)
 
 	return cmd
+}
+
+// gitlabVulnTargets is what a fetch was asked to read and write.
+type gitlabVulnTargets struct {
+	project, group, outDir, format string
+	amendmentsPath, amendmentsDir  string
+	check                          bool
+}
+
+// validate refuses a combination of targets that cannot all be honoured.
+func (g gitlabVulnTargets) validate() error {
+	if err := validateFetchFormat(g.format); err != nil {
+		return err
+	}
+	switch {
+	case g.project == "" && g.group == "":
+		return fmt.Errorf("one of --project or --group is required")
+	case g.project != "" && g.group != "":
+		return fmt.Errorf("--project and --group are mutually exclusive")
+	case g.group != "" && g.outDir == "" && !g.check:
+		return fmt.Errorf("--out-dir is required with --group (one HDF file is written per project)")
+	case g.project != "" && g.outDir != "":
+		return fmt.Errorf("--out-dir applies to --group; use --output or a positional path with --project")
+	}
+	return g.validateAmendments()
+}
+
+// validateAmendments refuses an amendments target the fetch would not write.
+func (g gitlabVulnTargets) validateAmendments() error {
+	if g.amendmentsPath == "" && g.amendmentsDir == "" {
+		return nil
+	}
+	switch {
+	case g.amendmentsPath != "" && g.group != "":
+		return fmt.Errorf("--amendments applies to --project; use --amendments-dir with --group")
+	case g.amendmentsDir != "" && g.project != "":
+		return fmt.Errorf("--amendments-dir applies to --group; use --amendments with --project")
+	case g.check:
+		return fmt.Errorf("--check writes nothing, so it takes no --amendments or --amendments-dir")
+	case g.format == fetchFormatRaw:
+		return fmt.Errorf("amendments are extracted from the converted HDF, so --amendments needs --format hdf")
+	}
+	return nil
+}
+
+// parseGitlabFilters validates the --state and --report-type lists.
+func parseGitlabFilters(states, reportTypes string) (stateList, typeList []string, err error) {
+	stateList, err = parseGitlabEnumList(states, "--state", gitlabVulnerabilityStates)
+	if err != nil {
+		return nil, nil, err
+	}
+	typeList, err = parseGitlabEnumList(reportTypes, "--report-type", gitlabReportTypes)
+	if err != nil {
+		return nil, nil, err
+	}
+	return stateList, typeList, nil
+}
+
+// runGitlabVulnerabilitiesCheck prints the tier and ingestion diagnosis only.
+func runGitlabVulnerabilitiesCheck(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher) error {
+	diagnosis, err := f.Verify(cmd.Context())
+	if err != nil {
+		return fmt.Errorf("GitLab check failed: %w", err)
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), diagnosis.String())
+	return nil
+}
+
+// runGitlabVulnerabilitiesProject fetches one project and writes what it was asked to.
+func runGitlabVulnerabilitiesProject(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher,
+	targets gitlabVulnTargets, outputPath string) error {
+	raw, err := f.Fetch(cmd.Context())
+	if err != nil {
+		return fmt.Errorf("failed to fetch GitLab data: %w", err)
+	}
+	printDebug("Fetched %d bytes", len(raw))
+	output, err := renderGitlabVulnerabilities(raw, targets.format)
+	if err != nil {
+		return err
+	}
+	if targets.format == fetchFormatRaw {
+		return writeConvertOutput(output, outputPath)
+	}
+	if err := writeValidatedHDFOutput(cmd, output, outputPath); err != nil {
+		return err
+	}
+	return writeFetchedAmendments(output, targets.amendmentsPath, targets.project)
+}
+
+// writeFetchedAmendments extracts the triage in the fetched results into an amendments
+// document at path. A project with nothing in force is noted, not failed.
+func writeFetchedAmendments(results []byte, path, project string) error {
+	if path == "" {
+		return nil
+	}
+	res, err := amend.ExtractOverrides(results, amend.ExtractOptions{})
+	if errors.Is(err, amend.ErrNoInForceOverrides) {
+		const skipped = "no override in force; no amendments document written"
+		fmt.Fprintf(os.Stderr, "%s: %s\n", sanitizeOutput(project), skipped)
+		fidelityNote = " (" + skipped + ")" // a group run discards stderr; the note reaches its line
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to extract amendments: %s", sanitizeOutput(err.Error()))
+	}
+	if err := atomicfile.WriteFile(path, append(res.Output, '\n'), 0o600); err != nil {
+		return fmt.Errorf("failed to write amendments: %w", err)
+	}
+	return nil
 }
 
 // parseGitlabEnumList splits a comma list, upper-cases it, and rejects any
@@ -253,13 +354,18 @@ func groupOutputTarget(outDir, fullPath string) (string, error) {
 	return target, nil
 }
 
-func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, format, outDir string) error {
+func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, targets gitlabVulnTargets) error {
 	results, err := f.FetchGroup(cmd.Context())
 	if err != nil {
 		return fmt.Errorf("failed to fetch GitLab group: %w", err)
 	}
-	if err := os.MkdirAll(outDir, 0o750); err != nil { // #nosec G301 -- CLI creates the user-requested directory
-		return fmt.Errorf("failed to create output directory: %w", err)
+	for _, dir := range []string{targets.outDir, targets.amendmentsDir} {
+		if dir == "" {
+			continue
+		}
+		if err := os.MkdirAll(dir, 0o750); err != nil { // #nosec G301 -- CLI creates the user-requested directory
+			return fmt.Errorf("failed to create output directory: %w", err)
+		}
 	}
 	byPath := make(map[string]gitlabvuln.GroupResult, len(results))
 	paths := make([]string, 0, len(results))
@@ -268,21 +374,36 @@ func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulne
 		paths = append(paths, r.FullPath)
 	}
 	return runBulk(paths, "group fetch", "fetched", func(fullPath string) error {
-		r := byPath[fullPath]
-		if r.Err != nil {
-			return r.Err
-		}
-		output, err := renderGitlabVulnerabilities(r.Envelope, format)
-		if err != nil {
-			return err
-		}
-		target, err := groupOutputTarget(outDir, fullPath)
-		if err != nil {
-			return err
-		}
-		if format == fetchFormatRaw {
-			return writeConvertOutput(output, target+".json")
-		}
-		return writeValidatedHDFOutput(cmd, output, target+".hdf.json")
+		return writeGroupProject(cmd, byPath[fullPath], targets)
 	})
+}
+
+// writeGroupProject writes one project of a group fetch: its results, and its
+// amendments document when --amendments-dir asked for one.
+func writeGroupProject(cmd *cobra.Command, r gitlabvuln.GroupResult, targets gitlabVulnTargets) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	output, err := renderGitlabVulnerabilities(r.Envelope, targets.format)
+	if err != nil {
+		return err
+	}
+	target, err := groupOutputTarget(targets.outDir, r.FullPath)
+	if err != nil {
+		return err
+	}
+	if targets.format == fetchFormatRaw {
+		return writeConvertOutput(output, target+".json")
+	}
+	if err := writeValidatedHDFOutput(cmd, output, target+".hdf.json"); err != nil {
+		return err
+	}
+	if targets.amendmentsDir == "" {
+		return nil
+	}
+	amendmentsTarget, err := groupOutputTarget(targets.amendmentsDir, r.FullPath)
+	if err != nil {
+		return err
+	}
+	return writeFetchedAmendments(output, amendmentsTarget+".amendments.json", r.FullPath)
 }

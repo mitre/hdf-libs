@@ -223,6 +223,17 @@ $ hdf amend apply --results scan-tuesday.json --amendments draft.json
 Error: amendments document is an incomplete draft: complete the override stubs and remove the "_draft" marker before applying
 ```
 
+## Overrides that arrive inline
+
+Some importers record a decision as an inline `statusOverrides[]` entry on the results instead of in an amendments document: `hdf fetch gitlab-vulnerabilities` does so for GitLab triage. `hdf amend extract` turns those into this guide's document, so they can be reviewed, chained and applied like any other:
+
+```bash
+$ hdf amend extract --from triaged.hdf.json -o triage-amendments.json --stripped-results scan.json
+$ hdf amend apply --results scan.json --amendments triage-amendments.json -o scan-amended.json
+```
+
+Only the overrides in force at the results' `timestamp` are extracted, and the lapsed ones are counted, because `hdf amend apply` refuses a document with any expired override. `--stripped-results` writes the results without the inline overrides and the fields derived from them, so applying the extracted document gives back the same posture. A chain the overrides already carry is kept when it verifies and refused at its first broken link; `--draft` writes a draft instead, for overrides read back from a report anyone could edit. For GitLab, `hdf fetch gitlab-vulnerabilities --amendments <file>` (or `--amendments-dir` with `--group`) extracts while it fetches.
+
 ## Expiry and verification
 
 No amendment is permanent — `expiresAt` is required, and `hdf amend verify` is the standing health check for your governance documents:
