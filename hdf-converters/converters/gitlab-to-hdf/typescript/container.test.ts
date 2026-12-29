@@ -25,7 +25,7 @@ describe('gitlab-to-hdf Container Scanning image components', () => {
     expect(await components(input)).toEqual([{name: PREMADE_IMAGE, type: 'containerImage', osName: 'debian', osVersion: '9'}]);
   });
 
-  it('writes one component per image, with one name:version operating system only', async () => {
+  it('writes one component per image, with one name:version or name version operating system only', async () => {
     const got = await components(containerReport(
       {image: 'a', operating_system: 'alpine:3.20'},
       {image: 'b', operating_system: 'debian:12'},
@@ -35,6 +35,9 @@ describe('gitlab-to-hdf Container Scanning image components', () => {
       {image: 'd', operating_system: 'x:y:z'},
       {image: 'e'},
       {operating_system: 'debian:9'},
+      {image: 'f', operating_system: 'debian 11.7'},
+      {image: 'g', operating_system: 'amazon 2 (Karoo)'},
+      {image: 'h', operating_system: 'debian '},
     ));
     expect(got).toEqual([
       {name: 'a', type: 'containerImage', osName: 'alpine', osVersion: '3.20'},
@@ -42,7 +45,16 @@ describe('gitlab-to-hdf Container Scanning image components', () => {
       {name: 'c', type: 'containerImage'},
       {name: 'd', type: 'containerImage'},
       {name: 'e', type: 'containerImage'},
+      {name: 'f', type: 'containerImage', osName: 'debian', osVersion: '11.7'},
+      {name: 'g', type: 'containerImage', osName: 'amazon', osVersion: '2 (Karoo)'},
+      {name: 'h', type: 'containerImage'},
     ]);
+  });
+
+  it('reads the current analyzer\'s "debian 11.7" operating system', async () => {
+    const input = readFileSync(join(HERE, '..', 'fixtures', 'input', 'gitlab-container-scanning-trivy-debian.json'), 'utf-8');
+    const [component] = await components(input);
+    expect(component).toMatchObject({type: 'containerImage', osName: 'debian', osVersion: '11.7'});
   });
 
   it('keeps the scanner component when no image is named', async () => {

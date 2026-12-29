@@ -14,16 +14,19 @@ file is the in-tree inventory.
 
 ```
 fetchers/
-├── shared/
-│   └── go/             # TLSOptions, NewHTTPClient, ValidateAndBuildAPIURL, ReadLimitedBody
 ├── <tool>/
 │   ├── go/             # Go implementation, two constructors
 │   └── typescript/     # TS implementation (auth-agnostic)
 └── README.md
 ```
 
-There is no `shared/typescript` yet; the TypeScript fetchers in tree have not
-needed shared helpers.
+The shared Go helpers — `TLSOptions`, `NewHTTPClient`, `ValidateAndBuildAPIURL`
+and `ReadLimitedBody` — are not under `fetchers/`. They live in
+`hdf-converters/shared/go/httpguard` because an outbound caller needs the same
+three guards, so they are direction-neutral rather than fetcher-specific.
+
+There is no shared TypeScript helper package yet; the TypeScript fetchers in
+tree have not needed one.
 
 ## Currently in tree
 

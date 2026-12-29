@@ -175,7 +175,9 @@ export class DroppedOverrides {
 /**
  * A Container Scanning report's images, one containerImage each in the order
  * first named, with osName and osVersion when every finding on the image names
- * one name:version operating system. Mirrors Go's imageComponents.
+ * one operating system GitLab's way: name:version, as its premade report writes
+ * it, or split at the first space, as its current analyzer does ("debian 11.7").
+ * Mirrors Go's imageComponents.
  */
 export function imageComponents(scanType: string, locations: ReadonlyArray<{ image?: string; operating_system?: string } | undefined>): Component[] {
   if (scanType !== 'container_scanning') return [];
@@ -188,7 +190,9 @@ export function imageComponents(scanType: string, locations: ReadonlyArray<{ ima
   }
   return [...systems].map(([name, seen]) => {
     const component: Component = { name, type: TargetType.ContainerImage };
-    const parts = seen.size === 1 ? [...seen][0]!.split(':') : [];
+    const system = seen.size === 1 ? [...seen][0]! : '';
+    const space = system.indexOf(' ');
+    const parts = system.includes(':') ? system.split(':') : space > 0 ? [system.slice(0, space), system.slice(space + 1)] : [];
     if (parts.length === 2 && parts[0] !== '' && parts[1] !== '') {
       component.osName = parts[0];
       component.osVersion = parts[1];

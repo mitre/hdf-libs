@@ -24,7 +24,7 @@
     "clean": "rimraf dist",
     "test": "echo 'No TypeScript tests in hdf-fixtures (Go gate runs via test:go)' && exit 0",
     "test:ts": "echo 'No TypeScript tests in hdf-fixtures (Go gate runs via test:go)' && exit 0",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test:go": "go test ./..."
   },

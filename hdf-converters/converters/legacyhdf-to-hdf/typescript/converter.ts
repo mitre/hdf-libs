@@ -923,6 +923,9 @@ function convertBaselineToV1Profile(b: V2Baseline): {profile: LegacyProfile; war
   };
   if (b.version !== undefined) p.version = b.version;
   if (b.title !== undefined) p.title = b.title;
+  // Mirrors the upgrade's parent_profile -> parentBaseline mapping; present()
+  // keeps an absent parent absent rather than emitting null.
+  if (present(b.parentBaseline)) p.parent_profile = b.parentBaseline;
   if (b.maintainer !== undefined) p.maintainer = b.maintainer;
   if (b.summary !== undefined) p.summary = b.summary;
   if (b.license !== undefined) p.license = b.license;
@@ -959,12 +962,22 @@ function downgradeV1Version(v2: HDFV2Results): string {
 }
 
 /**
+ * The downgrade's result. Named and exported so a consumer can type the value
+ * without restating the wrapper shape; the warnings name data that had no v2
+ * representation.
+ */
+export interface LegacyDowngradeResult {
+  hdf: LegacyHDFResults;
+  warnings: string[];
+}
+
+/**
  * Convert modern HDF (v2 in this file's legacy naming; v3 in the schema taxonomy)
  * back to the legacy Heimdall shape, flattening amendments. Returns the legacy
  * document and warnings for amendments that could not be represented in v2. This is
  * the TypeScript peer of the Go `downgradeV3ToV2`; keep the two in sync.
  */
-export function downgradeToLegacyHdf(v2Data: HDFV2Results): {hdf: LegacyHDFResults; warnings: string[]} {
+export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResult {
   const warnings: string[] = [];
 
   // name + release are required by the InSpec exec-json schema Heimdall loads, so

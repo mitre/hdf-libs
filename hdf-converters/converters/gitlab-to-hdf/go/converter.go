@@ -51,6 +51,7 @@ type GitLabVulnerability struct {
 	Identifiers []GitLabIdentifier `json:"identifiers,omitempty"`
 	Location    *GitLabLocation    `json:"location,omitempty"`
 	Links       []GitLabLink       `json:"links,omitempty"`
+	CVSSVectors []GitLabCVSSVector `json:"cvss_vectors,omitempty"`
 	Details     carriedDetails     `json:"details,omitempty"`
 
 	// raw is the vulnerability as read, kept in its result's rawSourceRecord with
@@ -75,6 +76,12 @@ type GitLabIdentifier struct {
 	Name  string `json:"name,omitempty"`
 	Value string `json:"value,omitempty"`
 	URL   string `json:"url,omitempty"`
+}
+
+// GitLabCVSSVector is one vendor's CVSS vector for a vulnerability.
+type GitLabCVSSVector struct {
+	Vendor string `json:"vendor,omitempty"`
+	Vector string `json:"vector,omitempty"`
 }
 
 // GitLabLocation describes where a vulnerability was found.
@@ -536,7 +543,35 @@ func vulnRequirement(vuln GitLabVulnerability, n int, meta scanMeta, remediation
 		VerificationMethod: hdfutil.Ptr(hdf.VerificationMethodEnumAutomated),
 		SourceLocation:     buildSourceLocation(vuln.Location),
 		AffectedPackages:   carriage.affectedPackages(vuln.Location),
+		Cvss:               cvssFromVectors(vuln.CVSSVectors, cveIdentifier(vuln.Identifiers)),
 	}
+}
+
+// cvssFromVectors maps each cvss_vectors entry, in GitLab's order, to a CVSS entry
+// scored from its vector. source is the CVE the score belongs to, never the
+// vendor; HDF has no field for who issued a score yet.
+func cvssFromVectors(vectors []GitLabCVSSVector, cve string) []hdf.Cvss {
+	var out []hdf.Cvss
+	for _, v := range vectors {
+		if v.Vector == "" {
+			continue
+		}
+		out = append(out, shared.BuildCvss(shared.CvssInput{
+			Version:    shared.CvssVersionFromVector(v.Vector),
+			BaseVector: v.Vector,
+			Source:     cve,
+		}))
+	}
+	return out
+}
+
+func cveIdentifier(identifiers []GitLabIdentifier) string {
+	for _, id := range identifiers {
+		if strings.EqualFold(id.Type, "cve") && id.Value != "" {
+			return id.Value
+		}
+	}
+	return ""
 }
 
 func vulnTags(vuln GitLabVulnerability, nistTags []string) map[string]interface{} {
