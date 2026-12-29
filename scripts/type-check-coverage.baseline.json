@@ -39,8 +39,8 @@
       "testFiles": 8
     },
     "hdf-schema": {
-      "uncoveredTestFiles": 23,
-      "testFiles": 23
+      "uncoveredTestFiles": 24,
+      "testFiles": 24
     },
     "hdf-utilities": {
       "uncoveredTestFiles": 0,

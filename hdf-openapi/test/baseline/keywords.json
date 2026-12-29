@@ -6,18 +6,18 @@
     "oapi-codegen": "2.8.0"
   },
   "keywordCounts": {
-    "$comment": 50,
+    "$comment": 53,
     "$ref": 246,
-    "additionalProperties": 27,
+    "additionalProperties": 30,
     "allOf": 24,
     "anyOf": 14,
     "const": 24,
     "contains": 2,
     "contentEncoding": 1,
-    "description": 774,
+    "description": 777,
     "else": 7,
     "enum": 47,
-    "examples": 63,
+    "examples": 66,
     "format": 77,
     "if": 16,
     "items": 86,
@@ -32,7 +32,7 @@
     "required": 130,
     "then": 13,
     "title": 141,
-    "type": 663,
+    "type": 669,
     "unevaluatedProperties": 76
   },
   "lint": {

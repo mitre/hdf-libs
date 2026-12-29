@@ -128,6 +128,11 @@ type HDFResults struct {
 	// Producer data outside the HDF model, and the pre-converted source artifact(s) these
 	// results were converted from.
 	Extensions                                                                                  *Extensions         `json:"extensions,omitempty"`
+	// Map of external identifier scheme to value for the system these results assess, the same
+	// shape as a component's externalIds. They apply to every component of this document; a
+	// component's own value for the same scheme wins. Well-known schemes: emass (system ID),
+	// cmdb (asset ID). Custom schemes are allowed.
+	ExternalIDS                                                                                 map[string]string   `json:"externalIds,omitempty"`
 	// Optional references to external artifacts (CTI/STIX, BOMs, advisories, runbooks, or any
 	// URI-addressable artifact) relevant to this assessment as a whole. Inert context; see
 	// External_Reference.
@@ -138,6 +143,11 @@ type HDFResults struct {
 	ID                                                                                          *string             `json:"id,omitempty"`
 	// Cryptographic integrity information for verifying this file.
 	Integrity                                                                                   *Integrity          `json:"integrity,omitempty"`
+	// Optional key-value labels for the system these results assess. They apply to every
+	// component of this document; a component's own label for the same key wins. Kept here, not
+	// copied into components, so results with no components still carry them. Values must be
+	// strings.
+	Labels                                                                                      map[string]string   `json:"labels,omitempty"`
 	// Reference to an hdf-plan document describing the assessment plan that produced these
 	// results. May be a relative path, absolute URI, or fragment identifier.
 	PlanRef                                                                                     *string             `json:"planRef,omitempty"`
@@ -2009,6 +2019,11 @@ type HDFSystem struct {
 	// Producer data outside the HDF model, and the pre-converted source artifact(s) this system
 	// document was converted from.
 	Extensions                                                                                  *Extensions          `json:"extensions,omitempty"`
+	// Map of external identifier scheme to value for the system as a whole, the same shape as a
+	// component's externalIds. They apply to every component; a component's own value for the
+	// same scheme wins. Well-known schemes: emass (system ID), cmdb (asset ID). Custom schemes
+	// are allowed.
+	ExternalIDS                                                                                 map[string]string    `json:"externalIds,omitempty"`
 	// Optional references to external artifacts describing this system's threat environment or
 	// context (CTI/STIX, BOMs, advisories, or any URI-addressable artifact). Inert context; see
 	// External_Reference.

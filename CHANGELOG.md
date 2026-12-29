@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **SCHEMA — System and Results documents declare root `externalIds`, and Results documents root `labels`.** `hdf-system` had root `labels` but nowhere to put a system's eMASS or CMDB identifier, and `hdf-results` had neither, so results from a converter that writes no components (semgrep, gosec, checkov, kics, sarif, ionchannel) could not carry a system's values at all. All three are optional string-to-string maps, the shape a component's `labels` and `externalIds` already have; a root value applies to every component of the document and a component's own value for the same key wins. Additive: every existing document stays valid, and the generated Go and TypeScript types gain optional fields. ADR-0029 records the design; writing the fields from a system file follows.
+
 ### Fixed
 
 - **The schema docs generator no longer rewrites a released version's archive entry.** `site/generate-schema-docs.mjs` wrote `site/public/schemas/<name>/v<X.Y.Z>/index.json` for whatever version the bundled `$id` declared, which between a release and the next version bump is the released one — so every `pnpm build` or `pnpm check` carried current schema content into the published archive consumers resolve `$id` URLs against. An entry whose version `CHANGELOG.md` records as released is now left exactly as published, and a difference from the current bundle is reported on stderr rather than reconciled in either direction. An unreleased version's entry still tracks the bundle, and a released version with no entry yet is still written, so the release flow is unchanged.

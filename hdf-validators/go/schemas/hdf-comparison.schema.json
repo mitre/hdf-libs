@@ -5471,6 +5471,39 @@
           "format": "uri-reference",
           "description": "Reference to an hdf-system document describing the system under assessment. May be a relative path, absolute URI, or fragment identifier."
         },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Optional key-value labels for the system these results assess. They apply to every component of this document; a component's own label for the same key wins. Kept here, not copied into components, so results with no components still carry them. Values must be strings.",
+          "$comment": "Examples, in order: 1) the well-known grouping keys a system file supplies; 2) an empty map, which says the system has no labels.",
+          "examples": [
+            {
+              "system": "Portal-Prod",
+              "environment": "production",
+              "team": "platform-eng"
+            },
+            {}
+          ]
+        },
+        "externalIds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Map of external identifier scheme to value for the system these results assess, the same shape as a component's externalIds. They apply to every component of this document; a component's own value for the same scheme wins. Well-known schemes: emass (system ID), cmdb (asset ID). Custom schemes are allowed.",
+          "$comment": "Examples, in order: 1) an eMASS system ID and a CMDB record for the whole system; 2) an identifier whose leading zero is significant, which is why values are strings and never numbers.",
+          "examples": [
+            {
+              "emass": "1234",
+              "cmdb": "SYS-2024-00142"
+            },
+            {
+              "servicenow": "012345670123"
+            }
+          ]
+        },
         "planRef": {
           "type": "string",
           "format": "uri-reference",

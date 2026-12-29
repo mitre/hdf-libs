@@ -1,0 +1,23 @@
+{
+  "$comment": "Shared Go/TypeScript case table for the root labels and externalIds maps (ADR-0029 Decision 1). Both shipped validators read this file. Each case sets one root field of a minimal valid document of the named type to value.",
+  "cases": [
+    { "name": "results labels", "document": "results", "field": "labels", "value": { "system": "Portal-Prod", "environment": "production" }, "valid": true, "why": "a string-to-string map" },
+    { "name": "results externalIds", "document": "results", "field": "externalIds", "value": { "emass": "1234", "cmdb": "SYS-2024-00142" }, "valid": true, "why": "a string-to-string map" },
+    { "name": "system externalIds", "document": "system", "field": "externalIds", "value": { "emass": "1234" }, "valid": true, "why": "a string-to-string map" },
+    { "name": "system labels", "document": "system", "field": "labels", "value": { "environment": "production" }, "valid": true, "why": "hdf-system already had root labels" },
+    { "name": "results empty labels", "document": "results", "field": "labels", "value": {}, "valid": true, "why": "an empty map is allowed" },
+    { "name": "results empty externalIds", "document": "results", "field": "externalIds", "value": {}, "valid": true, "why": "an empty map is allowed" },
+    { "name": "system empty externalIds", "document": "system", "field": "externalIds", "value": {}, "valid": true, "why": "an empty map is allowed" },
+    { "name": "a leading-zero identifier", "document": "results", "field": "externalIds", "value": { "servicenow": "012345670123" }, "valid": true, "why": "values are strings, so a leading zero is kept" },
+    { "name": "results labels number", "document": "results", "field": "labels", "value": { "count": 42 }, "valid": false, "why": "values must be strings" },
+    { "name": "results labels null", "document": "results", "field": "labels", "value": { "env": null }, "valid": false, "why": "values must be strings" },
+    { "name": "results labels array", "document": "results", "field": "labels", "value": { "tags": ["a"] }, "valid": false, "why": "values must be strings" },
+    { "name": "results labels not an object", "document": "results", "field": "labels", "value": "Portal-Prod", "valid": false, "why": "the map must be an object" },
+    { "name": "results externalIds number", "document": "results", "field": "externalIds", "value": { "emass": 1234 }, "valid": false, "why": "values must be strings" },
+    { "name": "results externalIds boolean", "document": "results", "field": "externalIds", "value": { "emass": true }, "valid": false, "why": "values must be strings" },
+    { "name": "results externalIds object", "document": "results", "field": "externalIds", "value": { "emass": { "id": "1234" } }, "valid": false, "why": "values must be strings" },
+    { "name": "system externalIds number", "document": "system", "field": "externalIds", "value": { "emass": 1234 }, "valid": false, "why": "values must be strings" },
+    { "name": "system externalIds null", "document": "system", "field": "externalIds", "value": { "emass": null }, "valid": false, "why": "values must be strings" },
+    { "name": "system externalIds not an object", "document": "system", "field": "externalIds", "value": ["1234"], "valid": false, "why": "the map must be an object" }
+  ]
+}

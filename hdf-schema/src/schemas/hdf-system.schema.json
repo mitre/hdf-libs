@@ -96,6 +96,18 @@
       },
       "description": "Optional key-value labels for grouping and querying systems."
     },
+    "externalIds": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Map of external identifier scheme to value for the system as a whole, the same shape as a component's externalIds. They apply to every component; a component's own value for the same scheme wins. Well-known schemes: emass (system ID), cmdb (asset ID). Custom schemes are allowed.",
+      "$comment": "Examples, in order: 1) an eMASS system ID and a CMDB record for the whole system; 2) an identifier whose leading zero is significant, which is why values are strings and never numbers.",
+      "examples": [
+        { "emass": "1234", "cmdb": "SYS-2024-00142" },
+        { "servicenow": "012345670123" }
+      ]
+    },
     "integrity": {
       "$ref": "https://mitre.github.io/hdf-libs/schemas/primitives/extensions/v3.9.0#/$defs/Integrity",
       "description": "Cryptographic integrity information for verifying this system document has not been tampered with."
