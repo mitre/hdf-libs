@@ -181,7 +181,7 @@ func loadSchema(filename, dir string) (*jsonschema.Schema, error) {
 	compiler := jsonschema.NewCompiler()
 	compiler.UseLoader(offlineSchemaLoader{})
 	compiler.AssertFormat()
-	registerModernFormats(compiler)
+	RegisterRFCFormats(compiler)
 	resource := "https://hdf.invalid/" + filename
 	if err := compiler.AddResource(resource, doc); err != nil {
 		return nil, fmt.Errorf("failed to register schema %s: %w", source, err)

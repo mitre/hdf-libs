@@ -1,0 +1,59 @@
+{
+  "$comment": "Pins EscapeFirstSegmentColon (Go) and escapeFirstSegmentColon (TypeScript) to identical output. RFC 3986 §4.2 bars a colon from a relative reference's first segment only: relative-part admits path-noscheme, whose segment-nz-nc excludes ':', while every later segment is a segment of pchar, which includes it. A leading '/' or './' therefore lifts the restriction, and so does an authority. Both languages read this file, which is what stops them drifting on a value no fixture happens to carry.",
+  "cases": [
+    {
+      "name": "a colon in the first segment is escaped",
+      "input": "cloudwatch_to_s3:latest.log",
+      "escaped": "cloudwatch_to_s3%3Alatest.log",
+      "why": "segment-nz-nc excludes ':', so the bare form reads as a malformed scheme"
+    },
+    {
+      "name": "a timestamped name is escaped",
+      "input": "2024-01-01T12:00:00.log",
+      "escaped": "2024-01-01T12%3A00%3A00.log",
+      "why": "the common real case: an artifact named for the time it was captured"
+    },
+    {
+      "name": "every colon in the first segment is escaped",
+      "input": "a:b:c/d:e",
+      "escaped": "a%3Ab%3Ac/d:e",
+      "why": "the restriction is on the segment, not on the first colon in it"
+    },
+    {
+      "name": "a colon in a later segment is left alone",
+      "input": "scans/cloudwatch_to_s3:latest.log",
+      "escaped": "scans/cloudwatch_to_s3:latest.log",
+      "why": "pchar admits ':' in every segment after the first; escaping it would write a different reference"
+    },
+    {
+      "name": "a dot-slash prefix makes the first segment '.'",
+      "input": "./cloudwatch_to_s3:latest.log",
+      "escaped": "./cloudwatch_to_s3:latest.log",
+      "why": "the documented remedy for a colon-bearing relative path, and it must stay a no-op"
+    },
+    {
+      "name": "a leading slash leaves the first segment empty",
+      "input": "/a:b/c",
+      "escaped": "/a:b/c",
+      "why": "path-absolute's segment-nz is 1*pchar, which admits ':'"
+    },
+    {
+      "name": "a value with no slash is all first segment",
+      "input": "a:b",
+      "escaped": "a%3Ab",
+      "why": "there is no later segment for the colon to be legal in"
+    },
+    {
+      "name": "a reference with no colon is unchanged",
+      "input": "scans/q4.json",
+      "escaped": "scans/q4.json",
+      "why": "the ordinary case must not be touched"
+    },
+    {
+      "name": "an empty reference is unchanged",
+      "input": "",
+      "escaped": "",
+      "why": "path-empty names nothing and is a valid relative reference"
+    }
+  ]
+}

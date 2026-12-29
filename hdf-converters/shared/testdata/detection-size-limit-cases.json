@@ -1,0 +1,49 @@
+{
+  "$comment": "Pins Go (registry.DetectConverterAll) and TypeScript (detectConverterAll) to one input-size bound: the host's configured maximum, resolved through hdfutil.ResolveMaxInputSize(0) / resolveMaxInputSize(). `configuredMax` is passed to SetDefaultMaxInputSize / setDefaultMaxInputSize before the walk, and 0 leaves the host default alone; each suite restores 0 afterwards so the process global does not leak. The input is a detectable JUnit XML preamble padded with non-whitespace filler to exactly `resolved + offsetFromLimit` bytes, so the assertion is against the resolved value and never a literal. `detect` says whether the walk must still return the JUnit match. `aboveLegacyCeiling` rows additionally assert the input exceeds the 100 MB ceiling detection used to hardcode, so the regression stays covered.",
+  "cases": [
+    {
+      "name": "at the host default",
+      "configuredMax": 0,
+      "offsetFromLimit": 0,
+      "detect": true,
+      "aboveLegacyCeiling": true,
+      "why": "the stock default is 256 MB, so detection must admit what the CLI pre-read admits"
+    },
+    {
+      "name": "one byte over the host default",
+      "configuredMax": 0,
+      "offsetFromLimit": 1,
+      "detect": false,
+      "why": "the resolved maximum is still a maximum; refusing it is the contract"
+    },
+    {
+      "name": "at a raised host limit, past the old 100 MB ceiling",
+      "configuredMax": 104861696,
+      "offsetFromLimit": 0,
+      "detect": true,
+      "aboveLegacyCeiling": true,
+      "why": "a host that raised its limit gets detection at that limit, not at a constant of detection's own"
+    },
+    {
+      "name": "one byte over a raised host limit",
+      "configuredMax": 104861696,
+      "offsetFromLimit": 1,
+      "detect": false,
+      "why": "raising the limit moves the bound, it does not remove it"
+    },
+    {
+      "name": "at a lowered host limit",
+      "configuredMax": 4096,
+      "offsetFromLimit": 0,
+      "detect": true,
+      "why": "a lowered limit still admits an input at the limit"
+    },
+    {
+      "name": "one byte over a lowered host limit",
+      "configuredMax": 4096,
+      "offsetFromLimit": 1,
+      "detect": false,
+      "why": "proves the walk reads the configured value rather than merely dropping its own ceiling"
+    }
+  ]
+}

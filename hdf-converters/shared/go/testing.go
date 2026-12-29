@@ -46,41 +46,6 @@ func GetOutputDir() string {
 	return filepath.Join(getSharedDir(), "..", "..", "test-output")
 }
 
-// DifferentialTest represents a test case with input and expected output.
-type DifferentialTest struct {
-	Name          string
-	ConverterName string
-	InputFile     string
-	ExpectedFile  string
-}
-
-// GetDifferentialTests loads all test cases for a converter.
-func GetDifferentialTests(t *testing.T, converterName string) []DifferentialTest {
-	convertersDir := GetConvertersDir()
-	inputDir := filepath.Join(convertersDir, converterName, "fixtures", "input")
-	expectedDir := filepath.Join(convertersDir, converterName, "fixtures", "expected")
-
-	entries, err := os.ReadDir(inputDir)
-	require.NoError(t, err, "Failed to read input directory: %s", inputDir)
-
-	var tests []DifferentialTest
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
-			continue
-		}
-
-		tests = append(tests, DifferentialTest{
-			Name:          entry.Name(),
-			ConverterName: converterName,
-			InputFile:     filepath.Join(inputDir, entry.Name()),
-			ExpectedFile:  filepath.Join(expectedDir, entry.Name()),
-		})
-	}
-
-	require.NotEmpty(t, tests, "No test cases found for converter: %s", converterName)
-	return tests
-}
-
 // WriteOutput writes converter output for comparison with TypeScript.
 func WriteOutput(t *testing.T, converterName, testName string, data interface{}) {
 	outputDir := filepath.Join(GetOutputDir(), converterName)

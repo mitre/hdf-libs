@@ -36,6 +36,10 @@
     "./string": {
       "types": "./dist/string/index.d.ts",
       "import": "./dist/string/index.js"
+    },
+    "./size": {
+      "types": "./dist/size/index.d.ts",
+      "import": "./dist/size/index.js"
     }
   },
   "sideEffects": false,
@@ -50,7 +54,7 @@
     "test:go": "cd go && go test ./...",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "type-check": "tsc -p tsconfig.lib.json --noEmit",
+    "type-check": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.test.json",
     "type-check:tests": "tsc -p tsconfig.test.json",
     "lint:go": "cd go && golangci-lint run"
   },

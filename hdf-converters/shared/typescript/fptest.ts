@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { _resetRegistry, getFingerprint, type ConverterFingerprint } from './registry.js';
+import { _resetRegistry, getFingerprint, type ConverterFingerprint, type InputFamily } from './registry.js';
 import { detectConverter, detectConverterAll } from './fingerprint.js';
 
 export interface DetectionCase {
@@ -26,7 +26,7 @@ export interface FingerprintSpec {
   /** Expected direction */
   direction: 'ingest' | 'export';
   /** Expected input family */
-  inputFamily: 'json' | 'xml' | 'csv' | 'text';
+  inputFamily: InputFamily;
   /** Expected output type */
   outputType: string;
   /** Convert-registry source the fingerprint names, if any */

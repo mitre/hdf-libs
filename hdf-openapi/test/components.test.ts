@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,7 +47,8 @@ describe('the embed is the source of truth', () => {
     );
     const match = /const MAIN_SCHEMAS = \[([^\]]*)\]/.exec(src);
     expect(match, 'could not find MAIN_SCHEMAS in hdf-schema/src/bundle-schemas.ts').toBeTruthy();
-    const fromBundler = [...match![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    const schemaList = match?.[1] ?? '';
+    const fromBundler = [...schemaList.matchAll(/'([^']+)'/g)].map((m) => m[1]);
     expect(fromBundler.sort()).toEqual([...MAIN_SCHEMAS].sort());
   });
 
@@ -421,6 +422,7 @@ describe('structural guards on the bundle shape', () => {
     const defs = doc.$defs as Record<string, JsonSchema>;
     const commonKey = Object.keys(defs).find((k) => k.includes('primitives/common'))!;
     const common = defs[commonKey];
+    assert.isDefined(common, 'the bundle must carry the common primitives');
     (common.$defs as Record<string, JsonSchema>)['https://example.invalid/nested/v1'] = {
       $id: 'https://example.invalid/nested/v1',
     };

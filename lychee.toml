@@ -1,0 +1,15 @@
+# Link checking for the built docs site: `pnpm run lint:doc-links`.
+# These settings live here so the local gate and the CI step cannot drift.
+
+# Local files only. The site's external links are not checked: doing that well
+# needs a committed result cache, which is a separate decision.
+offline = true
+
+# A trailing-slash link must reach a real page. By default lychee accepts any
+# directory that exists, and most of this site's links are trailing-slash.
+index_files = ["index.html"]
+
+# Catch a renamed heading, which leaves every anchor aimed at it dangling.
+include_fragments = "anchor-only"
+
+no_progress = true
