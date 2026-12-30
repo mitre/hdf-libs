@@ -35,29 +35,72 @@ func ParseSystem(data []byte) (*System, error) {
 const (
 	labelsField      = "labels"
 	externalIDsField = "externalIds"
-	fromScanner      = "the scanner's value"
+	fromDocument     = "the document's value"
 	rootSubject      = "results root"
+	labelNoun        = "label"
+	externalIDNoun   = "external ID"
 )
+
+var nouns = map[string]string{labelsField: labelNoun, externalIDsField: externalIDNoun}
+
+// Caller is the labels and external IDs a caller applied before the system file,
+// and how it passed each, such as --labels, so a conflict warning can say which
+// source kept its value.
+type Caller struct {
+	Labels            map[string]string
+	LabelsSource      string
+	ExternalIDs       map[string]string
+	ExternalIDsSource string
+}
 
 // LabelConflicts names each component label that the labels a caller passed will
 // replace with a different value: the first step of the order caller > scanner >
 // system file. source names how the caller passed them, such as --labels.
 func LabelConflicts(data []byte, labels map[string]string, source string) ([]string, error) {
-	if len(labels) == 0 {
+	return replacements(data, labelsField, labels, "", func(comp map[string]any, noun, k, current, value string) string {
+		return fmt.Sprintf("%s: %s %q takes the %s value %q over the scanner's %q",
+			componentSubject(comp), noun, k, source, value, current)
+	})
+}
+
+// ReplacedValues names each value in a component's field (labels or externalIds)
+// that values will replace with a different one, on every component or on the one
+// named componentName. The subject names the document's type, results or system.
+func ReplacedValues(data []byte, field string, values map[string]string, componentName string) ([]string, error) {
+	subject := componentSubject
+	if hdfengine.Detect(data) == string(validators.TypeSystem) {
+		subject = systemComponentSubject
+	}
+	return replacements(data, field, values, componentName, func(comp map[string]any, noun, k, current, value string) string {
+		return fmt.Sprintf("%s: %s %q replaces %q with %q", subject(comp), noun, k, current, value)
+	})
+}
+
+type replacementFormat func(comp map[string]any, noun, key, current, value string) string
+
+func replacements(data []byte, field string, values map[string]string, componentName string, format replacementFormat) ([]string, error) {
+	if len(values) == 0 {
 		return nil, nil
 	}
 	_, components, err := parseComponents(data)
 	if err != nil {
 		return nil, err
 	}
-	keys := sortedKeys(labels)
+	if len(components) == 0 {
+		return nil, nil
+	}
+	selected, err := selectComponents(components, componentName)
+	if err != nil {
+		return nil, err
+	}
+	noun := nouns[field]
+	keys := sortedKeys(values)
 	var warnings []string
-	for _, comp := range components {
-		existing, _ := comp[labelsField].(map[string]any)
+	for _, comp := range selected {
+		existing, _ := comp[field].(map[string]any)
 		for _, k := range keys {
-			if current, ok := existing[k].(string); ok && current != labels[k] {
-				warnings = append(warnings, fmt.Sprintf("%s: label %q takes the %s value %q over the scanner's %q",
-					componentSubject(comp), k, source, labels[k], current))
+			if current, ok := existing[k].(string); ok && current != values[k] {
+				warnings = append(warnings, format(comp, noun, k, current, values[k]))
 			}
 		}
 	}
@@ -66,10 +109,9 @@ func LabelConflicts(data []byte, labels map[string]string, source string) ([]str
 
 // ApplySystem writes a system's root labels and externalIds to the results root
 // and a matched system component's to the results component, never overwriting a
-// value already there. callerLabels are the labels already applied, passed as
-// callerSource (such as --labels), so a conflict warning can say which source kept
-// its value. A nil system returns the input unchanged.
-func ApplySystem(data []byte, sys *System, callerLabels map[string]string, callerSource string) ([]byte, []string, error) {
+// value already there. by is what the caller applied first. A nil system returns
+// the input unchanged.
+func ApplySystem(data []byte, sys *System, by Caller) ([]byte, []string, error) {
 	if sys == nil {
 		return data, nil, nil
 	}
@@ -83,20 +125,20 @@ func ApplySystem(data []byte, sys *System, callerLabels map[string]string, calle
 
 	var warnings []string
 	for _, step := range []struct {
-		field, noun string
-		values      map[string]string
+		field  string
+		values map[string]string
 	}{
-		{labelsField, "label", sys.Labels},
-		{externalIDsField, "external ID", sys.ExternalIDs},
+		{labelsField, sys.Labels},
+		{externalIDsField, sys.ExternalIDs},
 	} {
-		w, err := mergeValues(doc, rootSubject, step.field, step.noun, step.values, caller{})
+		w, err := mergeValues(doc, rootSubject, step.field, step.values, callerValues{})
 		if err != nil {
 			return nil, nil, err
 		}
 		warnings = append(warnings, w...)
 	}
 
-	w, err := applySystemComponents(doc, sys.Components, caller{callerLabels, callerSource})
+	w, err := applySystemComponents(doc, sys.Components, by)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,13 +151,13 @@ func ApplySystem(data []byte, sys *System, callerLabels map[string]string, calle
 	return out, dedupe(warnings), nil
 }
 
-// caller is the labels a caller applied before the system file, and how it passed them.
-type caller struct {
-	labels map[string]string
+// callerValues is one field's values a caller applied, and how it passed them.
+type callerValues struct {
+	values map[string]string
 	source string
 }
 
-func applySystemComponents(doc map[string]any, system []hdf.Component, labels caller) ([]string, error) {
+func applySystemComponents(doc map[string]any, system []hdf.Component, by Caller) ([]string, error) {
 	raw, ok := doc["components"]
 	if !ok {
 		return nil, nil
@@ -142,12 +184,13 @@ func applySystemComponents(doc map[string]any, system []hdf.Component, labels ca
 		}
 		matched := system[match.Index]
 		subject := componentSubject(comp)
-		w, err := mergeValues(comp, subject, labelsField, "label", matched.Labels, labels)
+		w, err := mergeValues(comp, subject, labelsField, matched.Labels, callerValues{by.Labels, by.LabelsSource})
 		if err != nil {
 			return nil, err
 		}
 		warnings = append(warnings, w...)
-		if w, err = mergeValues(comp, subject, externalIDsField, "external ID", matched.ExternalIDS, caller{}); err != nil {
+		ids := callerValues{by.ExternalIDs, by.ExternalIDsSource}
+		if w, err = mergeValues(comp, subject, externalIDsField, matched.ExternalIDS, ids); err != nil {
 			return nil, err
 		}
 		warnings = append(warnings, w...)
@@ -157,8 +200,8 @@ func applySystemComponents(doc map[string]any, system []hdf.Component, labels ca
 
 // mergeValues adds each of values to holder[field] that it does not already
 // carry. A key it carries with another value keeps it, and the warning names the
-// source that won: the caller when it set that value, else the scanner.
-func mergeValues(holder map[string]any, subject, field, noun string, values map[string]string, by caller) ([]string, error) {
+// source that won: the caller when it set that value, else the document.
+func mergeValues(holder map[string]any, subject, field string, values map[string]string, by callerValues) ([]string, error) {
 	if len(values) == 0 {
 		return nil, nil
 	}
@@ -179,12 +222,12 @@ func mergeValues(holder map[string]any, subject, field, noun string, values map[
 		if kept == values[k] {
 			continue
 		}
-		source := fromScanner
-		if callerValue, ok := by.labels[k]; ok && callerValue == kept {
+		source := fromDocument
+		if callerValue, ok := by.values[k]; ok && callerValue == kept {
 			source = "the " + by.source + " value"
 		}
 		warnings = append(warnings, fmt.Sprintf("%s: %s %q keeps %s %q over the system file's %q",
-			subject, noun, k, source, kept, values[k]))
+			subject, nouns[field], k, source, kept, values[k]))
 	}
 	holder[field] = existing
 	return warnings, nil
@@ -203,6 +246,11 @@ func typedComponent(comp map[string]any) (hdf.Component, error) {
 func componentSubject(comp map[string]any) string {
 	name, _ := comp["name"].(string)
 	return fmt.Sprintf("results component %q", name)
+}
+
+func systemComponentSubject(comp map[string]any) string {
+	name, _ := comp["name"].(string)
+	return fmt.Sprintf("system component %q", name)
 }
 
 // decodeKeepingNumbers decodes with json.Number so a number the system file does

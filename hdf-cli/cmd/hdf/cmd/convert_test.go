@@ -572,9 +572,9 @@ func TestConvert_SystemFilePrecedence(t *testing.T) {
 	})
 	t.Run("the scanner over the system file", func(t *testing.T) {
 		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
-			`label "healthStatus" keeps the scanner's value "active" over the system file's "degraded"`)
+			`label "healthStatus" keeps the document's value "active" over the system file's "degraded"`)
 		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
-			`external ID "mde" keeps the scanner's value "222e6dd8c833c8a052ea231ec1b19adaf497b625" over the system file's "system-mde"`)
+			`external ID "mde" keeps the document's value "222e6dd8c833c8a052ea231ec1b19adaf497b625" over the system file's "system-mde"`)
 	})
 
 	labels := field(t, namedComponent(t, doc["components"], mdeWorkstation), "labels")
@@ -720,7 +720,7 @@ func TestApplyConvertValues_RefusesADocumentItCannotWriteOn(t *testing.T) {
 
 	_, err = applySystemFile([]byte(`{"baselines": [], "labels": "x"}`), &hdfdoc.System{
 		Labels: map[string]string{"env": "prod"},
-	}, nil)
+	}, hdfdoc.Caller{})
 	require.EqualError(t, err, "failed to apply the system file: results root: labels is not an object")
 }
 

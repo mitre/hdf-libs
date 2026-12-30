@@ -303,7 +303,8 @@ version, 15.0.7 by default):
 externalIds onto the results: the system's root values to the results root, and a
 matched system component's to the results component it matches by componentId,
 targetSelector labels.<key> pairs or as the system's only component. --labels wins
-over the scanner's value, which wins over the file's, and each conflict is warned.
+over the document's own value (the scanner's), which wins over the file's, and each
+conflict is warned.
 --labels, --component-id and --system apply before the --to hdf@2 version step.
 
 Examples:
@@ -634,7 +635,7 @@ func applyConvertValues(output []byte, labels map[string]string, componentID str
 			printDebug("Applied componentId %s to output", componentID)
 		}
 	}
-	return applySystemFile(output, system, labels)
+	return applySystemFile(output, system, hdfdoc.Caller{Labels: labels, LabelsSource: labelsSource})
 }
 
 // addSystemFlag adds --system; scope says which outputs it applies to.
@@ -667,11 +668,12 @@ func loadSystemFile(cmd *cobra.Command) (*hdfdoc.System, error) {
 	return system, nil
 }
 
-// applySystemFile writes the system's values onto a results document and prints
-// its warnings. A document of another type is left as it is, with a warning:
-// $HDF_SYSTEM_FILE may be set for every job, including those writing baselines.
-func applySystemFile(output []byte, system *hdfdoc.System, flagLabels map[string]string) ([]byte, error) {
-	applied, warnings, err := hdfdoc.ApplySystem(output, system, flagLabels, labelsSource)
+// applySystemFile writes the system's values onto a results document, by naming
+// what the caller applied first, and prints its warnings. A document of another
+// type is left as it is, with a warning: $HDF_SYSTEM_FILE may be set for every
+// job, including those writing baselines.
+func applySystemFile(output []byte, system *hdfdoc.System, by hdfdoc.Caller) ([]byte, error) {
+	applied, warnings, err := hdfdoc.ApplySystem(output, system, by)
 	if errors.Is(err, hdfdoc.ErrNotResults) {
 		fmt.Fprintf(os.Stderr, "Warning: the system file was not applied: %v\n", err)
 		return output, nil

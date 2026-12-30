@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	gitlabconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-to-hdf/go"
 	gitlab "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/gitlab/go"
 )
@@ -126,7 +127,7 @@ Output defaults to stdout when no output path is given.`,
 				return fmt.Errorf("failed to serialize HDF output: %w", err)
 			}
 
-			output, err = applySystemFile(output, system, nil)
+			output, err = applySystemFile(output, system, hdfdoc.Caller{})
 			if err != nil {
 				return err
 			}
