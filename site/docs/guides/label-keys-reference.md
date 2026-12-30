@@ -397,6 +397,7 @@ HDF v2 has no field for the root values, so `--to hdf@2` carries them in a reser
 hdf convert --from semgrep semgrep.json --system system.yml --to hdf@2 -o results.v2.json
 jq '.passthrough' results.v2.json
 # {
+#   "hdf_components": [],
 #   "hdf_root": {
 #     "externalIds": { "aws": "012345670123", "emass": "1234" },
 #     "labels": { "environment": "production", "system": "Portal-Prod" }
@@ -404,6 +405,8 @@ jq '.passthrough' results.v2.json
 # }
 hdf convert --from hdf@2 results.v2.json --to hdf -o results.json
 ```
+
+semgrep writes no components, so `hdf_components` is an empty list, and the document converted back has no `components` key, as the original had none; its root `labels` and `externalIds` are the original's.
 
 A v3 document whose own `extensions.passthrough` already holds `hdf_root` is refused by the down-pin rather than losing it: `extensions.passthrough.hdf_root is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it`.
 
