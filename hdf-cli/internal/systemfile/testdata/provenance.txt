@@ -16,6 +16,8 @@ hdf-system document carries these values.
 
 Confirmation: the loader validates the document against the hdf-system schema
 embedded in hdf-validators (TestLoad_JSONTwin passes only if it is valid).
+Result (2026-12-29): valid against the bundled hdf-system schema (v3.9.0)
+via hdfvalidators.ValidateSystem.
 
 system.yaml — SCHEMA-CONFIRMED, not real
 ==========================================
@@ -25,3 +27,5 @@ style, with every scalar unquoted so the loader, not quoting, keeps each
 string's source text. It was written for this package; no tool emitted it.
 Confirmation: TestLoad_TwinsEncodeByteIdentical loads both twins, validates
 each against the hdf-system schema and requires byte-identical encodings.
+Result (2026-12-29): valid against the bundled hdf-system schema (v3.9.0)
+via hdfvalidators.ValidateSystem, after decoding to the same JSON as system.json.
