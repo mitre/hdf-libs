@@ -62,6 +62,12 @@ yaml.v3 parses an unquoted integer with `strconv.ParseInt(plain, 0, 64)` (`resol
 - A duplicate key, an anchor or alias, a merge key (`<<`) and a non-string map key are refused, so a YAML file cannot mean something its JSON twin does not.
 - The result is validated as the equivalent JSON document. Equivalent JSON and YAML files give byte-identical results.
 
+**Amendment (2026-12-29).** The schema leaves some scalars without a single type, which this decision did not cover. The owner ruled on them while the loader was built:
+
+- **Untyped positions** (`inputOverrides[].value`, a component's undeclared keys, `extensions.passthrough`, the open objects inside a BOM): a plain scalar means what the same token means unquoted in JSON. `true`, `false`, `null` and tokens of the JSON number grammar keep that type, with the source digits kept (`1e3` stays `1e3`). Everything else stays a string, so `012345670123`, `0x1F` and `yes` are strings. A quoted or block scalar is always a string.
+- **String-or-null positions** (a cloud component's `provider`, a BOM's `license`): a plain `null`, `~` or empty value is null. Every other plain scalar, `Null` and `NULL` included, keeps its text as a string.
+- **Also refused**, because each would let a YAML file mean something its JSON twin cannot: an explicit tag (`!!str`, a custom tag, or a tag on a key), a second YAML document, a duplicate key in a JSON file, and a schema position that admits both a string and a number or boolean. hdf-system has no position of the last kind today, and a test on the bundled schema fails if one appears.
+
 ### Decision 5: matching a results component to a system component
 
 In this order, stopping at the first that gives exactly one:
