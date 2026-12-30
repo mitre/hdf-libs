@@ -40,7 +40,7 @@ func loadFetchSystem(cmd *cobra.Command, format string) (*hdfdoc.System, error) 
 
 // writeFetchedHDF writes fetched HDF, validated, with the system file applied.
 func writeFetchedHDF(cmd *cobra.Command, output []byte, system *hdfdoc.System, path string) error {
-	output, err := applySystemFile(output, system, nil)
+	output, err := applySystemFile(output, system, hdfdoc.Caller{})
 	if err != nil {
 		return err
 	}

@@ -550,7 +550,8 @@ func convertAndPostProcess(conv convreg.Converter, data []byte, post postProcess
 // applySystemParam writes the system file onto the document. One that is not
 // hdf-results is left as it is, so the results-only refusal that follows names it.
 func applySystemParam(hdfBytes []byte, post postProcess, notice string) ([]byte, string, *mcperr.Error) {
-	applied, warnings, err := hdfdoc.ApplySystem(hdfBytes, post.system, post.labels, labelsParam)
+	applied, warnings, err := hdfdoc.ApplySystem(hdfBytes, post.system,
+		hdfdoc.Caller{Labels: post.labels, LabelsSource: labelsParam})
 	switch {
 	case errors.Is(err, hdfdoc.ErrNotResults):
 		return hdfBytes, appendNotice(notice, "system not applied: "+err.Error()+"."), nil

@@ -720,7 +720,7 @@ func TestApplyConvertValues_RefusesADocumentItCannotWriteOn(t *testing.T) {
 
 	_, err = applySystemFile([]byte(`{"baselines": [], "labels": "x"}`), &hdfdoc.System{
 		Labels: map[string]string{"env": "prod"},
-	}, nil)
+	}, hdfdoc.Caller{})
 	require.EqualError(t, err, "failed to apply the system file: results root: labels is not an object")
 }
 

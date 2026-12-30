@@ -123,7 +123,7 @@ func stringMap(t *testing.T, holder map[string]any, field string) map[string]str
 
 func TestApplySystem_NoSystemReturnsInputByteForByte(t *testing.T) {
 	input := mdeResults(t)
-	out, warnings, err := ApplySystem(input, nil, map[string]string{"env": "prod"}, labelsFlag)
+	out, warnings, err := ApplySystem(input, nil, Caller{Labels: map[string]string{"env": "prod"}, LabelsSource: labelsFlag})
 	require.NoError(t, err)
 	assert.Equal(t, input, out)
 	assert.Empty(t, warnings)
@@ -134,7 +134,7 @@ func TestApplySystem_RootValuesOnResultsWithNoComponents(t *testing.T) {
 	require.NotContains(t, decode(t, input), "components", "semgrep results carry no component")
 	sys := systemDoc(t, rootedSystem(databaseTier()))
 
-	out, warnings, err := ApplySystem(input, sys, nil, "")
+	out, warnings, err := ApplySystem(input, sys, Caller{})
 	require.NoError(t, err)
 	assert.Empty(t, warnings)
 
@@ -147,7 +147,7 @@ func TestApplySystem_RootValuesOnResultsWithNoComponents(t *testing.T) {
 
 func TestApplySystem_RootValuesAreNotCopiedIntoComponents(t *testing.T) {
 	sys := systemDoc(t, rootedSystem(engineeringHost(nil, nil), databaseTier()))
-	out, _, err := ApplySystem(mdeResults(t), sys, nil, "")
+	out, _, err := ApplySystem(mdeResults(t), sys, Caller{})
 	require.NoError(t, err)
 
 	doc := decode(t, out)
@@ -162,7 +162,7 @@ func TestApplySystem_MatchedComponentGetsItsValuesUnmatchedGetNoneAndAreWarned(t
 		engineeringHost(map[string]string{"tier": "web"}, map[string]string{"cmdb": "CI-0042"}),
 		databaseTier()))
 
-	out, warnings, err := ApplySystem(mdeResults(t), sys, nil, "")
+	out, warnings, err := ApplySystem(mdeResults(t), sys, Caller{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		`results component "server02.corp.contoso.com": matches no system component, so only the system's root values apply`,
@@ -192,7 +192,7 @@ func TestApplySystem_AmbiguousMatchGetsNoneAndIsWarned(t *testing.T) {
 	twin.ComponentID = ptr(dbComponentID)
 	sys := systemDoc(t, rootedSystem(engineeringHost(map[string]string{"tier": "web"}, nil), twin))
 
-	out, warnings, err := ApplySystem(mdeResults(t), sys, nil, "")
+	out, warnings, err := ApplySystem(mdeResults(t), sys, Caller{})
 	require.NoError(t, err)
 	assert.Contains(t, warnings,
 		`results component "workstation01.corp.contoso.com": matches 2 system components by targetSelector `+
@@ -205,7 +205,7 @@ func TestApplySystem_SoleSystemComponentMatchesEveryResultsComponent(t *testing.
 		Name: "Fleet", Type: hdf.Host, ComponentID: ptr(webComponentID),
 		Labels: map[string]string{"fleet": "corp"},
 	}))
-	out, warnings, err := ApplySystem(mdeResults(t), sys, nil, "")
+	out, warnings, err := ApplySystem(mdeResults(t), sys, Caller{})
 	require.NoError(t, err)
 	assert.Empty(t, warnings)
 	doc := decode(t, out)
@@ -221,7 +221,7 @@ func TestApplySystem_MatchesByComponentIDTheFlagSet(t *testing.T) {
 		Name: "DatabaseTier", Type: hdf.Database, ComponentID: ptr(dbComponentID),
 		Labels: map[string]string{"tier": "db"},
 	}))
-	out, warnings, err := ApplySystem(stamped, sys, nil, "")
+	out, warnings, err := ApplySystem(stamped, sys, Caller{})
 	require.NoError(t, err)
 	assert.Empty(t, warnings)
 	assert.Equal(t, map[string]string{"tier": "db"}, stringMap(t, component(t, decode(t, out), "scanned-host"), labelsKey))
@@ -243,7 +243,7 @@ func TestApplySystem_SelectorKeyWarningIsPrintedOnce(t *testing.T) {
 		TargetSelector: map[string]string{"rbacGroupName": "Engineering"},
 	}
 	sys := systemDoc(t, rootedSystem(bare, databaseTier()))
-	_, warnings, err := ApplySystem(mdeResults(t), sys, nil, "")
+	_, warnings, err := ApplySystem(mdeResults(t), sys, Caller{})
 	require.NoError(t, err)
 
 	const selectorWarning = `system component "Bare selector" (componentId ` + webComponentID +
@@ -262,7 +262,7 @@ func TestApplySystem_PrecedenceScannerOverSystemFile(t *testing.T) {
 	sys := systemDoc(t, rootedSystem(
 		engineeringHost(map[string]string{"provider": "aws"}, map[string]string{"mde": "system-mde"}),
 		databaseTier()))
-	out, warnings, err := ApplySystem(mdeResults(t), sys, nil, "")
+	out, warnings, err := ApplySystem(mdeResults(t), sys, Caller{})
 	require.NoError(t, err)
 
 	assert.Contains(t, warnings,
@@ -282,7 +282,7 @@ func TestApplySystem_PrecedenceLabelsFlagOverSystemFile(t *testing.T) {
 	sys := systemDoc(t, rootedSystem(
 		engineeringHost(map[string]string{"environment": "production"}, nil), databaseTier()))
 
-	out, warnings, err := ApplySystem(labelled, sys, flagLabels, labelsFlag)
+	out, warnings, err := ApplySystem(labelled, sys, Caller{Labels: flagLabels, LabelsSource: labelsFlag})
 	require.NoError(t, err)
 	assert.Contains(t, warnings,
 		`results component "workstation01.corp.contoso.com": label "environment" keeps the --labels value "staging" over the system file's "production"`)
@@ -322,7 +322,7 @@ func TestApplySystem_ResultsRootValueWinsOverSystemFile(t *testing.T) {
 	input, err := json.Marshal(doc)
 	require.NoError(t, err)
 
-	out, warnings, err := ApplySystem(input, systemDoc(t, rootedSystem(databaseTier())), nil, "")
+	out, warnings, err := ApplySystem(input, systemDoc(t, rootedSystem(databaseTier())), Caller{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		`results root: label "environment" keeps the scanner's value "test" over the system file's "production"`,
@@ -338,7 +338,7 @@ func TestApplySystem_KeepsNumbersAsWritten(t *testing.T) {
 	input, err := json.Marshal(doc)
 	require.NoError(t, err)
 
-	out, _, err := ApplySystem(input, systemDoc(t, rootedSystem(databaseTier())), nil, "")
+	out, _, err := ApplySystem(input, systemDoc(t, rootedSystem(databaseTier())), Caller{})
 	require.NoError(t, err)
 	assert.Contains(t, string(out), `"big": 12345678901234567890`)
 }
@@ -346,25 +346,25 @@ func TestApplySystem_KeepsNumbersAsWritten(t *testing.T) {
 func TestApplySystem_RefusesWhatItCannotWriteOn(t *testing.T) {
 	sys := systemDoc(t, rootedSystem(databaseTier()))
 
-	_, _, err := ApplySystem([]byte(`{"name": "b", "requirements": []}`), sys, nil, "")
+	_, _, err := ApplySystem([]byte(`{"name": "b", "requirements": []}`), sys, Caller{})
 	require.ErrorIs(t, err, ErrNotResults)
 
-	_, _, err = ApplySystem([]byte(`{"baselines": [], "labels": "x"}`), sys, nil, "")
+	_, _, err = ApplySystem([]byte(`{"baselines": [], "labels": "x"}`), sys, Caller{})
 	require.EqualError(t, err, "results root: labels is not an object")
 
-	_, _, err = ApplySystem([]byte(`{"baselines": [], "components": {}}`), sys, nil, "")
+	_, _, err = ApplySystem([]byte(`{"baselines": [], "components": {}}`), sys, Caller{})
 	require.EqualError(t, err, "components field is not an array")
 
-	_, _, err = ApplySystem([]byte(`{"baselines": [], "components": [1]}`), sys, nil, "")
+	_, _, err = ApplySystem([]byte(`{"baselines": [], "components": [1]}`), sys, Caller{})
 	require.EqualError(t, err, "component at index 0 is not an object")
 
-	_, _, err = ApplySystem([]byte(`{"baselines": [], "components": [{"name": 1}]}`), sys, nil, "")
+	_, _, err = ApplySystem([]byte(`{"baselines": [], "components": [{"name": 1}]}`), sys, Caller{})
 	require.ErrorContains(t, err, "component at index 0:")
 
 	_, _, err = ApplySystem([]byte(`{"baselines": [], "components": [{"name": "h", "type": "host", "labels": []}]}`),
 		systemDoc(t, rootedSystem(hdf.Component{
 			Name: "h", Type: hdf.Host, ComponentID: ptr(webComponentID), Labels: map[string]string{"a": "b"},
-		})), nil, "")
+		})), Caller{})
 	require.ErrorContains(t, err, "component at index 0: json: cannot unmarshal array")
 }
 
@@ -377,4 +377,71 @@ func TestParseSystem(t *testing.T) {
 
 	_, err := ParseSystem([]byte(`{"components": "x"}`))
 	require.ErrorContains(t, err, "failed to parse the system document")
+}
+
+const externalIDFlag = "--external-id"
+
+func TestApplySystem_PrecedenceExternalIDFlagOverSystemFile(t *testing.T) {
+	flagIDs := map[string]string{"cmdb": "CI-0099"}
+	stamped, err := ApplyExternalIDs(mdeResults(t), flagIDs, workstation01)
+	require.NoError(t, err)
+	sys := systemDoc(t, rootedSystem(
+		engineeringHost(nil, map[string]string{"cmdb": "CI-0042", "asset": "A-7"}), databaseTier()))
+
+	out, warnings, err := ApplySystem(stamped, sys, Caller{ExternalIDs: flagIDs, ExternalIDsSource: externalIDFlag})
+	require.NoError(t, err)
+	assert.Contains(t, warnings,
+		`results component "workstation01.corp.contoso.com": external ID "cmdb" keeps the --external-id value "CI-0099" over the system file's "CI-0042"`)
+	assert.Equal(t, map[string]string{
+		"mde": "222e6dd8c833c8a052ea231ec1b19adaf497b625", "cmdb": "CI-0099", "asset": "A-7",
+	}, stringMap(t, component(t, decode(t, out), workstation01), externalIDsKey))
+}
+
+func TestApplySystem_ExternalIDFlagDoesNotClaimTheScannersValue(t *testing.T) {
+	sys := systemDoc(t, rootedSystem(
+		engineeringHost(nil, map[string]string{"mde": "system-mde"}), databaseTier()))
+	_, warnings, err := ApplySystem(mdeResults(t), sys,
+		Caller{ExternalIDs: map[string]string{"mde": "flag-mde"}, ExternalIDsSource: externalIDFlag})
+	require.NoError(t, err)
+	assert.Contains(t, warnings,
+		`results component "workstation01.corp.contoso.com": external ID "mde" keeps the scanner's value `+
+			`"222e6dd8c833c8a052ea231ec1b19adaf497b625" over the system file's "system-mde"`)
+}
+
+func TestReplacedValues_NamesEachDifferentValueReplaced(t *testing.T) {
+	warnings, err := ReplacedValues(mdeResults(t), labelsKey,
+		map[string]string{"provider": "aws", "healthStatus": "active"}, "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		`component "workstation01.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+		`component "server02.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+		`component "laptop03.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+		`component "workstation04.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+	}, warnings, "an equal value is no replacement")
+}
+
+func TestReplacedValues_ExternalIDsOnTheNamedComponentOnly(t *testing.T) {
+	warnings, err := ReplacedValues(mdeResults(t), externalIDsKey,
+		map[string]string{"mde": "new-mde", "cmdb": "CI-0042"}, server02)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		`component "server02.corp.contoso.com": external ID "mde" replaces "333e6dd8c833c8a052ea231ec1b19adaf497b625" with "new-mde"`,
+	}, warnings)
+}
+
+func TestReplacedValues_NothingToCompare(t *testing.T) {
+	warnings, err := ReplacedValues(mdeResults(t), labelsKey, nil, "")
+	require.NoError(t, err)
+	assert.Empty(t, warnings)
+
+	warnings, err = ReplacedValues(semgrepResults(t), externalIDsKey, map[string]string{"cmdb": "x"}, "")
+	require.NoError(t, err)
+	assert.Empty(t, warnings, "a document with no components has nothing to replace")
+
+	_, err = ReplacedValues([]byte(`{"components": 1}`), labelsKey, map[string]string{"a": "b"}, "")
+	require.EqualError(t, err, "components field is not an array")
+
+	_, err = ReplacedValues(mdeResults(t), externalIDsKey, map[string]string{"a": "b"}, "no-such-host")
+	var noSuch *NoSuchComponentError
+	require.ErrorAs(t, err, &noSuch)
 }
