@@ -112,3 +112,11 @@ export {
   type ThresholdBound,
   type ComplianceBound,
 } from './compliance.js';
+
+// Component matcher (peer of hdf-engine/go/selector.go).
+export {
+  matchComponent,
+  type ComponentMatch,
+  type MatchRule,
+  type NoMatchReason,
+} from './selector.js';
