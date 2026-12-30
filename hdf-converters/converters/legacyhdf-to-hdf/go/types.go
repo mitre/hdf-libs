@@ -10,7 +10,9 @@ package legacyhdf
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"sort"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
@@ -271,16 +273,81 @@ func (p *LegacyPassthrough) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// decodeRoot reads the hdf_root carrier strictly: a key it does not define
-// would otherwise be dropped on the up-pin, losing data without a word.
+// decodeRoot reads the hdf_root carrier strictly, with the TypeScript peer's
+// messages: an unknown key, or a member value encoding/json would coerce (null
+// into ""), would otherwise lose data on the up-pin without a word.
 func decodeRoot(data json.RawMessage) (*LegacyRoot, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var r LegacyRoot
-	if err := dec.Decode(&r); err != nil {
-		return nil, fmt.Errorf("%s%w", errMalformedRoot, err)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, errors.New(errMalformedRoot + "hdf_root must be an object")
 	}
-	return &r, nil
+	r := &LegacyRoot{}
+	keys := make([]string, 0, len(raw))
+	for k := range raw {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, field := range keys {
+		value := raw[field]
+		if isJSONNull(value) {
+			continue
+		}
+		if err := r.decodeField(field, value); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+func (r *LegacyRoot) decodeField(field string, value json.RawMessage) error {
+	switch field {
+	case "systemRef":
+		var ref string
+		if err := json.Unmarshal(value, &ref); err != nil {
+			return errors.New(errMalformedRoot + "systemRef must be a string")
+		}
+		r.SystemRef = &ref
+	case "labels":
+		m, err := decodeRootMap(field, value)
+		r.Labels = m
+		return err
+	case "externalIds":
+		m, err := decodeRootMap(field, value)
+		r.ExternalIDs = m
+		return err
+	default:
+		return fmt.Errorf("%sunknown field %q", errMalformedRoot, field)
+	}
+	return nil
+}
+
+// decodeRootMap returns nil for an empty map, so it restores as absent.
+func decodeRootMap(field string, value json.RawMessage) (map[string]string, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(value, &raw); err != nil {
+		return nil, fmt.Errorf("%s%s must be an object of strings", errMalformedRoot, field)
+	}
+	keys := make([]string, 0, len(raw))
+	for k := range raw {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out map[string]string
+	for _, k := range keys {
+		var s string
+		if isJSONNull(raw[k]) || json.Unmarshal(raw[k], &s) != nil {
+			return nil, fmt.Errorf("%s%s.%s must be a string", errMalformedRoot, field, k)
+		}
+		if out == nil {
+			out = make(map[string]string, len(raw))
+		}
+		out[k] = s
+	}
+	return out, nil
+}
+
+func isJSONNull(v json.RawMessage) bool {
+	return string(bytes.TrimSpace(v)) == "null"
 }
 
 // LegacyHDFResults represents HDF v1.0 results format.

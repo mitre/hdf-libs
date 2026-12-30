@@ -2752,7 +2752,7 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
     roundTrip: {name: string; root: Json; components?: Json[]; passthrough?: Json; wantHdfRoot: Json | null}[];
     downPinErrors: {name: string; root: Json; passthrough?: Json; wantError: string}[];
     upPinNulls: {name: string; hdfRoot: unknown}[];
-    upPinErrors: {name: string; hdfRoot: unknown; wantErrorPrefix: string}[];
+    upPinErrors: {name: string; hdfRoot: unknown; wantError: string}[];
   };
   const BASE_TEXT = readFileSync(join(__dirname, '..', '..', '..', ...ROOT_CASES.base.split('/')), 'utf-8');
   const CARRIED_ROOT_FIELDS = ['labels', 'externalIds', 'systemRef'];
@@ -2833,13 +2833,7 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
 
   for (const c of ROOT_CASES.upPinErrors) {
     it(`rejects on the up-pin: ${c.name}`, () => {
-      let message = '';
-      try {
-        convertLegacyHdf(legacyWithHdfRoot(c.hdfRoot));
-      } catch (err) {
-        message = (err as Error).message;
-      }
-      expect(message.startsWith(c.wantErrorPrefix)).toBe(true);
+      expect(() => convertLegacyHdf(legacyWithHdfRoot(c.hdfRoot))).toThrow(new Error(c.wantError));
     });
   }
 });

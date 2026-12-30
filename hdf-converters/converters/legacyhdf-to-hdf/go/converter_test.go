@@ -2237,6 +2237,6 @@ func TestLegacyPassthrough_MalformedRootNamesTheCarrier(t *testing.T) {
 	var p LegacyPassthrough
 	err := json.Unmarshal([]byte(`{"hdf_root":{"planRef":"plans/q1.json"}}`), &p)
 	require.Error(t, err)
-	assert.Equal(t, `passthrough.hdf_root is malformed: json: unknown field "planRef"`, err.Error())
+	assert.Equal(t, `passthrough.hdf_root is malformed: unknown field "planRef"`, err.Error())
 	assert.Nil(t, p.HDFRoot)
 }

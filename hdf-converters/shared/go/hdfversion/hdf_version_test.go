@@ -759,9 +759,9 @@ type hdfRootRoundTripCase struct {
 }
 
 type hdfRootUpPinErrorCase struct {
-	Name            string `json:"name"`
-	HDFRoot         any    `json:"hdfRoot"`
-	WantErrorPrefix string `json:"wantErrorPrefix"`
+	Name      string `json:"name"`
+	HDFRoot   any    `json:"hdfRoot"`
+	WantError string `json:"wantError"`
 }
 
 type hdfRootDownPinErrorCase struct {
@@ -905,8 +905,7 @@ func TestUpgrade_MalformedHDFRootIsAnError(t *testing.T) {
 			out, _, err := TransformHDF(legacyWithHDFRoot(t, c.HDFRoot), LegacyVersion, ModernVersion)
 			require.Error(t, err)
 			assert.Nil(t, out)
-			assert.True(t, strings.HasPrefix(err.Error(), "failed to parse legacy HDF (v2): "+c.WantErrorPrefix),
-				"error %q starts with the carrier's prefix", err.Error())
+			assert.EqualError(t, err, "failed to parse legacy HDF (v2): "+c.WantError)
 		})
 	}
 }

@@ -177,11 +177,16 @@ function rootCarrier(doc: HDFV2Results): LegacyRoot | undefined {
   return Object.keys(carrier).length > 0 ? carrier : undefined;
 }
 
+// Sorted, as the Go peer reads a decoded map, so both name the same bad member.
+function sortedEntries(value: Record<string, unknown>): [string, unknown][] {
+  return Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 function decodeRootMap(field: string, value: unknown): Record<string, string> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${MALFORMED_ROOT}${field} must be an object of strings`);
   }
-  const entries = Object.entries(value as Record<string, unknown>);
+  const entries = sortedEntries(value as Record<string, unknown>);
   for (const [key, entry] of entries) {
     if (typeof entry !== 'string') {
       throw new Error(`${MALFORMED_ROOT}${field}.${key} must be a string`);
@@ -202,7 +207,7 @@ function decodeRoot(raw: unknown): LegacyRoot {
     throw new Error(`${MALFORMED_ROOT}hdf_root must be an object`);
   }
   const root: LegacyRoot = {};
-  for (const [field, value] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [field, value] of sortedEntries(raw as Record<string, unknown>)) {
     if (value === null) continue;
     if (field === 'systemRef') {
       if (typeof value !== 'string') throw new Error(`${MALFORMED_ROOT}systemRef must be a string`);
