@@ -19,8 +19,11 @@ import (
 // Format is the encoding a system file is written in.
 type Format string
 
-// FormatJSON is the only format this package reads so far.
-const FormatJSON Format = "json"
+// The formats a system file may be written in.
+const (
+	FormatJSON Format = "json"
+	FormatYAML Format = "yaml"
+)
 
 // Document is a loaded and validated hdf-system document.
 type Document struct {
@@ -39,6 +42,8 @@ func FormatOf(path string) (Format, error) {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json":
 		return FormatJSON, nil
+	case ".yml", ".yaml":
+		return FormatYAML, nil
 	default:
 		return "", fmt.Errorf("%s: unsupported hdf-system file extension (want .json, .yml or .yaml)", path)
 	}
@@ -85,6 +90,8 @@ func Decode(name string, data []byte, format Format, maxBytes int64) (*Document,
 	switch format {
 	case FormatJSON:
 		tree, err = decodeJSON(name, data)
+	case FormatYAML:
+		tree, err = decodeYAML(name, data)
 	default:
 		return nil, fmt.Errorf("%s: unknown hdf-system format %q", name, format)
 	}

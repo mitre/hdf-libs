@@ -14,7 +14,65 @@ import (
 
 const testLimit = 1 << 20
 
-var jsonTwin = filepath.Join("testdata", "system.json")
+var (
+	jsonTwin = filepath.Join("testdata", "system.json")
+	yamlTwin = filepath.Join("testdata", "system.yaml")
+)
+
+// writeTemp writes content to name in a fresh directory and returns its path.
+func writeTemp(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	return path
+}
+
+func TestLoad_YAMLKeepsUnquotedLeadingZeroExact(t *testing.T) {
+	doc, err := Load(yamlTwin, testLimit)
+	require.NoError(t, err)
+	ids := doc.Tree["externalIds"].(map[string]any)
+	require.Equal(t, "012345670123", ids["aws"])
+}
+
+func TestLoad_TwinsEncodeByteIdentical(t *testing.T) {
+	fromJSON, err := Load(jsonTwin, testLimit)
+	require.NoError(t, err)
+	fromYAML, err := Load(yamlTwin, testLimit)
+	require.NoError(t, err)
+	require.Equal(t, FormatYAML, fromYAML.Format)
+	require.Equal(t, string(fromJSON.JSON), string(fromYAML.JSON))
+	require.Equal(t, fromJSON.Tree, fromYAML.Tree)
+	require.Contains(t, string(fromYAML.JSON),
+		`"externalIds":{"aws":"012345670123","cmdb":"1e3","emass":"1234","ticket":"0x1F"}`)
+	require.Contains(t, string(fromYAML.JSON), `"labels":{"audited":"true","owner":"null","tier":"~"}`)
+	require.Contains(t, string(fromYAML.JSON), `"port":5432,`)
+}
+
+func TestLoad_YMLExtension(t *testing.T) {
+	raw, err := os.ReadFile(yamlTwin)
+	require.NoError(t, err)
+	path := writeTemp(t, "system.YML", string(raw))
+	doc, err := Load(path, testLimit)
+	require.NoError(t, err)
+	require.Equal(t, FormatYAML, doc.Format)
+	require.Equal(t, "1e3", doc.Tree["externalIds"].(map[string]any)["cmdb"])
+}
+
+func TestDecode_YAMLInvalidDocumentNamesFirstSchemaError(t *testing.T) {
+	_, err := Decode("s.yaml", []byte("name: x\ncomponents: []\n"), FormatYAML, testLimit)
+	require.EqualError(t, err, "s.yaml: not a valid hdf-system document: "+
+		"components: minItems: got 0, want 1")
+}
+
+func TestDecode_YAMLSyntaxErrorNamesLine(t *testing.T) {
+	_, err := Decode("s.yaml", []byte("name: x\nlabels:\n\ta: b\n"), FormatYAML, testLimit)
+	require.EqualError(t, err, "s.yaml: invalid YAML: yaml: line 3: found character that cannot start any token")
+}
+
+func TestDecode_YAMLRefusesEmptyInput(t *testing.T) {
+	_, err := Decode("s.yaml", []byte("# nothing\n"), FormatYAML, testLimit)
+	require.EqualError(t, err, "s.yaml: invalid YAML: no document")
+}
 
 func TestFormatOf(t *testing.T) {
 	cases := map[string]Format{
@@ -22,6 +80,9 @@ func TestFormatOf(t *testing.T) {
 		"dir/SYSTEM.JSON": FormatJSON,
 		"a.b/system.json": FormatJSON,
 		"ci/system.Json":  FormatJSON,
+		"system.yml":      FormatYAML,
+		"system.yaml":     FormatYAML,
+		"ci/System.YAML":  FormatYAML,
 	}
 	for path, want := range cases {
 		got, err := FormatOf(path)
