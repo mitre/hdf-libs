@@ -233,13 +233,25 @@ func TestEmbeddedSystemSchema_EveryScalarPositionHasOneReading(t *testing.T) {
 
 func doctor(t *testing.T, raw []byte, old, replacement string) string {
 	t.Helper()
-	require.Equal(t, 1, strings.Count(string(raw), old), "doctoring anchor must be unique")
-	return strings.Replace(string(raw), old, replacement, 1)
+	// JSON whitespace is insignificant, so LF-normalising keeps the bundle's meaning.
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	require.Equal(t, 1, strings.Count(text, old), "doctoring anchor must be unique")
+	return strings.Replace(text, old, replacement, 1)
 }
 
 // The guard itself, run against doctored copies of the real bundle.
 func TestEmbeddedSystemSchema_GuardCatchesDoctoredBundle(t *testing.T) {
-	raw := embeddedSystemSchema(t)
+	guardCatchesDoctoredBundle(t, embeddedSystemSchema(t))
+}
+
+// Windows checkouts can embed the bundle with CRLF line endings.
+func TestEmbeddedSystemSchema_GuardCatchesDoctoredCRLFBundle(t *testing.T) {
+	crlf := strings.ReplaceAll(string(embeddedSystemSchema(t)), "\n", "\r\n")
+	guardCatchesDoctoredBundle(t, []byte(crlf))
+}
+
+func guardCatchesDoctoredBundle(t *testing.T, raw []byte) {
+	t.Helper()
 	externalIDs := "\"externalIds\": {\n      \"type\": \"object\",\n      \"additionalProperties\": {\n        \"type\": \"string\"\n      },"
 
 	ambiguous := doctor(t, raw, externalIDs,
