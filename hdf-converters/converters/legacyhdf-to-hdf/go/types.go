@@ -195,6 +195,12 @@ const HDFComponentsKey = "hdf_components"
 // HDFRootKey is the reserved passthrough key for the root carrier.
 const HDFRootKey = "hdf_root"
 
+// IsCarrierKey reports whether a passthrough key is one of the reserved carriers
+// the up-pin consumes, the one list every reader of a v2 passthrough checks.
+func IsCarrierKey(k string) bool {
+	return k == HDFComponentsKey || k == HDFRootKey
+}
+
 // errMalformedRoot prefixes every hdf_root decode failure, in both languages.
 const errMalformedRoot = "passthrough.hdf_root is malformed: "
 
@@ -221,7 +227,7 @@ func RootCarrier(doc *hdf.HDFResults) *LegacyRoot {
 func (p LegacyPassthrough) MarshalJSON() ([]byte, error) {
 	out := make(map[string]interface{}, len(p.Provenance)+2)
 	for k, v := range p.Provenance {
-		if k == HDFComponentsKey || k == HDFRootKey {
+		if IsCarrierKey(k) {
 			continue
 		}
 		out[k] = v
