@@ -457,3 +457,24 @@ func TestApplySystem_AnEarlierEditIsTheDocumentsValue(t *testing.T) {
 	assert.Contains(t, warnings,
 		`results component "workstation01.corp.contoso.com": label "environment" keeps the document's value "staging" over the system file's "production-eng"`)
 }
+
+func TestReplacedValues_SubjectFollowsTheDocumentType(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "systemfile", "testdata", "system.json"))
+	require.NoError(t, err)
+	require.True(t, validators.ValidateSystem(data).Valid, "the testdata must be a valid hdf-system document")
+	edited, err := ApplyLabels(data, map[string]string{"env": "staging"})
+	require.NoError(t, err)
+
+	warnings, err := ReplacedValues(edited, labelsKey, map[string]string{"env": "prod"}, "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		`system component "WebTier": label "env" replaces "staging" with "prod"`,
+		`system component "DatabaseTier": label "env" replaces "staging" with "prod"`,
+	}, warnings)
+
+	warnings, err = ReplacedValues(mdeResults(t), labelsKey, map[string]string{"provider": "aws"}, server02)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		`results component "server02.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+	}, warnings, "a results document keeps the results subject")
+}

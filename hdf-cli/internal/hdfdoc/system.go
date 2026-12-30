@@ -65,10 +65,14 @@ func LabelConflicts(data []byte, labels map[string]string, source string) ([]str
 
 // ReplacedValues names each value in a component's field (labels or externalIds)
 // that values will replace with a different one, on every component or on the one
-// named componentName.
+// named componentName. The subject names the document's type, results or system.
 func ReplacedValues(data []byte, field string, values map[string]string, componentName string) ([]string, error) {
+	subject := componentSubject
+	if hdfengine.Detect(data) == string(validators.TypeSystem) {
+		subject = systemComponentSubject
+	}
 	return replacements(data, field, values, componentName, func(comp map[string]any, noun, k, current, value string) string {
-		return fmt.Sprintf("%s: %s %q replaces %q with %q", componentSubject(comp), noun, k, current, value)
+		return fmt.Sprintf("%s: %s %q replaces %q with %q", subject(comp), noun, k, current, value)
 	})
 }
 
@@ -242,6 +246,11 @@ func typedComponent(comp map[string]any) (hdf.Component, error) {
 func componentSubject(comp map[string]any) string {
 	name, _ := comp["name"].(string)
 	return fmt.Sprintf("results component %q", name)
+}
+
+func systemComponentSubject(comp map[string]any) string {
+	name, _ := comp["name"].(string)
+	return fmt.Sprintf("system component %q", name)
 }
 
 // decodeKeepingNumbers decodes with json.Number so a number the system file does

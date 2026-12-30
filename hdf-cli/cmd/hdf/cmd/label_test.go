@@ -1168,3 +1168,18 @@ func TestLabelSet_SameExternalIDValueDoesNotWarn(t *testing.T) {
 	assert.Equal(t, "222e6dd8c833c8a052ea231ec1b19adaf497b625",
 		field(t, namedComponent(t, readJSONMap(t, path)["components"], mdeWorkstation), "externalIds")["mde"])
 }
+
+func TestLabelSet_ReplaceWarningOnASystemDocumentNamesASystemComponent(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	path := filepath.Join(t.TempDir(), "system.json")
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "internal", "systemfile", "testdata", "system.json"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+	labelSet(t, path, "env=staging")
+
+	stderr := labelSet(t, path, "--external-id", "cmdb=CI-1", "--component-name", "WebTier")
+	assert.NotContains(t, stderr, "Warning:")
+	stderr = labelSet(t, path, "--external-id", "cmdb=CI-2", "--component-name", "WebTier")
+	assert.Contains(t, stderr, `Warning: system component "WebTier": external ID "cmdb" replaces "CI-1" with "CI-2"`)
+	assert.NotContains(t, stderr, "results component")
+}
