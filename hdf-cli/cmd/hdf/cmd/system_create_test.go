@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
+	hdfengine "github.com/mitre/hdf-libs/hdf-engine/go/v3"
+	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -335,16 +336,15 @@ func TestSystemCreate_TargetWithoutLabelsHasNoSelector(t *testing.T) {
 	}
 }
 
-// selectorMatchesLabels applies ADR-0029 Decision 5's selector rule: every key is
-// labels.<key> and every pair equals the component's label for that key.
-func selectorMatchesLabels(selector, labels map[string]interface{}) bool {
-	for k, v := range selector {
-		key, ok := strings.CutPrefix(k, "labels.")
-		if !ok || labels[key] != v {
-			return false
-		}
-	}
-	return len(selector) > 0
+// asHDFComponents decodes components through JSON into the generated type the
+// matcher reads.
+func asHDFComponents(t *testing.T, comps interface{}) []hdf.Component {
+	t.Helper()
+	data, err := json.Marshal(comps)
+	require.NoError(t, err)
+	var out []hdf.Component
+	require.NoError(t, json.Unmarshal(data, &out))
+	return out
 }
 
 func TestSystemCreate_GoldenSelectorMatchesItsOwnComponents(t *testing.T) {
@@ -355,20 +355,24 @@ func TestSystemCreate_GoldenSelectorMatchesItsOwnComponents(t *testing.T) {
 		Components []map[string]interface{} `json:"components"`
 	}
 	require.NoError(t, json.Unmarshal(data, &results))
-	require.Len(t, results.Components, 1)
-	resultsLabels, ok := results.Components[0]["labels"].(map[string]interface{})
-	require.True(t, ok)
-	require.Len(t, resultsLabels, 2)
+	resultsComps := asHDFComponents(t, results.Components)
+	require.Len(t, resultsComps, 1)
+	require.Nil(t, resultsComps[0].ComponentID)
 
 	comps := createSystemComponents(t, golden)
 	require.Len(t, comps, 1)
-	selector, ok := comps[0]["targetSelector"].(map[string]interface{})
-	require.True(t, ok)
 	assert.Equal(t, map[string]interface{}{
 		"labels.image":    "https://registry.hub.docker.com/mitre/heimdall:latest",
 		"labels.registry": "https://registry.hub.docker.com",
-	}, selector)
-	assert.True(t, selectorMatchesLabels(selector, resultsLabels))
+	}, comps[0]["targetSelector"])
+
+	m := hdfengine.MatchComponent(resultsComps[0], asHDFComponents(t, comps))
+	assert.Equal(t, hdfengine.ComponentMatch{
+		Index:    0,
+		Rule:     hdfengine.MatchRuleTargetSelector,
+		Reason:   hdfengine.NoMatchNone,
+		Warnings: []string{},
+	}, m)
 }
 
 func TestSystemCommands_KeepExistingBareKeySelector(t *testing.T) {
