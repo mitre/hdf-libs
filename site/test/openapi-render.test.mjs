@@ -6,12 +6,20 @@ import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { DOCUMENTS, generateOpenapiDocs, COMPONENTS_DOCUMENT } from '../generate-openapi-docs.mjs';
 import { runAsScriptUnderSpacedPath } from './run-as-script.mjs';
+import { isReleased, releasedVersions } from '../archive-entry.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const PAGES_DIR = path.resolve(__dirname, '../openapi');
 const PUBLIC_DIR = path.resolve(__dirname, '../public/openapi');
 const BASELINE = path.resolve(REPO_ROOT, 'hdf-openapi/test/baseline/keywords.json');
+const RELEASED = releasedVersions(path.resolve(REPO_ROOT, 'CHANGELOG.md'));
+
+/** The archive entry for one version, and whether the generator leaves it as released. */
+function archiveEntry(name, version) {
+  const entry = path.join(PUBLIC_DIR, name, `v${version}`, 'index.json');
+  return { entry, frozen: isReleased(RELEASED, `v${version}`) && fs.existsSync(entry) };
+}
 
 // A version directory this build never writes, standing in for a released
 // version's frozen archive. Planted at module scope so the suite's own setup
@@ -36,8 +44,10 @@ function rewrittenByThisRun() {
       path.join(PUBLIC_DIR, `${document.name}.oas.json`),
       path.join(PUBLIC_DIR, `${document.name}.oas.yaml`),
       path.join(PUBLIC_DIR, `viewer-${document.name}.html`),
-      path.join(PUBLIC_DIR, document.name, `v${version}`),
     );
+    // Removing a released entry would hand the generator a missing one, which it writes.
+    const archive = archiveEntry(document.name, version);
+    if (!archive.frozen) targets.push(archive.entry);
   }
   return targets;
 }
@@ -88,9 +98,10 @@ test('the suite leaves a frozen archive it cannot reproduce in place', () => {
 // generator wrote somewhere else.
 test('the archive follows the schema archive convention: <name>/v<version>/index.json', () => {
   const doc = JSON.parse(fs.readFileSync(path.resolve(REPO_ROOT, COMPONENTS_DOCUMENT), 'utf-8'));
-  const archived = path.join(PUBLIC_DIR, 'hdf-components', `v${doc.info.version}`, 'index.json');
-  assert.ok(fs.existsSync(archived), `expected the archive at ${archived}`);
-  assert.deepEqual(JSON.parse(fs.readFileSync(archived, 'utf-8')), doc);
+  const { entry, frozen } = archiveEntry('hdf-components', doc.info.version);
+  assert.ok(fs.existsSync(entry), `expected the archive at ${entry}`);
+  // A released entry keeps the release's bytes; openapi-archive.test.mjs pins that case.
+  if (!frozen) assert.deepEqual(JSON.parse(fs.readFileSync(entry, 'utf-8')), doc);
 });
 
 test('the page renders every tool the baseline measured', () => {
@@ -154,6 +165,7 @@ test('an unbuilt required document fails loudly', () => {
 
 test('run as a script from a path with a space, it still writes the page and archive', () => {
   const inputs = [
+    'site/archive-entry.mjs',
     'hdf-openapi/test/baseline/keywords.json',
     ...DOCUMENTS.flatMap((d) => [d.json, d.yaml]),
   ];
