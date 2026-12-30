@@ -597,6 +597,8 @@ func extractBaselineNames(results map[string]interface{}) []string {
 	return names
 }
 
+const targetSelectorLabelPrefix = "labels."
+
 // buildComponentFromTarget creates a system component from a results component.
 func buildComponentFromTarget(target map[string]interface{}, baselineNames []string) map[string]interface{} {
 	name, _ := target["name"].(string)
@@ -637,11 +639,11 @@ func buildComponentFromTarget(target map[string]interface{}, baselineNames []str
 		comp["externalIds"] = ids
 	}
 
-	// Extract labels as targetSelector
+	// Extract labels as targetSelector, in the labels.<key> form selectors are matched by
 	if labels, ok := target["labels"].(map[string]interface{}); ok && len(labels) > 0 {
 		selector := make(map[string]interface{}, len(labels))
 		for k, v := range labels {
-			selector[k] = v
+			selector[targetSelectorLabelPrefix+k] = v
 		}
 		comp["targetSelector"] = selector
 	}
