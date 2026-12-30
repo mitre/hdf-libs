@@ -625,7 +625,8 @@ on for every job; `--system ""` turns it off.
   `labels.<key>` pairs that must all equal the results component's labels, else by
   the system's only component. A matched component gets that component's `labels`
   and `externalIds`. One that matches none, or several, gets none, with a warning
-  naming it. A selector key of any other form matches nothing and is warned.
+  naming it. A selector key of any other form makes the selector match nothing, with
+  a warning; a system with one component still matches through the last rule.
 - At a component, a value from `--labels` wins, then the value already in the
   converted document (the one the scanner reported), then the system file. Each
   conflict keeps the winning value and is named in a warning, which calls the

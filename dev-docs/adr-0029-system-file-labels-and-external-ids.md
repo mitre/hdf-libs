@@ -138,6 +138,7 @@ For `hdf label set --system`:
 - The emitter change `hdf-libs-y2an7.39` recorded (`hdf system create` writing `labels.<key>`) is not on any branch today. Until it lands, a system file written by `hdf system create` carries bare keys, which this resolver does not match, with a warning. Hand-written and corrected files match.
   **Note (2026-12-30).** The emitter change landed with `hdf-libs-xhl89.9`: `hdf system create` now writes `targetSelector` keys as `labels.<key>`, and a test matches the selector it writes from a real golden against that golden's own component. A file written before the change keeps its bare keys, which still match nothing, with a warning, until it is edited or created again.
 - `oscal-to-hdf` writes selectors in OSCAL's own vocabulary (`converter_sap.go:224`). They never match, by Decision 5, and are warned.
+  **Note (2026-12-30).** Those selectors are written onto plan assessments (`converter_sap.go:121`), not system components. Nothing evaluates an assessment's `targetSelector`, so they are neither matched nor warned.
 
 ## Implementation plan
 

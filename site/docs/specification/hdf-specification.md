@@ -787,7 +787,7 @@ System-specific override of a baseline input value, carried on a component's `in
 ```
 
 ### TargetSelector
-Label selector matching targets by label key-value pairs; all listed labels must match (AND). Used on components (`targetSelector`) and plan assessments. Each key has the form `labels.<key>` and names a label of the target.
+Label selector matching targets by label key-value pairs; all listed labels must match (AND). Used on components (`targetSelector`) and plan assessments. On a System component, each key has the form `labels.<key>` and names a label of the target. A plan assessment's selector is not constrained to that form and is not evaluated.
 ```json
 { "labels.component": "WebTier" }
 ```
