@@ -635,9 +635,10 @@ func ConvertLegacyHDF(v1 *LegacyHDFResults, converterVersion string) *hdf.HDFRes
 
 	// Restore the full components[], root values and provenance carried through
 	// the v2 passthrough (the v3→v2→v3 round trip); genuine InSpec input has no
-	// passthrough and keeps the platform-derived single component above.
+	// carrier and keeps the platform-derived single component above. An empty
+	// carrier restores no components.
 	if v1.Passthrough != nil {
-		if len(v1.Passthrough.HDFComponents) > 0 {
+		if v1.Passthrough.HDFComponents != nil {
 			v2.Components = v1.Passthrough.HDFComponents
 		}
 		if len(v1.Passthrough.Provenance) > 0 {

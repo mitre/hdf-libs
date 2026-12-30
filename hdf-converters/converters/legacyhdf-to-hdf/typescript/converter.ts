@@ -1101,24 +1101,21 @@ export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResul
   // round trip is lossless — the platform mapping above keeps only the first
   // component's name/OS, and v2 has no native slot for extensions.
   const provenance = sanitizeProvenance(rawProvenance);
-  const hasProvenance = provenance !== undefined;
   const hasComponents = Array.isArray(v2Data.components) && v2Data.components.length > 0;
   const root = rootCarrier(v2Data);
-  if (hasComponents || hasProvenance || root !== undefined) {
-    // Null-prototype target: provenance keys are attacker-influenced, so writing
-    // them onto a plain object would risk prototype pollution.
-    const bag: {hdf_components?: unknown[]; [key: string]: unknown} = Object.assign(
-      Object.create(null) as {[key: string]: unknown},
-      provenance ?? {},
-    );
-    if (hasComponents) {
-      bag.hdf_components = v2Data.components as unknown[];
-    }
-    if (root !== undefined) {
-      bag.hdf_root = root;
-    }
-    hdf.passthrough = bag;
+  // Null-prototype target: provenance keys are attacker-influenced, so writing
+  // them onto a plain object would risk prototype pollution.
+  const bag: {hdf_components?: unknown[]; [key: string]: unknown} = Object.assign(
+    Object.create(null) as {[key: string]: unknown},
+    provenance ?? {},
+  );
+  // An empty carrier is still written: without it the up-pin would read the
+  // empty platform as a nameless host.
+  bag.hdf_components = hasComponents ? (v2Data.components as unknown[]) : [];
+  if (root !== undefined) {
+    bag.hdf_root = root;
   }
+  hdf.passthrough = bag;
   // The reserved carrier key must never travel inside provenance (it would be read
   // as the carrier on a later upgrade); it is stripped by sanitizeProvenance, and
   // its presence is warned regardless of whether real components exist.
@@ -1211,10 +1208,16 @@ export function convertLegacyHdf(v1Data: LegacyHDFResults, converterVersion = '1
   }
 
   // Restore a full components[] carried through the v2 passthrough (the v3→v2→v3
-  // round trip); genuine InSpec input has no passthrough and keeps the
-  // platform-derived single component above.
-  if (Array.isArray(v1Data.passthrough?.hdf_components) && v1Data.passthrough.hdf_components.length > 0) {
-    v2.components = v1Data.passthrough.hdf_components as HDFV2Results['components'];
+  // round trip); genuine InSpec input has no carrier and keeps the
+  // platform-derived single component above. An empty carrier restores none,
+  // as the Go type omits an empty components.
+  const carried = v1Data.passthrough?.hdf_components;
+  if (Array.isArray(carried)) {
+    if (carried.length > 0) {
+      v2.components = carried as HDFV2Results['components'];
+    } else {
+      delete v2.components;
+    }
   }
   Object.assign(v2, decodeRoot(v1Data.passthrough?.hdf_root));
 
