@@ -299,12 +299,20 @@ version, 15.0.7 by default):
   requirement a report carries in details["hdf"], because anyone can edit a report;
   --trust-report-overrides keeps them, for a pipeline reading back its own reports.
 
+--system <file> (default $HDF_SYSTEM_FILE) writes an hdf-system file's labels and
+externalIds onto the results: the system's root values to the results root, and a
+matched system component's to the results component it matches by componentId,
+targetSelector labels.<key> pairs or as the system's only component. --labels wins
+over the scanner's value, which wins over the file's, and each conflict is warned.
+--labels, --component-id and --system apply before the --to hdf@2 version step.
+
 Examples:
   hdf convert scan.nessus                              # Auto-detect, convert to HDF
   hdf convert scan.nessus -o results.json              # Write to file
   hdf convert --from nessus --to hdf scan.nessus       # Explicit formats
   hdf convert --from hdf@2 legacy.json                 # Explicit input version
   hdf convert scan.json --nist-rev 5                   # Emit NIST 800-53 Rev 5 control tags
+  hdf convert --from semgrep semgrep.json --system system.yml -o results.json
   hdf convert results.json --to html -o report.html    # Self-contained HTML report
   hdf convert results.json --to html --report-type manager -o report.html
   hdf convert scan1.json scan2.json --to html -o report.html   # One combined report

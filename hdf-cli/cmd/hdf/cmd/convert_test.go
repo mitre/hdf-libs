@@ -723,3 +723,14 @@ func TestApplyConvertValues_RefusesADocumentItCannotWriteOn(t *testing.T) {
 	}, nil)
 	require.EqualError(t, err, "failed to apply the system file: results root: labels is not an object")
 }
+
+func TestConvertCommand_HelpDescribesTheSystemFile(t *testing.T) {
+	stdout, _, err := executeCommand("convert", "--help")
+	require.NoError(t, err)
+	for _, want := range []string{
+		"--system <file> (default $HDF_SYSTEM_FILE) writes an hdf-system file's labels",
+		"hdf convert --from semgrep semgrep.json --system system.yml -o results.json",
+	} {
+		assert.Contains(t, stdout, want)
+	}
+}
