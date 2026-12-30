@@ -623,9 +623,10 @@ so a shared CI include can turn it on for every job; `--system ""` turns it off.
   the system's only component. A matched component gets that component's `labels`
   and `externalIds`. One that matches none, or several, gets none, with a warning
   naming it. A selector key of any other form matches nothing and is warned.
-- At a component, a value from `--labels` wins, then the value the scanner
-  reported, then the system file. Each conflict keeps the winning value and is
-  named in a warning. At the root, the converted document's own value wins.
+- At a component, a value from `--labels` wins, then the value already in the
+  converted document (the one the scanner reported), then the system file. Each
+  conflict keeps the winning value and is named in a warning, which calls the
+  middle one "the document's value". At the root, the converted document's own value wins.
 - `--labels`, `--component-id` and the system file are applied in that order, and
   before the `--to hdf@2` version step, so a matched `componentId` or selector can
   use them and a v2 document carries them in `passthrough`.
@@ -1019,7 +1020,8 @@ already exists, with the same loader, matching and precedence as
 [`convert --system`](#convert---system), so it writes the values `convert --system`
 would have. The key=value pairs and `--external-id` are written first and win over
 the file's values, and each conflict is warned, naming `key=value` or
-`--external-id` as the source that kept its value. `--external-id` with
+`--external-id` as the source that kept its value. A value already in the document,
+whether the scanner or an earlier edit wrote it, is "the document's value". `--external-id` with
 `--component-name` still goes to the named component only, while the file applies
 by the matcher. When `--system` is not given, `$HDF_SYSTEM_FILE` names the file,
 as for `convert`; `--system ""` turns it off. With a system file, `set` needs no

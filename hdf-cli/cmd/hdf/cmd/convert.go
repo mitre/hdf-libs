@@ -303,7 +303,8 @@ version, 15.0.7 by default):
 externalIds onto the results: the system's root values to the results root, and a
 matched system component's to the results component it matches by componentId,
 targetSelector labels.<key> pairs or as the system's only component. --labels wins
-over the scanner's value, which wins over the file's, and each conflict is warned.
+over the document's own value (the scanner's), which wins over the file's, and each
+conflict is warned.
 --labels, --component-id and --system apply before the --to hdf@2 version step.
 
 Examples:

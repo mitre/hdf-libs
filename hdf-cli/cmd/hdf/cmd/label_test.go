@@ -992,7 +992,7 @@ func TestLabelSet_SystemFileWritesWhatConvertWould(t *testing.T) {
 	stderr := labelSetLikeConvert(t, inline)
 	assert.Contains(t, stderr, unmatchedMDEWarning)
 	assert.Contains(t, stderr, engineeringWarning+
-		`label "healthStatus" keeps the scanner's value "active" over the system file's "degraded"`)
+		`label "healthStatus" keeps the document's value "active" over the system file's "degraded"`)
 
 	labelSetLikeConvert(t, filepath.Join("..", "..", "..", "internal", "systemfile", "testdata", "system.yaml"))
 }
@@ -1145,4 +1145,15 @@ func TestApplyLabelSetRequest_RefusesADocumentItCannotWriteOn(t *testing.T) {
 
 	_, err = applyLabelSetRequest(bad, labelSetRequest{externalIDs: map[string]string{"cmdb": "CI-1"}})
 	require.EqualError(t, err, "components field is not an array")
+}
+
+func TestLabelSet_SystemFileNamesAnEarlierEditTheDocumentsValue(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	path := convertedMDE(t)
+	labelSet(t, path, "environment=staging")
+	stderr := labelSet(t, path, systemFlagArg, writeSystemFile(t, "system.yml", testSystemYAML))
+
+	assert.Contains(t, stderr, engineeringWarning+
+		`label "environment" keeps the document's value "staging" over the system file's "production-eng"`)
+	assert.NotContains(t, stderr, "scanner", "label set wrote that value, not the scanner")
 }

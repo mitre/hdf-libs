@@ -35,7 +35,7 @@ func ParseSystem(data []byte) (*System, error) {
 const (
 	labelsField      = "labels"
 	externalIDsField = "externalIds"
-	fromScanner      = "the scanner's value"
+	fromDocument     = "the document's value"
 	rootSubject      = "results root"
 	labelNoun        = "label"
 	externalIDNoun   = "external ID"
@@ -197,7 +197,7 @@ func applySystemComponents(doc map[string]any, system []hdf.Component, by Caller
 
 // mergeValues adds each of values to holder[field] that it does not already
 // carry. A key it carries with another value keeps it, and the warning names the
-// source that won: the caller when it set that value, else the scanner.
+// source that won: the caller when it set that value, else the document.
 func mergeValues(holder map[string]any, subject, field string, values map[string]string, by callerValues) ([]string, error) {
 	if len(values) == 0 {
 		return nil, nil
@@ -219,7 +219,7 @@ func mergeValues(holder map[string]any, subject, field string, values map[string
 		if kept == values[k] {
 			continue
 		}
-		source := fromScanner
+		source := fromDocument
 		if callerValue, ok := by.values[k]; ok && callerValue == kept {
 			source = "the " + by.source + " value"
 		}

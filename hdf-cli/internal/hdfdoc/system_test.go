@@ -266,9 +266,9 @@ func TestApplySystem_PrecedenceScannerOverSystemFile(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, warnings,
-		`results component "workstation01.corp.contoso.com": label "provider" keeps the scanner's value "azure" over the system file's "aws"`)
+		`results component "workstation01.corp.contoso.com": label "provider" keeps the document's value "azure" over the system file's "aws"`)
 	assert.Contains(t, warnings,
-		`results component "workstation01.corp.contoso.com": external ID "mde" keeps the scanner's value `+
+		`results component "workstation01.corp.contoso.com": external ID "mde" keeps the document's value `+
 			`"222e6dd8c833c8a052ea231ec1b19adaf497b625" over the system file's "system-mde"`)
 	matched := component(t, decode(t, out), workstation01)
 	assert.Equal(t, "azure", stringMap(t, matched, labelsKey)["provider"])
@@ -325,7 +325,7 @@ func TestApplySystem_ResultsRootValueWinsOverSystemFile(t *testing.T) {
 	out, warnings, err := ApplySystem(input, systemDoc(t, rootedSystem(databaseTier())), Caller{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		`results root: label "environment" keeps the scanner's value "test" over the system file's "production"`,
+		`results root: label "environment" keeps the document's value "test" over the system file's "production"`,
 	}, warnings, "an equal value is no conflict")
 	got := decode(t, out)
 	assert.Equal(t, map[string]string{"environment": "test", "owner": "appsec", "system": "Portal"}, stringMap(t, got, labelsKey))
@@ -397,14 +397,14 @@ func TestApplySystem_PrecedenceExternalIDFlagOverSystemFile(t *testing.T) {
 	}, stringMap(t, component(t, decode(t, out), workstation01), externalIDsKey))
 }
 
-func TestApplySystem_ExternalIDFlagDoesNotClaimTheScannersValue(t *testing.T) {
+func TestApplySystem_ExternalIDFlagDoesNotClaimTheDocumentsValue(t *testing.T) {
 	sys := systemDoc(t, rootedSystem(
 		engineeringHost(nil, map[string]string{"mde": "system-mde"}), databaseTier()))
 	_, warnings, err := ApplySystem(mdeResults(t), sys,
 		Caller{ExternalIDs: map[string]string{"mde": "flag-mde"}, ExternalIDsSource: externalIDFlag})
 	require.NoError(t, err)
 	assert.Contains(t, warnings,
-		`results component "workstation01.corp.contoso.com": external ID "mde" keeps the scanner's value `+
+		`results component "workstation01.corp.contoso.com": external ID "mde" keeps the document's value `+
 			`"222e6dd8c833c8a052ea231ec1b19adaf497b625" over the system file's "system-mde"`)
 }
 
@@ -444,4 +444,16 @@ func TestReplacedValues_NothingToCompare(t *testing.T) {
 	_, err = ReplacedValues(mdeResults(t), externalIDsKey, map[string]string{"a": "b"}, "no-such-host")
 	var noSuch *NoSuchComponentError
 	require.ErrorAs(t, err, &noSuch)
+}
+
+func TestApplySystem_AnEarlierEditIsTheDocumentsValue(t *testing.T) {
+	edited, err := ApplyLabels(mdeResults(t), map[string]string{"environment": "staging"})
+	require.NoError(t, err)
+	sys := systemDoc(t, rootedSystem(
+		engineeringHost(map[string]string{"environment": "production-eng"}, nil), databaseTier()))
+
+	_, warnings, err := ApplySystem(edited, sys, Caller{})
+	require.NoError(t, err)
+	assert.Contains(t, warnings,
+		`results component "workstation01.corp.contoso.com": label "environment" keeps the document's value "staging" over the system file's "production-eng"`)
 }
