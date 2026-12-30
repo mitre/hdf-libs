@@ -680,6 +680,7 @@ func captureSAFSupplement(data []byte) map[string]json.RawMessage {
 
 // reattachSAFSupplement puts captured SAF-supplement keys back onto an upgraded v3
 // document so NormalizeSAFSupplement can absorb them into components[]/extensions.
+// The up-pin already consumed the down-pin's carriers, so they are not put back.
 func reattachSAFSupplement(data []byte, supp map[string]json.RawMessage) ([]byte, error) {
 	if len(supp) == 0 {
 		return data, nil
@@ -689,9 +690,43 @@ func reattachSAFSupplement(data []byte, supp map[string]json.RawMessage) ([]byte
 		return nil, fmt.Errorf("failed to re-attach SAF supplement: %w", err)
 	}
 	for k, v := range supp {
+		if k == "passthrough" {
+			kept, keep, err := withoutCarriers(v)
+			if err != nil {
+				return nil, fmt.Errorf("failed to re-attach SAF supplement: %w", err)
+			}
+			if !keep {
+				continue
+			}
+			v = kept
+		}
 		doc[k] = v
 	}
 	return json.Marshal(doc)
+}
+
+// withoutCarriers returns a v2 passthrough minus the down-pin's carrier keys, and
+// keep=false when nothing else was in it. One with no carrier is returned as is.
+func withoutCarriers(passthrough json.RawMessage) (out json.RawMessage, keep bool, err error) {
+	var bag map[string]json.RawMessage
+	if err := json.Unmarshal(passthrough, &bag); err != nil {
+		return nil, false, err
+	}
+	stripped := false
+	for k := range bag {
+		if legacyhdf.IsCarrierKey(k) {
+			delete(bag, k)
+			stripped = true
+		}
+	}
+	if !stripped {
+		return passthrough, true, nil
+	}
+	if len(bag) == 0 {
+		return nil, false, nil
+	}
+	out, err = json.Marshal(bag)
+	return out, err == nil, err
 }
 
 // isLegacyCapableSource reports whether a --from format (or auto-detected
