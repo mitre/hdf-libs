@@ -235,6 +235,30 @@
       }
     },
     {
+      "name": "an ambiguous componentId is settled by the one selector that matches",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "labels": { "component": "WebTier" }
+      },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "App tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "AppTier" }
+        },
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier" }
+        }
+      ],
+      "expect": { "index": 1, "rule": "targetSelector", "reason": "", "warnings": [] }
+    },
+    {
       "name": "when two rules are both ambiguous the warning names the first",
       "resultsComponent": {
         "type": "host",

@@ -20,7 +20,7 @@ const table = JSON.parse(
 // Parity: go/selector_test.go reads the same table and runs the same cases.
 describe('matchComponent shared cases', () => {
   it('has cases, so the table cannot pass vacuously', () => {
-    expect(table.cases.length).toBe(17);
+    expect(table.cases.length).toBe(18);
   });
 
   for (const tc of table.cases) {
@@ -32,13 +32,19 @@ describe('matchComponent shared cases', () => {
 });
 
 describe('matchComponent', () => {
+  // Web tier's own labels satisfy its own selector, so a matcher that read the
+  // system component's labels instead of the results component's would pick it.
   it("reads the results component's own labels only", () => {
-    const got = matchComponent({ type: TargetType.Host, name: 'web-01' }, [
-      { type: TargetType.Host, name: 'Web tier', targetSelector: { 'labels.component': 'WebTier' } },
-      { type: TargetType.Host, name: 'App tier', labels: { component: 'WebTier' } },
+    const got = matchComponent({ type: TargetType.Host, name: 'app-01', labels: { component: 'AppTier' } }, [
+      {
+        type: TargetType.Host,
+        name: 'Web tier',
+        labels: { component: 'WebTier' },
+        targetSelector: { 'labels.component': 'WebTier' },
+      },
+      { type: TargetType.Host, name: 'App tier', targetSelector: { 'labels.component': 'AppTier' } },
     ]);
-    expect(got.index).toBe(-1);
-    expect(got.reason).toBe('noMatch');
+    expect(got).toEqual({ index: 1, rule: 'targetSelector', reason: '', matched: true, warnings: [] });
   });
 
   it('is exported from the package index', () => {

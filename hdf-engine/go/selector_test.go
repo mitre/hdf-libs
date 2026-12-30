@@ -31,7 +31,7 @@ func loadComponentMatchCases(t *testing.T) []componentMatchCase {
 		Cases []componentMatchCase `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(data, &table))
-	require.NotEmpty(t, table.Cases, "an empty table would pass vacuously")
+	require.Len(t, table.Cases, 18, "an empty or truncated table would pass vacuously")
 	return table.Cases
 }
 
@@ -49,13 +49,21 @@ func TestMatchComponent_MatchesSharedCases(t *testing.T) {
 	}
 }
 
+// Web tier's own labels satisfy its own selector, so a matcher that read the
+// system component's labels instead of the results component's would pick it.
 func TestMatchComponent_ReadsTheResultsComponentsOwnLabelsOnly(t *testing.T) {
-	results := hdf.Component{Name: "web-01"}
+	results := hdf.Component{Name: "app-01", Labels: map[string]string{"component": "AppTier"}}
 	system := []hdf.Component{
-		{Name: "Web tier", TargetSelector: map[string]string{"labels.component": "WebTier"}},
-		{Name: "App tier", Labels: map[string]string{"component": "WebTier"}},
+		{
+			Name:           "Web tier",
+			Labels:         map[string]string{"component": "WebTier"},
+			TargetSelector: map[string]string{"labels.component": "WebTier"},
+		},
+		{Name: "App tier", TargetSelector: map[string]string{"labels.component": "AppTier"}},
 	}
 	got := MatchComponent(results, system)
-	assert.Equal(t, -1, got.Index)
-	assert.Equal(t, NoMatchUnmatched, got.Reason)
+	assert.Equal(t, 1, got.Index)
+	assert.Equal(t, MatchRuleTargetSelector, got.Rule)
+	assert.Equal(t, NoMatchNone, got.Reason)
+	assert.Equal(t, []string{}, got.Warnings)
 }
