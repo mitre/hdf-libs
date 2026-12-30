@@ -8,6 +8,7 @@
 package legacyhdf
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 
@@ -161,17 +162,27 @@ type LegacyStatistics struct {
 //
 // It marshals as a flat object: every Provenance key sits at the top level of
 // the passthrough (v2's native home for provenance — a SAF-written passthrough
-// or a native extensions.passthrough), plus the reserved "hdf_components" key
-// carrying the full components[]. "hdf_components" is reserved for the carrier:
-// a Provenance entry of that name is overridden by HDFComponents on marshal and
-// read back as components (never provenance) on unmarshal.
+// or a native extensions.passthrough), plus two reserved carrier keys:
+// "hdf_components" carries the full components[], and "hdf_root" carries the
+// root labels, externalIds and systemRef. A Provenance entry under either
+// reserved name is overridden by its carrier on marshal and read back as that
+// carrier (never provenance) on unmarshal.
 type LegacyPassthrough struct {
 	// HDFComponents preserves the full v3 components[] (the down-pin otherwise
 	// keeps only the first component, mapped to platform).
 	HDFComponents []hdf.Component
+	// HDFRoot preserves the v3 root values v2 has no field for.
+	HDFRoot *LegacyRoot
 	// Provenance carries the v3 extensions.passthrough back to v2's top-level
 	// passthrough, so document provenance is not lost on a version downgrade.
 	Provenance map[string]interface{}
+}
+
+// LegacyRoot is the hdf_root carrier: the v3 root fields with no v2 slot.
+type LegacyRoot struct {
+	Labels      map[string]string `json:"labels,omitempty"`
+	ExternalIDs map[string]string `json:"externalIds,omitempty"`
+	SystemRef   *string           `json:"systemRef,omitempty"`
 }
 
 // HDFComponentsKey is the reserved passthrough key for the components carrier;
@@ -179,14 +190,36 @@ type LegacyPassthrough struct {
 // warns when that happens).
 const HDFComponentsKey = "hdf_components"
 
+// HDFRootKey is the reserved passthrough key for the root carrier.
+const HDFRootKey = "hdf_root"
+
+// errMalformedRoot prefixes every hdf_root decode failure, in both languages.
+const errMalformedRoot = "passthrough.hdf_root is malformed: "
+
+// RootCarrier returns the hdf_root carrier for a v3 document's root values, or
+// nil when it has none, so a document without them writes no hdf_root.
+func RootCarrier(doc *hdf.HDFResults) *LegacyRoot {
+	r := &LegacyRoot{SystemRef: doc.SystemRef}
+	if len(doc.Labels) > 0 {
+		r.Labels = doc.Labels
+	}
+	if len(doc.ExternalIDS) > 0 {
+		r.ExternalIDs = doc.ExternalIDS
+	}
+	if r.Labels == nil && r.ExternalIDs == nil && r.SystemRef == nil {
+		return nil
+	}
+	return r
+}
+
 // MarshalJSON flattens Provenance to the top level and adds the reserved
-// components carrier, so both survive under the single v2 passthrough key. The
-// reserved key is filtered out of Provenance so provenance data can never shadow
-// or be mistaken for the carrier.
+// carriers, so all survive under the single v2 passthrough key. The reserved
+// keys are filtered out of Provenance so provenance data can never shadow or be
+// mistaken for a carrier.
 func (p LegacyPassthrough) MarshalJSON() ([]byte, error) {
-	out := make(map[string]interface{}, len(p.Provenance)+1)
+	out := make(map[string]interface{}, len(p.Provenance)+2)
 	for k, v := range p.Provenance {
-		if k == HDFComponentsKey {
+		if k == HDFComponentsKey || k == HDFRootKey {
 			continue
 		}
 		out[k] = v
@@ -194,14 +227,18 @@ func (p LegacyPassthrough) MarshalJSON() ([]byte, error) {
 	if len(p.HDFComponents) > 0 {
 		out[HDFComponentsKey] = p.HDFComponents
 	}
+	if p.HDFRoot != nil {
+		out[HDFRootKey] = p.HDFRoot
+	}
 	return json.Marshal(out)
 }
 
-// UnmarshalJSON splits the reserved components carrier from the provenance keys.
+// UnmarshalJSON splits the reserved carriers from the provenance keys.
 func (p *LegacyPassthrough) UnmarshalJSON(data []byte) error {
 	// Reset so a reused instance cannot leak stale fields when the next document
-	// omits hdf_components or carries no provenance.
+	// omits a carrier or carries no provenance.
 	p.HDFComponents = nil
+	p.HDFRoot = nil
 	p.Provenance = nil
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -212,6 +249,14 @@ func (p *LegacyPassthrough) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		delete(raw, HDFComponentsKey)
+	}
+	if root, ok := raw[HDFRootKey]; ok {
+		r, err := decodeRoot(root)
+		if err != nil {
+			return err
+		}
+		p.HDFRoot = r
+		delete(raw, HDFRootKey)
 	}
 	if len(raw) > 0 {
 		p.Provenance = make(map[string]interface{}, len(raw))
@@ -224,6 +269,18 @@ func (p *LegacyPassthrough) UnmarshalJSON(data []byte) error {
 		}
 	}
 	return nil
+}
+
+// decodeRoot reads the hdf_root carrier strictly: a key it does not define
+// would otherwise be dropped on the up-pin, losing data without a word.
+func decodeRoot(data json.RawMessage) (*LegacyRoot, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var r LegacyRoot
+	if err := dec.Decode(&r); err != nil {
+		return nil, fmt.Errorf("%s%w", errMalformedRoot, err)
+	}
+	return &r, nil
 }
 
 // LegacyHDFResults represents HDF v1.0 results format.

@@ -2187,3 +2187,56 @@ func TestConvertDependency_LocationMatchesSharedTable(t *testing.T) {
 		})
 	}
 }
+
+func TestRootCarrier_CarriesOnlyNonEmptyRootValues(t *testing.T) {
+	ref := "systems/payroll.hdf-system.json"
+	assert.Nil(t, RootCarrier(&hdf.HDFResults{}))
+	assert.Nil(t, RootCarrier(&hdf.HDFResults{Labels: map[string]string{}, ExternalIDS: map[string]string{}}))
+	assert.Equal(t, &LegacyRoot{SystemRef: &ref}, RootCarrier(&hdf.HDFResults{SystemRef: &ref}))
+	assert.Equal(t,
+		&LegacyRoot{Labels: map[string]string{"environment": "production"}, ExternalIDs: map[string]string{"emass": "1234"}},
+		RootCarrier(&hdf.HDFResults{Labels: map[string]string{"environment": "production"}, ExternalIDS: map[string]string{"emass": "1234"}}))
+}
+
+// The carrier is consumed on the up-pin: its values return to the root and the
+// key never reaches extensions.passthrough.
+func TestConvertLegacyHDF_RestoresRootCarrier(t *testing.T) {
+	input, err := os.ReadFile(filepath.Join("..", "fixtures", "input", "minimal.json"))
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(input, &doc))
+	doc["passthrough"] = map[string]any{
+		"hdf_root": map[string]any{
+			"labels":      map[string]any{"environment": "production"},
+			"externalIds": map[string]any{"emass": "1234"},
+			"systemRef":   "systems/payroll.hdf-system.json",
+		},
+		"pipeline": "nightly",
+	}
+	withRoot, err := json.Marshal(doc)
+	require.NoError(t, err)
+
+	v1, err := ParseLegacyHDF(withRoot)
+	require.NoError(t, err)
+	out := ConvertLegacyHDF(v1, "")
+	assert.Equal(t, map[string]string{"environment": "production"}, out.Labels)
+	assert.Equal(t, map[string]string{"emass": "1234"}, out.ExternalIDS)
+	require.NotNil(t, out.SystemRef)
+	assert.Equal(t, "systems/payroll.hdf-system.json", *out.SystemRef)
+	require.NotNil(t, out.Extensions)
+	assert.Equal(t, map[string]interface{}{"pipeline": "nightly"}, out.Extensions.Passthrough)
+
+	again, err := json.Marshal(v1.Passthrough)
+	require.NoError(t, err)
+	assert.JSONEq(t,
+		`{"hdf_root":{"labels":{"environment":"production"},"externalIds":{"emass":"1234"},"systemRef":"systems/payroll.hdf-system.json"},"pipeline":"nightly"}`,
+		string(again))
+}
+
+func TestLegacyPassthrough_MalformedRootNamesTheCarrier(t *testing.T) {
+	var p LegacyPassthrough
+	err := json.Unmarshal([]byte(`{"hdf_root":{"planRef":"plans/q1.json"}}`), &p)
+	require.Error(t, err)
+	assert.Equal(t, `passthrough.hdf_root is malformed: json: unknown field "planRef"`, err.Error())
+	assert.Nil(t, p.HDFRoot)
+}
