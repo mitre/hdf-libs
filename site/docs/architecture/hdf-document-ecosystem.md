@@ -176,8 +176,11 @@ A system architect defines the authorization boundary. Components use label sele
 
 ### Phase 3: PLAN — hdf-plan
 
-The security team defines scan configuration. The plan resolves inputs from
-baseline defaults + system overrides into final scanner parameters.
+The security team defines scan configuration. Each assessment's `inputs` carries the
+final values for that baseline, after the system's `inputOverrides` are applied to the
+baseline defaults. Nothing in hdf-libs computes them: `hdf plan create` writes only
+`baselineRef` and the component's `targetSelector` for each assessment, so the author
+or the tool that builds the plan fills in `inputs`.
 
 ```json
 {
@@ -421,6 +424,10 @@ Waiver applied:               hdf-amendments:             Merge:
                               signature: { ... }
                               expiresAt: "2026-06-30"
 ```
+
+The plan step is the one hdf-libs does not perform: no command derives a plan's
+`inputs` from a baseline and a system's `inputOverrides`, so the resolved values are
+written by whoever builds the plan.
 
 Every step is typed, traceable, and auditable. An auditor can follow the chain from the
 governance decision ("allow 5") through the scanner configuration ("configured with 5")
