@@ -130,14 +130,10 @@ type rootLabelInfo struct {
 	ExternalIDs map[string]string `json:"externalIds"`
 }
 
-func (r rootLabelInfo) empty() bool {
-	return len(r.Labels) == 0 && len(r.ExternalIDs) == 0
-}
-
-// labelShowView is what `label show` prints: the root's values and each
-// component's effective ones. Components is nil when the document has none.
+// labelShowView is what `label show` prints: the root's values, nil when it has
+// none, and each component's effective ones, nil when there is no components key.
 type labelShowView struct {
-	Root       rootLabelInfo        `json:"root"`
+	Root       *rootLabelInfo       `json:"root,omitempty"`
 	Components []componentLabelInfo `json:"components"`
 }
 
@@ -154,10 +150,14 @@ func extractLabelView(data []byte) (labelShowView, error) {
 		return labelShowView{}, fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
-	view := labelShowView{Root: rootLabelInfo{
+	root := hdfengine.LabelSet{
 		Labels:      stringMapField(doc, "labels"),
 		ExternalIDs: stringMapField(doc, "externalIds"),
-	}}
+	}
+	var view labelShowView
+	if len(root.Labels) > 0 || len(root.ExternalIDs) > 0 {
+		view.Root = &rootLabelInfo{Labels: root.Labels, ExternalIDs: root.ExternalIDs}
+	}
 
 	componentsRaw, ok := doc["components"]
 	if !ok {
@@ -169,7 +169,6 @@ func extractLabelView(data []byte) (labelShowView, error) {
 		return labelShowView{}, fmt.Errorf("components field is not an array")
 	}
 
-	root := hdfengine.LabelSet{Labels: view.Root.Labels, ExternalIDs: view.Root.ExternalIDs}
 	result := make([]componentLabelInfo, 0, len(components))
 	for i, cRaw := range components {
 		comp, ok := cRaw.(map[string]interface{})

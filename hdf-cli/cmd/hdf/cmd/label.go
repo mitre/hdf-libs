@@ -47,6 +47,15 @@ func newLabelShowCmd() *cobra.Command {
 		Short: "Display labels and external IDs on all targets",
 		Long: `Display the labels and external IDs currently set on all targets in an HDF file.
 
+The document root's own labels and external IDs, when it has any, are listed
+first under "System (root):". Each component then shows its effective values:
+its own, plus the root's for every key it does not set, marked "(inherited)".
+
+--json prints an object: "root" holds the root's labels and externalIds and is
+omitted when the root has none; "components" is an array with each component's
+effective labels and externalIds, and inheritedLabels / inheritedExternalIds
+naming the keys that came from the root.
+
 Examples:
   hdf label show results.json
   hdf label show results.json --json`,
@@ -166,14 +175,8 @@ func runLabelShow(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-// printLabelShowJSON prints the component array alone when the root carries no
-// values, so documents without root values keep their pre-existing output.
 func printLabelShowJSON(view labelShowView) error {
-	var payload interface{} = view
-	if view.Root.empty() {
-		payload = view.Components
-	}
-	output, err := json.MarshalIndent(payload, "", "  ")
+	output, err := json.MarshalIndent(view, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to serialize labels: %w", err)
 	}
@@ -182,7 +185,7 @@ func printLabelShowJSON(view labelShowView) error {
 }
 
 func printLabelShowText(view labelShowView) {
-	if !view.Root.empty() {
+	if view.Root != nil {
 		fmt.Println("System (root):")
 		printLabelBlock(view.Root.Labels, nil, view.Root.ExternalIDs, nil)
 		fmt.Println()

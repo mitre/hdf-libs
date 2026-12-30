@@ -187,7 +187,7 @@ The flag merges: a scheme named on the command line is overwritten, and schemes 
 
 `hdf label set` exits non-zero and writes nothing when a pair has no `=`, the scheme or value is empty, the same scheme is given twice, the document has no components, or `--component-name` matches no component or more than one (a name is not identity, so a document may repeat it). `--component-name` applies to `--external-id` only; labels and `--component-id` are always written to every component, so the command rejects combining them with it.
 
-`hdf label show` lists external IDs under each component's labels, and `--json` carries an `externalIds` object for every component:
+`hdf label show` lists external IDs under each component's labels:
 
 ```bash
 hdf label show results.json
@@ -195,6 +195,49 @@ hdf label show results.json
 #   environment = production
 #   External IDs:
 #     cmdb = CI0012345
+```
+
+## Root Labels and External IDs
+
+A results or system document can also carry `labels` and `externalIds` at its root, for the system as a whole. A root value applies to every component of the document, and a component's own value for the same key wins. The root values are resolved when the document is read, never copied into the components, so results with no components still carry them.
+
+`hdf label show` lists the root's own values first, under `System (root):`, then each component's effective values, marking the ones that came from the root:
+
+```bash
+hdf label show results.json
+# System (root):
+#   environment = production
+#   system = Portal-Prod
+#   External IDs:
+#     emass = 1234
+#
+# Component: web-server-01 [host]
+#   environment = staging
+#   system = Portal-Prod (inherited)
+#   External IDs:
+#     cmdb = CI0012345
+#     emass = 1234 (inherited)
+```
+
+`--json` prints an object. `root` holds the root's `labels` and `externalIds` and is omitted when the root has none. `components` is an array of each component's effective `labels` and `externalIds`, every component carrying both objects; `inheritedLabels` and `inheritedExternalIds` name, sorted, the keys that came from the root, and are omitted when nothing was inherited. `components` is `null` when the document has no `components` key.
+
+```json
+{
+  "root": {
+    "labels": { "environment": "production", "system": "Portal-Prod" },
+    "externalIds": { "emass": "1234" }
+  },
+  "components": [
+    {
+      "name": "web-server-01",
+      "type": "host",
+      "labels": { "environment": "staging", "system": "Portal-Prod" },
+      "externalIds": { "cmdb": "CI0012345", "emass": "1234" },
+      "inheritedLabels": ["system"],
+      "inheritedExternalIds": ["emass"]
+    }
+  ]
+}
 ```
 
 ## Guidelines for Custom Labels

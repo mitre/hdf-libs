@@ -132,10 +132,10 @@ func TestLabelShowCommand(t *testing.T) {
 		stdout, _, err := executeCommand("label", "show", "--json", fixture)
 		require.NoError(t, err)
 
-		var infos []componentLabelInfo
-		require.NoError(t, json.Unmarshal([]byte(stdout), &infos))
-		require.Len(t, infos, 2)
-		assert.Equal(t, "prod", infos[0].Labels["env"])
+		var view labelShowView
+		require.NoError(t, json.Unmarshal([]byte(stdout), &view))
+		require.Len(t, view.Components, 2)
+		assert.Equal(t, "prod", view.Components[0].Labels["env"])
 	})
 
 	t.Run("nonexistent file returns error", func(t *testing.T) {
@@ -627,8 +627,9 @@ Component: web-server [host]
 		stdout, _, err := executeCommand("label", "show", "--json", fixture)
 		require.NoError(t, err)
 
-		var raw []map[string]interface{}
-		require.NoError(t, json.Unmarshal([]byte(stdout), &raw))
+		var view map[string][]map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(stdout), &view))
+		raw := view["components"]
 		require.Len(t, raw, 2)
 		assert.Equal(t, map[string]interface{}{}, raw[0]["externalIds"])
 		assert.Equal(t, map[string]interface{}{"cmdb": "CI-WEB", "aws": "i-0abc"}, raw[1]["externalIds"])
@@ -819,8 +820,8 @@ func TestLabelShow_MarksInheritedRootValues(t *testing.T) {
 	})
 }
 
-// A document with no root values must print exactly what it printed before
-// inheritance existed, in both output modes.
+// A document with no root values prints its text exactly as before inheritance
+// existed; its JSON is the components under "components", with no "root".
 func TestLabelShow_NoRootValuesUnchanged(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "in.json")
 	require.NoError(t, os.WriteFile(p, []byte(`{
@@ -845,24 +846,26 @@ Component: db-server [host]
 
 	stdout, _, err = executeCommand("label", "show", "--json", p)
 	require.NoError(t, err)
-	assert.Equal(t, `[
-  {
-    "name": "web-server",
-    "type": "host",
-    "labels": {
-      "env": "prod"
+	assert.Equal(t, `{
+  "components": [
+    {
+      "name": "web-server",
+      "type": "host",
+      "labels": {
+        "env": "prod"
+      },
+      "externalIds": {
+        "cmdb": "CI0012345"
+      }
     },
-    "externalIds": {
-      "cmdb": "CI0012345"
+    {
+      "name": "db-server",
+      "type": "host",
+      "labels": {},
+      "externalIds": {}
     }
-  },
-  {
-    "name": "db-server",
-    "type": "host",
-    "labels": {},
-    "externalIds": {}
-  }
-]
+  ]
+}
 `, stdout)
 }
 
@@ -899,7 +902,7 @@ func TestLabelShow_RootSectionWithoutComponents(t *testing.T) {
 	}
 }
 
-// Empty root maps are no root values: the output keeps its pre-root shape.
+// Empty root maps are no root values: no root block, and no "root" in JSON.
 func TestLabelShow_EmptyRootMapsPrintNoRootSection(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "in.json")
 	require.NoError(t, os.WriteFile(p, []byte(`{"baselines":[],"statistics":{"duration":0.1},`+
@@ -909,6 +912,15 @@ func TestLabelShow_EmptyRootMapsPrintNoRootSection(t *testing.T) {
 	assert.Equal(t, "Component: h1 [host]\n  (no labels)\n", stdout)
 	stdout, _, err = executeCommand("label", "show", "--json", p)
 	require.NoError(t, err)
-	assert.Equal(t, "[\n  {\n    \"name\": \"h1\",\n    \"type\": \"host\",\n    \"labels\": {},\n"+
-		"    \"externalIds\": {}\n  }\n]\n", stdout)
+	assert.Equal(t, "{\n  \"components\": [\n    {\n      \"name\": \"h1\",\n      \"type\": \"host\",\n"+
+		"      \"labels\": {},\n      \"externalIds\": {}\n    }\n  ]\n}\n", stdout)
+}
+
+// A document with neither root values nor a components key keeps null, as before.
+func TestLabelShow_JSONWithoutRootOrComponents(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "in.json")
+	require.NoError(t, os.WriteFile(p, []byte(`{"baselines":[],"statistics":{"duration":0.1}}`), 0o600))
+	stdout, _, err := executeCommand("label", "show", "--json", p)
+	require.NoError(t, err)
+	assert.Equal(t, "{\n  \"components\": null\n}\n", stdout)
 }
