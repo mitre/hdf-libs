@@ -767,6 +767,7 @@ type hdfRootUpPinErrorCase struct {
 type hdfRootCases struct {
 	Base        string                  `json:"base"`
 	RoundTrip   []hdfRootRoundTripCase  `json:"roundTrip"`
+	UpPinNulls  []hdfRootUpPinErrorCase `json:"upPinNulls"`
 	UpPinErrors []hdfRootUpPinErrorCase `json:"upPinErrors"`
 }
 
@@ -863,18 +864,39 @@ func TestDowngrade_RootLabelsExternalIDsAndSystemRefRoundTrip(t *testing.T) {
 	}
 }
 
+func legacyWithHDFRoot(t *testing.T, hdfRoot any) []byte {
+	t.Helper()
+	var legacy map[string]any
+	require.NoError(t, json.Unmarshal(legacyhdfFixture(t, "minimal.json"), &legacy))
+	legacy["passthrough"] = map[string]any{"hdf_root": hdfRoot}
+	input, err := json.Marshal(legacy)
+	require.NoError(t, err)
+	return input
+}
+
+func TestUpgrade_NullHDFRootRestoresNothing(t *testing.T) {
+	cases, _ := loadHDFRootCases(t)
+	require.NotEmpty(t, cases.UpPinNulls)
+	for _, c := range cases.UpPinNulls {
+		t.Run(c.Name, func(t *testing.T) {
+			out, _, err := TransformHDF(legacyWithHDFRoot(t, c.HDFRoot), LegacyVersion, ModernVersion)
+			require.NoError(t, err)
+			var restored map[string]any
+			require.NoError(t, json.Unmarshal(out, &restored))
+			for _, field := range rootCarriedFields {
+				assert.NotContains(t, restored, field)
+			}
+			assert.NotContains(t, restored, "extensions", "the carrier is consumed, never left as provenance")
+		})
+	}
+}
+
 func TestUpgrade_MalformedHDFRootIsAnError(t *testing.T) {
 	cases, _ := loadHDFRootCases(t)
 	require.NotEmpty(t, cases.UpPinErrors)
 	for _, c := range cases.UpPinErrors {
 		t.Run(c.Name, func(t *testing.T) {
-			var legacy map[string]any
-			require.NoError(t, json.Unmarshal(legacyhdfFixture(t, "minimal.json"), &legacy))
-			legacy["passthrough"] = map[string]any{"hdf_root": c.HDFRoot}
-			input, err := json.Marshal(legacy)
-			require.NoError(t, err)
-
-			out, _, err := TransformHDF(input, LegacyVersion, ModernVersion)
+			out, _, err := TransformHDF(legacyWithHDFRoot(t, c.HDFRoot), LegacyVersion, ModernVersion)
 			require.Error(t, err)
 			assert.Nil(t, out)
 			assert.True(t, strings.HasPrefix(err.Error(), "failed to parse legacy HDF (v2): "+c.WantErrorPrefix),

@@ -1,46 +1,88 @@
 {
-  "$comment": "Root carrier for the v3 to v2 down-pin, read by one test per language (Go hdfversion, TypeScript legacyhdf-to-hdf). `base` is a v3 document this repository's legacyhdf converter generated, relative to hdf-converters. Each round-trip case merges `root` into the base root, merges `components[i]` into the base's i-th component, and sets `passthrough` as extensions.passthrough. `wantHdfRoot` is the exact v2 passthrough.hdf_root the down-pin writes; null means no hdf_root key at all. The up-pin must then restore root, components and passthrough exactly. `upPinErrors` splice `hdfRoot` into a v2 passthrough as hdf_root; the up-pin must fail with an error whose message starts with `wantErrorPrefix`.",
+  "$comment": "Root carrier for the v3 to v2 down-pin, read by one test per language (Go hdfversion, TypeScript legacyhdf-to-hdf). `base` is a v3 document this repository's legacyhdf converter generated, relative to hdf-converters. Each round-trip case merges `root` into the base root, merges `components[i]` into the base's i-th component, and sets `passthrough` as extensions.passthrough. `wantHdfRoot` is the exact v2 passthrough.hdf_root the down-pin writes; null means no hdf_root key at all. The up-pin must then restore root, components and passthrough exactly. `upPinNulls` splice `hdfRoot` into a v2 passthrough as hdf_root; JSON null reads as absent, so the up-pin restores no root value. `upPinErrors` splice `hdfRoot` into a v2 passthrough as hdf_root; the up-pin must fail with an error whose message starts with `wantErrorPrefix`.",
   "base": "converters/legacyhdf-to-hdf/fixtures/expected/minimal.json.hdf.json",
   "roundTrip": [
     {
       "name": "labels, externalIds and systemRef all travel",
       "root": {
-        "labels": {"environment": "production", "team": "platform-security"},
-        "externalIds": {"emass": "1234", "servicenow": "CI0012345"},
+        "labels": {
+          "environment": "production",
+          "team": "platform-security"
+        },
+        "externalIds": {
+          "emass": "1234",
+          "servicenow": "CI0012345"
+        },
         "systemRef": "systems/payroll.hdf-system.json"
       },
       "wantHdfRoot": {
-        "labels": {"environment": "production", "team": "platform-security"},
-        "externalIds": {"emass": "1234", "servicenow": "CI0012345"},
+        "labels": {
+          "environment": "production",
+          "team": "platform-security"
+        },
+        "externalIds": {
+          "emass": "1234",
+          "servicenow": "CI0012345"
+        },
         "systemRef": "systems/payroll.hdf-system.json"
       }
     },
     {
       "name": "systemRef alone travels without empty maps",
-      "root": {"systemRef": "https://example.mil/systems/payroll.json"},
-      "wantHdfRoot": {"systemRef": "https://example.mil/systems/payroll.json"}
+      "root": {
+        "systemRef": "https://example.mil/systems/payroll.json"
+      },
+      "wantHdfRoot": {
+        "systemRef": "https://example.mil/systems/payroll.json"
+      }
     },
     {
       "name": "externalIds alone travel",
-      "root": {"externalIds": {"emass": "1234"}},
-      "wantHdfRoot": {"externalIds": {"emass": "1234"}}
+      "root": {
+        "externalIds": {
+          "emass": "1234"
+        }
+      },
+      "wantHdfRoot": {
+        "externalIds": {
+          "emass": "1234"
+        }
+      }
     },
     {
       "name": "root values sit beside component values and unrelated passthrough keys",
       "root": {
-        "labels": {"environment": "staging"},
-        "externalIds": {"emass": "5678"}
+        "labels": {
+          "environment": "staging"
+        },
+        "externalIds": {
+          "emass": "5678"
+        }
       },
       "components": [
-        {"labels": {"role": "web"}, "externalIds": {"cmdb": "CI0099"}}
+        {
+          "labels": {
+            "role": "web"
+          },
+          "externalIds": {
+            "cmdb": "CI0099"
+          }
+        }
       ],
       "passthrough": {
-        "audit": {"runId": "r-123", "attempt": 2},
+        "audit": {
+          "runId": "r-123",
+          "attempt": 2
+        },
         "pipeline": "nightly"
       },
       "wantHdfRoot": {
-        "labels": {"environment": "staging"},
-        "externalIds": {"emass": "5678"}
+        "labels": {
+          "environment": "staging"
+        },
+        "externalIds": {
+          "emass": "5678"
+        }
       }
     },
     {
@@ -50,14 +92,35 @@
     },
     {
       "name": "empty maps are absent values and write no hdf_root",
-      "root": {"labels": {}, "externalIds": {}},
+      "root": {
+        "labels": {},
+        "externalIds": {}
+      },
       "wantHdfRoot": null
     },
     {
       "name": "unrelated passthrough keys alone write no hdf_root",
       "root": {},
-      "passthrough": {"audit": {"runId": "r-456"}},
+      "passthrough": {
+        "audit": {
+          "runId": "r-456"
+        }
+      },
       "wantHdfRoot": null
+    }
+  ],
+  "upPinNulls": [
+    {
+      "name": "hdf_root that is null",
+      "hdfRoot": null
+    },
+    {
+      "name": "members that are null",
+      "hdfRoot": {
+        "labels": null,
+        "externalIds": null,
+        "systemRef": null
+      }
     }
   ],
   "upPinErrors": [
@@ -67,18 +130,35 @@
       "wantErrorPrefix": "passthrough.hdf_root is malformed: "
     },
     {
+      "name": "labels that is not an object",
+      "hdfRoot": {
+        "labels": "production"
+      },
+      "wantErrorPrefix": "passthrough.hdf_root is malformed: "
+    },
+    {
       "name": "labels value that is not a string",
-      "hdfRoot": {"labels": {"tier": 1}},
+      "hdfRoot": {
+        "labels": {
+          "tier": 1
+        }
+      },
       "wantErrorPrefix": "passthrough.hdf_root is malformed: "
     },
     {
       "name": "systemRef that is not a string",
-      "hdfRoot": {"systemRef": {"href": "x"}},
+      "hdfRoot": {
+        "systemRef": {
+          "href": "x"
+        }
+      },
       "wantErrorPrefix": "passthrough.hdf_root is malformed: "
     },
     {
       "name": "a key the carrier does not define",
-      "hdfRoot": {"planRef": "plans/q1.json"},
+      "hdfRoot": {
+        "planRef": "plans/q1.json"
+      },
       "wantErrorPrefix": "passthrough.hdf_root is malformed: "
     }
   ]
