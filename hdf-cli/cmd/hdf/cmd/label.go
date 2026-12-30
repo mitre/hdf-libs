@@ -71,11 +71,12 @@ func newLabelSetCmd() *cobra.Command {
 		Long: `Set one or more labels on all targets in an HDF file.
 
 Labels are specified as key=value pairs. Existing labels with the same key
-are overwritten. The file is modified in-place unless --output is specified.
+are overwritten, and the command warns of each different value it replaces.
+The file is modified in-place unless --output is specified.
 
 --external-id scheme=value writes a foreign key into each target's externalIds.
-Repeat the flag for several schemes. A scheme already present is overwritten;
-other schemes are left as they are. The value is carried verbatim, so it may be
+Repeat the flag for several schemes. A scheme already present is overwritten,
+with the same warning when its value differs; other schemes are left as they are. The value is carried verbatim, so it may be
 any non-empty string. By default every target gets the identifier; pass
 --component-name to write it on one target only. The command fails, and writes
 nothing, when the document has no target to carry the identifier, or when
@@ -309,25 +310,39 @@ func runLabelSet(cmd *cobra.Command, args []string) error {
 		return gateErr
 	}
 
-	result, err := hdfdoc.ApplyLabels(data, req.labels)
-	if err != nil {
-		return err
-	}
-
-	if req.componentID != "" || req.generateCID {
-		result, err = hdfdoc.ApplyComponentID(result, req.componentID, req.generateCID)
-		if err != nil {
-			return err
-		}
-	}
-
-	result, err = hdfdoc.ApplyExternalIDs(result, req.externalIDs, req.componentName)
+	result, err := applyLabelSetRequest(data, req)
 	if err != nil {
 		return err
 	}
 
 	outputPath, _ := cmd.Flags().GetString("output")
 	return writeLabelOutput(result, filePath, outputPath)
+}
+
+// applyLabelSetRequest writes the labels, then the component ids, then the
+// external IDs, warning of each different value it replaces.
+func applyLabelSetRequest(data []byte, req labelSetRequest) ([]byte, error) {
+	replaced, err := hdfdoc.ReplacedValues(data, "labels", req.labels, "")
+	if err != nil {
+		return nil, err
+	}
+	printWarnings(replaced)
+	result, err := hdfdoc.ApplyLabels(data, req.labels)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.componentID != "" || req.generateCID {
+		if result, err = hdfdoc.ApplyComponentID(result, req.componentID, req.generateCID); err != nil {
+			return nil, err
+		}
+	}
+
+	if replaced, err = hdfdoc.ReplacedValues(result, "externalIds", req.externalIDs, req.componentName); err != nil {
+		return nil, err
+	}
+	printWarnings(replaced)
+	return hdfdoc.ApplyExternalIDs(result, req.externalIDs, req.componentName)
 }
 
 // checkComponentIDFlag accepts an unset --component-id; a set one must be a UUID.

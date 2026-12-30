@@ -924,3 +924,37 @@ func TestLabelShow_JSONWithoutRootOrComponents(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "{\n  \"components\": null\n}\n", stdout)
 }
+
+// convertedMDE converts the real Defender for Endpoint sample with no system file,
+// even when $HDF_SYSTEM_FILE is set: a document from before the system file.
+func convertedMDE(t *testing.T) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "mde.json")
+	_, stderr, err := executeCommand("convert", "--from", mdeSource,
+		converterFixturePath(t, "msft-defender-endpoint-to-hdf", "input/sample.json"), "-o", out, systemFlagArg, "")
+	require.NoError(t, err, stderr)
+	return out
+}
+
+func labelSet(t *testing.T, args ...string) string {
+	t.Helper()
+	_, stderr, err := executeCommand(append([]string{"label", "set"}, args...)...)
+	require.NoError(t, err, stderr)
+	return stderr
+}
+
+func TestLabelSet_WarnsWhenItReplacesADifferentValue(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	path := convertedMDE(t)
+	stderr := labelSet(t, path, "provider=azure", "healthStatus=inactive",
+		"--external-id", "mde=replaced")
+	assert.Contains(t, stderr, `Warning: component "workstation01.corp.contoso.com": `+
+		`label "healthStatus" replaces "active" with "inactive"`)
+	assert.Contains(t, stderr, `Warning: component "server02.corp.contoso.com": `+
+		`external ID "mde" replaces "333e6dd8c833c8a052ea231ec1b19adaf497b625" with "replaced"`)
+	assert.NotContains(t, stderr, `label "provider"`, "writing the same value is no replacement")
+
+	doc := readJSONMap(t, path)
+	assert.Equal(t, "inactive", field(t, namedComponent(t, doc["components"], mdeWorkstation), "labels")["healthStatus"])
+	assert.Equal(t, "replaced", field(t, namedComponent(t, doc["components"], mdeWorkstation), "externalIds")["mde"])
+}
