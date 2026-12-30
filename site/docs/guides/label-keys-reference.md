@@ -471,7 +471,7 @@ Given an hdf-system document `portal-prod.hdf-system.json` with:
 hdf label set results.json --system portal-prod.hdf-system.json
 ```
 
-The results component carries `labels.component = "WebTier"`, so the WebTier selector matches it and the component gains `externalIds.cmdb`. The system's `emass` ID goes to the results root, and `hdf label show` lists it on the component as inherited. Passing `--system` to `hdf convert` in step 1 does the same in one step, with the selector matched against the labels `--labels` set.
+The results component carries `labels.component = "WebTier"` from step 2, so the WebTier selector matches it and the component gains `externalIds.cmdb`. The system's `emass` ID goes to the results root, and `hdf label show` lists it on the component as inherited. Passing `--system` to `hdf convert` in step 1 instead would also give the component `externalIds.cmdb`, but not through the selector: step 1's `--labels` set no `component` label, so the selector does not match, and the component matches through rule 3 because this system has only one component. With a second system component it would match neither and get only the root values, with a warning. To match by selector during conversion, set the label there: `--labels component=WebTier`.
 
 ### 5. Compare by system component
 
