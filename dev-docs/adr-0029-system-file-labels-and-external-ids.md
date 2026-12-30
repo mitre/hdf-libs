@@ -92,6 +92,26 @@ No match, or more than one: only the root values apply, with a warning naming th
 - `hdf label set --system <file>` for documents that already exist;
 - `$HDF_SYSTEM_FILE` as the default when `--system` is not given, wired as `--project-root` is, so a shared CI include can turn it on for every job.
 
+**Amendment (2026-12-30).** Decisions 6 and 7 left some cases unstated. The owner ruled on them while the file was applied on convert, fetch and MCP (`hdf-libs-xhl89.6`) and on `hdf label set` (`hdf-libs-xhl89.7`):
+
+1. **Results root.** A root value the document already carries beats the file's, with a warning (`results root: label "<k>" keeps the document's value "<v>" over the system file's "<w>"`).
+2. **Other HDF output.** A conversion that writes another HDF document type, such as amendments or a baseline, is left as it is, with a warning, because `$HDF_SYSTEM_FILE` may be set for every job.
+3. **Non-HDF targets.** A non-HDF `--to` target refuses `--system` and does not read `$HDF_SYSTEM_FILE`.
+4. **fetch.** `--format raw` refuses `--system`; neither `--format raw` nor `--check` reads `$HDF_SYSTEM_FILE`; a bad file fails before any API call.
+5. **Turning it off.** `--system ""` disables a file `$HDF_SYSTEM_FILE` names, as a given `--project-root` wins over `$CI_PROJECT_DIR` even when empty.
+6. **Order.** `--labels` is applied first, then `--component-id`, then the file, so the matcher sees the labels and `componentId` the flags set.
+7. **MCP.** `hdf_convert` takes a `system` parameter, never reads `$HDF_SYSTEM_FILE`, and confines the path under `HDF_MCP_ROOT`.
+8. **MCP wording.** MCP precedence warnings name the parameter as `labels`, not `--labels`.
+
+For `hdf label set --system`:
+
+- `label set` reads `$HDF_SYSTEM_FILE` when `--system` is not given, as `convert` and `fetch` do.
+- `--external-id` beats the file, as the key=value pairs do, with a warning naming `--external-id` (or `key=value`) as the source that kept its value.
+- `--component-name` is allowed with a file: `--external-id` goes to the named component only, while the file applies by the matcher.
+- Replacing a different existing value warns: `results component "<name>": label "<k>" replaces "<old>" with "<new>"`, with `system component` on an hdf-system document. Writing the same value is silent.
+- A value already in the document, whether a scanner or an earlier edit wrote it, is reported as "the document's value", not the scanner's.
+- The system file only adds. It never replaces or removes a value.
+
 ### Decision 8: the v2 down-pin carries the root
 
 - A reserved `passthrough.hdf_root` holds the root `externalIds`, `labels` and `systemRef`, and the up-pin restores them. Go and TypeScript carry it alike.
@@ -114,6 +134,7 @@ No match, or more than one: only the root values apply, with a warning naming th
 - `--labels` and `--component-id` now work on `--to hdf@2` output. That is a behaviour change, recorded in the CHANGELOG.
 - `targetSelector` gains its first resolver. The guides that `hdf-libs-y2an7.39` corrected to say nothing resolves a selector are updated to say what does.
 - The emitter change `hdf-libs-y2an7.39` recorded (`hdf system create` writing `labels.<key>`) is not on any branch today. Until it lands, a system file written by `hdf system create` carries bare keys, which this resolver does not match, with a warning. Hand-written and corrected files match.
+  **Note (2026-12-30).** The emitter change landed with `hdf-libs-xhl89.9`: `hdf system create` now writes `targetSelector` keys as `labels.<key>`, and a test matches the selector it writes from a real golden against that golden's own component. A file written before the change keeps its bare keys, which still match nothing, with a warning, until it is edited or created again.
 - `oscal-to-hdf` writes selectors in OSCAL's own vocabulary (`converter_sap.go:224`). They never match, by Decision 5, and are warned.
 
 ## Implementation plan
