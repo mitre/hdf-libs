@@ -486,6 +486,26 @@ func namedComponent(t *testing.T, components any, name string) map[string]any {
 	return nil
 }
 
+// field returns holder[key] as an object, failing the test rather than panicking.
+func field(t *testing.T, holder any, key string) map[string]any {
+	t.Helper()
+	object, ok := holder.(map[string]any)
+	require.True(t, ok, "not an object holding %s", key)
+	value, ok := object[key].(map[string]any)
+	require.True(t, ok, "%s is not an object", key)
+	return value
+}
+
+// carriedComponent returns the first component a v2 document carries.
+func carriedComponent(t *testing.T, passthrough map[string]any) map[string]any {
+	t.Helper()
+	list, ok := passthrough["hdf_components"].([]any)
+	require.True(t, ok && len(list) > 0, "no carried components")
+	comp, ok := list[0].(map[string]any)
+	require.True(t, ok)
+	return comp
+}
+
 func convertMDE(t *testing.T, extra ...string) (map[string]any, string) {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "out.json")
@@ -542,7 +562,7 @@ func TestConvert_SystemFilePrecedence(t *testing.T) {
 	t.Run("--labels over the scanner", func(t *testing.T) {
 		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
 			`label "provider" takes the --labels value "gcp" over the scanner's "azure"`)
-		assert.Equal(t, "gcp", namedComponent(t, doc["components"], "laptop03.corp.contoso.com")["labels"].(map[string]any)["provider"])
+		assert.Equal(t, "gcp", field(t, namedComponent(t, doc["components"], "laptop03.corp.contoso.com"), "labels")["provider"])
 	})
 	t.Run("--labels over the system file", func(t *testing.T) {
 		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
@@ -557,7 +577,7 @@ func TestConvert_SystemFilePrecedence(t *testing.T) {
 			`external ID "mde" keeps the scanner's value "222e6dd8c833c8a052ea231ec1b19adaf497b625" over the system file's "system-mde"`)
 	})
 
-	labels := namedComponent(t, doc["components"], mdeWorkstation)["labels"].(map[string]any)
+	labels := field(t, namedComponent(t, doc["components"], mdeWorkstation), "labels")
 	assert.Equal(t, map[string]any{
 		"healthStatus": "active", "onboardingStatus": "onboarded", "provider": "gcp",
 		"rbacGroupName": "Engineering", "tier": "workstation", "environment": "staging",
@@ -582,7 +602,7 @@ func TestConvert_SystemFileFromEnvironment(t *testing.T) {
 	})
 	t.Run("--system wins when given", func(t *testing.T) {
 		t.Setenv(systemFileEnv, fromEnv)
-		assert.Equal(t, "Flagged", convertSemgrep(t, systemFlagArg, fromFlag)["labels"].(map[string]any)["system"])
+		assert.Equal(t, "Flagged", field(t, convertSemgrep(t, systemFlagArg, fromFlag), "labels")["system"])
 	})
 	t.Run("an empty --system turns it off", func(t *testing.T) {
 		t.Setenv(systemFileEnv, fromEnv)
@@ -646,9 +666,8 @@ func TestConvert_LabelsComponentIDAndSystemApplyOnHDF2(t *testing.T) {
 	require.NoError(t, err, stderr)
 	assert.NotContains(t, stderr, "--component-id was not applied")
 
-	passthrough, ok := readJSONMap(t, out)["passthrough"].(map[string]any)
-	require.True(t, ok, "a v2 document carries its v3 values in passthrough")
-	carried := passthrough["hdf_components"].([]any)[0].(map[string]any)
+	passthrough := field(t, readJSONMap(t, out), "passthrough")
+	carried := carriedComponent(t, passthrough)
 	assert.Equal(t, engineeringID, carried["componentId"])
 	assert.Equal(t, map[string]any{
 		"architecture": "amd64", "env": "prod", "tier": "workstation", "provider": "aws",
@@ -656,7 +675,7 @@ func TestConvert_LabelsComponentIDAndSystemApplyOnHDF2(t *testing.T) {
 	}, carried["labels"], "matched by the componentId --component-id set")
 	assert.Equal(t, map[string]any{"cmdb": "CI-0042", "mde": "system-mde"}, carried["externalIds"])
 
-	root := passthrough["hdf_root"].(map[string]any)
+	root := field(t, passthrough, "hdf_root")
 	assert.Equal(t, systemRootLabels, root["labels"])
 	assert.Equal(t, systemRootExternalIDs, root["externalIds"])
 }
@@ -669,8 +688,8 @@ func TestConvert_LabelsAndComponentIDApplyOnHDF2(t *testing.T) {
 		"--labels", "env=prod", "--component-id", engineeringID)
 	require.NoError(t, err, stderr)
 
-	passthrough := readJSONMap(t, out)["passthrough"].(map[string]any)
-	carried := passthrough["hdf_components"].([]any)[0].(map[string]any)
+	passthrough := field(t, readJSONMap(t, out), "passthrough")
+	carried := carriedComponent(t, passthrough)
 	assert.Equal(t, engineeringID, carried["componentId"])
 	assert.Equal(t, map[string]any{"architecture": "amd64", "env": "prod"}, carried["labels"])
 	assert.NotContains(t, passthrough, "hdf_root", "no system file, no root values")
@@ -688,7 +707,7 @@ func TestConvert_LabelsOnHDF2ToHDF2(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "again.json")
 	_, stderr, err = executeCommand("convert", "--from", "hdf@2", v2, "--to", "hdf@2", "-o", out, "--labels", "env=prod")
 	require.NoError(t, err, stderr)
-	carried := readJSONMap(t, out)["passthrough"].(map[string]any)["hdf_components"].([]any)[0].(map[string]any)
+	carried := carriedComponent(t, field(t, readJSONMap(t, out), "passthrough"))
 	assert.Equal(t, map[string]any{"architecture": "amd64", "env": "prod"}, carried["labels"])
 }
 
