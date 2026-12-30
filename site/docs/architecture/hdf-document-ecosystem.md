@@ -133,7 +133,8 @@ A STIG author creates a baseline with typed inputs:
 ### Phase 2: DESCRIBE — hdf-system
 
 A system architect defines the authorization boundary. Components use label selectors
-(not hardcoded target names) so new servers are automatically included.
+(not hardcoded target names), so when the system file is applied to results with
+`--system`, a new server carrying the right labels is matched without editing it.
 
 ```json
 {
@@ -509,8 +510,13 @@ Components in hdf-system match assessed components by label values, not by name:
 }
 ```
 
-Adding a new server with `labels.component: "WebTier"` automatically includes it
-in the WebTier component — no system document update needed.
+When the system file is applied to results (`hdf convert --system`, `hdf fetch
+--system`, `hdf label set --system` or the MCP `hdf_convert` `system` parameter), a
+new server labelled `component: WebTier` is matched to the WebTier component and gets
+its labels and external IDs, with no system document update. Only `labels.<key>` keys
+are read. Nothing else evaluates a selector: `hdf diff --system` groups by
+`baselineRefs`, and a plan assessment's selector is not evaluated. See
+[What resolves a selector](../guides/label-keys-reference.md#what-resolves-a-selector).
 
 ---
 
