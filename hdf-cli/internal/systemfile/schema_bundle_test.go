@@ -246,7 +246,8 @@ func TestEmbeddedSystemSchema_GuardCatchesDoctoredBundle(t *testing.T) {
 
 // Windows checkouts can embed the bundle with CRLF line endings.
 func TestEmbeddedSystemSchema_GuardCatchesDoctoredCRLFBundle(t *testing.T) {
-	crlf := strings.ReplaceAll(string(embeddedSystemSchema(t)), "\n", "\r\n")
+	lf := strings.ReplaceAll(string(embeddedSystemSchema(t)), "\r\n", "\n")
+	crlf := strings.ReplaceAll(lf, "\n", "\r\n")
 	guardCatchesDoctoredBundle(t, []byte(crlf))
 }
 
