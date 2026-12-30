@@ -80,6 +80,10 @@ Output defaults to stdout when no output path is given.`,
 			if err := validateFetchFormat(format); err != nil {
 				return err
 			}
+			system, err := loadFetchSystem(cmd, format)
+			if err != nil {
+				return err
+			}
 
 			// Token is resolved inside the fetcher (env vars + glab config).
 			// We check env vars early for a fast user-friendly error, but the
@@ -122,6 +126,10 @@ Output defaults to stdout when no output path is given.`,
 				return fmt.Errorf("failed to serialize HDF output: %w", err)
 			}
 
+			output, err = applySystemFile(output, system, nil)
+			if err != nil {
+				return err
+			}
 			return writeConvertOutput(output, outputPath)
 		},
 	}

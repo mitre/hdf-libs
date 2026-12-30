@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	httpguard "github.com/mitre/hdf-libs/hdf-converters/v3/shared/go/httpguard"
 )
 
@@ -23,6 +24,27 @@ func validateFetchFormat(format string) error {
 	default:
 		return fmt.Errorf("invalid --format value %q: must be %q or %q", format, fetchFormatHDF, fetchFormatRaw)
 	}
+}
+
+// loadFetchSystem loads the system file for a fetch that writes HDF. --system with
+// --format raw is a mistake; $HDF_SYSTEM_FILE is not read for raw output.
+func loadFetchSystem(cmd *cobra.Command, format string) (*hdfdoc.System, error) {
+	if format != fetchFormatRaw {
+		return loadSystemFile(cmd)
+	}
+	if cmd.Flags().Changed(systemFlag) {
+		return nil, fmt.Errorf("--%s applies to --format %s only, not --format %s", systemFlag, fetchFormatHDF, fetchFormatRaw)
+	}
+	return nil, nil
+}
+
+// writeFetchedHDF writes fetched HDF, validated, with the system file applied.
+func writeFetchedHDF(cmd *cobra.Command, output []byte, system *hdfdoc.System, path string) error {
+	output, err := applySystemFile(output, system, nil)
+	if err != nil {
+		return err
+	}
+	return writeValidatedHDFOutput(cmd, output, path)
 }
 
 // fetchTLSOptions reads TLS flags from the command's persistent flags and
@@ -63,7 +85,12 @@ TLS options (inherited by all subcommands):
   --ca-cert <path>   PEM CA certificate bundle for custom/corporate CAs
   --insecure         Skip TLS verification (dev/test only, prints warning)
 
-Environment variables: HDF_CA_CERT, HDF_INSECURE=true
+System file (inherited by all subcommands):
+  --system <file>    hdf-system file (.json, .yml or .yaml) whose labels and
+                     externalIds are written onto the HDF output; not read
+                     with --format raw (default: $HDF_SYSTEM_FILE)
+
+Environment variables: HDF_CA_CERT, HDF_INSECURE=true, HDF_SYSTEM_FILE
 
 Available sources:
   aws-config        AWS Config compliance evaluation results
@@ -94,6 +121,7 @@ Examples:
 	// TLS flags are persistent so all subcommands inherit them.
 	cmd.PersistentFlags().String("ca-cert", "", "Path to PEM CA certificate bundle for custom/corporate CAs")
 	cmd.PersistentFlags().Bool("insecure", false, "Skip TLS certificate verification (prints warning)")
+	addSystemFlag(cmd.PersistentFlags(), "--format hdf only")
 
 	cmd.AddCommand(newFetchAWSConfigCmd())
 	cmd.AddCommand(newFetchAWSSecurityHubCmd())

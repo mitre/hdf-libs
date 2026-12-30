@@ -98,6 +98,10 @@ Output defaults to stdout when no output path is given.`,
 				fmt.Fprintln(os.Stderr, "AWS Security Hub credentials verified")
 				return nil
 			}
+			system, err := loadFetchSystem(cmd, format)
+			if err != nil {
+				return err
+			}
 
 			printDebug("Fetching AWS Security Hub findings from region %s", region)
 
@@ -120,7 +124,7 @@ Output defaults to stdout when no output path is given.`,
 				return fmt.Errorf("failed to serialize HDF output: %w", err)
 			}
 
-			return writeValidatedHDFOutput(cmd, output, outputPath)
+			return writeFetchedHDF(cmd, output, system, outputPath)
 		},
 	}
 

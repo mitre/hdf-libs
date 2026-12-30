@@ -24,6 +24,7 @@ import (
 	hdfparsers "github.com/mitre/hdf-libs/hdf-parsers/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 const convertComponentIDFlag = "component-id"
@@ -76,7 +77,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().BoolP("force", "f", false, "Allow overwriting the input file with output")
 	cmd.Flags().StringSlice("labels", nil, "Labels to apply to all targets, --to hdf only (key=value pairs, e.g., --labels system=Portal,environment=production)")
 	cmd.Flags().String(convertComponentIDFlag, "", "Set componentId (a UUID) on all components in the output, --to hdf only")
-	addSystemFlag(cmd, "--to hdf only")
+	addSystemFlag(cmd.Flags(), "--to hdf only")
 	cmd.Flags().Int("nist-rev", 0, "NIST 800-53 revision for emitted control tags (4 or 5; default 5)")
 	cmd.Flags().String("report-type", "", "Detail level for --to html: executive, manager or administrator (default administrator)")
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
@@ -626,8 +627,8 @@ func applyConvertValues(output []byte, labels map[string]string, componentID str
 }
 
 // addSystemFlag adds --system; scope says which outputs it applies to.
-func addSystemFlag(cmd *cobra.Command, scope string) {
-	cmd.Flags().String(systemFlag, "", "hdf-system file (.json, .yml or .yaml) whose labels and externalIds "+
+func addSystemFlag(flags *pflag.FlagSet, scope string) {
+	flags.String(systemFlag, "", "hdf-system file (.json, .yml or .yaml) whose labels and externalIds "+
 		"are written onto the results, "+scope+" (default: $"+systemFileEnv+" when set)")
 }
 

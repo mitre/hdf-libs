@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	gitlabvulnconv "github.com/mitre/hdf-libs/hdf-converters/v3/converters/gitlab-vulnerabilities-to-hdf/go"
 	gitlabvuln "github.com/mitre/hdf-libs/hdf-converters/v3/fetchers/gitlab-vulnerabilities/go"
 )
@@ -146,9 +147,13 @@ Output defaults to stdout when no output path is given.`,
 				fmt.Fprintln(cmd.OutOrStdout(), diagnosis.String())
 				return nil
 			}
+			system, err := loadFetchSystem(cmd, format)
+			if err != nil {
+				return err
+			}
 
 			if group != "" {
-				return runGitlabVulnerabilitiesGroup(cmd, f, format, outDir)
+				return runGitlabVulnerabilitiesGroup(cmd, f, format, outDir, system)
 			}
 
 			printDebug("Fetching GitLab Vulnerability Report for %s from %s", project, serverURL)
@@ -164,7 +169,7 @@ Output defaults to stdout when no output path is given.`,
 			if format == fetchFormatRaw {
 				return writeConvertOutput(output, outputPath)
 			}
-			return writeValidatedHDFOutput(cmd, output, outputPath)
+			return writeFetchedHDF(cmd, output, system, outputPath)
 		},
 	}
 
@@ -253,7 +258,7 @@ func groupOutputTarget(outDir, fullPath string) (string, error) {
 	return target, nil
 }
 
-func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, format, outDir string) error {
+func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulnerabilitiesFetcher, format, outDir string, system *hdfdoc.System) error {
 	results, err := f.FetchGroup(cmd.Context())
 	if err != nil {
 		return fmt.Errorf("failed to fetch GitLab group: %w", err)
@@ -283,6 +288,6 @@ func runGitlabVulnerabilitiesGroup(cmd *cobra.Command, f *gitlabvuln.GitLabVulne
 		if format == fetchFormatRaw {
 			return writeConvertOutput(output, target+".json")
 		}
-		return writeValidatedHDFOutput(cmd, output, target+".hdf.json")
+		return writeFetchedHDF(cmd, output, system, target+".hdf.json")
 	})
 }
