@@ -764,11 +764,17 @@ type hdfRootUpPinErrorCase struct {
 	WantErrorPrefix string `json:"wantErrorPrefix"`
 }
 
+type hdfRootDownPinErrorCase struct {
+	hdfRootRoundTripCase
+	WantError string `json:"wantError"`
+}
+
 type hdfRootCases struct {
-	Base        string                  `json:"base"`
-	RoundTrip   []hdfRootRoundTripCase  `json:"roundTrip"`
-	UpPinNulls  []hdfRootUpPinErrorCase `json:"upPinNulls"`
-	UpPinErrors []hdfRootUpPinErrorCase `json:"upPinErrors"`
+	Base          string                    `json:"base"`
+	RoundTrip     []hdfRootRoundTripCase    `json:"roundTrip"`
+	DownPinErrors []hdfRootDownPinErrorCase `json:"downPinErrors"`
+	UpPinNulls    []hdfRootUpPinErrorCase   `json:"upPinNulls"`
+	UpPinErrors   []hdfRootUpPinErrorCase   `json:"upPinErrors"`
 }
 
 var rootCarriedFields = []string{"labels", "externalIds", "systemRef"}
@@ -901,6 +907,23 @@ func TestUpgrade_MalformedHDFRootIsAnError(t *testing.T) {
 			assert.Nil(t, out)
 			assert.True(t, strings.HasPrefix(err.Error(), "failed to parse legacy HDF (v2): "+c.WantErrorPrefix),
 				"error %q starts with the carrier's prefix", err.Error())
+		})
+	}
+}
+
+// Unlike hdf_components, an input's own hdf_root is an error: stripping it would
+// lose data the user put there.
+func TestDowngrade_InputHDFRootIsAnError(t *testing.T) {
+	cases, base := loadHDFRootCases(t)
+	require.NotEmpty(t, cases.DownPinErrors)
+	for _, c := range cases.DownPinErrors {
+		t.Run(c.Name, func(t *testing.T) {
+			input, err := json.Marshal(buildRootCaseDoc(t, base, c.hdfRootRoundTripCase))
+			require.NoError(t, err)
+			out, warnings, err := TransformHDF(input, ModernVersion, LegacyVersion)
+			require.EqualError(t, err, c.WantError)
+			assert.Nil(t, out)
+			assert.Nil(t, warnings)
 		})
 	}
 }

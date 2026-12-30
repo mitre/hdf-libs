@@ -112,6 +112,7 @@ func upgradeV2ToV3(input []byte) ([]byte, []string, error) {
 // breadcrumb in waiver_data, so Heimdall shows the attested outcome; the raw
 // results[].status verdict is preserved. Amendments with no v2 equivalent (poam,
 // operationalRequirement) cannot be represented and are named in the warnings.
+// An input whose extensions.passthrough already holds hdf_root is an error.
 //
 // Structured vulnerability fields (cwe, cvss severity) are mirrored into tags so
 // they survive and display in Heimdall; refs are carried into the v2 refs slot.
@@ -127,6 +128,13 @@ func downgradeV3ToV2(input []byte) ([]byte, []string, error) {
 	var modern hdf.HDFResults
 	if err := json.Unmarshal(input, &modern); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse modern HDF (v3): %w", err)
+	}
+	// Unlike hdf_components, an input's own hdf_root is refused, not stripped:
+	// dropping it would lose data the user put there.
+	if _, collides := passthroughOf(modern.Extensions)[legacyhdf.HDFRootKey]; collides {
+		return nil, nil, fmt.Errorf(
+			"extensions.passthrough.%s is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it",
+			legacyhdf.HDFRootKey)
 	}
 
 	legacy, warnings := convertV3ToV2(&modern)

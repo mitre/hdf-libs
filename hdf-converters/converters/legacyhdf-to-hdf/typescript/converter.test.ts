@@ -2750,13 +2750,14 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
   ) as {
     base: string;
     roundTrip: {name: string; root: Json; components?: Json[]; passthrough?: Json; wantHdfRoot: Json | null}[];
+    downPinErrors: {name: string; root: Json; passthrough?: Json; wantError: string}[];
     upPinNulls: {name: string; hdfRoot: unknown}[];
     upPinErrors: {name: string; hdfRoot: unknown; wantErrorPrefix: string}[];
   };
   const BASE_TEXT = readFileSync(join(__dirname, '..', '..', '..', ...ROOT_CASES.base.split('/')), 'utf-8');
   const CARRIED_ROOT_FIELDS = ['labels', 'externalIds', 'systemRef'];
 
-  function caseDocument(c: (typeof ROOT_CASES.roundTrip)[number]): Json {
+  function caseDocument(c: {root: Json; components?: Json[]; passthrough?: Json}): Json {
     const doc = JSON.parse(BASE_TEXT) as Json;
     Object.assign(doc, c.root);
     const components = doc.components as Json[];
@@ -2767,6 +2768,7 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
 
   it('has cases to run', () => {
     expect(ROOT_CASES.roundTrip.length).toBeGreaterThan(0);
+    expect(ROOT_CASES.downPinErrors.length).toBeGreaterThan(0);
     expect(ROOT_CASES.upPinNulls.length).toBeGreaterThan(0);
     expect(ROOT_CASES.upPinErrors.length).toBeGreaterThan(0);
   });
@@ -2775,6 +2777,15 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
     const legacy = JSON.parse(readFileSync(join(FIXTURES_DIR, 'input', 'minimal.json'), 'utf-8')) as LegacyHDFResults;
     legacy.passthrough = {hdf_root: hdfRoot};
     return legacy;
+  }
+
+  // Unlike hdf_components, an input's own hdf_root is an error: stripping it
+  // would lose data the user put there.
+  for (const c of ROOT_CASES.downPinErrors) {
+    it(`rejects on the down-pin: ${c.name}`, () => {
+      const doc = caseDocument(c) as unknown as HDFV2Results;
+      expect(() => downgradeToLegacyHdf(doc)).toThrow(new Error(c.wantError));
+    });
   }
 
   for (const c of ROOT_CASES.upPinNulls) {

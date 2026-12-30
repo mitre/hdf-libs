@@ -159,8 +159,12 @@ export interface LegacyRoot {
 
 const ROOT_MAP_FIELDS = ['labels', 'externalIds'] as const;
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function isNonEmptyObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
+  return isPlainObject(value) && Object.keys(value).length > 0;
 }
 
 /** The hdf_root carrier for a v3 document, or undefined when it has no root values. */
@@ -1048,9 +1052,18 @@ export interface LegacyDowngradeResult {
  * Convert modern HDF (v2 in this file's legacy naming; v3 in the schema taxonomy)
  * back to the legacy Heimdall shape, flattening amendments. Returns the legacy
  * document and warnings for amendments that could not be represented in v2. This is
- * the TypeScript peer of the Go `downgradeV3ToV2`; keep the two in sync.
+ * the TypeScript peer of the Go `downgradeV3ToV2`; keep the two in sync. Throws
+ * when the input's extensions.passthrough already holds hdf_root.
  */
 export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResult {
+  // Unlike hdf_components, an input's own hdf_root is refused, not stripped:
+  // dropping it would lose data the user put there.
+  const rawProvenance = (v2Data.extensions as {passthrough?: unknown} | undefined)?.passthrough;
+  if (isPlainObject(rawProvenance) && Object.prototype.hasOwnProperty.call(rawProvenance, RESERVED_ROOT_KEY)) {
+    throw new Error(
+      `extensions.passthrough.${RESERVED_ROOT_KEY} is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it`,
+    );
+  }
   const warnings: string[] = [];
 
   // name + release are required by the InSpec exec-json schema Heimdall loads, so
@@ -1082,7 +1095,6 @@ export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResul
   // (extensions.passthrough) through the single v2 passthrough so a v3→v2→v3
   // round trip is lossless — the platform mapping above keeps only the first
   // component's name/OS, and v2 has no native slot for extensions.
-  const rawProvenance = (v2Data.extensions as {passthrough?: unknown} | undefined)?.passthrough;
   const provenance = sanitizeProvenance(rawProvenance);
   const hasProvenance = provenance !== undefined;
   const hasComponents = Array.isArray(v2Data.components) && v2Data.components.length > 0;
