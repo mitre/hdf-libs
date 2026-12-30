@@ -20,6 +20,14 @@ allowBuilds:
 # fresh patch, add the package to minimumReleaseAgeExclude — a conscious,
 # reviewed opt-out (bare name, an @org/* pattern, or pkg@x.y.z).
 minimumReleaseAge: 10080
+# GHSA-p9q2-3w37-w9wr's patched minimatch (11.0.25) is younger than the cooldown,
+# and so is the @isaacs/nonrecursive-glob-match floor (^1.1.13) it declares; the
+# OSV gate fails on every branch until they are taken. Pinned to the exact
+# versions, so later releases serve their cooldown; each goes when it ages past
+# the window.
+minimumReleaseAgeExclude:
+  - minimatch@11.0.25
+  - "@isaacs/nonrecursive-glob-match@1.1.13"
 # Forced patched versions for transitive advisories (see the security gate).
 # Every target is a RANGE, never an exact version: an exact pin names the floor
 # itself, so when the advisory's patched floor rises the pin becomes the new
@@ -39,16 +47,18 @@ overrides:
   # esbuild 0.21.5 via vite 5.4.x under vitepress 1.x; goes with the vitepress
   # 2.x bump that also clears the vite suppressions below.
   "esbuild@<0.25.0": "^0.25.0"
-  # GHSA-g3hv-75wg-m249 / GHSA-cf2h-pxjq-68xw (quadratic wildcard compile) and
+  # GHSA-g3hv-75wg-m249 / GHSA-cf2h-pxjq-68xw (quadratic wildcard compile),
   # GHSA-3924-r96c-gp9w (a __proto__ key in the options object poisons the
   # module-global matcher cache, flipping a cached matcher's case-sensitivity for
-  # every later caller of the same pattern), which names 11.0.8 and 11.0.9 — the
-  # versions the previous <11.0.7 hold resolved to. Reached through eslint,
-  # @eslint/config-array, @stryker-mutator/core, @typescript-eslint/typescript-estree
-  # and glob, all dev. Supersedes the <11.0.7 and <11.0.1 holds, each of which
+  # every later caller of the same pattern), and GHSA-p9q2-3w37-w9wr (mergeRows
+  # recomputes the key matrix per column, a residual of GHSA-cf2h-pxjq-68xw),
+  # which names every 11.x before 11.0.25, the 11.0.10 the previous hold resolved
+  # to included. Reached through eslint, @eslint/config-array,
+  # @stryker-mutator/core, @typescript-eslint/typescript-estree and glob, all
+  # dev. Supersedes the <11.0.10, <11.0.7 and <11.0.1 holds, each of which
   # pinned into the range that came after it; goes when those packages declare
-  # ^11.0.10 themselves.
-  "minimatch@>=7.0.0 <11.0.10": "^11.0.10"
+  # ^11.0.25 themselves.
+  "minimatch@>=7.0.0 <11.0.25": "^11.0.25"
   # GHSA-c6wh-w8c3-cv3g (an absolute `ignore` pattern is silently dropped when the
   # root path contains braces, because glob escapes it without magicalBraces and
   # then re-parses) and GHSA-3g3m-2fjr-6pw4 (AbortSignal cancellation bypass), via
