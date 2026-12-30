@@ -25,6 +25,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { resolveTypeName, renderEnumValues, anchorId, mdCell } from './schema-render.mjs';
+import { releasedVersions, writeArchiveEntry } from './archive-entry.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMAS_DIR = path.resolve(__dirname, '../hdf-schema/dist/schemas');
@@ -33,7 +34,7 @@ const PUBLIC_DIR = path.resolve(__dirname, 'public/schemas');
 const VITEPRESS_DIR = path.resolve(__dirname, '.vitepress');
 const SITE_DIR = __dirname;
 const CHANGELOG = path.resolve(__dirname, '../CHANGELOG.md');
-const RELEASED = releasedVersions();
+const RELEASED = releasedVersions(CHANGELOG);
 
 // Document type display names and descriptions
 const SCHEMA_META = {
@@ -97,7 +98,12 @@ for (const name of MAIN_SCHEMAS) {
   // Trailing newline matches the seed-archive.mjs write pattern so the
   // archive byte-format is consistent regardless of which writer produced it.
   const archiveJson = raw.endsWith('\n') ? raw : raw + '\n';
-  writeArchiveEntry(path.join(PUBLIC_DIR, name, version, 'index.json'), archiveJson, version);
+  writeArchiveEntry(path.join(PUBLIC_DIR, name, version, 'index.json'), archiveJson, {
+    version,
+    released: RELEASED,
+    siteDir: SITE_DIR,
+    source: 'bundled schema',
+  });
 
   currentSchemas.push({ name, schema, version });
 }
@@ -407,43 +413,6 @@ function renderSchemaPage(schema, name, urlPrefix) {
 
 function mdHeading(s) {
   return s.replace(/\\/g, '\\\\').replace(/_/g, '\\_');
-}
-
-/**
- * The versions CHANGELOG.md records as released, as `vX.Y.Z`. Null when it cannot be
- * read: with the signal gone, every existing entry is treated as published rather
- * than none, because overwriting a released one is the unrecoverable direction.
- */
-function releasedVersions() {
-  try {
-    const headings = fs.readFileSync(CHANGELOG, 'utf-8').matchAll(/^## \[v?(\d+\.\d+\.\d+)\]/gm);
-    return new Set(Array.from(headings, (m) => `v${m[1]}`));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Write one archive entry, unless its version is released: consumers resolve the
- * schema's own $id against those bytes, which are the published contract. A released
- * entry differing from the current bundle is reported and left alone — the release
- * decides which bytes are right, not this run.
- */
-function writeArchiveEntry(archivePath, archiveJson, version) {
-  if ((RELEASED === null || RELEASED.has(version)) && fs.existsSync(archivePath)) {
-    if (fs.readFileSync(archivePath, 'utf-8') !== archiveJson) {
-      // Posix separators: this names a published archive consumers resolve as a
-      // URL path, and a Windows-separated form would not be the same identifier.
-      const rel = path.relative(SITE_DIR, archivePath).split(path.sep).join('/');
-      console.warn(
-        `Warning: ${rel} is the published ${version} archive and differs from the `
-          + 'current bundled schema; left as released. Reconcile it in the release.',
-      );
-    }
-    return;
-  }
-  fs.mkdirSync(path.dirname(archivePath), { recursive: true });
-  fs.writeFileSync(archivePath, archiveJson);
 }
 
 function idVersion(schemaId) {
