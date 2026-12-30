@@ -1,0 +1,375 @@
+{
+  "$comment": "Shared cases for matching a results component to a system component (ADR-0029 Decision 5), read by hdf-engine/go/selector_test.go and hdf-engine/test/selector.test.ts so the two matchers cannot drift. Rules, in order, stopping at the first that gives exactly one: the same componentId; the system component's targetSelector read as labels.<key> pairs, all of which must equal the results component's own labels; the only system component. index is the matched system component's position, -1 when none. rule is empty and reason names why when nothing matched. Every warning is pinned byte for byte.",
+  "cases": [
+    {
+      "name": "the same componentId matches",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b"
+      },
+      "systemComponents": [
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" },
+        { "type": "host", "name": "Web tier", "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b" }
+      ],
+      "expect": { "index": 1, "rule": "componentId", "reason": "", "warnings": [] }
+    },
+    {
+      "name": "a one-pair selector matches the results component's label",
+      "resultsComponent": { "type": "host", "name": "web-01", "labels": { "component": "WebTier" } },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "App tier",
+          "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+          "targetSelector": { "labels.component": "AppTier" }
+        },
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier" }
+        }
+      ],
+      "expect": { "index": 1, "rule": "targetSelector", "reason": "", "warnings": [] }
+    },
+    {
+      "name": "a several-pair selector matches when every pair is equal",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "labels": { "component": "WebTier", "environment": "production", "region": "us-east-1" }
+      },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier", "labels.environment": "production" }
+        },
+        {
+          "type": "host",
+          "name": "Web tier (staging)",
+          "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+          "targetSelector": { "labels.component": "WebTier", "labels.environment": "staging" }
+        }
+      ],
+      "expect": { "index": 0, "rule": "targetSelector", "reason": "", "warnings": [] }
+    },
+    {
+      "name": "one unequal pair fails the whole selector",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "labels": { "component": "WebTier", "environment": "staging" }
+      },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier", "labels.environment": "production" }
+        },
+        {
+          "type": "host",
+          "name": "App tier",
+          "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+          "targetSelector": { "labels.component": "AppTier" }
+        }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "noMatch",
+        "warnings": [
+          "results component \"web-01\": matches no system component, so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "a selector pair whose label the results component lacks does not match",
+      "resultsComponent": { "type": "host", "name": "web-01", "labels": { "component": "WebTier" } },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier", "labels.environment": "" }
+        },
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "noMatch",
+        "warnings": [
+          "results component \"web-01\": matches no system component, so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "a bare-key selector, as hdf system create writes today, matches nothing and is warned",
+      "resultsComponent": { "type": "host", "name": "web-01", "labels": { "component": "WebTier" } },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "component": "WebTier" }
+        },
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "noMatch",
+        "warnings": [
+          "system component \"Web tier\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): targetSelector key \"component\" is not of the form labels.<key>, so the selector matches nothing",
+          "results component \"web-01\": matches no system component, so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "one bad key voids a selector whose other pairs would match",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "labels": { "component": "WebTier", "environment": "production" }
+      },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier", "environment": "production", "labels.": "x" }
+        },
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "noMatch",
+        "warnings": [
+          "system component \"Web tier\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): targetSelector key \"environment\" is not of the form labels.<key>, so the selector matches nothing",
+          "system component \"Web tier\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): targetSelector key \"labels.\" is not of the form labels.<key>, so the selector matches nothing",
+          "results component \"web-01\": matches no system component, so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "an OSCAL subject-type selector, as oscal-to-hdf writes, matches nothing and is warned",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "labels": { "subject-type": "component", "include-component": "all" }
+      },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "subject-type": "component", "include-component": "all" }
+        },
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "noMatch",
+        "warnings": [
+          "system component \"Web tier\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): targetSelector key \"include-component\" is not of the form labels.<key>, so the selector matches nothing",
+          "system component \"Web tier\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): targetSelector key \"subject-type\" is not of the form labels.<key>, so the selector matches nothing",
+          "results component \"web-01\": matches no system component, so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "two system components whose selectors both match are ambiguous and warned",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "0d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f3a",
+        "labels": { "component": "WebTier", "environment": "production" }
+      },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier" }
+        },
+        {
+          "type": "host",
+          "name": "Production",
+          "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+          "targetSelector": { "labels.environment": "production" }
+        }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "ambiguous",
+        "warnings": [
+          "results component \"web-01\" (componentId 0d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f3a): matches 2 system components by targetSelector (\"Web tier\", \"Production\"), so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "two system components carrying the same componentId are ambiguous when no selector settles it",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b"
+      },
+      "systemComponents": [
+        { "type": "host", "name": "Web tier", "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b" },
+        { "type": "host", "name": "Web tier copy", "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b" }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "ambiguous",
+        "warnings": [
+          "results component \"web-01\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): matches 2 system components by componentId (\"Web tier\", \"Web tier copy\"), so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "when two rules are both ambiguous the warning names the first",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+        "labels": { "component": "WebTier" }
+      },
+      "systemComponents": [
+        { "type": "host", "name": "Web tier", "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b" },
+        { "type": "host", "name": "Web tier copy", "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b" },
+        {
+          "type": "host",
+          "name": "Web A",
+          "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+          "targetSelector": { "labels.component": "WebTier" }
+        },
+        {
+          "type": "host",
+          "name": "Web B",
+          "componentId": "0d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f3a",
+          "targetSelector": { "labels.component": "WebTier" }
+        }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "ambiguous",
+        "warnings": [
+          "results component \"web-01\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): matches 2 system components by componentId (\"Web tier\", \"Web tier copy\"), so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "the only system component matches when nothing else does",
+      "resultsComponent": { "type": "host", "name": "web-01", "labels": { "component": "WebTier" } },
+      "systemComponents": [
+        { "type": "host", "name": "Web tier", "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b" }
+      ],
+      "expect": { "index": 0, "rule": "soleComponent", "reason": "", "warnings": [] }
+    },
+    {
+      "name": "the only system component still matches after its bare-key selector is warned",
+      "resultsComponent": { "type": "host", "name": "web-01", "labels": { "component": "WebTier" } },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "component": "WebTier" }
+        }
+      ],
+      "expect": {
+        "index": 0,
+        "rule": "soleComponent",
+        "reason": "",
+        "warnings": [
+          "system component \"Web tier\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): targetSelector key \"component\" is not of the form labels.<key>, so the selector matches nothing"
+        ]
+      }
+    },
+    {
+      "name": "componentId takes precedence over a selector that points elsewhere",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d",
+        "labels": { "component": "WebTier" }
+      },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier" }
+        },
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" }
+      ],
+      "expect": { "index": 1, "rule": "componentId", "reason": "", "warnings": [] }
+    },
+    {
+      "name": "a componentId the system does not carry falls through to the selector",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "0d1e2f3a-4b5c-4d6e-8f7a-8b9c0d1e2f3a",
+        "labels": { "component": "WebTier" }
+      },
+      "systemComponents": [
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" },
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": { "labels.component": "WebTier" }
+        }
+      ],
+      "expect": { "index": 1, "rule": "targetSelector", "reason": "", "warnings": [] }
+    },
+    {
+      "name": "an empty selector matches nothing rather than everything",
+      "resultsComponent": { "type": "host", "name": "web-01", "labels": { "component": "WebTier" } },
+      "systemComponents": [
+        {
+          "type": "host",
+          "name": "Web tier",
+          "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b",
+          "targetSelector": {}
+        },
+        { "type": "host", "name": "App tier", "componentId": "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d" }
+      ],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "noMatch",
+        "warnings": [
+          "results component \"web-01\": matches no system component, so only the system's root values apply"
+        ]
+      }
+    },
+    {
+      "name": "a system with no components matches nothing",
+      "resultsComponent": {
+        "type": "host",
+        "name": "web-01",
+        "componentId": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b"
+      },
+      "systemComponents": [],
+      "expect": {
+        "index": -1,
+        "rule": "",
+        "reason": "noMatch",
+        "warnings": [
+          "results component \"web-01\" (componentId 3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b): matches no system component, so only the system's root values apply"
+        ]
+      }
+    }
+  ]
+}
