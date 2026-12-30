@@ -133,15 +133,94 @@ export interface LegacyHDFResults {
   generator?: unknown;
   timestamp?: string;
   // Carries v3-only data with no native v2 slot for lossless round-tripping:
-  // the full components[] under the reserved hdf_components key, plus any
-  // provenance (extensions.passthrough) flattened alongside it. Absent on
-  // genuine InSpec exec-json input.
-  passthrough?: {hdf_components?: unknown[]; [key: string]: unknown};
+  // the full components[] under the reserved hdf_components key, the root
+  // labels, externalIds and systemRef under the reserved hdf_root key, plus any
+  // provenance (extensions.passthrough) flattened alongside. Absent on genuine
+  // InSpec exec-json input.
+  passthrough?: {hdf_components?: unknown[]; hdf_root?: unknown; [key: string]: unknown};
   [key: string]: unknown;
 }
 
 /** Reserved passthrough key for the components round-trip carrier. */
 const RESERVED_COMPONENTS_KEY = 'hdf_components';
+
+/** Reserved passthrough key for the root round-trip carrier. */
+const RESERVED_ROOT_KEY = 'hdf_root';
+
+/** Prefixes every hdf_root decode failure, matching the Go peer. */
+const MALFORMED_ROOT = 'passthrough.hdf_root is malformed: ';
+
+/** The v3 root values with no v2 slot, carried in passthrough.hdf_root. */
+export interface LegacyRoot {
+  labels?: Record<string, string>;
+  externalIds?: Record<string, string>;
+  systemRef?: string;
+}
+
+const ROOT_MAP_FIELDS = ['labels', 'externalIds'] as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonEmptyObject(value: unknown): value is Record<string, unknown> {
+  return isPlainObject(value) && Object.keys(value).length > 0;
+}
+
+/** The hdf_root carrier for a v3 document, or undefined when it has no root values. */
+function rootCarrier(doc: HDFV2Results): LegacyRoot | undefined {
+  const carrier: LegacyRoot = {};
+  for (const field of ROOT_MAP_FIELDS) {
+    if (isNonEmptyObject(doc[field])) carrier[field] = doc[field];
+  }
+  if (typeof doc.systemRef === 'string') carrier.systemRef = doc.systemRef;
+  return Object.keys(carrier).length > 0 ? carrier : undefined;
+}
+
+// Sorted, as the Go peer reads a decoded map, so both name the same bad member.
+function sortedEntries(value: Record<string, unknown>): [string, unknown][] {
+  return Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function decodeRootMap(field: string, value: unknown): Record<string, string> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${MALFORMED_ROOT}${field} must be an object of strings`);
+  }
+  const entries = sortedEntries(value as Record<string, unknown>);
+  for (const [key, entry] of entries) {
+    if (typeof entry !== 'string') {
+      throw new Error(`${MALFORMED_ROOT}${field}.${key} must be a string`);
+    }
+  }
+  // fromEntries defines own properties, so a "__proto__" key stays plain data.
+  return Object.fromEntries(entries) as Record<string, string>;
+}
+
+/**
+ * Read the hdf_root carrier strictly, as the Go peer does: a key it does not
+ * define would otherwise be dropped on the up-pin, losing data without a word.
+ * JSON null reads as absent, matching Go's decoding of null.
+ */
+function decodeRoot(raw: unknown): LegacyRoot {
+  if (raw === null || raw === undefined) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`${MALFORMED_ROOT}hdf_root must be an object`);
+  }
+  const root: LegacyRoot = {};
+  for (const [field, value] of sortedEntries(raw as Record<string, unknown>)) {
+    if (value === null) continue;
+    if (field === 'systemRef') {
+      if (typeof value !== 'string') throw new Error(`${MALFORMED_ROOT}systemRef must be a string`);
+      root.systemRef = value;
+    } else if (field === 'labels' || field === 'externalIds') {
+      const map = decodeRootMap(field, value);
+      if (Object.keys(map).length > 0) root[field] = map;
+    } else {
+      throw new Error(`${MALFORMED_ROOT}unknown field "${field}"`);
+    }
+  }
+  return root;
+}
 
 /**
  * Copy provenance into a null-prototype object, keeping only own enumerable keys
@@ -156,7 +235,7 @@ function sanitizeProvenance(raw: unknown): Record<string, unknown> | undefined {
   }
   const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (key === RESERVED_COMPONENTS_KEY) {
+    if (key === RESERVED_COMPONENTS_KEY || key === RESERVED_ROOT_KEY) {
       continue;
     }
     out[key] = value;
@@ -290,6 +369,9 @@ export interface HDFV2Results {
   integrity?: unknown;
   runner?: unknown;
   remediation?: unknown;
+  labels?: Record<string, string>;
+  externalIds?: Record<string, string>;
+  systemRef?: string;
   extensions?: Record<string, unknown>;
 }
 
@@ -975,9 +1057,18 @@ export interface LegacyDowngradeResult {
  * Convert modern HDF (v2 in this file's legacy naming; v3 in the schema taxonomy)
  * back to the legacy Heimdall shape, flattening amendments. Returns the legacy
  * document and warnings for amendments that could not be represented in v2. This is
- * the TypeScript peer of the Go `downgradeV3ToV2`; keep the two in sync.
+ * the TypeScript peer of the Go `downgradeV3ToV2`; keep the two in sync. Throws
+ * when the input's extensions.passthrough already holds hdf_root.
  */
 export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResult {
+  // Unlike hdf_components, an input's own hdf_root is refused, not stripped:
+  // dropping it would lose data the user put there.
+  const rawProvenance = (v2Data.extensions as {passthrough?: unknown} | undefined)?.passthrough;
+  if (isPlainObject(rawProvenance) && Object.prototype.hasOwnProperty.call(rawProvenance, RESERVED_ROOT_KEY)) {
+    throw new Error(
+      `extensions.passthrough.${RESERVED_ROOT_KEY} is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it`,
+    );
+  }
   const warnings: string[] = [];
 
   // name + release are required by the InSpec exec-json schema Heimdall loads, so
@@ -1005,15 +1096,15 @@ export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResul
     statistics: numericDurationOnly(v2Data.statistics),
   };
 
-  // Carry the full components[] and any provenance (extensions.passthrough)
-  // through the single v2 passthrough so a v3→v2→v3 round trip is lossless — the
-  // platform mapping above keeps only the first component's name/OS, and v2 has
-  // no native slot for extensions.
-  const rawProvenance = (v2Data.extensions as {passthrough?: unknown} | undefined)?.passthrough;
+  // Carry the full components[], the root values and any provenance
+  // (extensions.passthrough) through the single v2 passthrough so a v3→v2→v3
+  // round trip is lossless — the platform mapping above keeps only the first
+  // component's name/OS, and v2 has no native slot for extensions.
   const provenance = sanitizeProvenance(rawProvenance);
   const hasProvenance = provenance !== undefined;
   const hasComponents = Array.isArray(v2Data.components) && v2Data.components.length > 0;
-  if (hasComponents || hasProvenance) {
+  const root = rootCarrier(v2Data);
+  if (hasComponents || hasProvenance || root !== undefined) {
     // Null-prototype target: provenance keys are attacker-influenced, so writing
     // them onto a plain object would risk prototype pollution.
     const bag: {hdf_components?: unknown[]; [key: string]: unknown} = Object.assign(
@@ -1022,6 +1113,9 @@ export function downgradeToLegacyHdf(v2Data: HDFV2Results): LegacyDowngradeResul
     );
     if (hasComponents) {
       bag.hdf_components = v2Data.components as unknown[];
+    }
+    if (root !== undefined) {
+      bag.hdf_root = root;
     }
     hdf.passthrough = bag;
   }
@@ -1122,6 +1216,7 @@ export function convertLegacyHdf(v1Data: LegacyHDFResults, converterVersion = '1
   if (Array.isArray(v1Data.passthrough?.hdf_components) && v1Data.passthrough.hdf_components.length > 0) {
     v2.components = v1Data.passthrough.hdf_components as HDFV2Results['components'];
   }
+  Object.assign(v2, decodeRoot(v1Data.passthrough?.hdf_root));
 
   // generator identifies the converter that produced this file; preserve an
   // input-provided one, else stamp this converter.

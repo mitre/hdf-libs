@@ -749,3 +749,180 @@ func TestDowngradeV3ToV2_MapsParentBaseline(t *testing.T) {
 	assert.NotContains(t, legacy.Profiles[0], "parent_profile",
 		"a baseline with no parentBaseline must not emit the key at all")
 }
+
+type hdfRootRoundTripCase struct {
+	Name        string           `json:"name"`
+	Root        map[string]any   `json:"root"`
+	Components  []map[string]any `json:"components"`
+	Passthrough map[string]any   `json:"passthrough"`
+	WantHDFRoot map[string]any   `json:"wantHdfRoot"`
+}
+
+type hdfRootUpPinErrorCase struct {
+	Name      string `json:"name"`
+	HDFRoot   any    `json:"hdfRoot"`
+	WantError string `json:"wantError"`
+}
+
+type hdfRootDownPinErrorCase struct {
+	hdfRootRoundTripCase
+	WantError string `json:"wantError"`
+}
+
+type hdfRootCases struct {
+	Base          string                    `json:"base"`
+	RoundTrip     []hdfRootRoundTripCase    `json:"roundTrip"`
+	DownPinErrors []hdfRootDownPinErrorCase `json:"downPinErrors"`
+	UpPinNulls    []hdfRootUpPinErrorCase   `json:"upPinNulls"`
+	UpPinErrors   []hdfRootUpPinErrorCase   `json:"upPinErrors"`
+}
+
+var rootCarriedFields = []string{"labels", "externalIds", "systemRef"}
+
+func loadHDFRootCases(t *testing.T) (hdfRootCases, map[string]any) {
+	t.Helper()
+	root := filepath.Join(convertersDir(), "..")
+	raw, err := os.ReadFile(filepath.Join(root, "shared", "hdf-root-roundtrip-cases.json"))
+	require.NoError(t, err)
+	var cases hdfRootCases
+	require.NoError(t, json.Unmarshal(raw, &cases))
+	baseRaw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(cases.Base)))
+	require.NoError(t, err)
+	var base map[string]any
+	require.NoError(t, json.Unmarshal(baseRaw, &base))
+	return cases, base
+}
+
+// buildRootCaseDoc applies a case to a fresh copy of the base document.
+func buildRootCaseDoc(t *testing.T, base map[string]any, c hdfRootRoundTripCase) map[string]any {
+	t.Helper()
+	encoded, err := json.Marshal(base)
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(encoded, &doc))
+	for k, v := range c.Root {
+		doc[k] = v
+	}
+	comps, _ := doc["components"].([]any)
+	for i, overlay := range c.Components {
+		comp, ok := comps[i].(map[string]any)
+		require.True(t, ok)
+		for k, v := range overlay {
+			comp[k] = v
+		}
+	}
+	if c.Passthrough != nil {
+		doc["extensions"] = map[string]any{"passthrough": c.Passthrough}
+	}
+	return doc
+}
+
+func TestDowngrade_RootLabelsExternalIDsAndSystemRefRoundTrip(t *testing.T) {
+	cases, base := loadHDFRootCases(t)
+	require.NotEmpty(t, cases.RoundTrip)
+	for _, c := range cases.RoundTrip {
+		t.Run(c.Name, func(t *testing.T) {
+			doc := buildRootCaseDoc(t, base, c)
+			input, err := json.Marshal(doc)
+			require.NoError(t, err)
+
+			v2out, _, err := TransformHDF(input, ModernVersion, LegacyVersion)
+			require.NoError(t, err)
+			var legacy map[string]any
+			require.NoError(t, json.Unmarshal(v2out, &legacy))
+			pt, ok := legacy["passthrough"].(map[string]any)
+			require.True(t, ok, "the base has components, so a passthrough is always written")
+
+			wantKeys := []string{"hdf_components"}
+			for k, v := range c.Passthrough {
+				assert.Equal(t, v, pt[k], "passthrough key %q is left exactly as it is", k)
+				wantKeys = append(wantKeys, k)
+			}
+			if c.WantHDFRoot == nil {
+				assert.NotContains(t, pt, "hdf_root")
+			} else {
+				assert.Equal(t, c.WantHDFRoot, pt["hdf_root"])
+				wantKeys = append(wantKeys, "hdf_root")
+			}
+			gotKeys := make([]string, 0, len(pt))
+			for k := range pt {
+				gotKeys = append(gotKeys, k)
+			}
+			assert.ElementsMatch(t, wantKeys, gotKeys)
+
+			v3out, _, err := TransformHDF(v2out, LegacyVersion, ModernVersion)
+			require.NoError(t, err)
+			var restored map[string]any
+			require.NoError(t, json.Unmarshal(v3out, &restored))
+			for _, field := range rootCarriedFields {
+				want, wanted := c.WantHDFRoot[field]
+				got, present := restored[field]
+				assert.Equal(t, wanted, present, "root %s presence after the round trip", field)
+				assert.Equal(t, want, got, "root %s after the round trip", field)
+			}
+			assert.Equal(t, doc["components"], restored["components"])
+			if c.Passthrough == nil {
+				assert.NotContains(t, restored, "extensions")
+			} else {
+				assert.Equal(t, map[string]any{"passthrough": c.Passthrough}, restored["extensions"])
+			}
+		})
+	}
+}
+
+func legacyWithHDFRoot(t *testing.T, hdfRoot any) []byte {
+	t.Helper()
+	var legacy map[string]any
+	require.NoError(t, json.Unmarshal(legacyhdfFixture(t, "minimal.json"), &legacy))
+	legacy["passthrough"] = map[string]any{"hdf_root": hdfRoot}
+	input, err := json.Marshal(legacy)
+	require.NoError(t, err)
+	return input
+}
+
+func TestUpgrade_NullHDFRootRestoresNothing(t *testing.T) {
+	cases, _ := loadHDFRootCases(t)
+	require.NotEmpty(t, cases.UpPinNulls)
+	for _, c := range cases.UpPinNulls {
+		t.Run(c.Name, func(t *testing.T) {
+			out, _, err := TransformHDF(legacyWithHDFRoot(t, c.HDFRoot), LegacyVersion, ModernVersion)
+			require.NoError(t, err)
+			var restored map[string]any
+			require.NoError(t, json.Unmarshal(out, &restored))
+			for _, field := range rootCarriedFields {
+				assert.NotContains(t, restored, field)
+			}
+			assert.NotContains(t, restored, "extensions", "the carrier is consumed, never left as provenance")
+		})
+	}
+}
+
+func TestUpgrade_MalformedHDFRootIsAnError(t *testing.T) {
+	cases, _ := loadHDFRootCases(t)
+	require.NotEmpty(t, cases.UpPinErrors)
+	for _, c := range cases.UpPinErrors {
+		t.Run(c.Name, func(t *testing.T) {
+			out, _, err := TransformHDF(legacyWithHDFRoot(t, c.HDFRoot), LegacyVersion, ModernVersion)
+			require.Error(t, err)
+			assert.Nil(t, out)
+			assert.EqualError(t, err, "failed to parse legacy HDF (v2): "+c.WantError)
+		})
+	}
+}
+
+// Unlike hdf_components, an input's own hdf_root is an error: stripping it would
+// lose data the user put there.
+func TestDowngrade_InputHDFRootIsAnError(t *testing.T) {
+	cases, base := loadHDFRootCases(t)
+	require.NotEmpty(t, cases.DownPinErrors)
+	for _, c := range cases.DownPinErrors {
+		t.Run(c.Name, func(t *testing.T) {
+			input, err := json.Marshal(buildRootCaseDoc(t, base, c.hdfRootRoundTripCase))
+			require.NoError(t, err)
+			out, warnings, err := TransformHDF(input, ModernVersion, LegacyVersion)
+			require.EqualError(t, err, c.WantError)
+			assert.Nil(t, out)
+			assert.Nil(t, warnings)
+		})
+	}
+}
