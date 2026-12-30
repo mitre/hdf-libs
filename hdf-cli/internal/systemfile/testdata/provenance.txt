@@ -1,0 +1,18 @@
+system.json — SCHEMA-CONFIRMED, not real
+==========================================
+
+Source: the root `examples[0]` of the hdf-system schema published by this
+repository, hdf-schema/src/schemas/hdf-system.schema.json at commit
+32d3a09edee9f815598dab8efd26a9d71363bf91 (sha256 of that file as retrieved:
+afe5f3188ace9226e63c34a2745c95dd690841d31fcfba622dd5c3842bb3d951), retrieved
+2026-12-29. Every value of the example is carried unchanged.
+
+Adapted: root `externalIds` (aws, emass, cmdb, ticket) and root `labels`
+(audited, owner, tier) were added. Their values are the tokens a YAML resolver
+would read as something other than a string (an octal-looking integer, a
+decimal integer, an exponent, a hex literal, a boolean, a null and a tilde),
+so the YAML twin can show that each keeps its source text. No published
+hdf-system document carries these values.
+
+Confirmation: the loader validates the document against the hdf-system schema
+embedded in hdf-validators (TestLoad_JSONTwin passes only if it is valid).
