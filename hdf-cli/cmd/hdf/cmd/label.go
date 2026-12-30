@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -180,25 +181,30 @@ func runLabelShow(_ *cobra.Command, args []string) error {
 		if len(info.Labels) == 0 {
 			fmt.Println("  (no labels)")
 		}
-		printSortedPairs("  ", info.Labels)
+		printSortedPairs("  ", info.Labels, info.InheritedLabels)
 		if len(info.ExternalIDs) > 0 {
 			fmt.Println("  External IDs:")
-			printSortedPairs("    ", info.ExternalIDs)
+			printSortedPairs("    ", info.ExternalIDs, info.InheritedExternalIDs)
 		}
 	}
 
 	return nil
 }
 
-// printSortedPairs prints "key = value" lines in key order.
-func printSortedPairs(indent string, pairs map[string]string) {
+// printSortedPairs prints "key = value" lines in key order, marking each key in
+// inherited as having come from the document root.
+func printSortedPairs(indent string, pairs map[string]string, inherited []string) {
 	keys := make([]string, 0, len(pairs))
 	for k := range pairs {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		fmt.Printf("%s%s = %s\n", indent, k, pairs[k])
+		marker := ""
+		if slices.Contains(inherited, k) {
+			marker = " (inherited)"
+		}
+		fmt.Printf("%s%s = %s%s\n", indent, k, pairs[k], marker)
 	}
 }
 

@@ -696,3 +696,134 @@ func TestWriteLabelOutput_RefusesAnInvalidDocument(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed validation before write")
 	assert.NoFileExists(t, target, "an invalid document must not reach the disk")
 }
+
+const rootValuesResults = `{
+  "baselines": [],
+  "statistics": {"duration": 0.1},
+  "labels": {"system": "Portal-Prod", "environment": "production"},
+  "externalIds": {"emass": "1234"},
+  "components": [
+    {"name": "web-server", "type": "host", "labels": {"environment": "staging"}, "externalIds": {"cmdb": "CI0012345"}},
+    {"name": "db-server", "type": "host"}
+  ]
+}`
+
+const rootValuesSystem = `{
+  "name": "Portal",
+  "labels": {"system": "Portal-Prod", "environment": "production"},
+  "externalIds": {"emass": "1234"},
+  "components": [
+    {"name": "web-server", "type": "host", "labels": {"environment": "staging"}, "externalIds": {"cmdb": "CI0012345"}},
+    {"name": "db-server", "type": "host"}
+  ]
+}`
+
+const rootValuesShowText = `Component: web-server [host]
+  environment = staging
+  system = Portal-Prod (inherited)
+  External IDs:
+    cmdb = CI0012345
+    emass = 1234 (inherited)
+
+Component: db-server [host]
+  environment = production (inherited)
+  system = Portal-Prod (inherited)
+  External IDs:
+    emass = 1234 (inherited)
+`
+
+func TestLabelShow_MarksInheritedRootValues(t *testing.T) {
+	for name, doc := range map[string]string{"results": rootValuesResults, "system": rootValuesSystem} {
+		t.Run(name+" text", func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "in.json")
+			require.NoError(t, os.WriteFile(p, []byte(doc), 0o600))
+			stdout, _, err := executeCommand("label", "show", p)
+			require.NoError(t, err)
+			assert.Equal(t, rootValuesShowText, stdout)
+		})
+
+		t.Run(name+" json", func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "in.json")
+			require.NoError(t, os.WriteFile(p, []byte(doc), 0o600))
+			stdout, _, err := executeCommand("label", "show", "--json", p)
+			require.NoError(t, err)
+
+			var raw []map[string]interface{}
+			require.NoError(t, json.Unmarshal([]byte(stdout), &raw))
+			require.Len(t, raw, 2)
+			assert.Equal(t, map[string]interface{}{
+				"name":                 "web-server",
+				"type":                 "host",
+				"labels":               map[string]interface{}{"environment": "staging", "system": "Portal-Prod"},
+				"externalIds":          map[string]interface{}{"cmdb": "CI0012345", "emass": "1234"},
+				"inheritedLabels":      []interface{}{"system"},
+				"inheritedExternalIds": []interface{}{"emass"},
+			}, raw[0])
+			assert.Equal(t, map[string]interface{}{
+				"name":                 "db-server",
+				"type":                 "host",
+				"labels":               map[string]interface{}{"environment": "production", "system": "Portal-Prod"},
+				"externalIds":          map[string]interface{}{"emass": "1234"},
+				"inheritedLabels":      []interface{}{"environment", "system"},
+				"inheritedExternalIds": []interface{}{"emass"},
+			}, raw[1])
+		})
+	}
+
+	t.Run("the root values are not written into the file", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "in.json")
+		require.NoError(t, os.WriteFile(p, []byte(rootValuesResults), 0o600))
+		_, _, err := executeCommand("label", "show", p)
+		require.NoError(t, err)
+		after, err := os.ReadFile(p)
+		require.NoError(t, err)
+		assert.Equal(t, rootValuesResults, string(after))
+	})
+}
+
+// A document with no root values must print exactly what it printed before
+// inheritance existed, in both output modes.
+func TestLabelShow_NoRootValuesUnchanged(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "in.json")
+	require.NoError(t, os.WriteFile(p, []byte(`{
+  "baselines": [],
+  "statistics": {"duration": 0.1},
+  "components": [
+    {"name": "web-server", "type": "host", "labels": {"env": "prod"}, "externalIds": {"cmdb": "CI0012345"}},
+    {"name": "db-server", "type": "host"}
+  ]
+}`), 0o600))
+
+	stdout, _, err := executeCommand("label", "show", p)
+	require.NoError(t, err)
+	assert.Equal(t, `Component: web-server [host]
+  env = prod
+  External IDs:
+    cmdb = CI0012345
+
+Component: db-server [host]
+  (no labels)
+`, stdout)
+
+	stdout, _, err = executeCommand("label", "show", "--json", p)
+	require.NoError(t, err)
+	assert.Equal(t, `[
+  {
+    "name": "web-server",
+    "type": "host",
+    "labels": {
+      "env": "prod"
+    },
+    "externalIds": {
+      "cmdb": "CI0012345"
+    }
+  },
+  {
+    "name": "db-server",
+    "type": "host",
+    "labels": {},
+    "externalIds": {}
+  }
+]
+`, stdout)
+}
