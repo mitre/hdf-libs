@@ -36,6 +36,9 @@ const (
 	systemFileEnv = "HDF_SYSTEM_FILE"
 )
 
+// labelsSource names --labels in a precedence warning.
+const labelsSource = "--labels"
+
 // convertProjectRootFlag is the flag naming the checkout GitLab paths are relative to.
 const convertProjectRootFlag = "project-root"
 
@@ -598,7 +601,7 @@ func convertApplier(cmd *cobra.Command, toFormat string) (func([]byte) ([]byte, 
 // so the system's components are matched against the labels and id the flags set.
 func applyConvertValues(output []byte, labels map[string]string, componentID string, system *hdfdoc.System) ([]byte, error) {
 	if len(labels) > 0 {
-		conflicts, err := hdfdoc.LabelConflicts(output, labels)
+		conflicts, err := hdfdoc.LabelConflicts(output, labels, labelsSource)
 		if err != nil {
 			return nil, fmt.Errorf("failed to apply labels: %w", err)
 		}
@@ -660,7 +663,7 @@ func loadSystemFile(cmd *cobra.Command) (*hdfdoc.System, error) {
 // its warnings. A document of another type is left as it is, with a warning:
 // $HDF_SYSTEM_FILE may be set for every job, including those writing baselines.
 func applySystemFile(output []byte, system *hdfdoc.System, flagLabels map[string]string) ([]byte, error) {
-	applied, warnings, err := hdfdoc.ApplySystem(output, system, flagLabels)
+	applied, warnings, err := hdfdoc.ApplySystem(output, system, flagLabels, labelsSource)
 	if errors.Is(err, hdfdoc.ErrNotResults) {
 		fmt.Fprintf(os.Stderr, "Warning: the system file was not applied: %v\n", err)
 		return output, nil

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp/handle"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp/loader"
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp/mcperr"
 	convreg "github.com/mitre/hdf-libs/hdf-converters/v3/registry/convert"
 	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -376,7 +378,7 @@ func TestConvertAndPostProcess_RejectsNonUUIDComponentID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _, terr := convertAndPostProcess(conv, awsConfigFixture(t), nil, "CI0012345")
+	out, _, terr := convertAndPostProcess(conv, awsConfigFixture(t), postProcess{componentID: "CI0012345"})
 	if terr == nil || out != nil {
 		t.Fatalf("a non-UUID componentId must be refused with no document, got %d bytes / %v", len(out), terr)
 	}
@@ -446,4 +448,189 @@ func xccdfBenchmarkFixture(t *testing.T) []byte {
 		t.Fatalf("xccdf benchmark fixture is tracked in the repo and must be readable: %v", err)
 	}
 	return b
+}
+
+// mcpSystemYAML is validated against the hdf-system schema by the loader on
+// every call, so each test applies a document the schema admits.
+const mcpSystemYAML = `name: Enterprise Portal Production
+labels:
+  system: Portal
+externalIds:
+  emass: 1234
+  aws: 012345670123
+components:
+  - name: Engineering workstations
+    type: host
+    componentId: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    targetSelector:
+      labels.rbacGroupName: Engineering
+    labels:
+      tier: workstation
+      provider: aws
+  - name: DatabaseTier
+    type: database
+    componentId: 11111111-2222-3333-4444-555555555555
+`
+
+func mdeFixture(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "hdf-converters", "converters",
+		"msft-defender-endpoint-to-hdf", "fixtures", "input", "sample.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func readRootJSON(t *testing.T, rel string) map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(os.Getenv("HDF_MCP_ROOT"), rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func systemRoot(t *testing.T) {
+	t.Helper()
+	t.Setenv("HDF_MCP_ROOT", t.TempDir())
+	t.Setenv("HDF_MCP_ENABLE_WRITES", "1")
+	writeInRoot(t, "system.yml", []byte(mcpSystemYAML))
+}
+
+func assertRootValues(t *testing.T, doc map[string]any) {
+	t.Helper()
+	if got := mustJSON(doc["labels"]); got != `{"system":"Portal"}` {
+		t.Errorf("root labels = %s", got)
+	}
+	if got := mustJSON(doc["externalIds"]); got != `{"aws":"012345670123","emass":"1234"}` {
+		t.Errorf("root externalIds = %s", got)
+	}
+}
+
+func TestHdfConvert_SystemRootValuesOnResultsWithNoComponents(t *testing.T) {
+	systemRoot(t)
+	res, out := callConvert(t, convertInput{Content: string(gosecFixture(t)), From: "gosec", Output: "out.json", System: "system.yml"})
+	if res != nil {
+		t.Fatalf("conversion with a system file must succeed: %s", payloadText(t, res))
+	}
+	if out.Notice != "" {
+		t.Errorf("a componentless result has nothing to warn about, got %q", out.Notice)
+	}
+	doc := readRootJSON(t, "out.json")
+	assertRootValues(t, doc)
+	if _, has := doc["components"]; has {
+		t.Error("no component is invented to hold the values")
+	}
+}
+
+func TestHdfConvert_SystemMatchesComponentsWithPrecedenceNotices(t *testing.T) {
+	systemRoot(t)
+	res, out := callConvert(t, convertInput{
+		Content: string(mdeFixture(t)), From: "msft-defender-endpoint", Output: "out.json", System: "system.yml",
+		Labels: map[string]string{"provider": "gcp"},
+	})
+	if res != nil {
+		t.Fatalf("conversion must succeed: %s", payloadText(t, res))
+	}
+	for _, want := range []string{
+		`results component "server02.corp.contoso.com": matches no system component, so only the system's root values apply`,
+		`results component "workstation01.corp.contoso.com": label "provider" takes the labels value "gcp" over the scanner's "azure"`,
+		`results component "workstation01.corp.contoso.com": label "provider" keeps the labels value "gcp" over the system file's "aws"`,
+	} {
+		if !strings.Contains(out.Notice, want) {
+			t.Errorf("notice lacks %q:\n%s", want, out.Notice)
+		}
+	}
+	doc := readRootJSON(t, "out.json")
+	assertRootValues(t, doc)
+	comps, _ := doc["components"].([]any)
+	for _, raw := range comps {
+		comp, _ := raw.(map[string]any)
+		labels, _ := comp["labels"].(map[string]any)
+		wantTier := comp["name"] == "workstation01.corp.contoso.com"
+		if _, has := labels["tier"]; has != wantTier {
+			t.Errorf("component %v: tier present = %v, want %v", comp["name"], has, wantTier)
+		}
+	}
+}
+
+func TestHdfConvert_SystemAppliesToEveryBatchFile(t *testing.T) {
+	systemRoot(t)
+	writeInRoot(t, "in/a.json", gosecFixture(t))
+	writeInRoot(t, "in/b.json", gosecFixture(t))
+	res, out := callConvert(t, convertInput{Directory: "in", From: "gosec", OutputDir: "out", System: "system.yml"})
+	if res != nil {
+		t.Fatalf("batch must succeed: %s", payloadText(t, res))
+	}
+	if len(out.Batch) != 2 {
+		t.Fatalf("want 2 batch entries, got %d", len(out.Batch))
+	}
+	for _, name := range []string{"out/a.hdf.json", "out/b.hdf.json"} {
+		assertRootValues(t, readRootJSON(t, name))
+	}
+}
+
+func TestHdfConvert_SystemIsRefusedWhenItCannotBeRead(t *testing.T) {
+	systemRoot(t)
+	writeInRoot(t, "bad.yml", []byte("name: no components\n"))
+	cases := []struct {
+		system, code, text string
+	}{
+		{"../outside.yml", string(mcperr.PathDenied), "system resolves outside HDF_MCP_ROOT"},
+		{"missing.yml", string(mcperr.DocumentNotFound), "no document at the given path"},
+		{"bad.yml", string(mcperr.SchemaInvalid), "bad.yml: not a valid hdf-system document"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.system, func(t *testing.T) {
+			res, _ := callConvert(t, convertInput{Content: string(gosecFixture(t)), From: "gosec", Output: "out.json", System: tc.system})
+			if res == nil || !res.IsError {
+				t.Fatal("an unreadable system file must be an error result")
+			}
+			if tr := toolResultPayload(t, res); string(tr.Code) != tc.code || !strings.Contains(tr.Message, tc.text) {
+				t.Errorf("got %s %q, want %s containing %q", tr.Code, tr.Message, tc.code, tc.text)
+			}
+			if _, err := os.Stat(filepath.Join(os.Getenv("HDF_MCP_ROOT"), "out.json")); !os.IsNotExist(err) {
+				t.Error("nothing is written when the system file is refused")
+			}
+		})
+	}
+	t.Run("an unsupported extension", func(t *testing.T) {
+		writeInRoot(t, "system.txt", []byte(mcpSystemYAML))
+		res, _ := callConvert(t, convertInput{Content: string(gosecFixture(t)), From: "gosec", System: "system.txt"})
+		assertArgError(t, res, "unsupported hdf-system file extension")
+	})
+}
+
+// The MCP server takes its system file from the call, never from the environment
+// it was started in, so a client cannot be handed values it did not ask for.
+func TestHdfConvert_SystemIsNotReadFromTheEnvironment(t *testing.T) {
+	systemRoot(t)
+	t.Setenv("HDF_SYSTEM_FILE", filepath.Join(os.Getenv("HDF_MCP_ROOT"), "system.yml"))
+	if res, _ := callConvert(t, convertInput{Content: string(gosecFixture(t)), From: "gosec", Output: "out.json"}); res != nil {
+		t.Fatalf("conversion must succeed: %s", payloadText(t, res))
+	}
+	if _, has := readRootJSON(t, "out.json")["labels"]; has {
+		t.Error("HDF_SYSTEM_FILE must not apply to hdf_convert")
+	}
+}
+
+func TestApplySystemParam_WhatItCannotWriteOn(t *testing.T) {
+	post := postProcess{system: &hdfdoc.System{Labels: map[string]string{"system": "Portal"}}}
+	baseline := []byte(`{"name": "b", "requirements": []}`)
+	out, notice, terr := applySystemParam(baseline, post, "")
+	if terr != nil || string(out) != string(baseline) {
+		t.Fatalf("a baseline is left as it is, got %s / %v", out, terr)
+	}
+	if notice != "system not applied: document is not an hdf-results document." {
+		t.Errorf("notice = %q", notice)
+	}
+	_, _, terr = applySystemParam([]byte(`{"baselines": [], "labels": "x"}`), post, "")
+	if terr == nil || terr.Message != "applying the system file failed: results root: labels is not an object" {
+		t.Errorf("a malformed results document must be refused, got %+v", terr)
+	}
 }

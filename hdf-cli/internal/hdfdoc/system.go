@@ -35,14 +35,14 @@ func ParseSystem(data []byte) (*System, error) {
 const (
 	labelsField      = "labels"
 	externalIDsField = "externalIds"
-	fromLabelsFlag   = "the --labels value"
 	fromScanner      = "the scanner's value"
 	rootSubject      = "results root"
 )
 
-// LabelConflicts names each component label that --labels will replace with a
-// different value, the first step of the --labels > scanner > system file order.
-func LabelConflicts(data []byte, labels map[string]string) ([]string, error) {
+// LabelConflicts names each component label that the labels a caller passed will
+// replace with a different value: the first step of the order caller > scanner >
+// system file. source names how the caller passed them, such as --labels.
+func LabelConflicts(data []byte, labels map[string]string, source string) ([]string, error) {
 	if len(labels) == 0 {
 		return nil, nil
 	}
@@ -56,8 +56,8 @@ func LabelConflicts(data []byte, labels map[string]string) ([]string, error) {
 		existing, _ := comp[labelsField].(map[string]any)
 		for _, k := range keys {
 			if current, ok := existing[k].(string); ok && current != labels[k] {
-				warnings = append(warnings, fmt.Sprintf("%s: label %q takes the --labels value %q over the scanner's %q",
-					componentSubject(comp), k, labels[k], current))
+				warnings = append(warnings, fmt.Sprintf("%s: label %q takes the %s value %q over the scanner's %q",
+					componentSubject(comp), k, source, labels[k], current))
 			}
 		}
 	}
@@ -66,10 +66,10 @@ func LabelConflicts(data []byte, labels map[string]string) ([]string, error) {
 
 // ApplySystem writes a system's root labels and externalIds to the results root
 // and a matched system component's to the results component, never overwriting a
-// value already there. flagLabels are the --labels pairs already applied, so a
-// conflict warning can say which source kept its value. A nil system returns the
-// input unchanged.
-func ApplySystem(data []byte, sys *System, flagLabels map[string]string) ([]byte, []string, error) {
+// value already there. callerLabels are the labels already applied, passed as
+// callerSource (such as --labels), so a conflict warning can say which source kept
+// its value. A nil system returns the input unchanged.
+func ApplySystem(data []byte, sys *System, callerLabels map[string]string, callerSource string) ([]byte, []string, error) {
 	if sys == nil {
 		return data, nil, nil
 	}
@@ -89,14 +89,14 @@ func ApplySystem(data []byte, sys *System, flagLabels map[string]string) ([]byte
 		{labelsField, "label", sys.Labels},
 		{externalIDsField, "external ID", sys.ExternalIDs},
 	} {
-		w, err := mergeValues(doc, rootSubject, step.field, step.noun, step.values, nil)
+		w, err := mergeValues(doc, rootSubject, step.field, step.noun, step.values, caller{})
 		if err != nil {
 			return nil, nil, err
 		}
 		warnings = append(warnings, w...)
 	}
 
-	w, err := applySystemComponents(doc, sys.Components, flagLabels)
+	w, err := applySystemComponents(doc, sys.Components, caller{callerLabels, callerSource})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,7 +109,13 @@ func ApplySystem(data []byte, sys *System, flagLabels map[string]string) ([]byte
 	return out, dedupe(warnings), nil
 }
 
-func applySystemComponents(doc map[string]any, system []hdf.Component, flagLabels map[string]string) ([]string, error) {
+// caller is the labels a caller applied before the system file, and how it passed them.
+type caller struct {
+	labels map[string]string
+	source string
+}
+
+func applySystemComponents(doc map[string]any, system []hdf.Component, labels caller) ([]string, error) {
 	raw, ok := doc["components"]
 	if !ok {
 		return nil, nil
@@ -136,12 +142,12 @@ func applySystemComponents(doc map[string]any, system []hdf.Component, flagLabel
 		}
 		matched := system[match.Index]
 		subject := componentSubject(comp)
-		w, err := mergeValues(comp, subject, labelsField, "label", matched.Labels, flagLabels)
+		w, err := mergeValues(comp, subject, labelsField, "label", matched.Labels, labels)
 		if err != nil {
 			return nil, err
 		}
 		warnings = append(warnings, w...)
-		if w, err = mergeValues(comp, subject, externalIDsField, "external ID", matched.ExternalIDS, nil); err != nil {
+		if w, err = mergeValues(comp, subject, externalIDsField, "external ID", matched.ExternalIDS, caller{}); err != nil {
 			return nil, err
 		}
 		warnings = append(warnings, w...)
@@ -151,8 +157,8 @@ func applySystemComponents(doc map[string]any, system []hdf.Component, flagLabel
 
 // mergeValues adds each of values to holder[field] that it does not already
 // carry. A key it carries with another value keeps it, and the warning names the
-// source that won: --labels when flagValues set that value, else the scanner.
-func mergeValues(holder map[string]any, subject, field, noun string, values, flagValues map[string]string) ([]string, error) {
+// source that won: the caller when it set that value, else the scanner.
+func mergeValues(holder map[string]any, subject, field, noun string, values map[string]string, by caller) ([]string, error) {
 	if len(values) == 0 {
 		return nil, nil
 	}
@@ -174,8 +180,8 @@ func mergeValues(holder map[string]any, subject, field, noun string, values, fla
 			continue
 		}
 		source := fromScanner
-		if flagValue, ok := flagValues[k]; ok && flagValue == kept {
-			source = fromLabelsFlag
+		if callerValue, ok := by.labels[k]; ok && callerValue == kept {
+			source = "the " + by.source + " value"
 		}
 		warnings = append(warnings, fmt.Sprintf("%s: %s %q keeps %s %q over the system file's %q",
 			subject, noun, k, source, kept, values[k]))
