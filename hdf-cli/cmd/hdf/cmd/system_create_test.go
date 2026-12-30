@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -273,42 +274,129 @@ func TestSystemCreate_NoTargets(t *testing.T) {
 	assert.Contains(t, err.Error(), "no targets")
 }
 
-func TestSystemCreate_TargetLabelsAsSelector(t *testing.T) {
-	withLabels := `{
+// createSystemComponents runs hdf system create on resultsFile and returns the
+// written system document's components.
+func createSystemComponents(t *testing.T, resultsFile string) []map[string]interface{} {
+	t.Helper()
+	outFile := filepath.Join(t.TempDir(), "system.json")
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{"system", "create", resultsFile, "-o", outFile})
+	require.NoError(t, cmd.Execute())
+
+	data, err := os.ReadFile(outFile)
+	require.NoError(t, err)
+	var sys map[string]interface{}
+	require.NoError(t, json.Unmarshal(data, &sys))
+
+	raw, ok := sys["components"].([]interface{})
+	require.True(t, ok)
+	comps := make([]map[string]interface{}, 0, len(raw))
+	for _, c := range raw {
+		comp, ok := c.(map[string]interface{})
+		require.True(t, ok)
+		comps = append(comps, comp)
+	}
+	return comps
+}
+
+func writeResultsWithComponents(t *testing.T, componentsJSON string) string {
+	t.Helper()
+	doc := `{
 		"baselines": [{"name": "B1", "integrity": {"algorithm": "sha256", "checksum": "0000000000000000000000000000000000000000000000000000000000000000"}, "supports": [], "requirements": [], "groups": [], "depends": [], "inputs": []}],
-		"components": [
-			{"name": "labeled-host", "type": "host", "labels": {"env": "prod", "tier": "web"}}
-		],
+		"components": ` + componentsJSON + `,
 		"statistics": {"duration": 1},
 		"generator": {"name": "test", "version": "1.0"}
 	}`
 	resultsFile := filepath.Join(t.TempDir(), "results.json")
-	require.NoError(t, os.WriteFile(resultsFile, []byte(withLabels), 0o600))
+	require.NoError(t, os.WriteFile(resultsFile, []byte(doc), 0o600))
+	return resultsFile
+}
 
-	outFile := filepath.Join(t.TempDir(), "system.json")
-	cmd := NewRootCmd()
-	cmd.SetArgs([]string{"system", "create", resultsFile, "-o", outFile})
+func TestSystemCreate_TargetSelectorUsesLabelsKeyForm(t *testing.T) {
+	resultsFile := writeResultsWithComponents(t,
+		`[{"name": "labeled-host", "type": "host", "labels": {"env": "prod", "team": "web"}}]`)
 
-	err := cmd.Execute()
+	comps := createSystemComponents(t, resultsFile)
+	require.Len(t, comps, 1)
+	assert.Equal(t, map[string]interface{}{"labels.env": "prod", "labels.team": "web"},
+		comps[0]["targetSelector"])
+}
+
+func TestSystemCreate_TargetWithoutLabelsHasNoSelector(t *testing.T) {
+	resultsFile := writeResultsWithComponents(t, `[
+		{"name": "bare-host", "type": "host"},
+		{"name": "empty-labels-host", "type": "host", "labels": {}}
+	]`)
+
+	comps := createSystemComponents(t, resultsFile)
+	require.Len(t, comps, 2)
+	for _, comp := range comps {
+		assert.NotContains(t, comp, "targetSelector", comp["name"])
+	}
+}
+
+// selectorMatchesLabels applies ADR-0029 Decision 5's selector rule: every key is
+// labels.<key> and every pair equals the component's label for that key.
+func selectorMatchesLabels(selector, labels map[string]interface{}) bool {
+	for k, v := range selector {
+		key, ok := strings.CutPrefix(k, "labels.")
+		if !ok || labels[key] != v {
+			return false
+		}
+	}
+	return len(selector) > 0
+}
+
+func TestSystemCreate_GoldenSelectorMatchesItsOwnComponents(t *testing.T) {
+	golden := converterFixturePath(t, "neuvector-to-hdf", "expected/neuvector-mitre-heimdall.json.hdf.json")
+	data, err := os.ReadFile(golden)
+	require.NoError(t, err)
+	var results struct {
+		Components []map[string]interface{} `json:"components"`
+	}
+	require.NoError(t, json.Unmarshal(data, &results))
+	require.Len(t, results.Components, 1)
+	resultsLabels, ok := results.Components[0]["labels"].(map[string]interface{})
+	require.True(t, ok)
+	require.Len(t, resultsLabels, 2)
+
+	comps := createSystemComponents(t, golden)
+	require.Len(t, comps, 1)
+	selector, ok := comps[0]["targetSelector"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, map[string]interface{}{
+		"labels.image":    "https://registry.hub.docker.com/mitre/heimdall:latest",
+		"labels.registry": "https://registry.hub.docker.com",
+	}, selector)
+	assert.True(t, selectorMatchesLabels(selector, resultsLabels))
+}
+
+func TestSystemCommands_KeepExistingBareKeySelector(t *testing.T) {
+	legacy := `{
+		"name": "Portal-Prod",
+		"components": [
+			{"name": "WebTier", "type": "application", "targetSelector": {"component": "WebTier"}}
+		]
+	}`
+	sysFile := filepath.Join(t.TempDir(), "system.json")
+	require.NoError(t, os.WriteFile(sysFile, []byte(legacy), 0o600))
+
+	_, _, err := executeCommand("system", "set", sysFile, "--owner", "new-team@agency.gov")
+	require.NoError(t, err)
+	sbomFile := converterFixturePath(t, "cyclonedx-to-hdf", "input/webgoat-sbom.json")
+	_, _, err = executeCommand("system", "add-component", sbomFile, "--system", sysFile,
+		"--component-name", "WebGoat")
 	require.NoError(t, err)
 
-	data, err := os.ReadFile(outFile)
+	data, err := os.ReadFile(sysFile)
 	require.NoError(t, err)
-
-	var sys map[string]interface{}
+	var sys struct {
+		Components []map[string]interface{} `json:"components"`
+	}
 	require.NoError(t, json.Unmarshal(data, &sys))
-
-	components, ok := sys["components"].([]interface{})
-	require.True(t, ok)
-	require.Len(t, components, 1)
-
-	c0, ok := components[0].(map[string]interface{})
-	require.True(t, ok)
-
-	sel, ok := c0["targetSelector"].(map[string]interface{})
-	require.True(t, ok)
-	assert.Equal(t, "prod", sel["env"])
-	assert.Equal(t, "web", sel["tier"])
+	require.Len(t, sys.Components, 2)
+	assert.Equal(t, "WebTier", sys.Components[0]["name"])
+	assert.Equal(t, map[string]interface{}{"component": "WebTier"}, sys.Components[0]["targetSelector"])
 }
 
 // ---- SBOM input tests ----
