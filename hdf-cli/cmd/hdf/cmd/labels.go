@@ -124,34 +124,57 @@ type componentLabelInfo struct {
 	InheritedExternalIDs []string          `json:"inheritedExternalIds,omitempty"`
 }
 
+// rootLabelInfo is the document root's own labels and external IDs.
+type rootLabelInfo struct {
+	Labels      map[string]string `json:"labels"`
+	ExternalIDs map[string]string `json:"externalIds"`
+}
+
+func (r rootLabelInfo) empty() bool {
+	return len(r.Labels) == 0 && len(r.ExternalIDs) == 0
+}
+
+// labelShowView is what `label show` prints: the root's values and each
+// component's effective ones. Components is nil when the document has none.
+type labelShowView struct {
+	Root       rootLabelInfo        `json:"root"`
+	Components []componentLabelInfo `json:"components"`
+}
+
 // extractComponentLabels returns each component's name, type and effective labels
 // and external IDs, the document root's values applied on read.
 func extractComponentLabels(data []byte) ([]componentLabelInfo, error) {
+	view, err := extractLabelView(data)
+	return view.Components, err
+}
+
+func extractLabelView(data []byte) (labelShowView, error) {
 	var doc map[string]interface{}
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("failed to parse JSON: %w", err)
+		return labelShowView{}, fmt.Errorf("failed to parse JSON: %w", err)
 	}
+
+	view := labelShowView{Root: rootLabelInfo{
+		Labels:      stringMapField(doc, "labels"),
+		ExternalIDs: stringMapField(doc, "externalIds"),
+	}}
 
 	componentsRaw, ok := doc["components"]
 	if !ok {
-		return nil, nil
+		return view, nil
 	}
 
 	components, ok := componentsRaw.([]interface{})
 	if !ok {
-		return nil, fmt.Errorf("components field is not an array")
+		return labelShowView{}, fmt.Errorf("components field is not an array")
 	}
 
-	root := hdfengine.LabelSet{
-		Labels:      stringMapField(doc, "labels"),
-		ExternalIDs: stringMapField(doc, "externalIds"),
-	}
-
+	root := hdfengine.LabelSet{Labels: view.Root.Labels, ExternalIDs: view.Root.ExternalIDs}
 	result := make([]componentLabelInfo, 0, len(components))
 	for i, cRaw := range components {
 		comp, ok := cRaw.(map[string]interface{})
 		if !ok {
-			return nil, fmt.Errorf("component at index %d is not an object", i)
+			return labelShowView{}, fmt.Errorf("component at index %d is not an object", i)
 		}
 
 		effective := hdfengine.ResolveEffectiveLabels(root, hdfengine.LabelSet{
@@ -172,7 +195,8 @@ func extractComponentLabels(data []byte) ([]componentLabelInfo, error) {
 		result = append(result, info)
 	}
 
-	return result, nil
+	view.Components = result
+	return view, nil
 }
 
 // splitEffective returns the effective values as a plain map and the sorted keys

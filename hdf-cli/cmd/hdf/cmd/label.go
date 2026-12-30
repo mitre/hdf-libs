@@ -154,41 +154,64 @@ func runLabelShow(_ *cobra.Command, args []string) error {
 		return gateErr
 	}
 
-	infos, err := extractComponentLabels(data)
+	view, err := extractLabelView(data)
 	if err != nil {
 		return err
 	}
 
 	if jsonOutput {
-		output, err := json.MarshalIndent(infos, "", "  ")
-		if err != nil {
-			return fmt.Errorf("failed to serialize labels: %w", err)
-		}
-		fmt.Println(string(output))
-		return nil
+		return printLabelShowJSON(view)
+	}
+	printLabelShowText(view)
+	return nil
+}
+
+// printLabelShowJSON prints the component array alone when the root carries no
+// values, so documents without root values keep their pre-existing output.
+func printLabelShowJSON(view labelShowView) error {
+	var payload interface{} = view
+	if view.Root.empty() {
+		payload = view.Components
+	}
+	output, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to serialize labels: %w", err)
+	}
+	fmt.Println(string(output))
+	return nil
+}
+
+func printLabelShowText(view labelShowView) {
+	if !view.Root.empty() {
+		fmt.Println("System (root):")
+		printLabelBlock(view.Root.Labels, nil, view.Root.ExternalIDs, nil)
+		fmt.Println()
 	}
 
-	if len(infos) == 0 {
+	if len(view.Components) == 0 {
 		fmt.Println("No components found.")
-		return nil
+		return
 	}
 
-	for i, info := range infos {
+	for i, info := range view.Components {
 		if i > 0 {
 			fmt.Println()
 		}
 		fmt.Printf("Component: %s [%s]\n", info.Name, info.Type)
-		if len(info.Labels) == 0 {
-			fmt.Println("  (no labels)")
-		}
-		printSortedPairs("  ", info.Labels, info.InheritedLabels)
-		if len(info.ExternalIDs) > 0 {
-			fmt.Println("  External IDs:")
-			printSortedPairs("    ", info.ExternalIDs, info.InheritedExternalIDs)
-		}
+		printLabelBlock(info.Labels, info.InheritedLabels, info.ExternalIDs, info.InheritedExternalIDs)
 	}
+}
 
-	return nil
+// printLabelBlock prints one level's labels, then its external IDs when it has any.
+func printLabelBlock(labels map[string]string, inheritedLabels []string, ids map[string]string, inheritedIDs []string) {
+	if len(labels) == 0 {
+		fmt.Println("  (no labels)")
+	}
+	printSortedPairs("  ", labels, inheritedLabels)
+	if len(ids) > 0 {
+		fmt.Println("  External IDs:")
+		printSortedPairs("    ", ids, inheritedIDs)
+	}
 }
 
 // printSortedPairs prints "key = value" lines in key order, marking each key in
