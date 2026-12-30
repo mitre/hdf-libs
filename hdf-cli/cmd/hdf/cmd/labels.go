@@ -137,13 +137,8 @@ type labelShowView struct {
 	Components []componentLabelInfo `json:"components"`
 }
 
-// extractComponentLabels returns each component's name, type and effective labels
-// and external IDs, the document root's values applied on read.
-func extractComponentLabels(data []byte) ([]componentLabelInfo, error) {
-	view, err := extractLabelView(data)
-	return view.Components, err
-}
-
+// extractLabelView returns the root's own values and each component's name, type
+// and effective labels and external IDs, the root's values applied on read.
 func extractLabelView(data []byte) (labelShowView, error) {
 	var doc map[string]interface{}
 	if err := json.Unmarshal(data, &doc); err != nil {
