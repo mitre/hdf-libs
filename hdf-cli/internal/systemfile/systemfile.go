@@ -196,6 +196,9 @@ func (d *jsonDecoder) object() (map[string]any, error) {
 		}
 		// Inside an object the decoder yields only string keys here.
 		key, _ := token.(string)
+		if _, seen := object[key]; seen {
+			return nil, fmt.Errorf("%s:%d: duplicate key %q", d.name, d.line(), key)
+		}
 		value, err := d.value()
 		if err != nil {
 			return nil, err

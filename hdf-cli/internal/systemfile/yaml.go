@@ -45,6 +45,10 @@ func (d *yamlDecoder) document(data []byte) (any, error) {
 		}
 		return nil, fmt.Errorf("%s: invalid YAML: %w", d.name, err)
 	}
+	var next yaml.Node
+	if err := decoder.Decode(&next); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%s: invalid YAML: a system file holds one document", d.name)
+	}
 	return d.value(root.Content[0], d.ix.root)
 }
 
@@ -52,7 +56,24 @@ func (d *yamlDecoder) errorf(node *yaml.Node, format string, args ...any) error 
 	return fmt.Errorf("%s:%d: %s", d.name, node.Line, fmt.Sprintf(format, args...))
 }
 
+// refuse rejects the YAML features a JSON twin cannot express, so a YAML
+// system file never means something its JSON twin does not.
+func (d *yamlDecoder) refuse(node *yaml.Node) error {
+	switch {
+	case node.Kind == yaml.AliasNode:
+		return d.errorf(node, "YAML aliases are not allowed (*%s)", node.Value)
+	case node.Anchor != "":
+		return d.errorf(node, "YAML anchors are not allowed (&%s)", node.Anchor)
+	case node.Style&yaml.TaggedStyle != 0:
+		return d.errorf(node, "YAML tags are not allowed (%s)", node.Tag)
+	}
+	return nil
+}
+
 func (d *yamlDecoder) value(node *yaml.Node, s schema) (any, error) {
+	if err := d.refuse(node); err != nil {
+		return nil, err
+	}
 	if node.Kind == yaml.MappingNode {
 		return d.mapping(node, s)
 	}
@@ -71,7 +92,10 @@ func (d *yamlDecoder) mapping(node *yaml.Node, s schema) (map[string]any, error)
 	}
 	object := make(map[string]any, len(node.Content)/2)
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		key := node.Content[i].Value
+		key, err := d.key(node.Content[i], object)
+		if err != nil {
+			return nil, err
+		}
 		member, err := d.value(node.Content[i+1], d.ix.next(s, step{key: key, scalars: scalars}))
 		if err != nil {
 			return nil, err
@@ -79,6 +103,28 @@ func (d *yamlDecoder) mapping(node *yaml.Node, s schema) (map[string]any, error)
 		object[key] = member
 	}
 	return object, nil
+}
+
+// key returns a mapping key, refusing one JSON could not hold or that object
+// already has.
+func (d *yamlDecoder) key(node *yaml.Node, object map[string]any) (string, error) {
+	if err := d.refuse(node); err != nil {
+		return "", err
+	}
+	if node.Kind != yaml.ScalarNode {
+		return "", d.errorf(node, "a mapping key must be a string")
+	}
+	switch tag := node.ShortTag(); tag {
+	case "!!str":
+	case "!!merge":
+		return "", d.errorf(node, "YAML merge keys (<<) are not allowed")
+	default:
+		return "", d.errorf(node, "key %q is not a string (YAML reads it as %s); quote it", node.Value, tag)
+	}
+	if _, seen := object[node.Value]; seen {
+		return "", d.errorf(node, "duplicate key %q", node.Value)
+	}
+	return node.Value, nil
 }
 
 func (d *yamlDecoder) sequence(node *yaml.Node, s schema) ([]any, error) {
