@@ -132,10 +132,10 @@ func TestLabelShowCommand(t *testing.T) {
 		stdout, _, err := executeCommand("label", "show", "--json", fixture)
 		require.NoError(t, err)
 
-		var infos []componentLabelInfo
-		require.NoError(t, json.Unmarshal([]byte(stdout), &infos))
-		require.Len(t, infos, 2)
-		assert.Equal(t, "prod", infos[0].Labels["env"])
+		var view labelShowView
+		require.NoError(t, json.Unmarshal([]byte(stdout), &view))
+		require.Len(t, view.Components, 2)
+		assert.Equal(t, "prod", view.Components[0].Labels["env"])
 	})
 
 	t.Run("nonexistent file returns error", func(t *testing.T) {
@@ -627,8 +627,9 @@ Component: web-server [host]
 		stdout, _, err := executeCommand("label", "show", "--json", fixture)
 		require.NoError(t, err)
 
-		var raw []map[string]interface{}
-		require.NoError(t, json.Unmarshal([]byte(stdout), &raw))
+		var view map[string][]map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(stdout), &view))
+		raw := view["components"]
 		require.Len(t, raw, 2)
 		assert.Equal(t, map[string]interface{}{}, raw[0]["externalIds"])
 		assert.Equal(t, map[string]interface{}{"cmdb": "CI-WEB", "aws": "i-0abc"}, raw[1]["externalIds"])
@@ -695,4 +696,231 @@ func TestWriteLabelOutput_RefusesAnInvalidDocument(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed validation before write")
 	assert.NoFileExists(t, target, "an invalid document must not reach the disk")
+}
+
+const rootValuesResults = `{
+  "baselines": [],
+  "statistics": {"duration": 0.1},
+  "labels": {"system": "Portal-Prod", "environment": "production"},
+  "externalIds": {"emass": "1234"},
+  "components": [
+    {"name": "web-server", "type": "host", "labels": {"environment": "staging"}, "externalIds": {"cmdb": "CI0012345"}},
+    {"name": "db-server", "type": "host"}
+  ]
+}`
+
+const rootValuesSystem = `{
+  "name": "Portal",
+  "labels": {"system": "Portal-Prod", "environment": "production"},
+  "externalIds": {"emass": "1234"},
+  "components": [
+    {"name": "web-server", "type": "host", "labels": {"environment": "staging"}, "externalIds": {"cmdb": "CI0012345"}},
+    {"name": "db-server", "type": "host"}
+  ]
+}`
+
+const rootValuesShowText = `System (root):
+  environment = production
+  system = Portal-Prod
+  External IDs:
+    emass = 1234
+
+Component: web-server [host]
+  environment = staging
+  system = Portal-Prod (inherited)
+  External IDs:
+    cmdb = CI0012345
+    emass = 1234 (inherited)
+
+Component: db-server [host]
+  environment = production (inherited)
+  system = Portal-Prod (inherited)
+  External IDs:
+    emass = 1234 (inherited)
+`
+
+const rootValuesShowJSON = `{
+  "root": {
+    "labels": {
+      "environment": "production",
+      "system": "Portal-Prod"
+    },
+    "externalIds": {
+      "emass": "1234"
+    }
+  },
+  "components": [
+    {
+      "name": "web-server",
+      "type": "host",
+      "labels": {
+        "environment": "staging",
+        "system": "Portal-Prod"
+      },
+      "externalIds": {
+        "cmdb": "CI0012345",
+        "emass": "1234"
+      },
+      "inheritedLabels": [
+        "system"
+      ],
+      "inheritedExternalIds": [
+        "emass"
+      ]
+    },
+    {
+      "name": "db-server",
+      "type": "host",
+      "labels": {
+        "environment": "production",
+        "system": "Portal-Prod"
+      },
+      "externalIds": {
+        "emass": "1234"
+      },
+      "inheritedLabels": [
+        "environment",
+        "system"
+      ],
+      "inheritedExternalIds": [
+        "emass"
+      ]
+    }
+  ]
+}
+`
+
+func TestLabelShow_MarksInheritedRootValues(t *testing.T) {
+	for name, doc := range map[string]string{"results": rootValuesResults, "system": rootValuesSystem} {
+		t.Run(name+" text", func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "in.json")
+			require.NoError(t, os.WriteFile(p, []byte(doc), 0o600))
+			stdout, _, err := executeCommand("label", "show", p)
+			require.NoError(t, err)
+			assert.Equal(t, rootValuesShowText, stdout)
+		})
+
+		t.Run(name+" json", func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "in.json")
+			require.NoError(t, os.WriteFile(p, []byte(doc), 0o600))
+			stdout, _, err := executeCommand("label", "show", "--json", p)
+			require.NoError(t, err)
+			assert.Equal(t, rootValuesShowJSON, stdout)
+		})
+	}
+
+	t.Run("the root values are not written into the file", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "in.json")
+		require.NoError(t, os.WriteFile(p, []byte(rootValuesResults), 0o600))
+		_, _, err := executeCommand("label", "show", p)
+		require.NoError(t, err)
+		after, err := os.ReadFile(p)
+		require.NoError(t, err)
+		assert.Equal(t, rootValuesResults, string(after))
+	})
+}
+
+// A document with no root values prints its text exactly as before inheritance
+// existed; its JSON is the components under "components", with no "root".
+func TestLabelShow_NoRootValuesUnchanged(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "in.json")
+	require.NoError(t, os.WriteFile(p, []byte(`{
+  "baselines": [],
+  "statistics": {"duration": 0.1},
+  "components": [
+    {"name": "web-server", "type": "host", "labels": {"env": "prod"}, "externalIds": {"cmdb": "CI0012345"}},
+    {"name": "db-server", "type": "host"}
+  ]
+}`), 0o600))
+
+	stdout, _, err := executeCommand("label", "show", p)
+	require.NoError(t, err)
+	assert.Equal(t, `Component: web-server [host]
+  env = prod
+  External IDs:
+    cmdb = CI0012345
+
+Component: db-server [host]
+  (no labels)
+`, stdout)
+
+	stdout, _, err = executeCommand("label", "show", "--json", p)
+	require.NoError(t, err)
+	assert.Equal(t, `{
+  "components": [
+    {
+      "name": "web-server",
+      "type": "host",
+      "labels": {
+        "env": "prod"
+      },
+      "externalIds": {
+        "cmdb": "CI0012345"
+      }
+    },
+    {
+      "name": "db-server",
+      "type": "host",
+      "labels": {},
+      "externalIds": {}
+    }
+  ]
+}
+`, stdout)
+}
+
+// Results with no components still carry root values, so show must print them.
+func TestLabelShow_RootSectionWithoutComponents(t *testing.T) {
+	cases := map[string]struct{ doc, text, json string }{
+		"results labels and externalIds": {
+			doc: `{"baselines":[],"statistics":{"duration":0.1},` +
+				`"labels":{"system":"Portal-Prod"},"externalIds":{"emass":"1234","cmdb":"SYS-2024-00142"}}`,
+			text: "System (root):\n  system = Portal-Prod\n  External IDs:\n    cmdb = SYS-2024-00142\n" +
+				"    emass = 1234\n\nNo components found.\n",
+			json: "{\n  \"root\": {\n    \"labels\": {\n      \"system\": \"Portal-Prod\"\n    },\n" +
+				"    \"externalIds\": {\n      \"cmdb\": \"SYS-2024-00142\",\n      \"emass\": \"1234\"\n    }\n" +
+				"  },\n  \"components\": null\n}\n",
+		},
+		"results externalIds only, empty components": {
+			doc:  `{"baselines":[],"statistics":{"duration":0.1},"externalIds":{"emass":"1234"},"components":[]}`,
+			text: "System (root):\n  (no labels)\n  External IDs:\n    emass = 1234\n\nNo components found.\n",
+			json: "{\n  \"root\": {\n    \"labels\": {},\n    \"externalIds\": {\n      \"emass\": \"1234\"\n" +
+				"    }\n  },\n  \"components\": []\n}\n",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "in.json")
+			require.NoError(t, os.WriteFile(p, []byte(tc.doc), 0o600))
+			stdout, _, err := executeCommand("label", "show", p)
+			require.NoError(t, err)
+			assert.Equal(t, tc.text, stdout)
+			stdout, _, err = executeCommand("label", "show", "--json", p)
+			require.NoError(t, err)
+			assert.Equal(t, tc.json, stdout)
+		})
+	}
+}
+
+// Empty root maps are no root values: no root block, and no "root" in JSON.
+func TestLabelShow_EmptyRootMapsPrintNoRootSection(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "in.json")
+	require.NoError(t, os.WriteFile(p, []byte(`{"baselines":[],"statistics":{"duration":0.1},`+
+		`"labels":{},"externalIds":{},"components":[{"name":"h1","type":"host"}]}`), 0o600))
+	stdout, _, err := executeCommand("label", "show", p)
+	require.NoError(t, err)
+	assert.Equal(t, "Component: h1 [host]\n  (no labels)\n", stdout)
+	stdout, _, err = executeCommand("label", "show", "--json", p)
+	require.NoError(t, err)
+	assert.Equal(t, "{\n  \"components\": [\n    {\n      \"name\": \"h1\",\n      \"type\": \"host\",\n"+
+		"      \"labels\": {},\n      \"externalIds\": {}\n    }\n  ]\n}\n", stdout)
+}
+
+// A document with neither root values nor a components key keeps null, as before.
+func TestLabelShow_JSONWithoutRootOrComponents(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "in.json")
+	require.NoError(t, os.WriteFile(p, []byte(`{"baselines":[],"statistics":{"duration":0.1}}`), 0o600))
+	stdout, _, err := executeCommand("label", "show", "--json", p)
+	require.NoError(t, err)
+	assert.Equal(t, "{\n  \"components\": null\n}\n", stdout)
 }

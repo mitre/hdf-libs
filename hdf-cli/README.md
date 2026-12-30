@@ -971,6 +971,13 @@ has no components, or `--component-name` matches none or more than one.
 components for the same reason — there is nothing to stamp, and rewriting the
 file while reporting success would claim an id was attached when it was not.
 
+`show` lists the document root's own `labels` and `externalIds`, when it has any,
+under `System (root):`, then each component's effective values: its own plus the
+root's for every key it does not set, marked `(inherited)`. `show --json` prints
+an object, `{"root": {"labels", "externalIds"}, "components": [...]}`, with `root`
+omitted when the root has no values; each component names the keys it inherited
+in `inheritedLabels` and `inheritedExternalIds`.
+
 Example output:
 
 ```console

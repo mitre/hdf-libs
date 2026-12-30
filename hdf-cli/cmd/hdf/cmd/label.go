@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -45,6 +46,15 @@ func newLabelShowCmd() *cobra.Command {
 		Use:   "show <file>",
 		Short: "Display labels and external IDs on all targets",
 		Long: `Display the labels and external IDs currently set on all targets in an HDF file.
+
+The document root's own labels and external IDs, when it has any, are listed
+first under "System (root):". Each component then shows its effective values:
+its own, plus the root's for every key it does not set, marked "(inherited)".
+
+--json prints an object: "root" holds the root's labels and externalIds and is
+omitted when the root has none; "components" is an array with each component's
+effective labels and externalIds, and inheritedLabels / inheritedExternalIds
+naming the keys that came from the root.
 
 Examples:
   hdf label show results.json
@@ -153,52 +163,74 @@ func runLabelShow(_ *cobra.Command, args []string) error {
 		return gateErr
 	}
 
-	infos, err := extractComponentLabels(data)
+	view, err := extractLabelView(data)
 	if err != nil {
 		return err
 	}
 
 	if jsonOutput {
-		output, err := json.MarshalIndent(infos, "", "  ")
-		if err != nil {
-			return fmt.Errorf("failed to serialize labels: %w", err)
-		}
-		fmt.Println(string(output))
-		return nil
+		return printLabelShowJSON(view)
+	}
+	printLabelShowText(view)
+	return nil
+}
+
+func printLabelShowJSON(view labelShowView) error {
+	output, err := json.MarshalIndent(view, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to serialize labels: %w", err)
+	}
+	fmt.Println(string(output))
+	return nil
+}
+
+func printLabelShowText(view labelShowView) {
+	if view.Root != nil {
+		fmt.Println("System (root):")
+		printLabelBlock(view.Root.Labels, nil, view.Root.ExternalIDs, nil)
+		fmt.Println()
 	}
 
-	if len(infos) == 0 {
+	if len(view.Components) == 0 {
 		fmt.Println("No components found.")
-		return nil
+		return
 	}
 
-	for i, info := range infos {
+	for i, info := range view.Components {
 		if i > 0 {
 			fmt.Println()
 		}
 		fmt.Printf("Component: %s [%s]\n", info.Name, info.Type)
-		if len(info.Labels) == 0 {
-			fmt.Println("  (no labels)")
-		}
-		printSortedPairs("  ", info.Labels)
-		if len(info.ExternalIDs) > 0 {
-			fmt.Println("  External IDs:")
-			printSortedPairs("    ", info.ExternalIDs)
-		}
+		printLabelBlock(info.Labels, info.InheritedLabels, info.ExternalIDs, info.InheritedExternalIDs)
 	}
-
-	return nil
 }
 
-// printSortedPairs prints "key = value" lines in key order.
-func printSortedPairs(indent string, pairs map[string]string) {
+// printLabelBlock prints one level's labels, then its external IDs when it has any.
+func printLabelBlock(labels map[string]string, inheritedLabels []string, ids map[string]string, inheritedIDs []string) {
+	if len(labels) == 0 {
+		fmt.Println("  (no labels)")
+	}
+	printSortedPairs("  ", labels, inheritedLabels)
+	if len(ids) > 0 {
+		fmt.Println("  External IDs:")
+		printSortedPairs("    ", ids, inheritedIDs)
+	}
+}
+
+// printSortedPairs prints "key = value" lines in key order, marking each key in
+// inherited as having come from the document root.
+func printSortedPairs(indent string, pairs map[string]string, inherited []string) {
 	keys := make([]string, 0, len(pairs))
 	for k := range pairs {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		fmt.Printf("%s%s = %s\n", indent, k, pairs[k])
+		marker := ""
+		if slices.Contains(inherited, k) {
+			marker = " (inherited)"
+		}
+		fmt.Printf("%s%s = %s%s\n", indent, k, pairs[k], marker)
 	}
 }
 
