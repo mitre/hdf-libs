@@ -1,0 +1,37 @@
+name: Enterprise Portal Production
+identifier: SYS-2024-00142
+identifierScheme: https://emass.mil
+authorizationStatus: authorized
+authorizationDate: 2025-06-15T00:00:00Z
+categorizationLevel: moderate
+boundaryDescription: All resources in prod VPC (10.0.0.0/16)
+externalIds:
+  aws: 012345670123
+  emass: 1234
+  cmdb: 1e3
+  ticket: 0x1F
+labels:
+  audited: true
+  owner: null
+  tier: ~
+components:
+  - name: WebTier
+    type: application
+    componentId: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    description: RHEL 9 web servers running the portal
+    baselineRefs: [RHEL9-STIG, DISA-Container-STIG]
+    boms:
+      - bomType: sbom
+        format: cyclonedx
+        ref: https://artifacts.agency.gov/sbom/webtier-2026-03.cdx.json
+  - name: DatabaseTier
+    type: database
+    componentId: 11111111-2222-3333-4444-555555555555
+    baselineRefs: [PostgreSQL-15-STIG]
+dataFlows:
+  - from: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    to: 11111111-2222-3333-4444-555555555555
+    protocol: jdbc
+    port: 5432
+    direction: unidirectional
+    description: Web tier connects to database

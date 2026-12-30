@@ -1,0 +1,257 @@
+{
+  "$comment": "Root carrier for the v3 to v2 down-pin, read by one test per language (Go hdfversion, TypeScript legacyhdf-to-hdf). `base` is a v3 document this repository's legacyhdf converter generated, relative to hdf-converters. Each round-trip case merges `root` into the base root, merges `components[i]` into the base's i-th component, removes the base components when `withoutComponents` is true, and sets `passthrough` as extensions.passthrough. The down-pin always writes passthrough.hdf_components, `[]` when the document has no components, so the up-pin builds no host from the empty v2 platform; an empty list comes back absent, since the Go type omits an empty components. `wantHdfRoot` is the exact v2 passthrough.hdf_root the down-pin writes; null means no hdf_root key at all. Every down-pin output must be valid against the legacy v2 schema. The up-pin must then restore root, components and passthrough exactly. `upPinNulls` splice `hdfRoot` into a v2 passthrough as hdf_root; JSON null reads as absent, so the up-pin restores no root value. `upPinErrors` splice `hdfRoot` into a v2 passthrough as hdf_root; the up-pin must fail with exactly `wantError` (Go wraps it in its legacy parse error). Keys are checked in sorted order, so the message names the same member in both languages. A null member value is not a string: it is refused, never read as an empty string. `downPinErrors` build a document like a round-trip case; the down-pin must fail with exactly `wantError`, unlike hdf_components, which is stripped with a warning.",
+  "base": "converters/legacyhdf-to-hdf/fixtures/expected/minimal.json.hdf.json",
+  "roundTrip": [
+    {
+      "name": "labels, externalIds and systemRef all travel",
+      "root": {
+        "labels": {
+          "environment": "production",
+          "team": "platform-security"
+        },
+        "externalIds": {
+          "emass": "1234",
+          "servicenow": "CI0012345"
+        },
+        "systemRef": "systems/payroll.hdf-system.json"
+      },
+      "wantHdfRoot": {
+        "labels": {
+          "environment": "production",
+          "team": "platform-security"
+        },
+        "externalIds": {
+          "emass": "1234",
+          "servicenow": "CI0012345"
+        },
+        "systemRef": "systems/payroll.hdf-system.json"
+      }
+    },
+    {
+      "name": "systemRef alone travels without empty maps",
+      "root": {
+        "systemRef": "https://example.mil/systems/payroll.json"
+      },
+      "wantHdfRoot": {
+        "systemRef": "https://example.mil/systems/payroll.json"
+      }
+    },
+    {
+      "name": "externalIds alone travel",
+      "root": {
+        "externalIds": {
+          "emass": "1234"
+        }
+      },
+      "wantHdfRoot": {
+        "externalIds": {
+          "emass": "1234"
+        }
+      }
+    },
+    {
+      "name": "root values sit beside component values and unrelated passthrough keys",
+      "root": {
+        "labels": {
+          "environment": "staging"
+        },
+        "externalIds": {
+          "emass": "5678"
+        }
+      },
+      "components": [
+        {
+          "labels": {
+            "role": "web"
+          },
+          "externalIds": {
+            "cmdb": "CI0099"
+          }
+        }
+      ],
+      "passthrough": {
+        "audit": {
+          "runId": "r-123",
+          "attempt": 2
+        },
+        "pipeline": "nightly"
+      },
+      "wantHdfRoot": {
+        "labels": {
+          "environment": "staging"
+        },
+        "externalIds": {
+          "emass": "5678"
+        }
+      }
+    },
+    {
+      "name": "a document with none of them writes no hdf_root",
+      "root": {},
+      "wantHdfRoot": null
+    },
+    {
+      "name": "empty maps are absent values and write no hdf_root",
+      "root": {
+        "labels": {},
+        "externalIds": {}
+      },
+      "wantHdfRoot": null
+    },
+    {
+      "name": "no components stays no components",
+      "root": {},
+      "withoutComponents": true,
+      "wantHdfRoot": null
+    },
+    {
+      "name": "an empty components list comes back as no components",
+      "root": {
+        "components": []
+      },
+      "wantHdfRoot": null
+    },
+    {
+      "name": "no components beside root values stays no components",
+      "root": {
+        "labels": {
+          "environment": "production"
+        }
+      },
+      "withoutComponents": true,
+      "wantHdfRoot": {
+        "labels": {
+          "environment": "production"
+        }
+      }
+    },
+    {
+      "name": "unrelated passthrough keys alone write no hdf_root",
+      "root": {},
+      "passthrough": {
+        "audit": {
+          "runId": "r-456"
+        }
+      },
+      "wantHdfRoot": null
+    }
+  ],
+  "upPinNulls": [
+    {
+      "name": "hdf_root that is null",
+      "hdfRoot": null
+    },
+    {
+      "name": "members that are null",
+      "hdfRoot": {
+        "labels": null,
+        "externalIds": null,
+        "systemRef": null
+      }
+    }
+  ],
+  "upPinErrors": [
+    {
+      "name": "hdf_root that is not an object",
+      "hdfRoot": "not-an-object",
+      "wantError": "passthrough.hdf_root is malformed: hdf_root must be an object"
+    },
+    {
+      "name": "labels that is not an object",
+      "hdfRoot": {
+        "labels": "production"
+      },
+      "wantError": "passthrough.hdf_root is malformed: labels must be an object of strings"
+    },
+    {
+      "name": "labels value that is not a string",
+      "hdfRoot": {
+        "labels": {
+          "tier": 1
+        }
+      },
+      "wantError": "passthrough.hdf_root is malformed: labels.tier must be a string"
+    },
+    {
+      "name": "labels value that is null",
+      "hdfRoot": {
+        "labels": {
+          "environment": null
+        }
+      },
+      "wantError": "passthrough.hdf_root is malformed: labels.environment must be a string"
+    },
+    {
+      "name": "externalIds value that is null",
+      "hdfRoot": {
+        "externalIds": {
+          "emass": null
+        }
+      },
+      "wantError": "passthrough.hdf_root is malformed: externalIds.emass must be a string"
+    },
+    {
+      "name": "two bad labels values name the first in sorted key order",
+      "hdfRoot": {
+        "labels": {
+          "zone": 1,
+          "app": null
+        }
+      },
+      "wantError": "passthrough.hdf_root is malformed: labels.app must be a string"
+    },
+    {
+      "name": "systemRef that is not a string",
+      "hdfRoot": {
+        "systemRef": {
+          "href": "x"
+        }
+      },
+      "wantError": "passthrough.hdf_root is malformed: systemRef must be a string"
+    },
+    {
+      "name": "a key the carrier does not define",
+      "hdfRoot": {
+        "planRef": "plans/q1.json"
+      },
+      "wantError": "passthrough.hdf_root is malformed: unknown field \"planRef\""
+    }
+  ],
+  "downPinErrors": [
+    {
+      "name": "an input hdf_root beside root values",
+      "root": {
+        "labels": {
+          "environment": "production"
+        }
+      },
+      "passthrough": {
+        "hdf_root": {
+          "labels": {
+            "owner": "app-team"
+          }
+        },
+        "audit": {
+          "runId": "r-123"
+        }
+      },
+      "wantError": "extensions.passthrough.hdf_root is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it"
+    },
+    {
+      "name": "an input hdf_root with no root values",
+      "root": {},
+      "passthrough": {
+        "hdf_root": "user data"
+      },
+      "wantError": "extensions.passthrough.hdf_root is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it"
+    },
+    {
+      "name": "an input hdf_root that is null",
+      "root": {},
+      "passthrough": {
+        "hdf_root": null
+      },
+      "wantError": "extensions.passthrough.hdf_root is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it"
+    }
+  ]
+}

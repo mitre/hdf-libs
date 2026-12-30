@@ -756,6 +756,10 @@
               "null",
               "array"
             ]
+          },
+          "system": {
+            "description": "hdf-system file path to apply labels/externalIds from",
+            "type": "string"
           }
         },
         "type": "object"

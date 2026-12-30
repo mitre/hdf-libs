@@ -17,6 +17,15 @@ export {
   type MergeWarningKind,
 } from './merge.js';
 
+// Effective labels and external IDs (peer of hdf-engine/go/labels.go; ADR-0029).
+export {
+  resolveEffectiveLabels,
+  effectiveLabelsOf,
+  type LabelSet,
+  type EffectiveValue,
+  type EffectiveLabels,
+} from './labels.js';
+
 // Detection engine (peer of hdf-engine/go/detect.go).
 export { detect, type HdfDocType } from './detect.js';
 
@@ -112,3 +121,11 @@ export {
   type ThresholdBound,
   type ComplianceBound,
 } from './compliance.js';
+
+// Component matcher (peer of hdf-engine/go/selector.go).
+export {
+  matchComponent,
+  type ComponentMatch,
+  type MatchRule,
+  type NoMatchReason,
+} from './selector.js';

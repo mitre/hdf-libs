@@ -1901,7 +1901,7 @@ describe('downgradeToLegacyHdf downgrade (Go parity)', () => {
 
     const {hdf} = downgradeToLegacyHdf(v2);
     expect((hdf.passthrough as {audit?: {runId?: string}}).audit?.runId).toBe('r-123');
-    expect(hdf.passthrough?.hdf_components).toBeUndefined();
+    expect(hdf.passthrough?.hdf_components).toEqual([]);
   });
 
   it('warns and lets the carrier win when provenance collides with the reserved hdf_components key', () => {
@@ -1941,7 +1941,8 @@ describe('downgradeToLegacyHdf downgrade (Go parity)', () => {
 
     const {hdf, warnings} = downgradeToLegacyHdf(v2);
     expect(warnings.join('\n')).toContain('reserved for the components round-trip carrier');
-    expect(hdf.passthrough?.hdf_components).toBeUndefined();
+    // The input's own value is stripped; the empty carrier takes its place.
+    expect(hdf.passthrough?.hdf_components).toEqual([]);
     expect((hdf.passthrough as {audit?: {runId?: string}}).audit?.runId).toBe('r-123');
 
     // Re-upgrading must not read the stripped string as the components carrier.
@@ -2736,6 +2737,119 @@ describe('a legacy dependency location becomes a usable uri-reference', () => {
   for (const tc of LOCATION_CASES) {
     it(tc.name, () => {
       expect(locationFrom(tc.field, tc.in)).toBe(tc.want);
+    });
+  }
+});
+
+// ── Root carrier, pinned by a shared table ────────────────────────────────
+// Twin of the Go hdfversion TestDowngrade_RootLabelsExternalIDsAndSystemRefRoundTrip
+// and TestUpgrade_MalformedHDFRootIsAnError; both read the same case file.
+describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
+  type Json = Record<string, unknown>;
+  const ROOT_CASES = JSON.parse(
+    readFileSync(join(__dirname, '..', '..', '..', 'shared', 'hdf-root-roundtrip-cases.json'), 'utf-8'),
+  ) as {
+    base: string;
+    roundTrip: {
+      name: string;
+      root: Json;
+      components?: Json[];
+      withoutComponents?: boolean;
+      passthrough?: Json;
+      wantHdfRoot: Json | null;
+    }[];
+    downPinErrors: {name: string; root: Json; passthrough?: Json; wantError: string}[];
+    upPinNulls: {name: string; hdfRoot: unknown}[];
+    upPinErrors: {name: string; hdfRoot: unknown; wantError: string}[];
+  };
+  const BASE_TEXT = readFileSync(join(__dirname, '..', '..', '..', ...ROOT_CASES.base.split('/')), 'utf-8');
+  const CARRIED_ROOT_FIELDS = ['labels', 'externalIds', 'systemRef'];
+
+  function caseDocument(c: {root: Json; components?: Json[]; withoutComponents?: boolean; passthrough?: Json}): Json {
+    const doc = JSON.parse(BASE_TEXT) as Json;
+    Object.assign(doc, c.root);
+    const components = doc.components as Json[];
+    (c.components ?? []).forEach((overlay, i) => Object.assign(components[i]!, overlay));
+    if (c.withoutComponents === true) delete doc.components;
+    if (c.passthrough !== undefined) doc.extensions = {passthrough: c.passthrough};
+    return doc;
+  }
+
+  it('has cases to run', () => {
+    expect(ROOT_CASES.roundTrip.length).toBeGreaterThan(0);
+    expect(ROOT_CASES.downPinErrors.length).toBeGreaterThan(0);
+    expect(ROOT_CASES.upPinNulls.length).toBeGreaterThan(0);
+    expect(ROOT_CASES.upPinErrors.length).toBeGreaterThan(0);
+  });
+
+  function legacyWithHdfRoot(hdfRoot: unknown): LegacyHDFResults {
+    const legacy = JSON.parse(readFileSync(join(FIXTURES_DIR, 'input', 'minimal.json'), 'utf-8')) as LegacyHDFResults;
+    legacy.passthrough = {hdf_root: hdfRoot};
+    return legacy;
+  }
+
+  // Unlike hdf_components, an input's own hdf_root is an error: stripping it
+  // would lose data the user put there.
+  for (const c of ROOT_CASES.downPinErrors) {
+    it(`rejects on the down-pin: ${c.name}`, () => {
+      const doc = caseDocument(c) as unknown as HDFV2Results;
+      expect(() => downgradeToLegacyHdf(doc)).toThrow(new Error(c.wantError));
+    });
+  }
+
+  for (const c of ROOT_CASES.upPinNulls) {
+    it(`restores nothing on the up-pin: ${c.name}`, () => {
+      const restored = JSON.parse(JSON.stringify(convertLegacyHdf(legacyWithHdfRoot(c.hdfRoot)))) as Json;
+      for (const field of CARRIED_ROOT_FIELDS) {
+        expect(Object.keys(restored)).not.toContain(field);
+      }
+      expect(Object.keys(restored)).not.toContain('extensions');
+    });
+  }
+
+  for (const c of ROOT_CASES.roundTrip) {
+    it(`round-trips: ${c.name}`, () => {
+      const doc = caseDocument(c);
+      const {hdf} = downgradeToLegacyHdf(JSON.parse(JSON.stringify(doc)) as HDFV2Results);
+      const v2 = JSON.parse(JSON.stringify(hdf)) as LegacyHDFResults;
+      expect(validateLegacyV2(v2).errors).toEqual([]);
+      const pt = v2.passthrough as Json;
+      const wantComponents = (doc.components as Json[] | undefined) ?? [];
+      expect(pt.hdf_components).toEqual(wantComponents);
+
+      const wantKeys = ['hdf_components', ...Object.keys(c.passthrough ?? {})];
+      for (const [key, value] of Object.entries(c.passthrough ?? {})) {
+        expect(pt[key]).toEqual(value);
+      }
+      if (c.wantHdfRoot === null) {
+        expect(Object.keys(pt)).not.toContain('hdf_root');
+      } else {
+        expect(pt.hdf_root).toEqual(c.wantHdfRoot);
+        wantKeys.push('hdf_root');
+      }
+      expect(Object.keys(pt).sort()).toEqual(wantKeys.sort());
+
+      const restored = JSON.parse(JSON.stringify(convertLegacyHdf(v2))) as Json;
+      for (const field of CARRIED_ROOT_FIELDS) {
+        expect(Object.keys(restored).includes(field)).toBe(c.wantHdfRoot !== null && field in c.wantHdfRoot);
+        expect(restored[field]).toEqual(c.wantHdfRoot?.[field]);
+      }
+      if (wantComponents.length === 0) {
+        expect(Object.keys(restored)).not.toContain('components');
+      } else {
+        expect(restored.components).toEqual(wantComponents);
+      }
+      if (c.passthrough === undefined) {
+        expect(Object.keys(restored)).not.toContain('extensions');
+      } else {
+        expect(restored.extensions).toEqual({passthrough: c.passthrough});
+      }
+    });
+  }
+
+  for (const c of ROOT_CASES.upPinErrors) {
+    it(`rejects on the up-pin: ${c.name}`, () => {
+      expect(() => convertLegacyHdf(legacyWithHdfRoot(c.hdfRoot))).toThrow(new Error(c.wantError));
     });
   }
 });

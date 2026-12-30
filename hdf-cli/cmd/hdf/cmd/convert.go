@@ -11,6 +11,7 @@ import (
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/outnames"
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/systemfile"
 
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/atomicfile"
 	hdfpassthrough "github.com/mitre/hdf-libs/hdf-converters/v3/converters/hdf-passthrough/go"
@@ -23,9 +24,20 @@ import (
 	hdfparsers "github.com/mitre/hdf-libs/hdf-parsers/go/v3"
 	hdfutil "github.com/mitre/hdf-libs/hdf-utilities/go/v3"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 const convertComponentIDFlag = "component-id"
+
+// systemFlag names the hdf-system file whose labels and externalIds a conversion
+// writes onto its results; systemFileEnv names it when the flag is not given.
+const (
+	systemFlag    = "system"
+	systemFileEnv = "HDF_SYSTEM_FILE"
+)
+
+// labelsSource names --labels in a precedence warning.
+const labelsSource = "--labels"
 
 // convertProjectRootFlag is the flag naming the checkout GitLab paths are relative to.
 const convertProjectRootFlag = "project-root"
@@ -68,6 +80,7 @@ func NewConvertCmd() *cobra.Command {
 	cmd.Flags().BoolP("force", "f", false, "Allow overwriting the input file with output")
 	cmd.Flags().StringSlice("labels", nil, "Labels to apply to all targets, --to hdf only (key=value pairs, e.g., --labels system=Portal,environment=production)")
 	cmd.Flags().String(convertComponentIDFlag, "", "Set componentId (a UUID) on all components in the output, --to hdf only")
+	addSystemFlag(cmd.Flags(), "--to hdf only")
 	cmd.Flags().Int("nist-rev", 0, "NIST 800-53 revision for emitted control tags (4 or 5; default 5)")
 	cmd.Flags().String("report-type", "", "Detail level for --to html: executive, manager or administrator (default administrator)")
 	cmd.Flags().String("baseline", "", "Export only the baseline with this name, for targets that write one report per scan such as --to gitlab-sast (default: every baseline)")
@@ -130,7 +143,7 @@ func checkHDFOnlyFlags(cmd *cobra.Command, toFormat string) error {
 	if strings.EqualFold(format, "hdf") {
 		return nil
 	}
-	for _, name := range []string{"labels", convertComponentIDFlag} {
+	for _, name := range []string{"labels", convertComponentIDFlag, systemFlag} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s applies to --to hdf only, not --to %s", name, format)
 		}
@@ -286,12 +299,21 @@ version, 15.0.7 by default):
   requirement a report carries in details["hdf"], because anyone can edit a report;
   --trust-report-overrides keeps them, for a pipeline reading back its own reports.
 
+--system <file> (default $HDF_SYSTEM_FILE) writes an hdf-system file's labels and
+externalIds onto the results: the system's root values to the results root, and a
+matched system component's to the results component it matches by componentId,
+targetSelector labels.<key> pairs or as the system's only component. --labels wins
+over the document's own value (the scanner's), which wins over the file's, and each
+conflict is warned.
+--labels, --component-id and --system apply before the --to hdf@2 version step.
+
 Examples:
   hdf convert scan.nessus                              # Auto-detect, convert to HDF
   hdf convert scan.nessus -o results.json              # Write to file
   hdf convert --from nessus --to hdf scan.nessus       # Explicit formats
   hdf convert --from hdf@2 legacy.json                 # Explicit input version
   hdf convert scan.json --nist-rev 5                   # Emit NIST 800-53 Rev 5 control tags
+  hdf convert --from semgrep semgrep.json --system system.yml -o results.json
   hdf convert results.json --to html -o report.html    # Self-contained HTML report
   hdf convert results.json --to html --report-type manager -o report.html
   hdf convert scan1.json scan2.json --to html -o report.html   # One combined report
@@ -456,6 +478,11 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 		return err
 	}
 
+	apply, err := convertApplier(cmd, toFormat)
+	if err != nil {
+		return err
+	}
+
 	data, fromFormat, fromVersion, err := loadConvertInput(cmd, inputPath, fromFormat, fromVersion, toFormat)
 	if err != nil {
 		return err
@@ -493,12 +520,7 @@ func runConvert(cmd *cobra.Command, args []string, fromFormat, toFormat, outputP
 	}
 
 	// Run conversion with version handling
-	output, err := runVersionedConvert(converter, data, fromVersion, toVersion, inputPath)
-	if err != nil {
-		return err
-	}
-
-	output, err = applyConvertFlags(cmd, output)
+	output, err := runVersionedConvert(converter, data, fromVersion, toVersion, inputPath, apply)
 	if err != nil {
 		return err
 	}
@@ -556,22 +578,49 @@ func checkEmptyInput(converter Converter, data []byte) error {
 	return nil
 }
 
-// applyConvertFlags applies --labels and --component-id to converted output.
-func applyConvertFlags(cmd *cobra.Command, output []byte) ([]byte, error) {
-	labelPairs, _ := cmd.Flags().GetStringSlice("labels")
-	if len(labelPairs) > 0 {
-		labels, err := parseLabelsFlag(labelPairs)
+// convertApplier returns the step that writes --labels, --component-id and the
+// system file onto the converted document, or nil when there is nothing to write,
+// so a conversion without them runs exactly as it did before they existed.
+func convertApplier(cmd *cobra.Command, toFormat string) (func([]byte) ([]byte, error), error) {
+	if format, _ := parseFormatVersion(toFormat); !strings.EqualFold(format, "hdf") {
+		return nil, nil
+	}
+	var labels map[string]string
+	if pairs, _ := cmd.Flags().GetStringSlice("labels"); len(pairs) > 0 {
+		parsed, err := parseLabelsFlag(pairs)
 		if err != nil {
 			return nil, fmt.Errorf("invalid --labels flag: %w", err)
 		}
-		output, err = hdfdoc.ApplyLabels(output, labels)
+		labels = parsed
+	}
+	componentID, _ := cmd.Flags().GetString(convertComponentIDFlag)
+	system, err := loadSystemFile(cmd)
+	if err != nil {
+		return nil, err
+	}
+	if len(labels) == 0 && componentID == "" && system == nil {
+		return nil, nil
+	}
+	return func(output []byte) ([]byte, error) {
+		return applyConvertValues(output, labels, componentID, system)
+	}, nil
+}
+
+// applyConvertValues applies --labels, then --component-id, then the system file,
+// so the system's components are matched against the labels and id the flags set.
+func applyConvertValues(output []byte, labels map[string]string, componentID string, system *hdfdoc.System) ([]byte, error) {
+	if len(labels) > 0 {
+		conflicts, err := hdfdoc.LabelConflicts(output, labels, labelsSource)
 		if err != nil {
+			return nil, fmt.Errorf("failed to apply labels: %w", err)
+		}
+		printWarnings(conflicts)
+		if output, err = hdfdoc.ApplyLabels(output, labels); err != nil {
 			return nil, fmt.Errorf("failed to apply labels: %w", err)
 		}
 		printDebug("Applied %d labels to output", len(labels))
 	}
 
-	componentID, _ := cmd.Flags().GetString(convertComponentIDFlag)
 	if componentID != "" {
 		stamped, err := hdfdoc.ApplyComponentID(output, componentID, false)
 		switch {
@@ -586,7 +635,60 @@ func applyConvertFlags(cmd *cobra.Command, output []byte) ([]byte, error) {
 			printDebug("Applied componentId %s to output", componentID)
 		}
 	}
-	return output, nil
+	return applySystemFile(output, system, hdfdoc.Caller{Labels: labels, LabelsSource: labelsSource})
+}
+
+// addSystemFlag adds --system; scope says which outputs it applies to.
+func addSystemFlag(flags *pflag.FlagSet, scope string) {
+	flags.String(systemFlag, "", "hdf-system file (.json, .yml or .yaml) whose labels and externalIds "+
+		"are written onto the results, "+scope+" (default: $"+systemFileEnv+" when set)")
+}
+
+// loadSystemFile loads --system, else $HDF_SYSTEM_FILE, and returns nil when
+// neither names a file. As with --project-root, a given flag wins even when
+// empty, so --system "" turns off a system file the environment names.
+func loadSystemFile(cmd *cobra.Command) (*hdfdoc.System, error) {
+	path, source := os.Getenv(systemFileEnv), "$"+systemFileEnv
+	if cmd.Flags().Changed(systemFlag) {
+		path, _ = cmd.Flags().GetString(systemFlag)
+		source = "--" + systemFlag
+	}
+	if path == "" {
+		return nil, nil
+	}
+	doc, err := systemfile.Load(path, getMaxFileSize())
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", source, err)
+	}
+	system, err := hdfdoc.ParseSystem(doc.JSON)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %s: %w", source, path, err)
+	}
+	printDebug("Loaded system file %s", path)
+	return system, nil
+}
+
+// applySystemFile writes the system's values onto a results document, by naming
+// what the caller applied first, and prints its warnings. A document of another
+// type is left as it is, with a warning: $HDF_SYSTEM_FILE may be set for every
+// job, including those writing baselines.
+func applySystemFile(output []byte, system *hdfdoc.System, by hdfdoc.Caller) ([]byte, error) {
+	applied, warnings, err := hdfdoc.ApplySystem(output, system, by)
+	if errors.Is(err, hdfdoc.ErrNotResults) {
+		fmt.Fprintf(os.Stderr, "Warning: the system file was not applied: %v\n", err)
+		return output, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to apply the system file: %w", err)
+	}
+	printWarnings(warnings)
+	return applied, nil
+}
+
+func printWarnings(warnings []string) {
+	for _, w := range warnings {
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", sanitizeOutput(w))
+	}
 }
 
 // outputSizeWarning returns a warning (or "") when converted HDF output is larger
@@ -680,6 +782,7 @@ func captureSAFSupplement(data []byte) map[string]json.RawMessage {
 
 // reattachSAFSupplement puts captured SAF-supplement keys back onto an upgraded v3
 // document so NormalizeSAFSupplement can absorb them into components[]/extensions.
+// The up-pin already consumed the down-pin's carriers, so they are not put back.
 func reattachSAFSupplement(data []byte, supp map[string]json.RawMessage) ([]byte, error) {
 	if len(supp) == 0 {
 		return data, nil
@@ -689,9 +792,43 @@ func reattachSAFSupplement(data []byte, supp map[string]json.RawMessage) ([]byte
 		return nil, fmt.Errorf("failed to re-attach SAF supplement: %w", err)
 	}
 	for k, v := range supp {
+		if k == "passthrough" {
+			kept, keep, err := withoutCarriers(v)
+			if err != nil {
+				return nil, fmt.Errorf("failed to re-attach SAF supplement: %w", err)
+			}
+			if !keep {
+				continue
+			}
+			v = kept
+		}
 		doc[k] = v
 	}
 	return json.Marshal(doc)
+}
+
+// withoutCarriers returns a v2 passthrough minus the down-pin's carrier keys, and
+// keep=false when nothing else was in it. One with no carrier is returned as is.
+func withoutCarriers(passthrough json.RawMessage) (out json.RawMessage, keep bool, err error) {
+	var bag map[string]json.RawMessage
+	if err := json.Unmarshal(passthrough, &bag); err != nil {
+		return nil, false, err
+	}
+	stripped := false
+	for k := range bag {
+		if legacyhdf.IsCarrierKey(k) {
+			delete(bag, k)
+			stripped = true
+		}
+	}
+	if !stripped {
+		return passthrough, true, nil
+	}
+	if len(bag) == 0 {
+		return nil, false, nil
+	}
+	out, err = json.Marshal(bag)
+	return out, err == nil, err
 }
 
 // isLegacyCapableSource reports whether a --from format (or auto-detected
@@ -740,7 +877,10 @@ func normalizeLegacyHDFInput(data []byte, fromFormat, fromVersion, toFormat stri
 
 // runVersionedConvert passes version specifiers to the converter and runs
 // the conversion with optional post-processing for output version downgrades.
-func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersion, inputPath string) ([]byte, error) {
+//
+// apply, when not nil, runs on the current-version document before a version
+// downgrade, because a v2 document keeps its components where it cannot reach.
+func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersion, inputPath string, apply func([]byte) ([]byte, error)) ([]byte, error) {
 	// Pass input version to versioned converters
 	if fromVersion != "" {
 		if vc, ok := converter.(VersionedConverter); ok {
@@ -748,10 +888,17 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		}
 	}
 
+	downgrade := toVersion != "" && toVersion != hdfversion.ModernVersion
 	// Pass the output version to converters that offer versions, empty
 	// included, so an earlier conversion's choice does not carry over.
+	internal := convreg.HandlesOutputVersionInternally(converter)
+	pinAfterApply := downgrade && (apply != nil || !internal)
 	if ovs, ok := converter.(OutputVersionSetter); ok {
-		ovs.SetOutputVersion(toVersion)
+		if pinAfterApply {
+			ovs.SetOutputVersion(hdfversion.ModernVersion)
+		} else {
+			ovs.SetOutputVersion(toVersion)
+		}
 	}
 
 	// Convert
@@ -768,18 +915,18 @@ func runVersionedConvert(converter Converter, data []byte, fromVersion, toVersio
 		return nil, err
 	}
 
-	// Post-process: downgrade HDF version if --to hdf@N was specified
-	// (only for non-HDF→HDF converters; the hdf→hdf converter handles it internally)
-	if toVersion != "" && toVersion != hdfversion.ModernVersion {
-		if !convreg.HandlesOutputVersionInternally(converter) {
-			printDebug("Post-processing output to HDF version %s", toVersion)
-			output, err = convreg.PostProcessToVersion(output, toVersion)
-			if err != nil {
-				return nil, err
-			}
+	if apply != nil {
+		if output, err = apply(output); err != nil {
+			return nil, err
 		}
 	}
 
+	// Post-process: downgrade HDF version if --to hdf@N was specified. The hdf→hdf
+	// converter does it itself unless apply had to run first.
+	if pinAfterApply {
+		printDebug("Post-processing output to HDF version %s", toVersion)
+		return convreg.PostProcessToVersion(output, toVersion)
+	}
 	return output, nil
 }
 

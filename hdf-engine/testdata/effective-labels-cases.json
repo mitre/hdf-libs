@@ -1,0 +1,161 @@
+{
+  "$comment": "Shared Go/TypeScript case table for a component's effective labels and externalIds (ADR-0029 Decision 2): root values apply to every component, a component's own value wins per key, and each effective key says whether it came from the root. hdf-engine/go/labels_test.go and hdf-engine/test/labels.test.ts both read this file. Each case is one document's root and components; want has one entry per component, in order. An absent root or component map is written as an omitted key.",
+  "cases": [
+    {
+      "name": "root only",
+      "root": { "labels": { "system": "Portal-Prod" }, "externalIds": { "emass": "1234" } },
+      "components": [{}],
+      "want": [
+        {
+          "labels": { "system": { "value": "Portal-Prod", "inherited": true } },
+          "externalIds": { "emass": { "value": "1234", "inherited": true } }
+        }
+      ]
+    },
+    {
+      "name": "component only",
+      "root": {},
+      "components": [{ "labels": { "role": "web" }, "externalIds": { "cmdb": "CI0012345" } }],
+      "want": [
+        {
+          "labels": { "role": { "value": "web", "inherited": false } },
+          "externalIds": { "cmdb": { "value": "CI0012345", "inherited": false } }
+        }
+      ]
+    },
+    {
+      "name": "same key in both: the component wins",
+      "root": { "labels": { "environment": "production" }, "externalIds": { "cmdb": "SYS-2024-00142" } },
+      "components": [{ "labels": { "environment": "staging" }, "externalIds": { "cmdb": "CI0012345" } }],
+      "want": [
+        {
+          "labels": { "environment": { "value": "staging", "inherited": false } },
+          "externalIds": { "cmdb": { "value": "CI0012345", "inherited": false } }
+        }
+      ]
+    },
+    {
+      "name": "same key and value in both: the component's own",
+      "root": { "labels": { "environment": "production" } },
+      "components": [{ "labels": { "environment": "production" } }],
+      "want": [
+        {
+          "labels": { "environment": { "value": "production", "inherited": false } },
+          "externalIds": {}
+        }
+      ]
+    },
+    {
+      "name": "a component's empty value still wins",
+      "root": { "labels": { "owner": "platform-team" } },
+      "components": [{ "labels": { "owner": "" } }],
+      "want": [
+        {
+          "labels": { "owner": { "value": "", "inherited": false } },
+          "externalIds": {}
+        }
+      ]
+    },
+    {
+      "name": "disjoint keys",
+      "root": { "labels": { "system": "Portal-Prod" }, "externalIds": { "emass": "1234" } },
+      "components": [{ "labels": { "role": "db" }, "externalIds": { "aws": "i-0abc123def4567890" } }],
+      "want": [
+        {
+          "labels": {
+            "system": { "value": "Portal-Prod", "inherited": true },
+            "role": { "value": "db", "inherited": false }
+          },
+          "externalIds": {
+            "emass": { "value": "1234", "inherited": true },
+            "aws": { "value": "i-0abc123def4567890", "inherited": false }
+          }
+        }
+      ]
+    },
+    {
+      "name": "root values reach every component, each resolved on its own",
+      "root": { "labels": { "system": "Portal-Prod", "environment": "production" } },
+      "components": [
+        { "labels": { "environment": "staging" } },
+        {}
+      ],
+      "want": [
+        {
+          "labels": {
+            "system": { "value": "Portal-Prod", "inherited": true },
+            "environment": { "value": "staging", "inherited": false }
+          },
+          "externalIds": {}
+        },
+        {
+          "labels": {
+            "system": { "value": "Portal-Prod", "inherited": true },
+            "environment": { "value": "production", "inherited": true }
+          },
+          "externalIds": {}
+        }
+      ]
+    },
+    {
+      "name": "a document with no components",
+      "root": { "labels": { "system": "Portal-Prod" }, "externalIds": { "emass": "1234" } },
+      "components": [],
+      "want": []
+    },
+    {
+      "name": "empty maps at both levels",
+      "root": { "labels": {}, "externalIds": {} },
+      "components": [{ "labels": {}, "externalIds": {} }],
+      "want": [{ "labels": {}, "externalIds": {} }]
+    },
+    {
+      "name": "no maps at either level",
+      "root": {},
+      "components": [{}],
+      "want": [{ "labels": {}, "externalIds": {} }]
+    },
+    {
+      "name": "externalIds alongside labels resolve independently",
+      "root": { "labels": { "cmdb": "label-value" }, "externalIds": { "emass": "1234" } },
+      "components": [{ "labels": { "emass": "label-value" }, "externalIds": { "cmdb": "CI0012345" } }],
+      "want": [
+        {
+          "labels": {
+            "cmdb": { "value": "label-value", "inherited": true },
+            "emass": { "value": "label-value", "inherited": false }
+          },
+          "externalIds": {
+            "emass": { "value": "1234", "inherited": true },
+            "cmdb": { "value": "CI0012345", "inherited": false }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a leading-zero identifier is carried verbatim",
+      "root": { "externalIds": { "servicenow": "012345670123" } },
+      "components": [{}],
+      "want": [
+        {
+          "labels": {},
+          "externalIds": { "servicenow": { "value": "012345670123", "inherited": true } }
+        }
+      ]
+    },
+    {
+      "name": "a key named like an object prototype is an ordinary key",
+      "root": { "labels": { "__proto__": "root-value", "constructor": "root-value" } },
+      "components": [{ "labels": { "__proto__": "component-value" } }],
+      "want": [
+        {
+          "labels": {
+            "__proto__": { "value": "component-value", "inherited": false },
+            "constructor": { "value": "root-value", "inherited": true }
+          },
+          "externalIds": {}
+        }
+      ]
+    }
+  ]
+}

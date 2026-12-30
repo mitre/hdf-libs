@@ -73,3 +73,14 @@ func addDeclNames(names map[string]bool, d ast.Decl) {
 		}
 	}
 }
+
+func TestIsCarrierKey(t *testing.T) {
+	for key, want := range map[string]bool{
+		"hdf_components": true, "hdf_root": true,
+		"audit": false, "": false, "hdf_rootx": false, "HDF_ROOT": false,
+	} {
+		if got := IsCarrierKey(key); got != want {
+			t.Errorf("IsCarrierKey(%q) = %v, want %v", key, got, want)
+		}
+	}
+}

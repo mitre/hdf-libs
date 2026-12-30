@@ -18,6 +18,7 @@ import (
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp/mcperr"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/mcp/respond"
 	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/outnames"
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/systemfile"
 	"github.com/mitre/hdf-libs/hdf-converters/v3/registry"
 	_ "github.com/mitre/hdf-libs/hdf-converters/v3/registry/all" // register fingerprints for auto-detect
 	convreg "github.com/mitre/hdf-libs/hdf-converters/v3/registry/convert"
@@ -45,6 +46,7 @@ type convertInput struct {
 	Overwrite   bool              `json:"overwrite,omitempty" jsonschema:"replace an existing output file"`
 	Labels      map[string]string `json:"labels,omitempty" jsonschema:"labels for output components"`
 	ComponentID string            `json:"componentId,omitempty" jsonschema:"componentId for output components"`
+	System      string            `json:"system,omitempty" jsonschema:"hdf-system file path to apply labels/externalIds from"`
 
 	// Batch mode (mutually exclusive with source/content): convert many files in
 	// one call, auto-detecting each. Provide sources[] and/or a directory.
@@ -143,10 +145,15 @@ func hdfConvert(ldr *loader.Loader) sdkmcp.ToolHandlerFor[convertInput, convertO
 		if res := refuseBadComponentID(in.ComponentID); res != nil {
 			return res, convertOutput{}, nil
 		}
-		if len(in.Sources) > 0 || in.Directory != "" {
-			return hdfConvertBatch(ctx, ldr, in)
+		system, terr := loadSystemParam(in.System)
+		if terr != nil {
+			return toolError(terr), convertOutput{}, nil
 		}
-		return hdfConvertSingle(ldr, in)
+		post := postProcess{labels: in.Labels, componentID: in.ComponentID, system: system}
+		if len(in.Sources) > 0 || in.Directory != "" {
+			return hdfConvertBatch(ctx, ldr, in, post)
+		}
+		return hdfConvertSingle(ldr, in, post)
 	}
 }
 
@@ -161,8 +168,39 @@ func refuseBadComponentID(componentID string) *sdkmcp.CallToolResult {
 	return nil
 }
 
+// loadSystemParam reads the system parameter through the same loader as the CLI's
+// --system, confined to HDF_MCP_ROOT. Unlike the CLI it has no environment
+// default: a client gets values only from a file it names.
+func loadSystemParam(rel string) (*hdfdoc.System, *mcperr.Error) {
+	if rel == "" {
+		return nil, nil
+	}
+	format, err := systemfile.FormatOf(rel)
+	if err != nil {
+		return nil, mcperr.Arg(err.Error(), "pass system as a .json, .yml or .yaml path under HDF_MCP_ROOT")
+	}
+	confined, err := hdfutil.SafePath(mcpRoot(), rel)
+	if err != nil {
+		return nil, mcperr.New(mcperr.PathDenied, "system resolves outside HDF_MCP_ROOT", map[string]any{"path": rel})
+	}
+	data, terr := readFile(confined, rel, "system")
+	if terr != nil {
+		return nil, terr
+	}
+	doc, err := systemfile.Decode(rel, data, format, mcpMaxInputSize())
+	if err != nil {
+		return nil, mcperr.New(mcperr.SchemaInvalid, err.Error(), map[string]any{"path": rel}).
+			WithNextCall("pass an hdf-system document (see hdf://schema/hdf-system)")
+	}
+	system, err := hdfdoc.ParseSystem(doc.JSON)
+	if err != nil {
+		return nil, mcperr.New(mcperr.SchemaInvalid, err.Error(), map[string]any{"path": rel})
+	}
+	return system, nil
+}
+
 // hdfConvertSingle converts one source or inline content and returns its summary and handle.
-func hdfConvertSingle(ldr *loader.Loader, in convertInput) (*sdkmcp.CallToolResult, convertOutput, error) {
+func hdfConvertSingle(ldr *loader.Loader, in convertInput, post postProcess) (*sdkmcp.CallToolResult, convertOutput, error) {
 	data, terr := rawInput(in.Source, in.Content)
 	if terr != nil {
 		return toolError(terr), convertOutput{}, nil
@@ -172,7 +210,7 @@ func hdfConvertSingle(ldr *loader.Loader, in convertInput) (*sdkmcp.CallToolResu
 		return toolError(terr), convertOutput{}, nil
 	}
 
-	hdfBytes, cidNotice, terr := convertAndPostProcess(conv, data, in.Labels, in.ComponentID)
+	hdfBytes, cidNotice, terr := convertAndPostProcess(conv, data, post)
 	if terr != nil {
 		return toolError(terr), convertOutput{}, nil
 	}
@@ -222,7 +260,7 @@ func hdfConvertSingle(ldr *loader.Loader, in convertInput) (*sdkmcp.CallToolResu
 // per-file summary array — never a document body. Continue-past-failure is the
 // default; failFast aborts on the first failed file. The whole batch carries a
 // single write notice (dry-run / writes-disabled), not one per file.
-func hdfConvertBatch(ctx context.Context, ldr *loader.Loader, in convertInput) (*sdkmcp.CallToolResult, convertOutput, error) {
+func hdfConvertBatch(ctx context.Context, ldr *loader.Loader, in convertInput, post postProcess) (*sdkmcp.CallToolResult, convertOutput, error) {
 	if in.Content != "" || (in.Source != nil && (in.Source.Path != "" || in.Source.Handle != "")) {
 		return toolError(mcperr.Arg(
 			"batch inputs (sources/directory) cannot be combined with single-file source/content",
@@ -265,7 +303,7 @@ func hdfConvertBatch(ctx context.Context, ldr *loader.Loader, in convertInput) (
 		if err := ctx.Err(); err != nil {
 			return nil, out, err
 		}
-		entry := convertOneFile(ldr, rel, outPaths[i], in, shouldWrite)
+		entry := convertOneFile(ldr, rel, outPaths[i], in, post, shouldWrite)
 		out.Batch = append(out.Batch, entry.toMap())
 		if in.FailFast && entry.Code != "" {
 			break
@@ -366,7 +404,7 @@ func enumerateBatchPaths(in convertInput) ([]string, *mcperr.Error) {
 // becomes an error entry (taxonomy code + message) rather than aborting the
 // batch. A conversion that succeeds but whose write fails keeps valid:true and
 // surfaces the write error, with the handle resolving from the in-memory cache.
-func convertOneFile(ldr *loader.Loader, rel, outPath string, in convertInput, shouldWrite bool) fileConvertSummary {
+func convertOneFile(ldr *loader.Loader, rel, outPath string, in convertInput, post postProcess, shouldWrite bool) fileConvertSummary {
 	entry := fileConvertSummary{InputPath: rel}
 	confined, err := hdfutil.SafePath(mcpRoot(), rel)
 	if err != nil {
@@ -380,7 +418,7 @@ func convertOneFile(ldr *loader.Loader, rel, outPath string, in convertInput, sh
 	if terr != nil {
 		return failEntry(entry, terr)
 	}
-	hdfBytes, cidNotice, terr := convertAndPostProcess(conv, data, in.Labels, in.ComponentID)
+	hdfBytes, cidNotice, terr := convertAndPostProcess(conv, data, post)
 	if terr != nil {
 		return failEntry(entry, terr)
 	}
@@ -455,11 +493,23 @@ func boundBatchResponse(out *convertOutput) {
 	}
 }
 
-// convertAndPostProcess runs the converter and threads labels/componentId onto
-// the output. Every failure becomes a taxonomy error so the caller never checks
-// a bare error against a nil return. The returned notice is non-empty when the
-// conversion stands but a componentId could not be applied.
-func convertAndPostProcess(conv convreg.Converter, data []byte, labels map[string]string, componentID string) ([]byte, string, *mcperr.Error) {
+// postProcess is what hdf_convert writes onto each converted document: labels,
+// then componentId, then the system file, so the system's components are matched
+// against the labels and id the caller set.
+type postProcess struct {
+	labels      map[string]string
+	componentID string
+	system      *hdfdoc.System
+}
+
+// labelsParam names the labels parameter in a precedence notice.
+const labelsParam = "labels"
+
+// convertAndPostProcess runs the converter and threads labels, componentId and
+// the system file onto the output. Every failure becomes a taxonomy error so the
+// caller never checks a bare error against a nil return. The returned notice
+// carries what the conversion could not apply and every precedence warning.
+func convertAndPostProcess(conv convreg.Converter, data []byte, post postProcess) ([]byte, string, *mcperr.Error) {
 	hdfBytes, err := conv.Convert(data)
 	if err != nil {
 		return nil, "", mcperr.New(mcperr.SchemaInvalid, "conversion failed: "+err.Error(), nil).
@@ -476,19 +526,48 @@ func convertAndPostProcess(conv convreg.Converter, data []byte, labels map[strin
 		return nil, "", mcperr.New(mcperr.SchemaInvalid, err.Error(), nil).
 			WithNextCall("this indicates a converter defect; do not rely on the output")
 	}
-	if hdfBytes, err = hdfdoc.ApplyLabels(hdfBytes, labels); err != nil {
+	conflicts, err := hdfdoc.LabelConflicts(hdfBytes, post.labels, labelsParam)
+	if err != nil {
 		return nil, "", mcperr.New(mcperr.SchemaInvalid, "applying labels failed: "+err.Error(), nil)
 	}
-	stamped, err := hdfdoc.ApplyComponentID(hdfBytes, componentID, false)
+	if hdfBytes, err = hdfdoc.ApplyLabels(hdfBytes, post.labels); err != nil {
+		return nil, "", mcperr.New(mcperr.SchemaInvalid, "applying labels failed: "+err.Error(), nil)
+	}
+	notice := noticeOf(conflicts)
+	stamped, err := hdfdoc.ApplyComponentID(hdfBytes, post.componentID, false)
 	switch {
 	// A converter whose source names no target legitimately produces no
 	// component, so the conversion stands and only the flag goes unapplied.
 	case errors.Is(err, hdfdoc.ErrNoComponents):
-		return hdfBytes, "componentId not applied: " + err.Error() + ".", nil
+		notice = appendNotice(notice, "componentId not applied: "+err.Error()+".")
+		stamped = hdfBytes
 	case err != nil:
 		return nil, "", mcperr.New(mcperr.SchemaInvalid, "applying componentId failed: "+err.Error(), nil)
 	}
-	return stamped, "", nil
+	return applySystemParam(stamped, post, notice)
+}
+
+// applySystemParam writes the system file onto the document. One that is not
+// hdf-results is left as it is, so the results-only refusal that follows names it.
+func applySystemParam(hdfBytes []byte, post postProcess, notice string) ([]byte, string, *mcperr.Error) {
+	applied, warnings, err := hdfdoc.ApplySystem(hdfBytes, post.system,
+		hdfdoc.Caller{Labels: post.labels, LabelsSource: labelsParam})
+	switch {
+	case errors.Is(err, hdfdoc.ErrNotResults):
+		return hdfBytes, appendNotice(notice, "system not applied: "+err.Error()+"."), nil
+	case err != nil:
+		return nil, "", mcperr.New(mcperr.SchemaInvalid, "applying the system file failed: "+err.Error(), nil)
+	}
+	return applied, appendNotice(notice, noticeOf(warnings)), nil
+}
+
+// noticeOf joins warnings into one notice, each a sentence.
+func noticeOf(warnings []string) string {
+	notice := ""
+	for _, w := range warnings {
+		notice = appendNotice(notice, w+".")
+	}
+	return notice
 }
 
 // rawInput returns the raw tool-output bytes from a {path} source or inline

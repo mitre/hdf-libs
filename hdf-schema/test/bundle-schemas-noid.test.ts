@@ -6,15 +6,17 @@
  * maintains a global schema registry that rejects re-registration.
  */
 import { describe, it, expect, afterAll } from 'vitest';
-import { readFileSync, writeFileSync, existsSync, rmSync } from 'fs';
+import { readFileSync, writeFileSync, rmSync, mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { bundleSchemas } from '../src/bundle-schemas';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const SCHEMAS_DIR = join(__dirname, '..', 'src', 'schemas');
-const DIST_DIR = join(__dirname, '..', 'dist', 'schemas');
+// The bundle fails partway on purpose, so it writes to a scratch directory and leaves
+// the real dist/schemas, which other packages' tests read, complete.
+const DIST_DIR = join(mkdtempSync(join(tmpdir(), 'hdf-schema-noid-')), 'schemas');
 
 describe('bundle-schemas main schema without $id', () => {
   // Use the last schema in MAIN_SCHEMAS so that all earlier schemas
@@ -28,6 +30,8 @@ describe('bundle-schemas main schema without $id', () => {
     if (original) {
       writeFileSync(targetPath, original);
     }
+    delete process.env.HDF_SCHEMA_DIST_DIR;
+    rmSync(dirname(DIST_DIR), { recursive: true, force: true });
   });
 
   it('should skip main schemas that lack a $id field during registration', async () => {
@@ -38,10 +42,8 @@ describe('bundle-schemas main schema without $id', () => {
     delete parsed.$id;
     writeFileSync(targetPath, JSON.stringify(parsed, null, 2));
 
-    // Clean dist so bundleSchemas creates it fresh
-    if (existsSync(DIST_DIR)) {
-      rmSync(DIST_DIR, { recursive: true });
-    }
+    process.env.HDF_SCHEMA_DIST_DIR = DIST_DIR;
+    const { bundleSchemas } = await import('../src/bundle-schemas');
 
     // bundleSchemas will:
     // 1. Call registerAllSchemas() — the modified schema has no $id, so

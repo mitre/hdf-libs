@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mitre/hdf-libs/hdf-cli/v3/internal/hdfdoc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -416,4 +417,320 @@ func TestConvertCommand_HDFOnlyFlagsRejectedForOtherTargets(t *testing.T) {
 		assert.Contains(t, string(data), `"env": "prod"`)
 		assert.Contains(t, string(data), componentID)
 	})
+}
+
+// testSystemYAML is a system file the loader validates against the hdf-system
+// schema on every load, so each test applies a document the schema admits. The
+// emass and aws ids are unquoted on purpose: YAML would read them as numbers.
+const testSystemYAML = `name: Enterprise Portal Production
+labels:
+  system: Portal
+  environment: production
+externalIds:
+  emass: 1234
+  aws: 012345670123
+components:
+  - name: Engineering workstations
+    type: host
+    componentId: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    targetSelector:
+      labels.rbacGroupName: Engineering
+    labels:
+      tier: workstation
+      provider: aws
+      environment: production-eng
+      healthStatus: degraded
+    externalIds:
+      cmdb: CI-0042
+      mde: system-mde
+  - name: DatabaseTier
+    type: database
+    componentId: 11111111-2222-3333-4444-555555555555
+`
+
+const (
+	systemFlagArg       = "--system"
+	engineeringID       = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	mdeWorkstation      = "workstation01.corp.contoso.com"
+	mdeSource           = "msft-defender-endpoint"
+	unmatchedMDEWarning = `Warning: results component "server02.corp.contoso.com": matches no system component, ` +
+		`so only the system's root values apply`
+)
+
+func writeSystemFile(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	return path
+}
+
+func readJSONMap(t *testing.T, path string) map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(data, &doc))
+	return doc
+}
+
+func namedComponent(t *testing.T, components any, name string) map[string]any {
+	t.Helper()
+	list, ok := components.([]any)
+	require.True(t, ok, "components is not an array")
+	for _, raw := range list {
+		if comp, ok := raw.(map[string]any); ok && comp["name"] == name {
+			return comp
+		}
+	}
+	t.Fatalf("no component named %q", name)
+	return nil
+}
+
+// field returns holder[key] as an object, failing the test rather than panicking.
+func field(t *testing.T, holder any, key string) map[string]any {
+	t.Helper()
+	object, ok := holder.(map[string]any)
+	require.True(t, ok, "not an object holding %s", key)
+	value, ok := object[key].(map[string]any)
+	require.True(t, ok, "%s is not an object", key)
+	return value
+}
+
+// carriedComponent returns the first component a v2 document carries.
+func carriedComponent(t *testing.T, passthrough map[string]any) map[string]any {
+	t.Helper()
+	list, ok := passthrough["hdf_components"].([]any)
+	require.True(t, ok && len(list) > 0, "no carried components")
+	comp, ok := list[0].(map[string]any)
+	require.True(t, ok)
+	return comp
+}
+
+func convertMDE(t *testing.T, extra ...string) (map[string]any, string) {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "out.json")
+	args := append([]string{"convert", "--from", mdeSource,
+		converterFixturePath(t, "msft-defender-endpoint-to-hdf", "input/sample.json"), "-o", out}, extra...)
+	_, stderr, err := executeCommand(args...)
+	require.NoError(t, err, stderr)
+	return readJSONMap(t, out), stderr
+}
+
+var systemRootLabels = map[string]any{"system": "Portal", "environment": "production"}
+var systemRootExternalIDs = map[string]any{"emass": "1234", "aws": "012345670123"}
+
+func TestConvert_SystemFileRootValuesOnResultsWithNoComponents(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	system := writeSystemFile(t, "system.yml", testSystemYAML)
+	out := filepath.Join(t.TempDir(), "out.json")
+
+	_, stderr, err := executeCommand("convert", "--from", "semgrep",
+		converterFixturePath(t, "semgrep-to-hdf", "input/real.json"), systemFlagArg, system, "-o", out)
+	require.NoError(t, err, stderr)
+
+	doc := readJSONMap(t, out)
+	assert.Equal(t, systemRootLabels, doc["labels"])
+	assert.Equal(t, systemRootExternalIDs, doc["externalIds"], "an unquoted YAML id keeps its source text")
+	assert.NotContains(t, doc, "components")
+	assert.NotContains(t, stderr, "Warning: results")
+}
+
+func TestConvert_SystemFileMatchedComponentGetsValuesUnmatchedAreWarned(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	doc, stderr := convertMDE(t, systemFlagArg, writeSystemFile(t, "system.yaml", testSystemYAML))
+
+	matched := namedComponent(t, doc["components"], mdeWorkstation)
+	assert.Equal(t, map[string]any{
+		"healthStatus": "active", "onboardingStatus": "onboarded", "provider": "azure",
+		"rbacGroupName": "Engineering", "tier": "workstation", "environment": "production-eng",
+	}, matched["labels"])
+	assert.Equal(t, map[string]any{"mde": "222e6dd8c833c8a052ea231ec1b19adaf497b625", "cmdb": "CI-0042"},
+		matched["externalIds"])
+
+	unmatched := namedComponent(t, doc["components"], "server02.corp.contoso.com")
+	assert.Equal(t, map[string]any{"mde": "333e6dd8c833c8a052ea231ec1b19adaf497b625"}, unmatched["externalIds"])
+	assert.NotContains(t, unmatched["labels"], "tier")
+	assert.Contains(t, stderr, unmatchedMDEWarning)
+	assert.Equal(t, systemRootLabels, doc["labels"])
+}
+
+func TestConvert_SystemFilePrecedence(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	doc, stderr := convertMDE(t, systemFlagArg, writeSystemFile(t, "system.yml", testSystemYAML),
+		"--labels", "provider=gcp,environment=staging")
+
+	t.Run("--labels over the scanner", func(t *testing.T) {
+		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
+			`label "provider" takes the --labels value "gcp" over the scanner's "azure"`)
+		assert.Equal(t, "gcp", field(t, namedComponent(t, doc["components"], "laptop03.corp.contoso.com"), "labels")["provider"])
+	})
+	t.Run("--labels over the system file", func(t *testing.T) {
+		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
+			`label "environment" keeps the --labels value "staging" over the system file's "production-eng"`)
+		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
+			`label "provider" keeps the --labels value "gcp" over the system file's "aws"`)
+	})
+	t.Run("the scanner over the system file", func(t *testing.T) {
+		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
+			`label "healthStatus" keeps the document's value "active" over the system file's "degraded"`)
+		assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
+			`external ID "mde" keeps the document's value "222e6dd8c833c8a052ea231ec1b19adaf497b625" over the system file's "system-mde"`)
+	})
+
+	labels := field(t, namedComponent(t, doc["components"], mdeWorkstation), "labels")
+	assert.Equal(t, map[string]any{
+		"healthStatus": "active", "onboardingStatus": "onboarded", "provider": "gcp",
+		"rbacGroupName": "Engineering", "tier": "workstation", "environment": "staging",
+	}, labels)
+}
+
+func TestConvert_SystemFileFromEnvironment(t *testing.T) {
+	fromEnv := writeSystemFile(t, "env.yml", testSystemYAML)
+	fromFlag := writeSystemFile(t, "flag.yml", strings.Replace(testSystemYAML, "system: Portal", "system: Flagged", 1))
+	semgrep := converterFixturePath(t, "semgrep-to-hdf", "input/real.json")
+	convertSemgrep := func(t *testing.T, extra ...string) map[string]any {
+		t.Helper()
+		out := filepath.Join(t.TempDir(), "out.json")
+		_, stderr, err := executeCommand(append([]string{"convert", "--from", "semgrep", semgrep, "-o", out}, extra...)...)
+		require.NoError(t, err, stderr)
+		return readJSONMap(t, out)
+	}
+
+	t.Run("applies when --system is not given", func(t *testing.T) {
+		t.Setenv(systemFileEnv, fromEnv)
+		assert.Equal(t, systemRootLabels, convertSemgrep(t)["labels"])
+	})
+	t.Run("--system wins when given", func(t *testing.T) {
+		t.Setenv(systemFileEnv, fromEnv)
+		assert.Equal(t, "Flagged", field(t, convertSemgrep(t, systemFlagArg, fromFlag), "labels")["system"])
+	})
+	t.Run("an empty --system turns it off", func(t *testing.T) {
+		t.Setenv(systemFileEnv, fromEnv)
+		assert.NotContains(t, convertSemgrep(t, systemFlagArg, ""), "labels")
+	})
+	t.Run("an invalid file is an error naming it and its source", func(t *testing.T) {
+		bad := writeSystemFile(t, "bad.yml", "name: no components\n")
+		t.Setenv(systemFileEnv, bad)
+		out := filepath.Join(t.TempDir(), "out.json")
+		_, _, err := executeCommand("convert", "--from", "semgrep", semgrep, "-o", out)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "$HDF_SYSTEM_FILE: "+bad+": not a valid hdf-system document")
+		assert.NoFileExists(t, out)
+
+		_, _, err = executeCommand("convert", "--from", "semgrep", semgrep, "-o", out, systemFlagArg, bad)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "--system: "+bad+": not a valid hdf-system document")
+	})
+}
+
+func TestConvert_SystemFileOnlyForHDFTargets(t *testing.T) {
+	input := converterFixturePath(t, "hdf-to-html", "input/rich.json")
+	t.Run("--system is refused for another target", func(t *testing.T) {
+		t.Setenv(systemFileEnv, "")
+		out := filepath.Join(t.TempDir(), "report.html")
+		_, _, err := executeCommand("convert", input, "--to", "html", "-o", out,
+			systemFlagArg, writeSystemFile(t, "system.yml", testSystemYAML))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "--system applies to --to hdf only, not --to html")
+		assert.NoFileExists(t, out)
+	})
+	t.Run("$HDF_SYSTEM_FILE is not read for another target", func(t *testing.T) {
+		t.Setenv(systemFileEnv, filepath.Join(t.TempDir(), "missing.yml"))
+		out := filepath.Join(t.TempDir(), "report.html")
+		_, stderr, err := executeCommand("convert", input, "--to", "html", "-o", out)
+		require.NoError(t, err, stderr)
+		assert.FileExists(t, out)
+	})
+}
+
+func TestConvert_SystemFileOnABaselineIsWarnedNotApplied(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	out := filepath.Join(t.TempDir(), "baseline.json")
+	_, stderr, err := executeCommand("convert", "--from", "xccdf-benchmark",
+		converterFixturePath(t, "xccdf-results-to-hdf", "input/benchmark-minimal-1.1.xml"), "-o", out,
+		systemFlagArg, writeSystemFile(t, "system.yml", testSystemYAML))
+	require.NoError(t, err, stderr)
+	assert.Contains(t, stderr, "Warning: the system file was not applied: document is not an hdf-results document")
+	assert.NotContains(t, readJSONMap(t, out), "labels")
+}
+
+// On --to hdf@2 the components live in passthrough.hdf_components, so --labels,
+// --component-id and the system file must be applied before the version step.
+func TestConvert_LabelsComponentIDAndSystemApplyOnHDF2(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	out := filepath.Join(t.TempDir(), "v2.json")
+	_, stderr, err := executeCommand("convert", "--from", "grype",
+		converterFixturePath(t, "grype-to-hdf", "input/debian-12.json"), "--to", "hdf@2", "-o", out,
+		"--labels", "env=prod", "--component-id", engineeringID,
+		systemFlagArg, writeSystemFile(t, "system.yml", testSystemYAML))
+	require.NoError(t, err, stderr)
+	assert.NotContains(t, stderr, "--component-id was not applied")
+
+	passthrough := field(t, readJSONMap(t, out), "passthrough")
+	carried := carriedComponent(t, passthrough)
+	assert.Equal(t, engineeringID, carried["componentId"])
+	assert.Equal(t, map[string]any{
+		"architecture": "amd64", "env": "prod", "tier": "workstation", "provider": "aws",
+		"environment": "production-eng", "healthStatus": "degraded",
+	}, carried["labels"], "matched by the componentId --component-id set")
+	assert.Equal(t, map[string]any{"cmdb": "CI-0042", "mde": "system-mde"}, carried["externalIds"])
+
+	root := field(t, passthrough, "hdf_root")
+	assert.Equal(t, systemRootLabels, root["labels"])
+	assert.Equal(t, systemRootExternalIDs, root["externalIds"])
+}
+
+func TestConvert_LabelsAndComponentIDApplyOnHDF2(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	out := filepath.Join(t.TempDir(), "v2.json")
+	_, stderr, err := executeCommand("convert", "--from", "grype",
+		converterFixturePath(t, "grype-to-hdf", "input/debian-12.json"), "--to", "hdf@2", "-o", out,
+		"--labels", "env=prod", "--component-id", engineeringID)
+	require.NoError(t, err, stderr)
+
+	passthrough := field(t, readJSONMap(t, out), "passthrough")
+	carried := carriedComponent(t, passthrough)
+	assert.Equal(t, engineeringID, carried["componentId"])
+	assert.Equal(t, map[string]any{"architecture": "amd64", "env": "prod"}, carried["labels"])
+	assert.NotContains(t, passthrough, "hdf_root", "no system file, no root values")
+}
+
+// An hdf@2 input converted to hdf@2 with --labels goes up to v3, takes the label,
+// and comes back down, rather than passing through untouched.
+func TestConvert_LabelsOnHDF2ToHDF2(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	v2 := filepath.Join(t.TempDir(), "v2.json")
+	_, stderr, err := executeCommand("convert", "--from", "grype",
+		converterFixturePath(t, "grype-to-hdf", "input/debian-12.json"), "--to", "hdf@2", "-o", v2)
+	require.NoError(t, err, stderr)
+
+	out := filepath.Join(t.TempDir(), "again.json")
+	_, stderr, err = executeCommand("convert", "--from", "hdf@2", v2, "--to", "hdf@2", "-o", out, "--labels", "env=prod")
+	require.NoError(t, err, stderr)
+	carried := carriedComponent(t, field(t, readJSONMap(t, out), "passthrough"))
+	assert.Equal(t, map[string]any{"architecture": "amd64", "env": "prod"}, carried["labels"])
+}
+
+func TestApplyConvertValues_RefusesADocumentItCannotWriteOn(t *testing.T) {
+	_, err := applyConvertValues([]byte(`{"components": 1}`), map[string]string{"env": "prod"}, "", nil)
+	require.EqualError(t, err, "failed to apply labels: components field is not an array")
+
+	_, err = applyConvertValues([]byte(`{"components": [1]}`), nil, engineeringID, nil)
+	require.EqualError(t, err, "failed to apply component-id: component at index 0 is not an object")
+
+	_, err = applySystemFile([]byte(`{"baselines": [], "labels": "x"}`), &hdfdoc.System{
+		Labels: map[string]string{"env": "prod"},
+	}, hdfdoc.Caller{})
+	require.EqualError(t, err, "failed to apply the system file: results root: labels is not an object")
+}
+
+func TestConvertCommand_HelpDescribesTheSystemFile(t *testing.T) {
+	stdout, _, err := executeCommand("convert", "--help")
+	require.NoError(t, err)
+	for _, want := range []string{
+		"--system <file> (default $HDF_SYSTEM_FILE) writes an hdf-system file's labels",
+		"hdf convert --from semgrep semgrep.json --system system.yml -o results.json",
+	} {
+		assert.Contains(t, stdout, want)
+	}
 }

@@ -537,6 +537,8 @@ FLAGS
       --component-id string   Set componentId (a UUID) on all components in the output (--to hdf only;
                               warns and still writes when the converter emits no components)
       --labels strings        Labels applied to all targets, --to hdf only (key=value, e.g. --labels system=Portal,env=prod)
+      --system string         hdf-system file (.json, .yml or .yaml) whose labels and externalIds are written onto
+                              the results, --to hdf only (default: $HDF_SYSTEM_FILE when set)
       --nist-rev int          NIST 800-53 revision for emitted control tags (4 or 5; default 5)
       --report-type string    Detail level for --to html: executive, manager or administrator (default administrator)
       --baseline string       Export only the baseline with this name, for targets that write one report per scan such
@@ -561,6 +563,7 @@ EXAMPLES
   hdf convert --from nessus scan.nessus -o results.json
   hdf convert --from sarif findings.sarif -o results.json
   hdf convert --from gosec gosec-output.json -o results.json
+  hdf convert --from semgrep semgrep.json --system system.yml -o results.json
   hdf convert --from grype grype-output.json -o results.json
   hdf convert --from snyk snyk-output.json -o results.json
   hdf convert --from trufflehog secrets.json -o results.json
@@ -599,6 +602,63 @@ Agent-attributed overrides: 0
 On auto-detection the source format and a confidence score are reported on the `Detected:` line; an explicit `--from` skips only that line. Both forms write to `-o` (or stdout) and print the per-file `<file>: N requirements, ...` summary on stderr whenever the converter declares how many requirements its input must yield; if the produced count differs, the conversion is refused and no output is written.
 
 See [Supported Conversions](#supported-conversions) for the full list.
+
+#### convert with a system file
+
+A pipeline that keeps an hdf-system document in its repository can have every
+results document it writes carry the system's labels and external IDs (an eMASS
+id, a CMDB item) instead of typing them into each job. `--system <file>` reads the
+document from `.json`, `.yml` or `.yaml`, chosen by extension, and validates it
+against the hdf-system schema; a file that is not one is an error naming it. In
+YAML every string field keeps its source text, so an unquoted `aws: 012345670123`
+stays that string. A YAML file that could mean something its JSON twin cannot is
+refused: an anchor, alias or merge key (`<<`), a duplicate key, an explicit tag
+such as `!!str`, a non-string map key, or a second document. When `--system` is
+not given, `$HDF_SYSTEM_FILE` names the file, so a shared CI include can turn it
+on for every job; `--system ""` turns it off.
+
+- The system's root `labels` and `externalIds` go to the results root, even when
+  the results have no components (semgrep, gosec, sarif and others write none).
+  They are not copied into the components.
+- Each results component is matched to one system component: by the same
+  `componentId`, else by the system component's `targetSelector` read as
+  `labels.<key>` pairs that must all equal the results component's labels, else by
+  the system's only component. A matched component gets that component's `labels`
+  and `externalIds`. One that matches none, or several, gets none, with a warning
+  naming it. A selector key of any other form makes the selector match nothing, with
+  a warning; a system with one component still matches through the last rule.
+- At a component, a value from `--labels` wins, then the value already in the
+  converted document (the one the scanner reported), then the system file. Each
+  conflict keeps the winning value and is named in a warning, which calls the
+  middle one "the document's value". At the root, the converted document's own value wins.
+- `--labels`, `--component-id` and the system file are applied in that order, and
+  before the `--to hdf@2` version step, so a matched `componentId` or selector can
+  use them and a v2 document carries them in `passthrough`: the components in
+  `passthrough.hdf_components`, the root `labels`, `externalIds` and `systemRef` in
+  `passthrough.hdf_root`. Converting that v2 document back to v3 restores both. A
+  v3 input whose `extensions.passthrough` already holds `hdf_root` is refused.
+- A conversion that writes another HDF document type, such as a baseline, is left
+  as it is with a warning. For a non-HDF target `--system` is refused and
+  `$HDF_SYSTEM_FILE` is not read.
+
+```console
+$ hdf convert --from msft-defender-endpoint sample.json --system system.yml -o results.json
+Warning: results component "server02.corp.contoso.com": matches no system component, so only the system's root values apply
+```
+
+The other warnings name the value that was kept and the one that was not:
+
+```console
+Warning: results component "<name>": label "team" keeps the --labels value "security" over the system file's "platform"
+Warning: results component "<name>": label "registry" keeps the document's value "https://registry.hub.docker.com" over the system file's "registry.example.gov"
+Warning: results root: label "system" keeps the document's value "Heimdall-Staging" over the system file's "Heimdall-Prod"
+Warning: system component "<name>": targetSelector key "image" is not of the form labels.<key>, so the selector matches nothing
+Warning: the system file was not applied: document is not an hdf-results document
+```
+
+`--labels` warns the same way when it replaces a value the converter wrote:
+`results component "<name>": label "registry" takes the --labels value
+"registry.example.gov" over the scanner's "https://registry.hub.docker.com"`.
 
 #### convert --bundle
 
@@ -945,6 +1005,9 @@ FLAGS (set)
       --generate-component-id   Generate a unique componentId for each component
       --external-id stringArray Set an external ID as scheme=value (repeatable)
       --component-name string   Apply --external-id only to the component with this name
+      --system string           hdf-system file (.json, .yml or .yaml) whose labels and externalIds are
+                                written onto the results, hdf-results documents only
+                                (default: $HDF_SYSTEM_FILE when set)
   -o, --output string           Write to a different file instead of modifying in-place
 
 FLAGS (remove)
@@ -957,6 +1020,7 @@ EXAMPLES
   hdf label set results.json system=Portal environment=production -o labeled.json
   hdf label remove results.json system environment -o cleaned.json
   hdf label set results.json --external-id cmdb=CI0012345 --external-id emass=1234
+  hdf label set results.json --system system.yml
   hdf label remove results.json --external-id cmdb
 ```
 
@@ -970,6 +1034,27 @@ has no components, or `--component-name` matches none or more than one.
 `--component-id` and `--generate-component-id` are refused on a document with no
 components for the same reason — there is nothing to stamp, and rewriting the
 file while reporting success would claim an id was attached when it was not.
+`set` overwrites a label or external ID the document already carries, and warns
+of each one whose value it changes; writing the same value is silent.
+
+`set --system <file>` applies an hdf-system file to a results document that
+already exists, with the same loader, matching and precedence as
+[`convert --system`](#convert-with-a-system-file), so it writes the values `convert --system`
+would have. The key=value pairs and `--external-id` are written first and win over
+the file's values, and each conflict is warned, naming `key=value` or
+`--external-id` as the source that kept its value. A value already in the document,
+whether the scanner or an earlier edit wrote it, is "the document's value". `--external-id` with
+`--component-name` still goes to the named component only, while the file applies
+by the matcher. When `--system` is not given, `$HDF_SYSTEM_FILE` names the file,
+as for `convert`; `--system ""` turns it off. With a system file, `set` needs no
+other argument. On an hdf-system document the file is not applied, with a warning.
+
+`show` lists the document root's own `labels` and `externalIds`, when it has any,
+under `System (root):`, then each component's effective values: its own plus the
+root's for every key it does not set, marked `(inherited)`. `show --json` prints
+an object, `{"root": {"labels", "externalIds"}, "components": [...]}`, with `root`
+omitted when the root has no values; each component names the keys it inherited
+in `inheritedLabels` and `inheritedExternalIds`.
 
 Example output:
 
@@ -1032,6 +1117,12 @@ passed:
 Fetch security data from a live API and convert to HDF in a single step. No intermediate files needed.
 
 Every fetch subcommand except `splunk` supports `--format raw` to skip HDF conversion and return the tool's native output. All of them, `splunk` included, support `--output` / `-o` to write to a file instead of stdout.
+
+Every fetch subcommand also accepts `--system <file>` (default
+`$HDF_SYSTEM_FILE`), which writes an hdf-system file's labels and external IDs
+onto the HDF it produces exactly as [`convert --system`](#convert-with-a-system-file) does.
+A bad file fails before the API is called. It is refused with `--format raw`, and
+neither `--format raw` nor `--check` reads `$HDF_SYSTEM_FILE`.
 
 For endpoints behind a custom TLS chain, every fetch subcommand accepts `--ca-cert <pem>` (a PEM CA bundle for corporate/custom CAs) and `--insecure` (skip TLS verification — prints a warning; use only against trusted hosts).
 
@@ -1359,6 +1450,10 @@ Environment variables:
 | `HDF_MCP_CACHE_BYTES` | Budget for the parsed-document cache | 256 MB |
 | `HDF_MCP_LOG_LEVEL` | Stderr log level: `error`, `warn`, `info`, or `debug` | `info` |
 | `HDF_MCP_TOOLS` | Same syntax as `--tools`; the flag takes precedence when both are set | all tools |
+
+`hdf mcp` does not read `$HDF_SYSTEM_FILE`. `hdf_convert` applies a system file
+only when the call names one in its `system` parameter, a path under
+`HDF_MCP_ROOT`.
 
 The tool contracts, the source and handle model, response budgets, and a worked example are documented in the [HDF MCP Server guide](https://github.com/mitre/hdf-libs/blob/main/site/docs/guides/hdf-mcp.md).
 

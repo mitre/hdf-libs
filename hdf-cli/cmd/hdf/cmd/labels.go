@@ -3,7 +3,10 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
+
+	hdfengine "github.com/mitre/hdf-libs/hdf-engine/go/v3"
 )
 
 // parseLabelsFlag parses a slice of "key=value" strings into a map.
@@ -109,42 +112,72 @@ func removeLabels(data []byte, keys []string) ([]byte, error) {
 	return json.MarshalIndent(doc, "", "  ")
 }
 
-// extractComponentLabels extracts component names, types, and labels from an HDF
-// JSON document. Returns a slice of component summaries for display.
+// componentLabelInfo is one component's effective labels and external IDs for
+// display. The Inherited lists name, sorted, the keys that came from the document
+// root; they are omitted when nothing was inherited.
 type componentLabelInfo struct {
-	Name        string            `json:"name"`
-	Type        string            `json:"type"`
+	Name                 string            `json:"name"`
+	Type                 string            `json:"type"`
+	Labels               map[string]string `json:"labels"`
+	ExternalIDs          map[string]string `json:"externalIds"`
+	InheritedLabels      []string          `json:"inheritedLabels,omitempty"`
+	InheritedExternalIDs []string          `json:"inheritedExternalIds,omitempty"`
+}
+
+// rootLabelInfo is the document root's own labels and external IDs.
+type rootLabelInfo struct {
 	Labels      map[string]string `json:"labels"`
 	ExternalIDs map[string]string `json:"externalIds"`
 }
 
-func extractComponentLabels(data []byte) ([]componentLabelInfo, error) {
+// labelShowView is what `label show` prints: the root's values, nil when it has
+// none, and each component's effective ones, nil when there is no components key.
+type labelShowView struct {
+	Root       *rootLabelInfo       `json:"root,omitempty"`
+	Components []componentLabelInfo `json:"components"`
+}
+
+// extractLabelView returns the root's own values and each component's name, type
+// and effective labels and external IDs, the root's values applied on read.
+func extractLabelView(data []byte) (labelShowView, error) {
 	var doc map[string]interface{}
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("failed to parse JSON: %w", err)
+		return labelShowView{}, fmt.Errorf("failed to parse JSON: %w", err)
+	}
+
+	root := hdfengine.LabelSet{
+		Labels:      stringMapField(doc, "labels"),
+		ExternalIDs: stringMapField(doc, "externalIds"),
+	}
+	var view labelShowView
+	if len(root.Labels) > 0 || len(root.ExternalIDs) > 0 {
+		view.Root = &rootLabelInfo{Labels: root.Labels, ExternalIDs: root.ExternalIDs}
 	}
 
 	componentsRaw, ok := doc["components"]
 	if !ok {
-		return nil, nil
+		return view, nil
 	}
 
 	components, ok := componentsRaw.([]interface{})
 	if !ok {
-		return nil, fmt.Errorf("components field is not an array")
+		return labelShowView{}, fmt.Errorf("components field is not an array")
 	}
 
 	result := make([]componentLabelInfo, 0, len(components))
 	for i, cRaw := range components {
 		comp, ok := cRaw.(map[string]interface{})
 		if !ok {
-			return nil, fmt.Errorf("component at index %d is not an object", i)
+			return labelShowView{}, fmt.Errorf("component at index %d is not an object", i)
 		}
 
-		info := componentLabelInfo{
+		effective := hdfengine.ResolveEffectiveLabels(root, hdfengine.LabelSet{
 			Labels:      stringMapField(comp, "labels"),
 			ExternalIDs: stringMapField(comp, "externalIds"),
-		}
+		})
+		var info componentLabelInfo
+		info.Labels, info.InheritedLabels = splitEffective(effective.Labels)
+		info.ExternalIDs, info.InheritedExternalIDs = splitEffective(effective.ExternalIDs)
 
 		if name, ok := comp["name"].(string); ok {
 			info.Name = name
@@ -156,7 +189,23 @@ func extractComponentLabels(data []byte) ([]componentLabelInfo, error) {
 		result = append(result, info)
 	}
 
-	return result, nil
+	view.Components = result
+	return view, nil
+}
+
+// splitEffective returns the effective values as a plain map and the sorted keys
+// that were inherited, nil when none were.
+func splitEffective(effective map[string]hdfengine.EffectiveValue) (map[string]string, []string) {
+	values := make(map[string]string, len(effective))
+	var inherited []string
+	for k, v := range effective {
+		values[k] = v.Value
+		if v.Inherited {
+			inherited = append(inherited, k)
+		}
+	}
+	sort.Strings(inherited)
+	return values, inherited
 }
 
 // stringMapField reads a string-valued map field off a component, rendering any

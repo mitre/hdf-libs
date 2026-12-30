@@ -112,20 +112,29 @@ func upgradeV2ToV3(input []byte) ([]byte, []string, error) {
 // breadcrumb in waiver_data, so Heimdall shows the attested outcome; the raw
 // results[].status verdict is preserved. Amendments with no v2 equivalent (poam,
 // operationalRequirement) cannot be represented and are named in the warnings.
+// An input whose extensions.passthrough already holds hdf_root is an error.
 //
 // Structured vulnerability fields (cwe, cvss severity) are mirrored into tags so
 // they survive and display in Heimdall; refs are carried into the v2 refs slot.
 // The full components[] round-trips via the passthrough.hdf_components carrier
-// (Heimdall still renders only the first, mapped to platform).
+// (Heimdall still renders only the first, mapped to platform), and the root
+// labels, externalIds and systemRef via the passthrough.hdf_root carrier.
 //
 // Lossy fields with no v2 carrier: dataSource, generator (except version), root
-// amendments, checksum metadata, evidence, poam/operationalRequirement state,
-// result resource_params, and the remaining structured vuln data (cvss
+// amendments, planRef, checksum metadata, evidence, poam/operationalRequirement
+// state, result resource_params, and the remaining structured vuln data (cvss
 // score/vector, epss, kev, affectedPackages).
 func downgradeV3ToV2(input []byte) ([]byte, []string, error) {
 	var modern hdf.HDFResults
 	if err := json.Unmarshal(input, &modern); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse modern HDF (v3): %w", err)
+	}
+	// Unlike hdf_components, an input's own hdf_root is refused, not stripped:
+	// dropping it would lose data the user put there.
+	if _, collides := passthroughOf(modern.Extensions)[legacyhdf.HDFRootKey]; collides {
+		return nil, nil, fmt.Errorf(
+			"extensions.passthrough.%s is reserved for the root round-trip carrier (labels, externalIds, systemRef); the input already has one, and downgrading to HDF v2 would lose it",
+			legacyhdf.HDFRootKey)
 	}
 
 	legacy, warnings := convertV3ToV2(&modern)
@@ -167,10 +176,10 @@ func convertV3ToV2(v2 *hdf.HDFResults) (*legacyhdf.LegacyHDFResults, []string) {
 	// Map baselines → profiles
 	var warnings []string
 
-	// Carry the full components[] and any provenance (extensions.passthrough)
-	// through the single v2 passthrough so a v3→v2→v3 round trip is lossless — the
-	// platform mapping above keeps only the first component's name/OS, and v2 has
-	// no native slot for extensions.
+	// Carry the full components[], the root values and any provenance
+	// (extensions.passthrough) through the single v2 passthrough so a v3→v2→v3
+	// round trip is lossless — the platform mapping above keeps only the first
+	// component's name/OS, and v2 has no native slot for extensions.
 	var provenance map[string]interface{}
 	if pt := passthroughOf(v2.Extensions); len(pt) > 0 {
 		provenance = pt
@@ -193,11 +202,16 @@ func convertV3ToV2(v2 *hdf.HDFResults) (*legacyhdf.LegacyHDFResults, []string) {
 			"extensions.passthrough.%s is reserved for the components round-trip carrier and was dropped on downgrade",
 			legacyhdf.HDFComponentsKey))
 	}
-	if len(v2.Components) > 0 || len(provenance) > 0 {
-		v1.Passthrough = &legacyhdf.LegacyPassthrough{
-			HDFComponents: v2.Components,
-			Provenance:    provenance,
-		}
+	// An empty carrier is still written: without it the up-pin would read the
+	// empty platform as a nameless host.
+	carried := v2.Components
+	if carried == nil {
+		carried = []hdf.Component{}
+	}
+	v1.Passthrough = &legacyhdf.LegacyPassthrough{
+		HDFComponents: carried,
+		HDFRoot:       legacyhdf.RootCarrier(v2),
+		Provenance:    provenance,
 	}
 	if len(v2.Components) > 0 {
 		warnings = append(warnings, fmt.Sprintf(

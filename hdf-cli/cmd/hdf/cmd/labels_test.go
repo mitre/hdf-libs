@@ -140,8 +140,9 @@ func TestExtractTargetLabels(t *testing.T) {
     {"name": "host2", "type": "container"}
   ]
 }`
-		infos, err := extractComponentLabels([]byte(input))
+		view, err := extractLabelView([]byte(input))
 		require.NoError(t, err)
+		infos := view.Components
 		require.Len(t, infos, 2)
 
 		assert.Equal(t, "host1", infos[0].Name)
@@ -155,13 +156,14 @@ func TestExtractTargetLabels(t *testing.T) {
 
 	t.Run("no targets returns nil", func(t *testing.T) {
 		input := noTargetsJSON
-		infos, err := extractComponentLabels([]byte(input))
+		view, err := extractLabelView([]byte(input))
 		require.NoError(t, err)
+		infos := view.Components
 		assert.Nil(t, infos)
 	})
 
 	t.Run("invalid JSON", func(t *testing.T) {
-		_, err := extractComponentLabels([]byte("nope"))
+		_, err := extractLabelView([]byte("nope"))
 		require.Error(t, err)
 	})
 }
@@ -216,12 +218,13 @@ func TestParseExternalIDsFlag(t *testing.T) {
 	})
 }
 
-func TestExtractComponentLabels_ExternalIDs(t *testing.T) {
-	infos, err := extractComponentLabels([]byte(`{"components":[
+func TestExtractLabelView_ExternalIDs(t *testing.T) {
+	view, err := extractLabelView([]byte(`{"components":[
   {"name":"web","type":"host","externalIds":{"cmdb":"CI0012345","n":7}},
   {"name":"db","type":"host"}
 ]}`))
 	require.NoError(t, err)
+	infos := view.Components
 	require.Len(t, infos, 2)
 	assert.Equal(t, map[string]string{"cmdb": "CI0012345", "n": "7"}, infos[0].ExternalIDs)
 	assert.Empty(t, infos[1].ExternalIDs)
