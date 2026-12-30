@@ -537,6 +537,8 @@ FLAGS
       --component-id string   Set componentId (a UUID) on all components in the output (--to hdf only;
                               warns and still writes when the converter emits no components)
       --labels strings        Labels applied to all targets, --to hdf only (key=value, e.g. --labels system=Portal,env=prod)
+      --system string         hdf-system file (.json, .yml or .yaml) whose labels and externalIds are written onto
+                              the results, --to hdf only (default: $HDF_SYSTEM_FILE when set)
       --nist-rev int          NIST 800-53 revision for emitted control tags (4 or 5; default 5)
       --report-type string    Detail level for --to html: executive, manager or administrator (default administrator)
       --baseline string       Export only the baseline with this name, for targets that write one report per scan such
@@ -561,6 +563,7 @@ EXAMPLES
   hdf convert --from nessus scan.nessus -o results.json
   hdf convert --from sarif findings.sarif -o results.json
   hdf convert --from gosec gosec-output.json -o results.json
+  hdf convert --from semgrep semgrep.json --system system.yml -o results.json
   hdf convert --from grype grype-output.json -o results.json
   hdf convert --from snyk snyk-output.json -o results.json
   hdf convert --from trufflehog secrets.json -o results.json
@@ -599,6 +602,41 @@ Agent-attributed overrides: 0
 On auto-detection the source format and a confidence score are reported on the `Detected:` line; an explicit `--from` skips only that line. Both forms write to `-o` (or stdout) and print the per-file `<file>: N requirements, ...` summary on stderr whenever the converter declares how many requirements its input must yield; if the produced count differs, the conversion is refused and no output is written.
 
 See [Supported Conversions](#supported-conversions) for the full list.
+
+#### convert --system
+
+A pipeline that keeps an hdf-system document in its repository can have every
+results document it writes carry the system's labels and external IDs (an eMASS
+id, a CMDB item) instead of typing them into each job. `--system <file>` reads the
+document from `.json`, `.yml` or `.yaml`, chosen by extension, and validates it
+against the hdf-system schema; a file that is not one is an error naming it. In
+YAML every string field keeps its source text, so an unquoted `aws: 012345670123`
+stays that string. When `--system` is not given, `$HDF_SYSTEM_FILE` names the file,
+so a shared CI include can turn it on for every job; `--system ""` turns it off.
+
+- The system's root `labels` and `externalIds` go to the results root, even when
+  the results have no components (semgrep, gosec, sarif and others write none).
+  They are not copied into the components.
+- Each results component is matched to one system component: by the same
+  `componentId`, else by the system component's `targetSelector` read as
+  `labels.<key>` pairs that must all equal the results component's labels, else by
+  the system's only component. A matched component gets that component's `labels`
+  and `externalIds`. One that matches none, or several, gets none, with a warning
+  naming it. A selector key of any other form matches nothing and is warned.
+- At a component, a value from `--labels` wins, then the value the scanner
+  reported, then the system file. Each conflict keeps the winning value and is
+  named in a warning. At the root, the converted document's own value wins.
+- `--labels`, `--component-id` and the system file are applied in that order, and
+  before the `--to hdf@2` version step, so a matched `componentId` or selector can
+  use them and a v2 document carries them in `passthrough`.
+- A conversion that writes another HDF document type, such as a baseline, is left
+  as it is with a warning. For a non-HDF target `--system` is refused and
+  `$HDF_SYSTEM_FILE` is not read.
+
+```console
+$ hdf convert --from msft-defender-endpoint sample.json --system system.yml -o results.json
+Warning: results component "server02.corp.contoso.com": matches no system component, so only the system's root values apply
+```
 
 #### convert --bundle
 
@@ -1039,6 +1077,12 @@ passed:
 Fetch security data from a live API and convert to HDF in a single step. No intermediate files needed.
 
 Every fetch subcommand except `splunk` supports `--format raw` to skip HDF conversion and return the tool's native output. All of them, `splunk` included, support `--output` / `-o` to write to a file instead of stdout.
+
+Every fetch subcommand also accepts `--system <file>` (default
+`$HDF_SYSTEM_FILE`), which writes an hdf-system file's labels and external IDs
+onto the HDF it produces exactly as [`convert --system`](#convert---system) does.
+A bad file fails before the API is called. It is refused with `--format raw`, and
+neither `--format raw` nor `--check` reads `$HDF_SYSTEM_FILE`.
 
 For endpoints behind a custom TLS chain, every fetch subcommand accepts `--ca-cert <pem>` (a PEM CA bundle for corporate/custom CAs) and `--insecure` (skip TLS verification — prints a warning; use only against trusted hosts).
 
