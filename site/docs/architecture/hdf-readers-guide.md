@@ -208,8 +208,12 @@ security improvements pass while blocking regressions.
 
 Key design points:
 - **Label selectors** (`targetSelector`) match components by labels, not by name.
-  Adding a new web server with `labels.component: "WebTier"` automatically includes
-  it — no system doc update needed.
+  When this system file is applied to results (`hdf convert --system`, `hdf fetch
+  --system`, `hdf label set --system` or the MCP `hdf_convert` `system` parameter),
+  a new web server labelled `component: WebTier` is matched to WebTier and gets its
+  labels and external IDs with no system doc update. Nothing else evaluates a
+  selector: `hdf diff --system` groups by `baselineRefs`. See
+  [What resolves a selector](../guides/label-keys-reference.md#what-resolves-a-selector).
 - **sbomRef** points to an external CycloneDX SBOM. This is optional (progressive
   enrichment) — the system doc works fine without it.
 - **inputOverrides** tailor the baseline defaults per component. The ISSM approved

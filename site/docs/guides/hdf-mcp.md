@@ -57,6 +57,33 @@ requirements, and `hdf_query` only accepts results and baseline documents.
 > model supplies the content array, and the server assembles, validates,
 > and stamps the schema-valid envelope.
 
+### Labels, componentId and a system file on hdf_convert
+
+`hdf_convert` writes three optional parameters onto each converted document, in this order, the same way as `hdf convert`'s `--labels`, `--component-id` and `--system`:
+
+| Parameter | Type | What it writes |
+|-----------|------|----------------|
+| `labels` | `{string: string}` | Labels on every output component. A value that replaces a different one the converter wrote is named in the response's `notice` |
+| `componentId` | string (UUID) | `componentId` on every output component. A value that is not a UUID is refused before any input is read; a conversion with no component stands, with a `notice` that the id was not applied |
+| `system` | string (path) | An hdf-system file's labels and external IDs: its root `labels` and `externalIds` to the results root, and a matched system component's to the results component. See [Labels and External IDs from a System File](./label-keys-reference.md#labels-and-external-ids-from-a-system-file) |
+
+```json
+{
+  "source": { "path": "scans/semgrep.json" },
+  "system": "system.yml",
+  "labels": { "team": "security" },
+  "output": "scans/semgrep.hdf.json"
+}
+```
+
+`system` is a `.json`, `.yml` or `.yaml` path resolved under `HDF_MCP_ROOT`, read through the same loader as the CLI, so a YAML string field keeps its source text (an unquoted `012345670123` stays `"012345670123"`). A path that resolves outside the root is refused with `PATH_DENIED`, and a file that is not a valid hdf-system document with `SCHEMA_INVALID`. The server never reads `$HDF_SYSTEM_FILE`: a client gets a system file's values only from a file it names. In batch mode the same file applies to every input.
+
+The `labels` parameter wins over a value the converter wrote, which wins over the system file's, and the system file never replaces a value. Each conflict is a sentence in `notice`, naming the parameter as `labels`:
+
+```text
+results component "https://registry.hub.docker.com/mitre/heimdall:latest": label "team" keeps the labels value "security" over the system file's "platform".
+```
+
 ## The source model
 
 Every tool that reads a document takes a `source`:
