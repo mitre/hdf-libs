@@ -7,7 +7,9 @@
 //   measured tooling-compatibility matrix)
 // - public/openapi/<name>.oas.{json,yaml} — current-version raw documents
 // - public/openapi/<name>/v<version>/index.json — the per-version archive,
-//   the same layout the schema archive uses
+//   the same layout and released-version rule the schema archive uses: an
+//   entry whose version CHANGELOG.md records as released is never rewritten,
+//   and a difference from the current document is reported instead
 // - public/openapi/viewer.html — a standalone Redoc page the markdown embeds.
 //   Standalone rather than a script tag in markdown: VitePress server-renders
 //   the page, and Redoc wants a browser.
@@ -17,9 +19,11 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { releasedVersions, writeArchiveEntry } from './archive-entry.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
+const RELEASED = releasedVersions(path.resolve(REPO_ROOT, 'CHANGELOG.md'));
 
 // Repo-relative so a test can resolve the same artifacts without restating them.
 export const COMPONENTS_DOCUMENT = 'hdf-openapi/dist/hdf-components.oas.json';
@@ -152,14 +156,13 @@ export function generateOpenapiDocs() {
       fs.writeFileSync(path.join(PUBLIC_DIR, `${document.name}.oas.yaml`), read(document.yaml));
     }
 
-    // Same shape as the schema archive: <name>/v<version>/index.json.
-    // The archive freezes one document per RELEASED version, and only the release knows
-    // which those are — refusing every overwrite here blocked iterating on an unreleased
-    // version, which is the ordinary case. The immutability check is a release step; what
-    // stops two different contracts sharing a version is hdf-openapi's contract digest.
-    const archiveDir = path.join(PUBLIC_DIR, document.name, `v${version}`);
-    fs.mkdirSync(archiveDir, { recursive: true });
-    fs.writeFileSync(path.join(archiveDir, 'index.json'), raw);
+    // info.version is the schema $id's version, so CHANGELOG.md's releases govern it.
+    writeArchiveEntry(path.join(PUBLIC_DIR, document.name, `v${version}`, 'index.json'), raw, {
+      version: `v${version}`,
+      released: RELEASED,
+      siteDir: __dirname,
+      source: 'components document',
+    });
 
     fs.writeFileSync(
       path.join(PUBLIC_DIR, `viewer-${document.name}.html`),

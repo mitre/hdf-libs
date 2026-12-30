@@ -1901,7 +1901,7 @@ describe('downgradeToLegacyHdf downgrade (Go parity)', () => {
 
     const {hdf} = downgradeToLegacyHdf(v2);
     expect((hdf.passthrough as {audit?: {runId?: string}}).audit?.runId).toBe('r-123');
-    expect(hdf.passthrough?.hdf_components).toBeUndefined();
+    expect(hdf.passthrough?.hdf_components).toEqual([]);
   });
 
   it('warns and lets the carrier win when provenance collides with the reserved hdf_components key', () => {
@@ -1941,7 +1941,8 @@ describe('downgradeToLegacyHdf downgrade (Go parity)', () => {
 
     const {hdf, warnings} = downgradeToLegacyHdf(v2);
     expect(warnings.join('\n')).toContain('reserved for the components round-trip carrier');
-    expect(hdf.passthrough?.hdf_components).toBeUndefined();
+    // The input's own value is stripped; the empty carrier takes its place.
+    expect(hdf.passthrough?.hdf_components).toEqual([]);
     expect((hdf.passthrough as {audit?: {runId?: string}}).audit?.runId).toBe('r-123');
 
     // Re-upgrading must not read the stripped string as the components carrier.
@@ -2749,7 +2750,14 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
     readFileSync(join(__dirname, '..', '..', '..', 'shared', 'hdf-root-roundtrip-cases.json'), 'utf-8'),
   ) as {
     base: string;
-    roundTrip: {name: string; root: Json; components?: Json[]; passthrough?: Json; wantHdfRoot: Json | null}[];
+    roundTrip: {
+      name: string;
+      root: Json;
+      components?: Json[];
+      withoutComponents?: boolean;
+      passthrough?: Json;
+      wantHdfRoot: Json | null;
+    }[];
     downPinErrors: {name: string; root: Json; passthrough?: Json; wantError: string}[];
     upPinNulls: {name: string; hdfRoot: unknown}[];
     upPinErrors: {name: string; hdfRoot: unknown; wantError: string}[];
@@ -2757,11 +2765,12 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
   const BASE_TEXT = readFileSync(join(__dirname, '..', '..', '..', ...ROOT_CASES.base.split('/')), 'utf-8');
   const CARRIED_ROOT_FIELDS = ['labels', 'externalIds', 'systemRef'];
 
-  function caseDocument(c: {root: Json; components?: Json[]; passthrough?: Json}): Json {
+  function caseDocument(c: {root: Json; components?: Json[]; withoutComponents?: boolean; passthrough?: Json}): Json {
     const doc = JSON.parse(BASE_TEXT) as Json;
     Object.assign(doc, c.root);
     const components = doc.components as Json[];
     (c.components ?? []).forEach((overlay, i) => Object.assign(components[i]!, overlay));
+    if (c.withoutComponents === true) delete doc.components;
     if (c.passthrough !== undefined) doc.extensions = {passthrough: c.passthrough};
     return doc;
   }
@@ -2803,7 +2812,10 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
       const doc = caseDocument(c);
       const {hdf} = downgradeToLegacyHdf(JSON.parse(JSON.stringify(doc)) as HDFV2Results);
       const v2 = JSON.parse(JSON.stringify(hdf)) as LegacyHDFResults;
+      expect(validateLegacyV2(v2).errors).toEqual([]);
       const pt = v2.passthrough as Json;
+      const wantComponents = (doc.components as Json[] | undefined) ?? [];
+      expect(pt.hdf_components).toEqual(wantComponents);
 
       const wantKeys = ['hdf_components', ...Object.keys(c.passthrough ?? {})];
       for (const [key, value] of Object.entries(c.passthrough ?? {})) {
@@ -2822,7 +2834,11 @@ describe('the v2 down-pin carries root values in passthrough.hdf_root', () => {
         expect(Object.keys(restored).includes(field)).toBe(c.wantHdfRoot !== null && field in c.wantHdfRoot);
         expect(restored[field]).toEqual(c.wantHdfRoot?.[field]);
       }
-      expect(restored.components).toEqual(doc.components);
+      if (wantComponents.length === 0) {
+        expect(Object.keys(restored)).not.toContain('components');
+      } else {
+        expect(restored.components).toEqual(wantComponents);
+      }
       if (c.passthrough === undefined) {
         expect(Object.keys(restored)).not.toContain('extensions');
       } else {

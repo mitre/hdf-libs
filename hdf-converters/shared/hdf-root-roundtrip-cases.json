@@ -1,5 +1,5 @@
 {
-  "$comment": "Root carrier for the v3 to v2 down-pin, read by one test per language (Go hdfversion, TypeScript legacyhdf-to-hdf). `base` is a v3 document this repository's legacyhdf converter generated, relative to hdf-converters. Each round-trip case merges `root` into the base root, merges `components[i]` into the base's i-th component, and sets `passthrough` as extensions.passthrough. `wantHdfRoot` is the exact v2 passthrough.hdf_root the down-pin writes; null means no hdf_root key at all. The up-pin must then restore root, components and passthrough exactly. `upPinNulls` splice `hdfRoot` into a v2 passthrough as hdf_root; JSON null reads as absent, so the up-pin restores no root value. `upPinErrors` splice `hdfRoot` into a v2 passthrough as hdf_root; the up-pin must fail with exactly `wantError` (Go wraps it in its legacy parse error). Keys are checked in sorted order, so the message names the same member in both languages. A null member value is not a string: it is refused, never read as an empty string. `downPinErrors` build a document like a round-trip case; the down-pin must fail with exactly `wantError`, unlike hdf_components, which is stripped with a warning.",
+  "$comment": "Root carrier for the v3 to v2 down-pin, read by one test per language (Go hdfversion, TypeScript legacyhdf-to-hdf). `base` is a v3 document this repository's legacyhdf converter generated, relative to hdf-converters. Each round-trip case merges `root` into the base root, merges `components[i]` into the base's i-th component, removes the base components when `withoutComponents` is true, and sets `passthrough` as extensions.passthrough. The down-pin always writes passthrough.hdf_components, `[]` when the document has no components, so the up-pin builds no host from the empty v2 platform; an empty list comes back absent, since the Go type omits an empty components. `wantHdfRoot` is the exact v2 passthrough.hdf_root the down-pin writes; null means no hdf_root key at all. Every down-pin output must be valid against the legacy v2 schema. The up-pin must then restore root, components and passthrough exactly. `upPinNulls` splice `hdfRoot` into a v2 passthrough as hdf_root; JSON null reads as absent, so the up-pin restores no root value. `upPinErrors` splice `hdfRoot` into a v2 passthrough as hdf_root; the up-pin must fail with exactly `wantError` (Go wraps it in its legacy parse error). Keys are checked in sorted order, so the message names the same member in both languages. A null member value is not a string: it is refused, never read as an empty string. `downPinErrors` build a document like a round-trip case; the down-pin must fail with exactly `wantError`, unlike hdf_components, which is stripped with a warning.",
   "base": "converters/legacyhdf-to-hdf/fixtures/expected/minimal.json.hdf.json",
   "roundTrip": [
     {
@@ -97,6 +97,33 @@
         "externalIds": {}
       },
       "wantHdfRoot": null
+    },
+    {
+      "name": "no components stays no components",
+      "root": {},
+      "withoutComponents": true,
+      "wantHdfRoot": null
+    },
+    {
+      "name": "an empty components list comes back as no components",
+      "root": {
+        "components": []
+      },
+      "wantHdfRoot": null
+    },
+    {
+      "name": "no components beside root values stays no components",
+      "root": {
+        "labels": {
+          "environment": "production"
+        }
+      },
+      "withoutComponents": true,
+      "wantHdfRoot": {
+        "labels": {
+          "environment": "production"
+        }
+      }
     },
     {
       "name": "unrelated passthrough keys alone write no hdf_root",
