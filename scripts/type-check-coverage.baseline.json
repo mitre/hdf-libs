@@ -11,8 +11,8 @@
       "testFiles": 42
     },
     "hdf-engine": {
-      "uncoveredTestFiles": 12,
-      "testFiles": 12
+      "uncoveredTestFiles": 13,
+      "testFiles": 13
     },
     "hdf-extension-graph": {
       "uncoveredTestFiles": 0,
