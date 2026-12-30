@@ -17,6 +17,15 @@ export {
   type MergeWarningKind,
 } from './merge.js';
 
+// Effective labels and external IDs (peer of hdf-engine/go/labels.go; ADR-0029).
+export {
+  resolveEffectiveLabels,
+  effectiveLabelsOf,
+  type LabelSet,
+  type EffectiveValue,
+  type EffectiveLabels,
+} from './labels.js';
+
 // Detection engine (peer of hdf-engine/go/detect.go).
 export { detect, type HdfDocType } from './detect.js';
 
