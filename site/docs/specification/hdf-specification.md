@@ -142,6 +142,8 @@ A Results document is the primary output of HDF converters. It captures what was
 | preAmendmentChecksum | Checksum | no | Hash of this document as it stood immediately before the most recent amendment application, written by `hdf amend apply`. Covers the results file's raw bytes as read, not a canonical form. Records only the most recent step: re-applying replaces it rather than accumulating. Distinct from the override-level `previousChecksum`, which chains amendments to each other over a canonical form *(v3.6.0)* |
 | systemRef | URI-reference | no | Link to System document |
 | planRef | URI-reference | no | Link to Plan document |
+| labels | {string: string} | no | Key-value grouping metadata for the system these results assess. Applies to every component; a component's own label for the same key wins. Resolved on read, never copied into components, so results with no components still carry it |
+| externalIds | {string: string} | no | External ID map (emass, cmdb) for the system these results assess, the shape of a component's `externalIds`. Applies to every component; a component's own value for the same scheme wins |
 | extensions | object | no | Closed carrier: `passthrough` (tool-specific metadata) and `rawSourceArtifacts` (see Raw_Source_Artifact). Closed and typed from v3.8.0; previously an open tool-specific object *(v3.8.0)* |
 | id | UUID | no | Unique assessment run identifier |
 | remediation | Remediation | no | Reference to automated fix resources |
@@ -386,7 +388,8 @@ Describes a system under assessment. A system document defines the authorization
 | controlDesignations | ControlDesignation[] | no | Control inheritance declarations |
 | dataFlows | DataFlow[] | no | Data flows between components or external endpoints |
 | boms | BillOfMaterials[] | no | System-scoped BOMs whose subject is the authorization boundary rather than one component (e.g. a SaaSBOM of services, a KBOM of cluster inventory, an OBOM); component-scoped BOMs attach on the component *(v3.4.0)* |
-| labels | {string: string} | no | Key-value grouping metadata |
+| labels | {string: string} | no | Key-value grouping metadata for the system as a whole. Applies to every component; a component's own label for the same key wins |
+| externalIds | {string: string} | no | External ID map (emass, cmdb) for the system as a whole, the shape of a component's `externalIds`. Applies to every component; a component's own value for the same scheme wins |
 | integrity | Integrity | no | Cryptographic integrity metadata for this document |
 | version | string | no | Document version |
 | createdAt | date-time | no | When this document was created (RFC 3339) *(v3.9.0)* |
@@ -784,10 +787,12 @@ System-specific override of a baseline input value, carried on a component's `in
 ```
 
 ### TargetSelector
-Label selector matching targets by label key-value pairs; all listed labels must match (AND). Used on components (`targetSelector`) and plan assessments.
+Label selector matching targets by label key-value pairs; all listed labels must match (AND). Used on components (`targetSelector`) and plan assessments. Each key has the form `labels.<key>` and names a label of the target.
 ```json
 { "labels.component": "WebTier" }
 ```
+
+**Resolution.** A System component's selector is evaluated when a System document is applied to a Results document, by the `hdf-engine` matcher (`MatchComponent` in Go, `matchComponent` in TypeScript). Each Results component is matched to one System component by the first rule that gives exactly one: the same `componentId`; then the selector, every pair equal to the Results component's label for that key; then the System's only component, when it has exactly one. A selector with no pairs, or with a key of any other form, matches nothing. No match, or more than one, leaves the Results component unmatched. A matched component receives the System component's `labels` and `externalIds`, and the System's root `labels` and `externalIds` go to the Results root; neither replaces a value the Results document already carries. A plan assessment's selector is not evaluated. See the [Label Keys Reference](../guides/label-keys-reference.md#target-selectors-in-hdf-system).
 
 ### BillOfMaterials *(v3.4.0)*
 
