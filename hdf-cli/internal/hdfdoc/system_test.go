@@ -413,10 +413,10 @@ func TestReplacedValues_NamesEachDifferentValueReplaced(t *testing.T) {
 		map[string]string{"provider": "aws", "healthStatus": "active"}, "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		`component "workstation01.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
-		`component "server02.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
-		`component "laptop03.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
-		`component "workstation04.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+		`results component "workstation01.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+		`results component "server02.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+		`results component "laptop03.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
+		`results component "workstation04.corp.contoso.com": label "provider" replaces "azure" with "aws"`,
 	}, warnings, "an equal value is no replacement")
 }
 
@@ -425,7 +425,7 @@ func TestReplacedValues_ExternalIDsOnTheNamedComponentOnly(t *testing.T) {
 		map[string]string{"mde": "new-mde", "cmdb": "CI-0042"}, server02)
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		`component "server02.corp.contoso.com": external ID "mde" replaces "333e6dd8c833c8a052ea231ec1b19adaf497b625" with "new-mde"`,
+		`results component "server02.corp.contoso.com": external ID "mde" replaces "333e6dd8c833c8a052ea231ec1b19adaf497b625" with "new-mde"`,
 	}, warnings)
 }
 

@@ -1033,6 +1033,7 @@ func TestLabelSet_SystemFilePositionalPairsWin(t *testing.T) {
 		`label "environment" keeps the key=value value "staging" over the system file's "production-eng"`)
 	assert.Contains(t, stderr, engineeringWarning+
 		`label "provider" keeps the key=value value "gcp" over the system file's "aws"`)
+	assert.Contains(t, stderr, engineeringWarning+`label "provider" replaces "azure" with "gcp"`)
 	labels := field(t, namedComponent(t, readJSONMap(t, path)["components"], mdeWorkstation), "labels")
 	assert.Equal(t, map[string]any{
 		"healthStatus": "active", "onboardingStatus": "onboarded", "provider": "gcp",
@@ -1115,9 +1116,9 @@ func TestLabelSet_WarnsWhenItReplacesADifferentValue(t *testing.T) {
 	path := convertedMDE(t)
 	stderr := labelSet(t, path, "provider=azure", "healthStatus=inactive",
 		"--external-id", "mde=replaced")
-	assert.Contains(t, stderr, `Warning: component "workstation01.corp.contoso.com": `+
+	assert.Contains(t, stderr, `Warning: results component "workstation01.corp.contoso.com": `+
 		`label "healthStatus" replaces "active" with "inactive"`)
-	assert.Contains(t, stderr, `Warning: component "server02.corp.contoso.com": `+
+	assert.Contains(t, stderr, `Warning: results component "server02.corp.contoso.com": `+
 		`external ID "mde" replaces "333e6dd8c833c8a052ea231ec1b19adaf497b625" with "replaced"`)
 	assert.NotContains(t, stderr, `label "provider"`, "writing the same value is no replacement")
 
@@ -1156,4 +1157,14 @@ func TestLabelSet_SystemFileNamesAnEarlierEditTheDocumentsValue(t *testing.T) {
 	assert.Contains(t, stderr, engineeringWarning+
 		`label "environment" keeps the document's value "staging" over the system file's "production-eng"`)
 	assert.NotContains(t, stderr, "scanner", "label set wrote that value, not the scanner")
+}
+
+func TestLabelSet_SameExternalIDValueDoesNotWarn(t *testing.T) {
+	t.Setenv(systemFileEnv, "")
+	path := convertedMDE(t)
+	stderr := labelSet(t, path, "--external-id", "mde=222e6dd8c833c8a052ea231ec1b19adaf497b625",
+		"--component-name", mdeWorkstation)
+	assert.NotContains(t, stderr, "Warning:")
+	assert.Equal(t, "222e6dd8c833c8a052ea231ec1b19adaf497b625",
+		field(t, namedComponent(t, readJSONMap(t, path)["components"], mdeWorkstation), "externalIds")["mde"])
 }

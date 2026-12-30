@@ -76,9 +76,10 @@ The file is modified in-place unless --output is specified.
 
 --external-id scheme=value writes a foreign key into each target's externalIds.
 Repeat the flag for several schemes. A scheme already present is overwritten,
-with the same warning when its value differs; other schemes are left as they are. The value is carried verbatim, so it may be
-any non-empty string. By default every target gets the identifier; pass
---component-name to write it on one target only. The command fails, and writes
+with the same warning when its value differs; other schemes are left as they
+are. The value is carried verbatim, so it may be any non-empty string. By
+default every target gets the identifier; pass --component-name to write it on
+one target only. The command fails, and writes
 nothing, when the document has no target to carry the identifier, or when
 --component-name matches no target or more than one.
 

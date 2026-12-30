@@ -68,8 +68,7 @@ func LabelConflicts(data []byte, labels map[string]string, source string) ([]str
 // named componentName.
 func ReplacedValues(data []byte, field string, values map[string]string, componentName string) ([]string, error) {
 	return replacements(data, field, values, componentName, func(comp map[string]any, noun, k, current, value string) string {
-		name, _ := comp["name"].(string)
-		return fmt.Sprintf("component %q: %s %q replaces %q with %q", name, noun, k, current, value)
+		return fmt.Sprintf("%s: %s %q replaces %q with %q", componentSubject(comp), noun, k, current, value)
 	})
 }
 
