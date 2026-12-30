@@ -34,6 +34,7 @@ const IDENTICAL = bundled.endsWith('\n') ? bundled : `${bundled}\n`;
 
 const inputs = [
   path.join('site', 'schema-render.mjs'),
+  path.join('site', 'archive-entry.mjs'),
   ...fs.readdirSync(DIST)
     .filter((f) => f.endsWith('.schema.json'))
     .map((f) => path.join('hdf-schema', 'dist', 'schemas', f)),
