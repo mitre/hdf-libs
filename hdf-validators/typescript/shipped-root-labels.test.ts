@@ -15,6 +15,7 @@ interface ShippedRootLabelsCase {
   field: string;
   value: unknown;
   valid: boolean;
+  errorField?: string;
   why: string;
 }
 
@@ -52,7 +53,7 @@ describe('shipped validator: root labels and externalIds', () => {
     const result = validators[tc.document](doc);
     expect(result.valid, `${tc.why}\ngot: ${JSON.stringify(result.errors)}`).toBe(tc.valid);
     if (!tc.valid) {
-      expect(result.errors.some((e) => e.field.includes(tc.field))).toBe(true);
+      expect(result.errors.map((e) => e.field)).toContain(tc.errorField);
     }
   });
 });

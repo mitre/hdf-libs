@@ -58,6 +58,8 @@ describe('root labels and externalIds', () => {
     it('rejects a map that is not an object', () => {
       const doc = build('x') as Record<string, unknown>;
       expect(validate({ ...doc, [field]: 'not-an-object' })).toBe(false);
+      const typeErrors = (validate.errors ?? []).filter((e) => e.keyword === 'type');
+      expect(typeErrors.map((e) => e.instancePath)).toContain(`/${field}`);
     });
   });
 });

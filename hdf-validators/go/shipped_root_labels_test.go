@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,7 +18,9 @@ type shippedRootLabelsCase struct {
 	Field    string `json:"field"`
 	Value    any    `json:"value"`
 	Valid    bool   `json:"valid"`
-	Why      string `json:"why"`
+	// ErrorField is the exact path an invalid case's error must name.
+	ErrorField string `json:"errorField"`
+	Why        string `json:"why"`
 }
 
 func rootLabelsDocument(t *testing.T, tc shippedRootLabelsCase) map[string]any {
@@ -63,8 +64,8 @@ func TestValidate_RootLabelsAndExternalIDs(t *testing.T) {
 			result := validators[tc.Document](data)
 			require.Equal(t, tc.Valid, result.Valid, "%s\ngot: %s", tc.Why, result.Error())
 			if !tc.Valid {
-				assert.True(t, errorNamesField(result, tc.Field),
-					"no error names %s: %s", tc.Field, result.Error())
+				assert.True(t, errorNamesField(result, tc.ErrorField),
+					"no error names %s: %s", tc.ErrorField, result.Error())
 			}
 		})
 	}
@@ -72,7 +73,7 @@ func TestValidate_RootLabelsAndExternalIDs(t *testing.T) {
 
 func errorNamesField(result ValidationResult, field string) bool {
 	for _, e := range result.Errors {
-		if strings.Contains(e.Field, field) {
+		if e.Field == field {
 			return true
 		}
 	}
