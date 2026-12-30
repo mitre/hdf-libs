@@ -983,6 +983,8 @@ FLAGS (set)
       --generate-component-id   Generate a unique componentId for each component
       --external-id stringArray Set an external ID as scheme=value (repeatable)
       --component-name string   Apply --external-id only to the component with this name
+      --system string           hdf-system file (.json, .yml or .yaml) whose labels and externalIds are
+                                written onto the results (default: $HDF_SYSTEM_FILE when set)
   -o, --output string           Write to a different file instead of modifying in-place
 
 FLAGS (remove)
@@ -995,6 +997,7 @@ EXAMPLES
   hdf label set results.json system=Portal environment=production -o labeled.json
   hdf label remove results.json system environment -o cleaned.json
   hdf label set results.json --external-id cmdb=CI0012345 --external-id emass=1234
+  hdf label set results.json --system system.yml
   hdf label remove results.json --external-id cmdb
 ```
 
@@ -1008,6 +1011,19 @@ has no components, or `--component-name` matches none or more than one.
 `--component-id` and `--generate-component-id` are refused on a document with no
 components for the same reason — there is nothing to stamp, and rewriting the
 file while reporting success would claim an id was attached when it was not.
+`set` overwrites a label or external ID the document already carries, and warns
+of each one whose value it changes; writing the same value is silent.
+
+`set --system <file>` applies an hdf-system file to a results document that
+already exists, with the same loader, matching and precedence as
+[`convert --system`](#convert---system), so it writes the values `convert --system`
+would have. The key=value pairs and `--external-id` are written first and win over
+the file's values, and each conflict is warned, naming `key=value` or
+`--external-id` as the source that kept its value. `--external-id` with
+`--component-name` still goes to the named component only, while the file applies
+by the matcher. When `--system` is not given, `$HDF_SYSTEM_FILE` names the file,
+as for `convert`; `--system ""` turns it off. With a system file, `set` needs no
+other argument. On an hdf-system document the file is not applied, with a warning.
 
 `show` lists the document root's own `labels` and `externalIds`, when it has any,
 under `System (root):`, then each component's effective values: its own plus the
