@@ -10,6 +10,7 @@ import (
 	"time"
 
 	hdf "github.com/mitre/hdf-libs/hdf-schema/dist/go/v3"
+	validators "github.com/mitre/hdf-libs/hdf-validators/go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/xeipuuv/gojsonschema"
@@ -326,8 +327,8 @@ func TestDowngradeV3ToV2_StripsReservedKeyWithoutComponents(t *testing.T) {
 	require.NoError(t, json.Unmarshal(v2out, &legacy))
 	pt, ok := legacy["passthrough"].(map[string]any)
 	require.True(t, ok)
-	_, leaked := pt["hdf_components"]
-	assert.False(t, leaked, "the reserved key is stripped from the v2 passthrough when no components exist to carry")
+	assert.Equal(t, []any{}, pt["hdf_components"],
+		"the input's reserved key is stripped; the empty carrier takes its place")
 	assert.Equal(t, "r-123", pt["audit"].(map[string]any)["runId"], "non-reserved provenance survives")
 
 	// A later upgrade must not choke on the stripped key: had the string value
@@ -751,11 +752,12 @@ func TestDowngradeV3ToV2_MapsParentBaseline(t *testing.T) {
 }
 
 type hdfRootRoundTripCase struct {
-	Name        string           `json:"name"`
-	Root        map[string]any   `json:"root"`
-	Components  []map[string]any `json:"components"`
-	Passthrough map[string]any   `json:"passthrough"`
-	WantHDFRoot map[string]any   `json:"wantHdfRoot"`
+	Name              string           `json:"name"`
+	Root              map[string]any   `json:"root"`
+	Components        []map[string]any `json:"components"`
+	WithoutComponents bool             `json:"withoutComponents"`
+	Passthrough       map[string]any   `json:"passthrough"`
+	WantHDFRoot       map[string]any   `json:"wantHdfRoot"`
 }
 
 type hdfRootUpPinErrorCase struct {
@@ -811,6 +813,9 @@ func buildRootCaseDoc(t *testing.T, base map[string]any, c hdfRootRoundTripCase)
 			comp[k] = v
 		}
 	}
+	if c.WithoutComponents {
+		delete(doc, "components")
+	}
 	if c.Passthrough != nil {
 		doc["extensions"] = map[string]any{"passthrough": c.Passthrough}
 	}
@@ -828,10 +833,18 @@ func TestDowngrade_RootLabelsExternalIDsAndSystemRefRoundTrip(t *testing.T) {
 
 			v2out, _, err := TransformHDF(input, ModernVersion, LegacyVersion)
 			require.NoError(t, err)
+			v2check := validators.ValidateLegacyV2(v2out)
+			require.Truef(t, v2check.Valid, "down-pin output must be valid v2: %s", v2check.Error())
 			var legacy map[string]any
 			require.NoError(t, json.Unmarshal(v2out, &legacy))
 			pt, ok := legacy["passthrough"].(map[string]any)
-			require.True(t, ok, "the base has components, so a passthrough is always written")
+			require.True(t, ok, "the components carrier is always written, so a passthrough is too")
+			wantComponents, _ := doc["components"].([]any)
+			wantCarrier := wantComponents
+			if wantCarrier == nil {
+				wantCarrier = []any{}
+			}
+			assert.Equal(t, wantCarrier, pt["hdf_components"])
 
 			wantKeys := []string{"hdf_components"}
 			for k, v := range c.Passthrough {
@@ -860,7 +873,11 @@ func TestDowngrade_RootLabelsExternalIDsAndSystemRefRoundTrip(t *testing.T) {
 				assert.Equal(t, wanted, present, "root %s presence after the round trip", field)
 				assert.Equal(t, want, got, "root %s after the round trip", field)
 			}
-			assert.Equal(t, doc["components"], restored["components"])
+			if len(wantComponents) == 0 {
+				assert.NotContains(t, restored, "components", "no components comes back as none")
+			} else {
+				assert.Equal(t, wantComponents, restored["components"])
+			}
 			if c.Passthrough == nil {
 				assert.NotContains(t, restored, "extensions")
 			} else {

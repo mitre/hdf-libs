@@ -202,13 +202,16 @@ func convertV3ToV2(v2 *hdf.HDFResults) (*legacyhdf.LegacyHDFResults, []string) {
 			"extensions.passthrough.%s is reserved for the components round-trip carrier and was dropped on downgrade",
 			legacyhdf.HDFComponentsKey))
 	}
-	root := legacyhdf.RootCarrier(v2)
-	if len(v2.Components) > 0 || len(provenance) > 0 || root != nil {
-		v1.Passthrough = &legacyhdf.LegacyPassthrough{
-			HDFComponents: v2.Components,
-			HDFRoot:       root,
-			Provenance:    provenance,
-		}
+	// An empty carrier is still written: without it the up-pin would read the
+	// empty platform as a nameless host.
+	carried := v2.Components
+	if carried == nil {
+		carried = []hdf.Component{}
+	}
+	v1.Passthrough = &legacyhdf.LegacyPassthrough{
+		HDFComponents: carried,
+		HDFRoot:       legacyhdf.RootCarrier(v2),
+		Provenance:    provenance,
 	}
 	if len(v2.Components) > 0 {
 		warnings = append(warnings, fmt.Sprintf(

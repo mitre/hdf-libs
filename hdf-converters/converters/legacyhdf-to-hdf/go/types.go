@@ -171,7 +171,8 @@ type LegacyStatistics struct {
 // carrier (never provenance) on unmarshal.
 type LegacyPassthrough struct {
 	// HDFComponents preserves the full v3 components[] (the down-pin otherwise
-	// keeps only the first component, mapped to platform).
+	// keeps only the first component, mapped to platform). Non-nil but empty
+	// writes [], so the up-pin builds no host from an empty platform.
 	HDFComponents []hdf.Component
 	// HDFRoot preserves the v3 root values v2 has no field for.
 	HDFRoot *LegacyRoot
@@ -232,7 +233,7 @@ func (p LegacyPassthrough) MarshalJSON() ([]byte, error) {
 		}
 		out[k] = v
 	}
-	if len(p.HDFComponents) > 0 {
+	if p.HDFComponents != nil {
 		out[HDFComponentsKey] = p.HDFComponents
 	}
 	if p.HDFRoot != nil {
