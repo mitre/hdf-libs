@@ -112,6 +112,8 @@ For `hdf label set --system`:
 - A value already in the document, whether a scanner or an earlier edit wrote it, is reported as "the document's value", not the scanner's.
 - The system file only adds. It never replaces or removes a value.
 
+**Clarification (2026-12-30).** Decision 5's "matches nothing" applies to the selector rule only. A selector with a bare or other non-`labels.<key>` key, or an empty selector, gives no match through rule 2, but rule 3 still applies: a system with exactly one component matches every results component, whatever that component's selector holds.
+
 ### Decision 8: the v2 down-pin carries the root
 
 - A reserved `passthrough.hdf_root` holds the root `externalIds`, `labels` and `systemRef`, and the up-pin restores them. Go and TypeScript carry it alike.

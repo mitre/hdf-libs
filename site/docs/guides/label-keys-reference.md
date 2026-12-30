@@ -114,11 +114,11 @@ A selector is evaluated when a system file is applied to results: `hdf convert -
 2. the system component's `targetSelector`, every `labels.<key>` pair equal to the results component's label for that key;
 3. the system's only component, when it has exactly one.
 
-The selector is matched against the results component's labels as they stand before the system file is applied: the converter's labels, `--labels` and, for `label set`, the key=value pairs. An empty selector matches nothing. The same matcher is exported for programs as `MatchComponent` (Go) and `matchComponent` (TypeScript) in `hdf-engine`.
+The selector is matched against the results component's labels as they stand before the system file is applied: the converter's labels, `--labels` and, for `label set`, the key=value pairs. An empty selector gives no match through rule 2. The same matcher is exported for programs as `MatchComponent` (Go) and `matchComponent` (TypeScript) in `hdf-engine`.
 
 ### What does not
 
-- **A key of any other form.** A bare key such as `component`, which `hdf system create` wrote before it used the `labels.<key>` form, makes the whole selector match nothing, and the key is named in a warning. Existing files are not rewritten; edit the keys to the `labels.<key>` form or create the file again.
+- **A key of any other form.** A bare key such as `component`, which `hdf system create` wrote before it used the `labels.<key>` form, makes the selector rule match nothing for that system component, and the key is named in a warning. Existing files are not rewritten; edit the keys to the `labels.<key>` form or create the file again. The other rules still apply: a system with exactly one component matches every results component through rule 3, whatever its selector holds, an empty or malformed one included.
 - **`hdf diff --system`.** The system-aware diff groups requirements into system components by `baselineRefs`, not by selector. A diff of two system documents compares `targetSelector` as a value, for drift.
 - **Plan assessments.** `hdf plan create` copies a component's selector onto its assessment, and `oscal-to-hdf` writes an OSCAL plan's assessment subjects into one as `subject-type` and `include-<type>` keys. Nothing evaluates an assessment's `targetSelector`.
 
